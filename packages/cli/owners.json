@@ -5,8 +5,8 @@
   "caps": {
     "pipeline": 3778,
     "debug": 296,
-    "tests": 11456,
-    "spawns": 3321
+    "tests": 11487,
+    "spawns": 3327
   },
   "slow": [
     "contract/hook.test.cjs"

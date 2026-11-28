@@ -53,6 +53,10 @@ keeps the team's files and says what is left in `~/.atlasbound/`, which `rm -rf 
 The daily usage report described under Telemetry, and nothing else.
 
 - Your code, your records, your prompts and your paths are never sent by this package.
+- One read is made by your own `gh`, not by this package: to check words a record says a teammate wrote on an issue, the package
+  starts `gh` with one read of that issue or comment, under your own login, and only on the host your clone's `origin` names. Nothing
+  of the repository is sent with it; an address on any other host is never asked. An enterprise token of your environment is handed to
+  that `gh` only when your own `GH_HOST` names that host; otherwise `gh` reads with the login it holds for it.
 - The texts the hooks add to your AI session become part of that session, which your own AI provider receives under your own account, as
   it receives the rest of the session.
 - No command of this package starts a model or your `claude` command line.

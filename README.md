@@ -259,8 +259,10 @@ What was run on Windows: release 0.25.2 by hand on Windows 11, with real Claude 
 flows, a team's shared history); before it, an automated job installed the packed package on Windows and Linux, ran setup,
 protect and doctor, and sent scripted writes through the hooks setup wrote. Release 0.25.3 was run the same way on
 Windows 11: an upgrade from 0.25.2, a clean install, the answer flows, Handoff after `/clear`, and two- and three-person team
-histories, with real Claude Code sessions. This release, 0.25.4, was run on macOS with real Claude Code sessions; it was not run
-again on Windows before it was published. CHANGELOG.md lists each change.
+histories, with real Claude Code sessions. Release 0.25.4 was run on macOS with real Claude Code sessions; it was not run
+again on Windows before it was published. This release, 0.25.5, is 0.25.4 with one security change (CHANGELOG.md): it was run
+on macOS and on Windows 11 from its packed package with no model: a clean install, an upgrade from 0.25.4, `doctor`, the modules
+on and off, a plan and a handoff through the hooks `setup` wrote, and the issue reads through `gh`. CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
   which comes with Git for Windows; without it these commands fail, and nothing is gated.
@@ -317,7 +319,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.25.4`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.25.5`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the five folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

@@ -159,7 +159,11 @@ and its time (`show` says it). Deny, or a mode where no one can be asked (`bypas
 prompt tool), records them as your own words and the plan goes on; the same list is not asked again. No reply of yours is read
 for it. Your AI keeps the whole sentence your words stand in, never a part of it. When a teammate's words are mixed into your own sentence, or you choose Deny, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. *They wrote it down*: point at it ("Olivia answered on the issue, see her comment") or let your
 session find it in the issue. It is recorded as theirs, in your session, with the comment's address; the product
-reads that address itself (through your own `gh`) and refuses the record when the quoted words are not there. A
+reads that address itself (through your own `gh`) and refuses the record when the quoted words are not there. It asks
+`gh` only about the host your clone's `origin` names: an address on any other host is not read, whatever `GH_HOST` says, and
+a clone with no remote reads none; such a record is refused like one whose words could not be read. An enterprise token of
+your environment (`GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) is handed to that `gh` only when your own `GH_HOST` names
+that host; otherwise `gh` reads with the login it holds for the host (`gh auth login`). A
 sentence you said for yourself ("the rest is fine as you suggested") is yours, never a colleague's. It settles the
 open questions only: a decision a colleague made is replaced by words of yours that name it, or by your answer when your
 AI asks you about that decision by name (`replace-blanket` otherwise). The same holds wherever you pass their words on:

@@ -157,7 +157,7 @@ function actorRows(trace, run) {
 function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, facts }) {
   const { root, boundFrom, fs, start } = opened; // start: the folder the verb was typed in (a path a person types is read from there)
   const git = kitIo.createGit({ proc: kitIo.proc, root, env: childEnv(kitIo.env, ['PATH', 'HOME'], root) });
-  const tracker = kitIo.createTracker({ proc: kitIo.proc, root, env: childEnv(kitIo.env, TRACKER_ENV, root) });
+  const tracker = kitIo.createTracker({ proc: kitIo.proc, root, env: childEnv(kitIo.env, TRACKER_ENV, root), git });
   // what a session's write tool may write in the product's store: the host data's files and each wired manifest's
   const sessionWrites = () => [...HOST_OPEN, ...found.declared().manifests.flatMap((manifest) => manifest.sessionWrites ?? [])];
   // a data file every package of this install may declare (the cli's own and each one's on disk), e.g. the telemetry words it may leave as

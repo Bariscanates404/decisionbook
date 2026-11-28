@@ -2,6 +2,16 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.25.5
+
+### Security
+
+- A record that named an issue or a comment as the place of a teammate's words had it read through your `gh` on whatever
+  host the address named. `gh` is now started only for the host your clone's `origin` names; an address on any other host is
+  not read, and the record is refused as one whose words could not be read. An enterprise token of your environment is
+  handed to that `gh` only when your own `GH_HOST` names that host. 0.25.4 is affected: update.
+- Nothing else changed: every command, hook and text is 0.25.4's.
+
 ## 0.25.4
 
 ### Telemetry is on by default during the beta

@@ -2,20 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE issue tracker port: one issue or one comment at its address, as its host gives it, read through the person's own `gh` (their
-// login, their access; no token passes through here) with one GET of that address. Nothing of the repository is sent. An address of
-// no tracker it knows is null; one it could not read says so, never a guess.
+// THE issue tracker port: one issue or one comment at its address, read through the person's own `gh` with one GET. `gh` is started for
+// one host only, the one this clone's origin names (no record, variable or file names another; no remote, no tracker), and is handed an
+// enterprise token only where the person's own GH_HOST names that host. No address is null; another host's or an ungiven one is unread.
 const { jsonOrNull } = require('../contracts/validate.cjs');
 
-const ADDRESS = /^https:\/\/([\w.-]+)\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/;
+const ADDRESS = /^https:\/\/([\w.-]+)\/(?!\.\.?\/)([\w.-]+)\/(?!\.\.?\/)([\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/; // a dot step is no name
+// the host a remote names: `https://[user@]host[:port]/...` (http, ssh, git too) or `user@host:path`; a path or a bare number names none
+const HOST = /^(?:(?:https?|ssh|git)(?:\+ssh)?:\/\/(?:[^/@]*@)?|[^/@:]+@(?=[^/:]*:))([\w.-]*[a-z][\w.-]*)(?::\d+)?[:/]/i;
 const READ_MS = 15000;
 const UNREACHABLE = Object.freeze({ unread: 'unreachable' });
 
-/** createTracker({ proc, env, root }) -> read(address): { text } (the body) | { unread } | null. Each address is asked once per process. */
-function createTracker({ proc, env, root }) {
+/** createTracker({ proc, env, root, git }) -> read(address): { text } (the body) | { unread } | null. An address is asked once. */
+function createTracker({ proc, env, root, git }) {
   const asked = new Map();
+  let own = null; // the clone's own host, in lower case (git is asked for the origin once)
+  const plain = Object.fromEntries(Object.entries(env).filter(([key]) => !/ENTERPRISE_TOKEN$/.test(key))); // gh's own login serves it
   async function fetched(host, path, repository) {
-    const res = await proc.run({ cmd: 'gh', args: ['api', '--hostname', host, path], env, cwd: root, timeoutMs: READ_MS });
+    if (host !== await (own ??= git.origin().then((at) => HOST.exec(at ?? '')?.[1].toLowerCase() ?? null))) return UNREACHABLE;
+    const handed = env.GH_HOST?.toLowerCase() === host ? env : plain;
+    const res = await proc.run({ cmd: 'gh', args: ['api', '--hostname', host, path], env: handed, cwd: root, timeoutMs: READ_MS });
     const row = res.code === 0 && !res.killedBy ? Object(jsonOrNull(res.stdout)) : {};
     if (typeof row.body !== 'string' || !String(row.html_url).startsWith(repository)) return UNREACHABLE; // what came is that address's
     return { text: row.body };
