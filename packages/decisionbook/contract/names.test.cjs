@@ -68,10 +68,11 @@ test('[I-9] a yes no receipt here backs, hand-added to the file, shows as unveri
 test('[I-9] a torn line in a plan file is named by show and by doctor with its file and line, never skipped in silence', async () => {
   const io = bookWorld();
   const id = await begin(io, { title: 'Fix util' });
+  assert.equal((await decisionbook.doctor(io)).says, '1 plan here', 'one plan, counted as one');
   io.fs.append(logFile(id), '{"t":"note","text":');
   const shown = (await verbs.show(io, { rest: [id] })).text;
   assert.match(shown, new RegExp(`\\.decisionbook/${id}\\.jsonl: line 2 does not read \\(record-invalid\\), so it is left out`));
   const doctor = await decisionbook.doctor(io);
   assert.equal(doctor.ok, false);
-  assert.match(doctor.says, new RegExp(`\\.decisionbook/${id}\\.jsonl line 2 \\(record-invalid\\)`));
+  assert.match(doctor.says, new RegExp(`\\.decisionbook/${id}\\.jsonl line 2 \\(record-invalid\\): repair it: `));
 });

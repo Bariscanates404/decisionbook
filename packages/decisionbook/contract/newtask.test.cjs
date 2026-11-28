@@ -73,8 +73,8 @@ test('an edit while the branch\'s plan is a draft is denied, naming that plan, w
   const denied = await handlers.preEdit({ hook_event_name: 'PreToolUse', session_id: 's2', tool_name: 'Edit', tool_input: { file_path: '/fake/app/x.rb' } }, io);
   assert.deepEqual([denied.verdict, denied.code], ['deny', 'plan-draft-here']);
   assert.equal(denied.reason, `DecisionBook gate: plan-draft-here: app/x.rb: this branch's plan is not READY yet, so it covers no edit (${own} `
-    + 'lacks confirm. The person\'s: their yes to the plan; where no message of theirs since it was written gives it, show them the plan and ask whether to go '
-    + `ahead. The one call that shows what is missing, as one add you fill and send: \`atlasbound decisionbook ready ${own}\`; the person types no command)`);
+    + 'lacks confirm. The person\'s: their yes to the plan. Show them the plan as it stands now and ask whether to go ahead; the yes is their next message, '
+    + `never one typed before you showed it. The one call that shows what is missing, as one add you fill and send: \`atlasbound decisionbook ready ${own}\`; the person types no command)`);
   assert.ok(!/earlier session/.test(denied.reason) && !denied.reason.includes('\n'), 'one sentence, no fill-in pasted into the denial');
 });
 

@@ -9,9 +9,9 @@
 // `by: 'person'` only a person at their own terminal may run it (`when`: only with one of these flags), refused before its code runs,
 // `phrase` it is a grave act (it takes a protection away or sends something off this machine): the person types these
 // words, then the verb's own, at a plain terminal, and only there is it asked (with or without the flag of its `when`),
-// `looks` / `reads` / `cleans` / `host` / `wires` choose how compose opens the repository, `degrades` runs on the shipped config,
-// `noWords` takes no word, `stdin` reads the JSON word from standard input, `short` is the word a person may type for the first word,
-// `values` the flags that take the next word, `tasks` its lines in `debug --help`.
+// `looks` / `reads` / `cleans` / `host` / `wires` choose how compose opens the repository, `anywhere` it runs outside one too (no folder
+// written), `degrades` runs on the shipped config, `noWords` takes no word, `stdin` reads the JSON word from standard input, `short` the
+// word a person may type for the first word, `values` the flags that take the next word, `tasks` its lines in `debug --help`.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const validate = require('./validate.cjs');
 const { WORDS: { leftovers: LEFT } } = require('./codes.cjs');
@@ -25,7 +25,7 @@ const FLAGS = [{ flag: '--help', short: '-h', asks: true, means: 'help for any c
 const [HELP_FLAGS, VERSION_FLAGS] = FLAGS.filter((row) => row.asks).map((row) => [row.flag, row.short]);
 const COMMON_FLAGS = FLAGS.filter((row) => !row.asks).map((row) => row.flag);
 // The refusals of a command typed wrong (exit 2, with the usage line), not of a command that could not be done (exit 1).
-const USAGE_CODES = ['verb-unknown', 'flag-unknown', 'flag-needs-value', 'args-invalid'];
+const USAGE_CODES = ['verb-unknown', 'flag-unknown', 'flag-needs-value', 'args-invalid', 'plan-args']; // plan-args: DecisionBook's, too few words
 // The product manifest's name: the one file that says the version (the workspace packages stay 0.0.0 and private).
 const PRODUCT = 'atlasbound';
 // The words a person types to take a module out, whichever verb does it (modules off, a setup that narrows the choice).
@@ -46,15 +46,20 @@ const CLI_VERBS = [
     what: '<module>: turn a module off here: its hooks, commands, MCP servers and allow rules go, its data stays (the last one: uninstall)' },
   { words: ['uninstall'], run: 'uninstall', cleans: true, noWords: true, flags: ['--purge'], asks: true, by: 'person', phrase: 'uninstall',
     what: 'take out everything setup put in this repository (--purge also deletes the data it kept); you type the phrase it shows' },
-  { words: ['whoami'], run: 'whoami', looks: true, noWords: true, flags: ['--name'], values: ['--name'], by: 'person', when: ['--name'],
+  { words: ['whoami'], run: 'whoami', looks: true, anywhere: true, noWords: true, flags: ['--name'], values: ['--name'], by: 'person', when: ['--name'],
     what: 'who you are here: the name your decisions are recorded under; --name "<name>" changes it (only you, in your own terminal)' },
   { words: ['doctor'], run: 'doctor', looks: true, degrades: true, noWords: true,
     what: 'check that everything is installed and connected here, and say what is missing and what to do about it' },
   { words: ['status'], run: 'status', looks: true, noWords: true, what: 'say what is installed and whether this repository is connected (no checks)' },
-  { words: ['leftovers'], run: 'leftovers', looks: true, noWords: true,
+  { words: ['leftovers'], run: 'leftovers', looks: true, anywhere: true, noWords: true,
     what: filled(LEFT.verb, { version: LEFT.version }) },
-  { words: ['leftovers', 'remove'], run: 'leftoversRemove', looks: true, noWords: true, by: 'person',
+  { words: ['leftovers', 'remove'], run: 'leftoversRemove', looks: true, anywhere: true, noWords: true, by: 'person',
     what: 'take those leftovers out, after a copy of each file goes to ~/.atlasbound/leftovers-backup' },
+  { words: ['analytics'], run: 'analytics', looks: true, noWords: true,
+    what: 'what DecisionBook measured here, on this machine, from the plans opened since analytics was turned on; while off, nothing' },
+  { words: ['analytics', 'status'], run: 'analyticsStatus', looks: true, noWords: true, what: 'whether analytics is on here, since when, and what it reads' },
+  { words: ['analytics', 'on'], run: 'analyticsSet', noWords: true, by: 'person', what: 'turn analytics on here: plans opened from now on are measured' },
+  { words: ['analytics', 'off'], run: 'analyticsSet', noWords: true, what: 'turn analytics off here: nothing more is measured; anyone may, an AI session too' },
   { words: ['hook'], what: 'what your AI session runs at each step (hook <Event>); you never need to type it' },
   { words: ['help'], run: 'help', flags: ['--all'], what: 'this help; add --help to a command for its own' },
   { words: ['version'], run: 'help', noWords: true, what: 'print the installed version (the same as --version)' },
@@ -69,7 +74,7 @@ const CLI_VERBS = [
     what: '<command>: what the gates\' shell reader sees: its words, the files it writes and by what, what it cannot place and why',
     tasks: [{ question: 'Which files does a shell command write, and why can a gate not place one?', run: 'debug shell <command>',
       read: ['commands', 'writes', 'unplaced', 'why'] }] },
-  { words: ['debug', 'who'], run: 'debugWho', noWords: true, looks: true,
+  { words: ['debug', 'who'], run: 'debugWho', noWords: true, looks: true, anywhere: true,
     what: 'who this process is to the product, a person at their own terminal or the AI, and why; the verbs only a person may run',
     tasks: [{ question: 'Is this command run by a person or by the AI, and what told the product so?', run: 'debug who',
       read: ['who', 'why', 'seat', 'at', 'session', 'personOnly'] }] },

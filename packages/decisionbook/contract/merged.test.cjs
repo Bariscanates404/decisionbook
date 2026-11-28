@@ -167,6 +167,14 @@ test('a plan file that does not read is unknown, never absent: start, resume, in
   for (const verb of ['resume', 'inbox', 'plan']) assert.ok(!(await verbSays(io, verb, [])).includes('could not be read'), verb);
 });
 
+test('a record added to a plan whose last line was cut off is kept on a line of its own; the cut line stays named, never glued', async () => {
+  const io = bookWorld({ files: { [FILE]: 'a\n' }, branch: 'main' });
+  const id = await begin(io, { title: 'Escape velocity note', level: 'micro' });
+  const cut = (await added(io, id, DRAFT.slice(0, 3)), io.fs.readText(logFile(id)).slice(0, -6)); // a crash or an editor left the last line without its end
+  const lines = (io.fs.writeAtomic(logFile(id), cut), await added(io, id, [{ t: 'note', text: 'after the cut' }]), io.fs.readText(logFile(id)).split('\n'));
+  assert.deepEqual([lines.slice(0, -2).join('\n'), JSON.parse(lines.at(-2)).text, lines.at(-1)], [cut, 'after the cut', ''], 'the cut line as it was, then the record');
+});
+
 test('beside an earlier plan\'s conflict, an answer typed before its question is on record is unasked, never not theirs', async () => {
   const io = bookWorld({ files: { [FILE]: 'a\n' }, branch: 'main' });
   writeConfig(io, { protect: ['lessons/**'] });

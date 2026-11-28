@@ -71,7 +71,9 @@
     ["actor-terminal", "a person acts: a terminal with no AI session mark and no AI host above it"],
     ["actor-prompt", "the AI acts in a session that holds a person's prompt; the row names its time"],
     ["actor-ai", "the AI acts and nothing shows a person behind it; could not tell reads the same"],
-    ["inject-handshake-unread", "the package that declares the MCP server exports no handshake text to start it with, so debug inject cannot measure it; nothing was written"]
+    ["inject-handshake-unread", "the package that declares the MCP server exports no handshake text to start it with, so debug inject cannot measure it; nothing was written"],
+    ["analytics-on", "analytics is on here: plans opened since then are measured on this machine"],
+    ["analytics-off", "analytics is off here: nothing is measured, and no plan is read for it"]
   ],
   "words": {
     "manifestInvalid": "  manifest-invalid {name}",
@@ -110,7 +112,9 @@
       "copied": "  a copy of each is in ~/{backup}; delete that folder once you are sure",
       "restart": "restart every AI session: each reads its settings again, and one opened before the upgrade keeps the earlier version's server running in memory until it is closed",
       "probeNone": "nothing from before {version}",
-      "machine": "  kept ~/{store}, this user's for every repository: {names} (your sentences among them, 30 days at most); atlasbound uninstall --purge takes this repository's part of it, atlasbound leftovers names what a version before {version} left there"
+      "machine": "  kept ~/{store}, this user's for every repository: {names} (your sentences among them, 30 days at most); {part}, atlasbound leftovers names what a version before {version} left there",
+      "part": "atlasbound uninstall --purge takes this repository's part of it",
+      "partGone": "this repository's part of it is gone"
     },
     "setup": {
       "last": "next: atlasbound doctor  checks what setup wired and ends \"doctor: ok\"; then restart your AI session",
@@ -381,6 +385,7 @@
       "none": "  no name is kept for you here ({why}), so no decision of yours can be recorded: in your own terminal, atlasbound whoami --name \"<your name>\"",
       "gitNone": "git names no one in this clone",
       "notKept": "setup has not kept one on this machine",
+      "noRepo": "  no repository here: a name is kept per repository, and what you decide there is recorded under it; atlasbound whoami in one says it",
       "ask": "Your decisions here are recorded under your name. git names you \"{suggested}\": press Enter to keep it, or type the name to record\n> ",
       "askNone": "Your decisions here are recorded under your name, and git gives none that can be used: type the name to record\n> ",
       "gitDiffers": "git names {git} in this clone now; the kept name stands until you change it"
@@ -393,11 +398,29 @@
       "wrapped": "{wrapped} at this terminal: an act that takes a protection away is refused here",
       "named": "the person working here, as kept on this machine (atlasbound whoami): every record of theirs carries this name",
       "unnamed": "no name is kept here, so no record of the person's is written: atlasbound whoami --name \"<name>\", in their own terminal",
+      "noRepo": "no repository here: a name is kept per repository (atlasbound whoami in one), and only a repository's trace holds runs",
       "noPrompts": "no session, or nothing here keeps its prompts",
       "kept": "{n} of this session kept",
       "lastAt": ", the last at {at}",
       "personRuns": "  only a person runs: {verbs}",
       "phrased": "  of them a person types a phrase for, at a plain terminal: {typed}"
+    },
+    "analytics": {
+      "on": "analytics: on here since {since}: DecisionBook measures each plan opened since then, from the plan's own records",
+      "off": "analytics: off here: nothing is measured, and no plan or session file is read for it",
+      "kept": "  the switch is kept in {file}, in this clone only; while on it reads the plans in .decisionbook/ and no session file; nothing of it leaves this machine",
+      "turnOn": "  to turn it on: atlasbound analytics on (you, at your own terminal)",
+      "turnOff": "  to turn it off: atlasbound analytics off (you or your AI session)",
+      "already": "analytics was already {state} here: nothing changed",
+      "noSource": "  DecisionBook is {why} here, so nothing is measured",
+      "none": "  nothing is measured yet: no plan opened since then is READY",
+      "plans": "  measured plans       {n} (opened since then, READY at least once)",
+      "ready": "  time to first READY  median {median} ({n} measured)",
+      "readyNone": "  time to first READY  not measured: no plan's time could be read",
+      "closed": "  time to close        median {median} ({n} measured)",
+      "closedNone": "  time to close        not measured: no measured plan is closed yet",
+      "gaps": "  grounding gaps       {n} distinct, in {plans} of {measured} measured",
+      "invalid": "  not counted          {n} measures stamped before their plan was opened (a clock set back)"
     }
   }
 }

@@ -10,14 +10,14 @@ const { anyOverlap, wordGlob } = require('../base/glob.cjs');
 const { scopeOf } = require('../core/fold.cjs');
 const { builtOnOf } = require('../core/web.cjs');
 const { questionRefused, noForkRefused, oneAnswer } = require('../core/ready.cjs');
-const { yesCovers, answersAreYes, NOT_ASKED } = require('../core/yes.cjs');
+const { yesCovers, answersAreYes, unshownAt, NOT_ASKED } = require('../core/yes.cjs');
 const { whoseRecord, claimed, theirWords, unsaid, NOT_THEIRS, NO_WHOSE } = require('../core/whose.cjs');
-const { isAi, personSigned, isAfter, isKeep, wordCut, asList, isLive, holdsAlone, saidOf } = require('../base/text.cjs');
+const { isAi, personSigned, isAfter, isKeep, wordCut, asList, isLive, holdsAlone, saidOf, foundIn } = require('../base/text.cjs');
 const { FORKS, HEARD, isPointerTool } = require('../contracts/rubric.cjs');
-const { recordPlace, batchRefusal, noSuchLine, theirPlan } = require('../core/text/refused.cjs');
+const { recordPlace, batchRefusal, noSuchLine, theirPlan, yesUnshown } = require('../core/text/refused.cjs');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { trackedNow } = require('./changed.cjs');
-const { sessionReads, sessionRead, actorOf, promptsOf, personOf, startedFrom } = require('./here.cjs');
+const { sessionReads, sessionRead, sessionRows, actorOf, promptsOf, personOf, startedFrom } = require('./here.cjs');
 const { ownRefused, goesOn } = require('./open.cjs');
 const { teammateOf, standingLinesOf, teammatesLineRefused } = require('./teammate.cjs');
 const { planContracts } = require('./promise.cjs');
@@ -39,7 +39,8 @@ function uncited(io, record) {
 }
 
 /** What a confirm covers on the plan as the batch leaves it (core/yes): one an AI sends holds the person's words since the plan's `new`,
- * and its newest keep unless it quotes the keep's own message (never a yes from a keep itself). -> { amended, said? } | { refused } */
+ * and its newest keep unless it quotes the keep's own message (never a yes from a keep itself), typed after the plan as it stood then
+ * was before them (unshownAt). -> { amended, said? } | { refused } */
 function yesFor(io, batch, view, { said, own }) {
   const actor = actorOf(io);
   const rows = actor.who === 'prompt' ? store.planRows(io, batch.id, batch).rows : [];
@@ -49,8 +50,11 @@ function yesFor(io, batch, view, { said, own }) {
   const kept = view.decisions.filter(isKeep).reduce((last, d) => (!last || isAfter(d.at, last.at) ? d : last), null);
   const heard = promptsOf(io);
   const since = kept && !oneAnswer(kept, theirWords(heard, said) ?? said) ? kept.at : view.at;
-  const whole = theirWords(heard, said, since);
-  return whole === null ? { refused: unsaid(NOT_THEIRS, heard) } : { ...yes, said: whole };
+  const found = foundIn(heard, said, since);
+  if (!found) return { refused: unsaid(NOT_THEIRS, heard) };
+  const unshown = unshownAt(rows, sessionRows(io, io.session), found.at);
+  if (unshown.length) return { refused: [NOT_ASKED, `${view.id}: ${yesUnshown(unshown)}`] };
+  return { ...yes, said: theirWords(heard, said, since, found) };
 }
 
 /** A `compared` link is the person's answer to the lost item it names (core/lost), on a plan of this clone's own (a teammate clears
@@ -90,7 +94,7 @@ async function decidedAs(io, batch, raw, { view, named, beside }) {
   const ask = { actor: actorOf(io), record: sent, view, decisions, heard: promptsOf(io), person: named, beside,
     read: await readFor(io, sent), shown: batch.allowed };
   const { refused, fresh, ...signed } = whoseRecord(ask);
-  return { value: { ...sent, by: named, saidBy: undefined, ...signed }, refused, fresh };
+  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused, fresh };
 }
 /** What the product reads itself at the source of a record given as someone else's answer; undefined where it names none. */
 const readFor = (io, sent) => (sent.saidBy && typeof sent.source === 'string' ? sourceRead(io, sent.source) : undefined);
@@ -118,9 +122,10 @@ async function storedForm(io, value, { tracked, yes, view, person }) {
 }
 
 /** A human's decision as the reply says it: whose, its words, where they are, what it replaces or keeps. -> [row] | [] */
-const theirsOf = ({ t, key, by, said, saidBy, source, supersedes: replaces, keeps }) => (t === 'decision' && typeof said === 'string'
-  && (saidBy || !isAi(by)) ? [{ key, by, said, ...(saidBy && { saidBy, source }), ...(replaces?.length && { replaces }),
-    ...(keeps?.length && { keeps }) }] : []);
+const isHumans = (r) => r.t === 'decision' && typeof r.said === 'string' && Boolean(r.saidBy || !isAi(r.by));
+const theirsOf = ({ key, by, said, saidBy, source, supersedes: replaces, keeps, stated, ...r }) => (isHumans({ ...r, by, said, saidBy })
+  ? [{ key, by, said, ...(saidBy && { saidBy, source }), ...(replaces?.length && { replaces }), ...(keeps?.length && { keeps }),
+    ...(stated && { stated }) }] : []);
 
 /** A record's shape problems; none for an answer already refused for the value it lacks: that is named once, by what to add. */
 const shapeProblems = (value, refused) => (refused && refused[0] === NO_VALUE ? [] : recordProblems(value));

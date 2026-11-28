@@ -46,8 +46,7 @@ function protectRows(io) {
   return Promise.resolve([filled(W.protectRow, { why: off ? filled(W.offHere, { name: off }) : W.noProtect })]);
 }
 
-/** What a commit brought that setup did not write, in plain words. Only a tracked file: a row this machine's own person allowed is
- * theirs. */
+/** What a commit brought that setup did not write, in plain words; only a tracked file: a row this machine's person allowed is theirs. */
 async function committedRows(io, servers) {
   const tracked = await io.git.tracked(io.host.committable);
   const grants = io.host.grants(tracked).map((row) => `    ${clipped(row, 200)}`);
@@ -196,7 +195,7 @@ async function uninstall(args, io) {
     stores: own.stores, team: asked.team, fromGit, clone });
   const team = [...ours, ...own.team];
   const left = (io.home && io.home.list(STORE)) || []; // what really stays, by its name, read after the removal
-  const machine = left.length ? [leftoversLine('machine', { store: STORE, names: left.sort().join(', ') })] : [];
+  const machine = left.length ? [leftoversLine('machine', { store: STORE, names: left.sort().join(', '), part: leftoversLine(purge ? 'partGone' : 'part') })] : [];
   const text = lines([filled(W.uninstallHead, { root: io.root }), ...removed.map((key) => filled(W.removed, { key })),
     ...tookFrom.map((key) => filled(W.tookLines, { key })), ...kept.map((key) => keptLine(asked, key)),
     ...team.map((key) => filled(W.team, { key })), ...byGit.map((key) => filled(W.keptGit, { key })),

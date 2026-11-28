@@ -20,9 +20,8 @@ const RELATED_CARDS = 10;
 const absentLines = ({ found, unread = [], untouched = [] }) => [...(found === 0 && !untouched.length ? [`${WORDS.absent.none}: ${shortOf('recall-none')}`] : []),
   ...unreadLines(unread), ...(untouched.length ? [filled(WORDS.absent.untouched, { files: shown.files(firstFive(untouched)) })] : [])];
 
-/** What a hook says of `cards`: the first whole cards that fit in `max` bytes (once one does not fit, none after it
- * is given), each with the short line that stands for it when the context already holds it, then the line that says
- * what the cards are. */
+/** What a hook says of `cards`: the first whole cards that fit in `max` bytes (once one does not fit, none after it is given), each with
+ * the short line that stands for it when the context already holds it, then the line that says what the cards are. */
 function recallSay(cards, max = RECALL_BYTES) {
   const said = [];
   let room = max - bytes([WORDS.recall]);

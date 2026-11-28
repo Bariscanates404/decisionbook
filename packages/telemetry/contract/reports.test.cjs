@@ -192,8 +192,7 @@ test('[I-7] forget: off first, pending while the server is down, done at the nex
   const pending = await telemetry.reset(io, { flags: { forget: true }, net: down });
   assert.equal(pending.code, 'forget-pending');
   assert.deepEqual(new Set((await telemetry.status(io, {})).states.map((one) => one.code)), new Set(['telemetry-off']));
-  assert.deepEqual(JSON.parse(down.calls[0].body), { protocol: WIRE.protocol, forget: { period: JSON.parse(io.home.store.get(PATHS.period)).forget[0].id,
-    token: JSON.parse(io.home.store.get(PATHS.period)).forget[0].token } });
+  assert.deepEqual(JSON.parse(down.calls[0].body), { protocol: WIRE.protocol, forget: { period: JSON.parse(io.home.store.get(PATHS.period)).forget[0].id, token: JSON.parse(io.home.store.get(PATHS.period)).forget[0].token } });
   assert.ok(!down.calls[0].url.includes(JSON.parse(io.home.store.get(PATHS.period)).forget[0].id), 'the id is never in a URL');
   const up = spyPort(() => ({ status: 200, retryAfterS: null, text: '' }));
   moveTo(io, attemptNow(io).nextAt);

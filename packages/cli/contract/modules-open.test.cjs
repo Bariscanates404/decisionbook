@@ -43,7 +43,7 @@ test('default: with no add-on package on disk a plain setup wires DecisionBook a
   const { repo, typed, on, wired } = matrixRepo();
   assert.deepEqual([on(), fileJson(repo, '.atlasbound/cli/installed.json').modules], [['handoff', 'decisionbook'], ['handoff', 'decisionbook']]);
   const first = wired();
-  assert.deepEqual(first.commands, ['decide.md', 'decisionbook.md', 'handoff.md', 'resume-handoff.md']);
+  assert.deepEqual(first.commands, ['analytics.md', 'decide.md', 'decisionbook.md', 'handoff.md', 'resume-handoff.md']);
   assert.ok(first.allow.some((rule) => rule.includes('atlasbound handoff')) && first.allow.some((rule) => rule.includes('atlasbound decisionbook')), first.allow.join());
   const settings = fs.readFileSync(path.join(repo, '.claude/settings.local.json'), 'utf8');
   assert.equal(typed('update').code, 0);
@@ -65,7 +65,7 @@ test('modules off handoff: its rows, command and rules go, its home data stays; 
   assert.match(off.out, /removed command \.claude\/commands\/handoff\.md/);
   assert.deepEqual([on(), fileJson(repo, '.atlasbound/cli/installed.json').modules], [['decisionbook'], ['decisionbook']]);
   const now = wired();
-  assert.deepEqual([now.commands, now.allow.filter((rule) => rule.includes('atlasbound handoff'))], [['decide.md', 'decisionbook.md', 'resume-handoff.md'], []]);
+  assert.deepEqual([now.commands, now.allow.filter((rule) => rule.includes('atlasbound handoff'))], [['analytics.md', 'decide.md', 'decisionbook.md', 'resume-handoff.md'], []]);
   assert.doesNotMatch(JSON.stringify(readSettings(repo).hooks), /handoff\./, 'no hook row reaches a handler of Handoff');
   assert.deepEqual(tree(path.join(home, '.atlasbound')).filter(([name]) => name.startsWith('handoff-here')),
     kept.filter(([name]) => name.startsWith('handoff-here')), 'its data in the home is kept as it was');

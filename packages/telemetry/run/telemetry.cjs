@@ -58,7 +58,7 @@ async function turnOn(io, ctx, args) {
   const names = modulesNamed(spaces, args.rest);
   const info = [...(WIRE.url ? [] : [TEXT.onEmpty]), forLine(spaces.filter((space) => !names.length || names.includes(space.ns))).trim()];
   if (!args.ask || (await args.ask(info.join('\n'))) !== true) throw fail('telemetry-phrase-not-typed');
-  return { ...(await tracedOut(io, 'consent-on', consent.writeChoice)({ act: 'on', names, spaces }, ctx)), here: storeSummary(io) };
+  return tracedOut(io, 'consent-on', consent.writeChoice)({ act: 'on', names, spaces }, ctx).then((view) => ({ ...view, here: storeSummary(io), overridden: Boolean(view.killed) }));
 }
 
 /** `telemetry off [module]`: anyone's, never refused; the waiting reports of what it turned off are deleted here (best effort: the sender
@@ -79,11 +79,11 @@ const forgetCode = (asked, waiting) => (asked ? (asked.pending && 'forget-pendin
 // reset: the period ends, the waiting reports of its id are deleted; with forget, the ids that sent wait for deletion, asked of the server
 // now when there is an address and no environment switch.
 async function periodReset({ forget, killed }, io, ctx) {
-  const deleted = dropWaiting(io, null);
+  const deleted = io.root ? dropWaiting(io, null) : null; // null: no repository here, so none is reachable
   renew(io, { forget });
   const asked = forget && WIRE.forget && !killed ? await forgetWaiting(io, ctx.net) : null;
   const code = forget ? forgetCode(asked, storedPeriod(io)?.forget.length) : 'telemetry-reset';
-  return { out: { code, deleted, forget }, n: { deleted }, codes: { [code]: 1 } };
+  return { out: { code, deleted, forget }, n: { deleted: deleted ?? 0 }, codes: { [code]: 1 } };
 }
 
 async function resetNow(io, ctx, args) {

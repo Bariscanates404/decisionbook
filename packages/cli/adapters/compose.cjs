@@ -21,7 +21,7 @@ const { keptPerson } = require('../core/whoami.cjs');
 
 const CLI_DIR = parentDir(__dirname);
 // what the person's `gh` runs on and reads its login from: the tracker port's child gets these and nothing else
-const TRACKER_ENV = ['PATH', 'HOME', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GH_HOST', 'GH_CONFIG_DIR', 'XDG_CONFIG_HOME'];
+const TRACKER_ENV = 'PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME'.split(' ');
 const SELF = Object.freeze({ node: process.execPath, bin: `${CLI_DIR}/bin/atlasbound.cjs` }); // this install: the one place that spells either
 let FINDER = null;
 /** The packages of this install, found once per process: argv routes with its table before any repository is opened. */
@@ -51,12 +51,12 @@ function releasesOf() {
   return [...(root ? [{ name: PRODUCT, dir: root.dir }] : []), ...finder().addOns()];
 }
 
-/** The nearest directory holding `.git` (a file in a worktree), or null; git's own GIT_CEILING_DIRECTORIES stops the walk as it stops
- * git. */
+/** The nearest directory holding `.git` (a file in a worktree), as the disk names it (a hook and a verb through two spellings key one
+ * home store), or null; git's own GIT_CEILING_DIRECTORIES stops the walk as it stops git. */
 function gitRootOf(start) {
   const ceiling = ceilingOf(kitIo.env.get('GIT_CEILING_DIRECTORIES'), process.platform);
   for (const dir of upward(start)) {
-    if ((kitIo.createFs(parentDir(dir)).list(nameOf(dir)) || []).includes('.git')) return dir;
+    if ((kitIo.createFs(parentDir(dir)).list(nameOf(dir)) || []).includes('.git')) return kitIo.env.realOf(dir) ?? dir;
     if (ceiling(parentDir(dir))) return null;
   }
   return null;
@@ -108,12 +108,11 @@ const existingFolder = (dir) => {
   return dir;
 };
 
-function repositoryOf(start, hostStarted, swap) {
+/** The repository a verb acts on: outside one, null for a verb that runs `anywhere` (nothing written, git runs there), else refused. */
+function repositoryOf(start, { hostStarted, swap, anywhere }) {
   const projectDir = hostStarted && !swap ? kitIo.env.get(projectEnv) : null;
-  const found = gitRootOf(projectDir || existingFolder(start));
-  if (!found) throw fail('not-a-repo', projectDir || start);
-  // as the disk names it, once: a hook and a verb through two spellings key one home store
-  const root = kitIo.env.realOf(found) ?? found;
+  const root = gitRootOf(projectDir || existingFolder(start));
+  if (!root && !anywhere) throw fail('not-a-repo', projectDir || start);
   // a replay stands for the host's start
   const boundFrom = projectDir || swap ? filled(W.boundProject, { env: projectEnv }) : W.boundStart;
   return { root, boundFrom };
@@ -156,8 +155,8 @@ function actorRows(trace, run) {
  * words (doctor's verdict among them), for a text a person sends by hand. */
 function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, facts }) {
   const { root, boundFrom, fs, start } = opened; // start: the folder the verb was typed in (a path a person types is read from there)
-  const git = kitIo.createGit({ proc: kitIo.proc, root, env: childEnv(kitIo.env, ['PATH', 'HOME'], root) });
-  const tracker = kitIo.createTracker({ proc: kitIo.proc, root, env: childEnv(kitIo.env, TRACKER_ENV, root), git });
+  const git = kitIo.createGit({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, ['PATH', 'HOME'], root ?? start) });
+  const tracker = kitIo.createTracker({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, TRACKER_ENV, root ?? start), git });
   // what a session's write tool may write in the product's store: the host data's files and each wired manifest's
   const sessionWrites = () => [...HOST_OPEN, ...found.declared().manifests.flatMap((manifest) => manifest.sessionWrites ?? [])];
   // a data file every package of this install may declare (the cli's own and each one's on disk), e.g. the telemetry words it may leave as
@@ -173,13 +172,13 @@ function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, fa
     installFacts: facts });
 }
 
-function compose({ start, mode = 'work', replay }) {
+function compose({ start, mode = 'work', replay, anywhere = false }) {
   const how = MODES[mode];
   if (!how) throw fail('args-invalid', `compose mode ${mode}`);
   const swap = replayed(replay);
-  const { root, boundFrom } = repositoryOf(start, Boolean(how.hostRoot), swap);
+  const { root, boundFrom } = repositoryOf(start, { hostStarted: Boolean(how.hostRoot), swap, anywhere });
   const fs = kitIo.createFs(root, { hold: how.reading ? TRACE_DIR : null });
-  refuseStrayRoot({ fs, env: kitIo.env, root, cleaning: Boolean(how.cleaning) });
+  if (root !== null) refuseStrayRoot({ fs, env: kitIo.env, root, cleaning: Boolean(how.cleaning) });
   const { config, configRefused, keepDays } = configRead(fs, Boolean(how.hook));
   const self = selfCheck(kitIo.env);
   const records = recordsFsOf(fs, how.looking || how.cleaning || self);

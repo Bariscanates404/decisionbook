@@ -66,8 +66,8 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
     `atlasbound: plan-close-merged: ${id}: backup holds HEAD too: own commits unknown, nothing recorded\n${routes.map((r) => `  ${r}\n`).join('')}`]);
   git(repo, 'branch', '-D', 'backup');
   const closed = JSON.parse(ab('decisionbook', 'close', id, '--json').out);
-  assert.deepEqual([closed.own.length, closed.files, closed.rides, closed.into], [0, ['src/report/export.rb'], ['src/report/export.rb'],
-    git(repo, 'rev-parse', 'HEAD').trim()], 'the work was committed first, made here and held by no other ref: the record goes into that commit');
+  assert.deepEqual([closed.own.map((c) => c.sha), closed.files, closed.rides, closed.into], [[git(repo, 'rev-parse', 'HEAD').trim()],
+    ['src/report/export.rb'], undefined, undefined], 'the work was committed first: the record names that commit as the plan\'s own and rewrites none');
   assert.match(ab('decisionbook').out, /^Plan before code: one `atlasbound decisionbook new`/, 'the bare group is the plan line');
   assert.ok(fs.existsSync(path.join(repo, '.decisionbook', `${id}.jsonl`)), 'the history is a plain file in the repository');
 });
@@ -169,7 +169,7 @@ test('new and add take their JSON from standard input when the JSON word is not 
   const worded = run(world.bin, ['decisionbook', 'add', id, JSON.stringify({ t: 'note', text: 'by word' }), '--target', repo], { input: 'not read' });
   assert.deepEqual([worded.code, lines().at(-1).text], [0, 'by word'], 'a JSON word given: standard input is not read');
   const none = run(world.bin, ['decisionbook', 'add', id, '--target', repo], { input: '' });
-  assert.deepEqual([none.code, none.err.split('\n')[0]], [1, 'atlasbound: plan-args: add <id> <record> | add <id> [<record>, ...], or add <id> --file .atlasbound/drafts/<id>.json']);
+  assert.deepEqual([none.code, none.err.split('\n')[0]], [2, 'atlasbound: plan-args: add <id> <record> | add <id> [<record>, ...], or add <id> --file .atlasbound/drafts/<id>.json']);
 });
 
 test('a question a person settled is refused until it names that decision; the person\'s answer naming it then replaces it', () => {

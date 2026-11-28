@@ -157,6 +157,7 @@
     "wouldPost": "the next attempt would post {bytes} bytes, exactly (nothing was sent by this command):",
     "noneWaits": "no report waits to leave",
     "staysHere": "stays here: the trace, your choice and the period's deletion token; reports already received or refused (atlasbound telemetry history)",
-    "noHistory": "no report was made here"
+    "noHistory": "no report was made here",
+    "noRepo": "no repository here: reports are made, kept and sent from each repository (atlasbound telemetry history there lists them); while telemetry is off one waiting there never leaves, and atlasbound telemetry off run there deletes it"
   }
 }

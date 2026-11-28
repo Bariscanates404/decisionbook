@@ -47,12 +47,13 @@ const APPLY = {
   decision: (v, r, line) => v.decisions.push(
     { plan: v.id, key: r.key, value: r.value, why: r.why, by: r.by, source: r.source ?? null, answers: r.answers ?? null, at: r.at
     ?? null, said: r.said ?? null, ...relayed(r), scope: r.scope ?? null, ...decisionLists(r), proposed: r.proposed === true,
-    head: r.head ?? null, revises: r.revises ?? null, line }),
+    head: r.head ?? null, revises: r.revises ?? null, ...(r.stated && { stated: true }), line }),
   assumption: (v, r) => v.assumptions.push({ text: r.text, why: r.why, q: r.q ?? null, at: r.at ?? null }),
   // a yes holds for the plan it saw: `after` counts the planned paths there were then (core/ready); `amended`: what changed the plan after
   // the person saw it
-  confirm: (v, r) => {
+  confirm: (v, r) => { // the person's yes: a line stated before it is theirs from now on (base/text locksKey)
     v.confirm = { by: r.by, said: r.said, at: r.at ?? null, after: v.links.filter((l) => l.rel === 'plans').length };
+    v.decisions.forEach((d) => delete d.stated);
     v.amended = [...(r.amended ?? [])];
   },
   check: (v, r) => v.checks.push({ id: r.id, text: r.text, how: r.how ?? null, command: r.command ?? null }),
@@ -84,6 +85,7 @@ const APPLY = {
   },
   closed: (v, r, line) => {
     v.closed = { ...r, line }; // its line: git blame of it names the commit that carries the record (steps/close)
+    v.closedAt ??= r.at; // when it was first closed: a close stored again later never moves it (core/measure)
     v.stage = 'closed';
   },
 };

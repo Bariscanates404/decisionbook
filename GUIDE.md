@@ -28,9 +28,9 @@ Every command below prints its own help: `atlasbound <command> --help`, and `atl
     cd your-repository
     atlasbound setup
 
-Setup needs a git repository; outside one it says so and changes nothing. It wires six hooks and four slash commands
-(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`) into this repository's local Claude Code settings, adds a block
-to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)), and asks you what to
+Setup needs a git repository; outside one it says so and changes nothing. It wires six hooks and five slash commands
+(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`) into this repository's local Claude Code settings,
+adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)), and asks you what to
 protect. A file of your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup
 before it writes anything: it names the file, and you move or rename yours and run setup again.
 
@@ -38,10 +38,11 @@ before it writes anything: it names the file, and you move or rename yours and r
 edited as before.
 
     atlasbound protect --source
-    atlasbound protect "src/**,index.html"
+    atlasbound protect "src/**,app.js"   # your own folders and files
 
-`--source` takes the source folders and entry files setup found; the second form takes the paths and globs you name. Run
-it again whenever you want to protect more. Taking protection away (`--none`) is yours only, at your own terminal.
+`--source` takes the source folders and entry files setup found; the second form takes the paths and globs you name, your
+own. A pattern that covers no tracked file is refused and nothing is protected: fix the pattern. Run it again whenever you
+want to protect more. Taking protection away (`--none`) is yours only, at your own terminal.
 
 **4. Check, then restart.**
 
@@ -63,17 +64,16 @@ was decided>"` asks your session to add it to the branch's plan, with your words
 own messages. Then `/clear` and `/resume-handoff`: the new context starts from the note and from the plan's settled
 decisions.
 
-**8. Close the plan.** When the work is done, before you commit it, `atlasbound decisionbook close <id>` records the
-plan's own commits, files and tests, and prints one `git add`, `git commit` command: one commit then carries the code
-and the plan. The commit's subject is the plan's title, or the line given with `--subject "<what shipped>"` where less or
-other than the title shipped; a plan with a question still unanswered asks for that line (`plan-close-subject`), since its
-title may name a part that was left out. You do not have to ask for it: a turn of your AI that ends on work no close records is held once (for the
-work tree as it is) until it closes or tells you what is left, and each message you send is told the commit that waits,
-so "what do I commit?" gets that command. Until you make the commit the plan stays open: ask for one more change and
-the edit goes through, the next close takes the earlier record's place. If you committed first, close prints
-`git add <the plan's file>`, `git commit --amend --no-edit`: the record goes into your commit, as long as the commit was
-made in this checkout and no other branch, remote or tag holds it; a commit that is already shared is never rewritten,
-and close says the record is one more commit. The product never commits for you. The record says who closed it: you,
+**8. Close the plan.** When the work is done, commit it as you always do; then `atlasbound decisionbook close <id>`
+records the plan's own commits, files and tests, and prints one `git add`, `git commit` command for the plan record
+alone. Run before the work is committed, close records nothing and prints the work's own commit first: its subject is the
+plan's title, or the line given with `--subject "<what shipped>"` where less or other than the title shipped; a plan with
+a question still unanswered asks for that line (`plan-close-subject`), since its title may name a part that was left out.
+You do not have to ask for it: a turn of your AI that ends on work no close records is held once (for the work tree as
+it is) until it tells you to commit and closes, or tells you what is left, and each message you send is told what waits,
+so "what do I commit?" gets that command. Until the record's commit is made the plan stays open: commit one more change
+and close again, the new record takes the earlier one's place. Close never rewrites a commit and never asks for
+`git commit --amend`. The product never commits for you. The record says who closed it: you,
 by name, in your terminal or in a session you prompted; a teammate's plan is closed by a person in a terminal, never by
 an AI session.
 
@@ -156,8 +156,9 @@ you type right under a paste is yours. A relay in your own words ("I asked our d
 put to you once when your AI records it: Claude Code's own permission prompt lists every such sentence of the batch,
 "Record as Emma's words: 1) "…" 2) "…"  Allow = yes, Deny = no". Allow credits them to her, and each record keeps that list
 and its time (`show` says it). Deny, or a mode where no one can be asked (`bypassPermissions`, `dontAsk`, `-p` without a
-prompt tool), records them as your own words and the plan goes on; the same list is not asked again. No reply of yours is read
-for it. Your AI keeps the whole sentence your words stand in, never a part of it. When a teammate's words are mixed into your own sentence, or you choose Deny, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. *They wrote it down*: point at it ("Olivia answered on the issue, see her comment") or let your
+prompt tool), records them as your own words and the plan goes on; the same list is asked again only once you have written to
+your AI since. No reply of yours is read for it. Your AI keeps the whole sentence your words stand in, never a part of it: a teammate's sentence is put to you only when
+your AI quotes all of it, and a quote of part of a sentence is recorded as your own words. When a teammate's words are mixed into your own sentence, or you choose Deny, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. *They wrote it down*: point at it ("Olivia answered on the issue, see her comment") or let your
 session find it in the issue. It is recorded as theirs, in your session, with the comment's address; the product
 reads that address itself (through your own `gh`) and refuses the record when the quoted words are not there. It asks
 `gh` only about the host your clone's `origin` names: an address on any other host is not read, whatever `GH_HOST` says, and
@@ -259,8 +260,10 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 - **Telemetry:** on by default during the beta, from the moment its notice has been shown to you (by setup at a plain
   terminal, or by Claude Code at a session start): one report per module and finished day of step counts, time ranges and
   outcome codes goes to api.atlasbound.dev, at most once a day. `atlasbound telemetry next` prints every byte before it
-  leaves and `history` what left; `atlasbound telemetry off` stops it; `atlasbound telemetry reset --forget` has the
-  server's copy deleted. Every field: PRIVACY.md.
+  leaves and `history` what left; `atlasbound telemetry off`, typed in any folder, stops it for every repository;
+  `atlasbound telemetry reset --forget` has the server's copy deleted. Every field: PRIVACY.md.
+- **Analytics:** off until you turn it on in a repository. On, `atlasbound analytics` shows what DecisionBook measured from
+  the plans opened since then, read from their own records; only the switch is stored, and nothing of it is sent.
 - **Removing it:** `atlasbound uninstall`, and `--purge` for the data it kept.
 
 ## Settings
@@ -273,7 +276,8 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 | `.decisionbook/config.json` `answer` | your answer to setup's protect question, with how and when it was given | `atlasbound protect` writes it |
 | `.atlasbound/cli/config.json` `hookTraceDays` | how many days of hook trace files are kept (default 14, at least 1) | you, by hand |
 | `atlasbound modules`, `modules on` / `off <module>` | which modules are wired in this repository; turning one off keeps its data | `on` and `off` are yours only |
-| `atlasbound telemetry on` / `off` | telemetry for your user on this machine | `on` is yours only, at a plain terminal |
+| `atlasbound analytics on` / `off` | local analytics in this clone: on, each plan opened from then on is measured from its own records (time to first READY, grounding gaps, time to close) and `atlasbound analytics` shows it; the switch is `analytics` in `.atlasbound/cli/config.json`; nothing is sent | `on` is yours only, at your own terminal; `off` anyone's, your AI session too |
+| `atlasbound telemetry on` / `off` | telemetry for your user on this machine, in every repository, typed in any folder; a report already waiting in a repository never leaves while it is off, and `atlasbound telemetry off` typed in that repository deletes it | `on` is yours only, at a plain terminal |
 
 **Levels.** A plan runs at one of three levels: `micro` (a small fix), `normal` or `critical`. The agent proposes the level
 and code only raises it, from what the plan touches: its planned paths and the shared consumers it names, never the words of
@@ -316,13 +320,14 @@ without the checks.
 
 | You see | What to do |
 |---|---|
-| `not-a-repo: ... not inside a git repository` | run `git init` there first, or name the repository with `--target` |
+| `not-a-repo: ... not inside a git repository` | run `git init` there first, or name the repository with `--target`; only `telemetry`, `whoami`, `leftovers` and `debug who` run in any folder |
 | `hooks firing: not measured` in doctor | restart Claude Code in the repository, so it loads the hooks |
 | `gates off: the node or program its hooks name is gone` | run `atlasbound setup` (or reinstall `atlasbound`), then restart the session |
 | doctor shows the hooks as not wired after an upgrade | run `atlasbound update` in that repository |
 | `AtlasBound needs Node 22 or newer` | install AtlasBound with Node 22 or newer; your project can keep its Node |
 | a decision refused as not yours | answer in a typed message: the words recorded as yours must be in a message you typed in that session; a choice picked in a question dialog is no typed message |
-| `config-invalid` | a settings file above does not read; doctor names it, and every command but a hook, help, `doctor`, `debug doctor` and `debug trace` refuses until it is fixed |
+| `config-invalid` | AtlasBound's own settings file (`.atlasbound/cli/config.json`) does not read; doctor names it, and every command but a hook, help, `doctor`, `debug doctor` and `debug trace` refuses until it is fixed |
+| `policy-unreadable` | `.decisionbook/config.json` does not read: until you repair its JSON every AI write asks you, and doctor names the file and ends `problem` (exit 1); reading the plans goes on |
 | your first message stopped with "this repository uses DecisionBook ... not set up on this machine" | your team committed the team notice: install and run `atlasbound setup`, or send the message again to go on without it for this session |
 | an AI edit goes through with no plan, and doctor's `gate answering` row says `not wired` | this clone is not set up on this machine: run `atlasbound setup`, then restart Claude Code |
 | `on PATH ... is <version>, this install is <version>` in doctor | two installs on one machine (another Node's, another prefix's): install `atlasbound` again with the Node you use |
@@ -364,7 +369,7 @@ the repository uses it. Their AI edits are not gated until they set it up.
 the session is not stopped. Not a chat log, a code map or an agent memory: it keeps plans and the decisions a person made,
 tied to files, not the conversation or a model of your code.
 
-**Does it commit or push for me?** No. `close` prints the one `git commit` command for the work and the plan's record; you run it.
+**Does it commit or push for me?** No. You commit your work; `close` then prints the one `git commit` command for the plan's record, and you run it.
 
 **Does every edit need a plan?** Only an AI edit of a file you protect. A plan covers its files: an edit inside a READY
 plan goes through, and a protected file the plan does not name is asked first.
@@ -412,7 +417,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `research` (tool `run`) | `tool`, `command`, `observed`, `source?`, `settles?` | a command that was run and what it showed |
 | `pointer` | `tool`, `asked`, `answer`, `source?` | another tool's answer, kept beside the research, never counted as research |
 | `question` | `q`, `text`, `decides`, `whyNotCode`, `blocking?`, `proposal?`, `to?`, `source?`, `supersedes[]?` | a question for the person: the decision it unlocks, why the code cannot answer it, the proposed answer; `to` addresses someone else |
-| `decision` | `key`, `value`, `why`, `by`, `said?`, `saidBy?`, `answers?`, `effect[]?`, `supersedes[]?`, `keeps[]?`, `scope?`, `proposed?`, `files[]?`, `source?`, `head?`, `revises?` | `value`: what the AI understood was decided; `revises`: written by the product alone on a change of the plan's own decision, the `at` of the line it replaced; `said`: the words it holds, as typed in the session or read at `source`; `by`: who recorded it, set by the product: the person's name as kept on their machine (`atlasbound whoami`), or `ai`; `saidBy`: the teammate whose answer it is, with `source`: where it was said ("said in session", or the address the product read it at); the AI sends `whose` and `said`, never `by` or `saidBy`; `effect`: what it changed in the plan, as `kind:value` |
+| `decision` | `key`, `value`, `why`, `by`, `said?`, `saidBy?`, `answers?`, `effect[]`, `supersedes[]?`, `keeps[]?`, `scope?`, `proposed?`, `files[]?`, `source?`, `head?`, `revises?` | `value`: what the AI understood was decided; `revises`: written by the product alone on a change of the plan's own decision, the `at` of the line it replaced; `said`: the words it holds, as typed in the session or read at `source`; `by`: who recorded it, set by the product: the person's name as kept on their machine (`atlasbound whoami`), or `ai`; `saidBy`: the teammate whose answer it is, with `source`: where it was said ("said in session", or the address the product read it at); the AI sends `whose` and `said`, never `by` or `saidBy`; `effect`: what it changed in the plan, as `kind:value`, required when the decision answers a question (`decision-no-effect`) |
 | `assumption` | `text`, `why`, `q?` | what the AI took as given; never an answer, never a person's |
 | `confirm` | `by`, `said`, `amended[]?` | the person's yes to the plan, in their own words |
 | `check` | `id`, `text`, `how?`, `command?` | how the work is checked; `how`: unit, component, e2e, manual |
@@ -426,7 +431,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `later` | `answers`, `by`, `said` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words: it decides nothing, the question stays open, and every reader says who put it off |
 | `unlink` | `rel`, `to`, `why`, `by` | the person removed a link the product wrote: `built-on`, or the issue link (`for`) |
 | `ready` | `scope[]`, `level?`, `head?` | the plan became READY and froze: its planned paths |
-| `closed` | `own[]` (`sha`, `subject?`), `files[]`, `tests[]`, `other`, `unplanned?`, `rides[]?`, `into?`, `head?`, `by?`, `subject?` | what shipped: the plan's commits, files and tests; `subject`: the closer's one line of what shipped, the commit's subject in place of the plan's title; `rides`: the files that go into one commit with this record (not committed yet at the close, or those of the commit `into` that takes the record in); `head`: the commit that work comes after; `by`: who closed it, set by the product |
+| `closed` | `own[]` (`sha`, `subject?`), `files[]`, `tests[]`, `other`, `unplanned?`, `rides[]?`, `head?`, `by?`, `subject?` | what shipped: the plan's commits, files and tests; `subject`: the closer's one line of what shipped, the commit's subject in place of the plan's title; `head`: HEAD when it closed; `rides`: only in a record an earlier release wrote, the files that went into one commit with it (close writes none now: it records committed work only), read with the commits that carry them; `by`: who closed it, set by the product |
 | `resume` | `why` | an older plan's note that a later session went on with it; read only |
 
 `plan`, `ready` and `closed` are written only by their own commands; every other type goes through

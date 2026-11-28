@@ -45,11 +45,11 @@ function besideWhy({ seat, wrapped }) {
   return wrapped ? filled(W.wrapped, { wrapped }) : '';
 }
 
-/** The person working here, by the root's identity: the name every record of theirs carries, or that none is named. */
-const personRow = (person) => ['person', person.name || 'none', person.name ? W.named : W.unnamed];
+/** The person working here, by the root's identity: the name every record of theirs carries, that none is named, or no repository. */
+const personRow = (person, root) => ['person', person.name || 'none', (person.name && W.named) || (root ? W.unnamed : W.noRepo)];
 
 async function debugWho(_args, io) {
-  const prompts = io.session ? await io.answer('prompts') : null;
+  const prompts = io.session && io.root ? await io.answer('prompts') : null; // a session's prompts are kept per repository
   const { who, why, seat = null, at = null, wrapped = null } = io.actor(prompts);
   const heard = prompts === null ? W.noPrompts : filled(W.kept, { n: prompts.length });
   const verbs = io.catalog.verbs.filter((row) => !row.pkg || io.packages.wired(row.pkg)); // a module off here offers none
@@ -57,7 +57,7 @@ async function debugWho(_args, io) {
   const acts = personActs(io, personOnly);
   const person = await io.identity(); // whose name a record of the person's carries here
   const rows = [['who', who, shortOf(`actor-${who}`)], ['why', why, besideWhy({ seat, wrapped })],
-    personRow(person), ['session', io.session || 'none', `a person's prompts: ${heard}${at ? filled(W.lastAt, { at }) : ''}`]];
+    personRow(person, io.root), ['session', io.session || 'none', `a person's prompts: ${heard}${at ? filled(W.lastAt, { at }) : ''}`]];
   const grave = verbs.filter((row) => row.by === 'person' && row.phrase).map((row) => ({ words: row.words, phrase: row.phrase,
     flags: namedBy(row).flags, sent: namedBy(row).words }));
   const typed = grave.map((row) => `${row.words.join(' ')} (${row.phrase} ...)`).join(', ');

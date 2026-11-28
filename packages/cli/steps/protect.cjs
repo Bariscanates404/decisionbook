@@ -17,8 +17,15 @@ const foldersOf = (said) => said.candidates.map(({ glob, files }) => `${glob} ($
 const forTheAi = (folders) => W.forTheAi.map((line) => filled(line, { ...W, folders }));
 const forThePerson = (folders) => `${W.forThePerson.map((line) => filled(line, { ...W, folders })).join('\n')}\n${W.answer}`;
 
+/** The person's choice: an answer that is none of the three is asked again (three times at most); an empty one is no answer. */
+async function protectChoice(io, folders) {
+  let typed = 'none of the three';
+  for (let tries = 3; tries > 0 && typed && !ANSWERS[typed]; tries -= 1) typed = String((await io.terminal.ask(forThePerson(folders))) ?? '').trim();
+  return ANSWERS[typed];
+}
+
 async function heard(io, folders, choices) {
-  const answer = ANSWERS[await io.terminal.ask(forThePerson(folders))];
+  const answer = await protectChoice(io, folders);
   const globs = answer === 'chosen' ? await io.terminal.ask(filled(W.paths, { choices })) : '';
   if (!answer || (answer === 'chosen' && !globs)) return null;
   return { flags: { source: answer === 'source', none: answer === 'none' }, rest: globs ? [globs] : [], door: 'setup-terminal' };

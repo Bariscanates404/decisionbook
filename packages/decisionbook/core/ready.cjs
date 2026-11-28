@@ -8,7 +8,8 @@ const { shortOf } = require('../contracts/codes.cjs');
 const { researchFirst, restatesTask, asksPermission, settledDecision, unknownRefs } = require('./text/refused.cjs');
 const { asksLeave, refOf } = require('../contracts/shapes.cjs');
 const { globCovers, globsOverlap, anyOverlap, tooBroad, isGlob } = require('../base/glob.cjs');
-const { personAnswers, isAnswered, personSigned, isTheirs, holdsAlone, isLive, isKeeping, isDecided, conflictsIn, lineIn, isAfter, isKeep,
+const { personAnswers, isAnswered, personSigned, isTheirs, holdsAlone,
+  locksKey, isLive, isKeeping, isDecided, conflictsIn, lineIn, isAfter, isKeep,
   alike, ofKind, stepPath, wordSet, forkQuestions, yesAgain, mentions, asList } = require('../base/text.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
@@ -25,9 +26,8 @@ const forksOf = (v) => [
   ...new Set(
   [...v.research.filter((r) => r.settles).map((r) => r.settles), ...v.decisions.filter((d) => askedFork(v, d)).map((d) => d.key)])];
 // Research is the AI's own reading: a record counts only where its source names a file of this repository read in the plan's sessions
-// (`receipts.read`, steps/here); a tool's answer is a pointer (steps/batch), never research. What it lacks names the planned files
-// that are here and were not read.
-// a run probe also names what it ran (its command): one that runs a file the session read rests on that reading
+// (`receipts.read`, steps/here); a tool's answer is a pointer (steps/batch), never research. What it lacks names the planned files that are
+// here and were not read. a run probe also names what it ran (its command): one that runs a file the session read rests on that reading
 const citedFiles = (r) => `${r.source || ''} ${r.tool === 'run' ? r.asked : ''}`.split(/[,;\s]+/).map((s) => stepPath(s).replace(/^\.\//, ''))
   .filter(Boolean);
 const readResearch = (v) => v.research.filter((r) => citedFiles(r).some((file) => v.receipts.read.includes(file)));
@@ -110,7 +110,7 @@ const unmet = (view, level, danger) => levelRows(level).filter((row) => !HOLDS[r
 // of another plan's); not a question that names it as what it asks the person to replace (`supersedes`), nor the question it answers
 // (sent again), and it must stand
 const settledBy = (view, decisions, q) => decisions.filter((d) => d.plan !== view.id || d.answers !== q.q)
-  .find((d) => holdsAlone(d) && isTheirs(d) && !asList(q.supersedes).includes(d.ref)
+  .find((d) => holdsAlone(d) && locksKey(d) && !asList(q.supersedes).includes(d.ref)
   && ((d.key === q.decides && (!d.files.length || !scopeOf(view).length || anyOverlap(d.files, scopeOf(view))))
     || (d.plan !== view.id && [d.ref, refOf('decision', d.key)].some((name) => mentions(q.text, name)))));
 

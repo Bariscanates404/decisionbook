@@ -55,10 +55,10 @@ test('words copied from an issue are read through gh only on the host the clone\
   // a stand-in gh, first on PATH: it keeps the words and the token it was handed, and answers as the host named would
   const bin = tmp('whose-gh-');
   const calls = path.join(bin, 'calls');
-  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$* $GH_ENTERPRISE_TOKEN" >> "${calls}"\n`
+  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$* $GH_ENTERPRISE_TOKEN $GITHUB_ENTERPRISE_TOKEN" >> "${calls}"\n`
     + 'printf \'{"body":"Lee: cap it at 999 rows.","html_url":"https://%s/shop/web/issues/1"}\' "$3"\n', { mode: 0o755 });
   const env = { HOME: knownIn(repo, tmp('whose-home-'), 'Mark'), CLAUDE_CODE_SESSION_ID: 's1', PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-    GH_ENTERPRISE_TOKEN: 'a-token', GH_HOST: 'elsewhere.invalid' };
+    GH_ENTERPRISE_TOKEN: 'a-token', GITHUB_ENTERPRISE_TOKEN: 'b-token', GH_HOST: 'elsewhere.invalid' };
   const ai = (args, input) => run(world.bin, [...args, '--target', repo], { input, env, ai: true });
   const made = ai(['decisionbook', 'new'], JSON.stringify({ title: 'CSV export', why: 'people need the rows offline', level: 'micro', records: DRAFT }));
   assert.equal(made.code, 0, made.err);
@@ -71,10 +71,10 @@ test('words copied from an issue are read through gh only on the host the clone\
   }
   const own = copied('tracker.invalid');
   assert.equal(own.code, 0, own.err);
-  // the enterprise token stays with the person: their GH_HOST names another host, so the gh the product starts is handed none
-  assert.equal(fs.readFileSync(calls, 'utf8'), 'api --hostname tracker.invalid repos/shop/web/issues/1 \n', 'one call, to the clone\'s own tracker, with no token');
-  env.GH_HOST = 'tracker.invalid'; // the person named the clone's host themself: their token for it goes with the read
+  // the enterprise tokens stay with the person: their GH_HOST names another host, so the gh the product starts is handed neither
+  assert.equal(fs.readFileSync(calls, 'utf8'), 'api --hostname tracker.invalid repos/shop/web/issues/1  \n', 'one call, to the clone\'s own tracker, with no token');
+  env.GH_HOST = 'tracker.invalid'; // the person named the clone's host themself: their tokens for it, by either name, go with the read
   assert.equal(copied('tracker.invalid', 'export.cap-again').code, 0);
-  assert.equal(fs.readFileSync(calls, 'utf8').split('\n')[1], 'api --hostname tracker.invalid repos/shop/web/issues/1 a-token');
+  assert.equal(fs.readFileSync(calls, 'utf8').split('\n')[1], 'api --hostname tracker.invalid repos/shop/web/issues/1 a-token b-token');
 });
 

@@ -17,6 +17,11 @@ const hasConfig = (repo) => fs.existsSync(path.join(repo, CONFIG));
 const ASKED = /protect your source files\?/;
 const setupIn = (world, repo, input, env = TTY) => run(world.bin, ['setup', '--target', repo], { input, env });
 
+test('an answer that is none of the three is asked again; the answer then given holds', () => {
+  const repo = makeRepo({ 'src/a.js': 'x\n' }); const res = setupIn(makeWorld(), repo, 'yes\n3\n');
+  assert.deepEqual([res.code, res.err.split('answer 1, 2 or 3').length - 1, configOf(repo).answer.answer], [0, 2, 'none'], res.err);
+});
+
 test('a person in a terminal answers automatic: the tracked source folders are protected and an Edit with no plan is denied', () => {
   const world = makeWorld();
   const repo = makeRepo({ 'src/a.js': 'x\n', 'test/a.test.js': 'y\n', 'server/logger.ts': 'export {}\n' });
@@ -89,8 +94,7 @@ test('without a terminal setup prints the question for the AI to put to the pers
   assert.deepEqual(configOf(repo).protect, ['lib/**', 'src/**']);
   assert.match(source.out, /^protected paths: lib\/\*\*, src\/\*\*$/m);
   const asked = run(world.bin, ['protect', '--none', '--target', repo], { ai: true });
-  assert.deepEqual([asked.code, /person-only: protect \(found: the AI, no-terminal\)/.test(asked.err)], [1, true],
-    'an AI\'s shell has no terminal');
+  assert.deepEqual([asked.code, /person-only: protect \(found: the AI, no-terminal\)/.test(asked.err)], [1, true], 'an AI\'s shell has no terminal');
   assert.deepEqual(configOf(repo).protect, ['lib/**', 'src/**'], 'refused: nothing written');
   const plainYes = run(world.bin, ['protect', '--none', '--target', repo], { input: 'y\n', env: TTY });
   assert.match(plainYes.err, /atlasbound: protect-person: lib\/\*\*, src\/\*\*: the phrase was not typed as shown, so nothing changed/);
@@ -98,8 +102,7 @@ test('without a terminal setup prints the question for the AI to put to the pers
   const typed = run(world.bin, ['protect', '--none', '--target', repo], { input: 'protect none\n', env: TTY });
   assert.equal(typed.code, 0, typed.err);
   assert.equal(typed.err, 'this takes protection away from lib/**, src/**: an AI session may then edit them with no plan\ntype: protect none\n> ');
-  assert.deepEqual([configOf(repo).protect, configOf(repo).answer.door], [[], 'protect-terminal'],
-    'not now, later, takes the protection off when the person types the phrase that names it');
+  assert.deepEqual([configOf(repo).protect, configOf(repo).answer.door], [[], 'protect-terminal'], 'not now, later, takes the protection off when the person types the phrase that names it');
   assert.doesNotMatch(run(world.bin, ['setup', '--target', repo]).out, ASKED);
 });
 
@@ -111,8 +114,7 @@ test('doctor and the session start say the DecisionBook gate protects nothing an
   assert.match(line, /^protected paths: none, as a person answered, so the DecisionBook gate protects nothing here; atlasbound protect changes it$/);
   const said = JSON.parse(fire(repo, portOf(repo, 'SessionStart', 'startup'), { session_id: 's1', cwd: repo, hook_event_name: 'SessionStart',
     source: 'startup' }).out);
-  assert.match(said.hookSpecificOutput.additionalContext,
-    /^protected paths: none, as a person answered, so the DecisionBook gate protects nothing here; atlasbound protect changes it$/m);
+  assert.match(said.hookSpecificOutput.additionalContext, /^protected paths: none, as a person answered, so the DecisionBook gate protects nothing here; atlasbound protect changes it$/m);
 });
 
 const LANGUAGES = [

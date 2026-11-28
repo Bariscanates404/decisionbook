@@ -31,7 +31,7 @@ test('atlasbound --help: USAGE and first steps on top, the person\'s own named, 
   assert.match(said, /^ {2}\$ atlasbound setup$/m);
   const flags = said.split('\nFLAGS\n')[1].split('\n\n')[0].split('\n').map((line) => line.trim().split(/ {2,}/)[0]);
   assert.deepEqual(flags, ['-h, --help', '-V, --version', '--target <dir>', '--json', '--all'], 'the flags a refusal names with no command');
-  const all = run(helpWorld().bin, ['help', '--all']).out;
+  const [all] = [...new Set(said.match(/atlasbound (help )?--all\b/gu))].map((line) => run(helpWorld().bin, line.split(' ').slice(1))).map((r) => (assert.equal(r.code, 0, 'help --all, as the help prints it, runs'), r.out));
   for (const row of table.filter((r) => r.by === 'person')) {
     assert.match(all, new RegExp(`atlasbound ${row.words.join(' ')} [^]*?\\((--none: )?you only\\)`), row.words.join(' '));
   }
@@ -92,8 +92,7 @@ test('a package\'s debug command takes no word and related needs a path or words
       + ' of this verb have the wrong shape)', `  usage: atlasbound ${verb.join(' ')} [flags]`]], res.err);
   }
   const bare = ab('decisionbook', 'related');
-  assert.deepEqual([bare.code, bare.err.split('\n').slice(0, 2)], [2, ['atlasbound: args-invalid: decisionbook related takes a path or words (the'
-    + ' arguments of this verb have the wrong shape)', '  usage: atlasbound decisionbook related <path|words> [flags]']], bare.err);
+  assert.deepEqual([bare.code, bare.err.split('\n').slice(0, 2)], [2, ['atlasbound: args-invalid: decisionbook related takes a path or words (the' + ' arguments of this verb have the wrong shape)', '  usage: atlasbound decisionbook related <path|words> [flags]']], bare.err);
 });
 
 test('a draft that does not read says where it broke and the usage of its verb; the draft stays to be fixed', () => {
@@ -101,19 +100,18 @@ test('a draft that does not read says where it broke and the usage of its verb; 
   writeFiles(repo, { '.atlasbound/drafts/new.json': '{"title": }' });
   const broken = run(helpWorld().bin, ['decisionbook', 'new', '--file', path.join(repo, '.atlasbound/drafts/new.json'), '--target', repo]);
   assert.equal(broken.code, 1, broken.err);
-  assert.match(broken.err, /^atlasbound: record-invalid: SyntaxError\n {2}the JSON breaks at line 1, column 11\n {2}usage: atlasbound decisionbook new --file <draft> \| <record> \[flags\]$/m);
+  assert.match(broken.err, /^atlasbound: record-invalid: not valid JSON\n {2}the JSON breaks at line 1, column 11\n {2}usage: atlasbound decisionbook new --file <draft> \| <record> \[flags\]$/m);
   assert.ok(fs.existsSync(path.join(repo, '.atlasbound/drafts/new.json')), 'kept, to fix with the Edit tool');
 });
 
 test('with --json a refusal is one JSON object on stdout: code, message, next; a broken JSON word says where, and its usage', () => {
   const world = helpWorld();
   const typo = run(world.bin, ['frobnicate', '--json']);
-  assert.deepEqual([typo.code, JSON.parse(typo.out)], [2, { error: { code: 'verb-unknown', message: 'frobnicate (no such verb)',
-    next: ['atlasbound help lists every command'] } }]);
+  assert.deepEqual([typo.code, JSON.parse(typo.out)], [2, { error: { code: 'verb-unknown', message: 'frobnicate (no such verb)', next: ['atlasbound help lists every command'] } }]);
   assert.match(typo.err, /^atlasbound: verb-unknown: frobnicate/, 'stderr still says it to a person');
   const repo = makeRepo();
   const broken = run(world.bin, ['decisionbook', 'new', '{"title": }', '--target', repo]);
-  assert.match(broken.err, /^atlasbound: record-invalid: SyntaxError\n {2}the JSON breaks at line 1, column 11\n {2}usage: atlasbound decisionbook new /);
+  assert.match(broken.err, /^atlasbound: record-invalid: not valid JSON\n {2}the JSON breaks at line 1, column 11\n {2}usage: atlasbound decisionbook new /);
   const none = JSON.parse(run(world.bin, ['handoff', 'keep', '--json', '--target', repo], { input: '  ', env: { CLAUDE_CODE_SESSION_ID: 's1' } }).out);
   assert.deepEqual(none.error.next, ['no JSON was given', 'usage: atlasbound handoff keep --file <draft> [flags]',
     'atlasbound handoff keep --help says what it takes', 'a reply: {"now":"<text>","next":["<text>"],"kept":["<text>"],"drop":[{"k":1,"why":"<text>"}]}']);

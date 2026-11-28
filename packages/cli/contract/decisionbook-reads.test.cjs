@@ -127,7 +127,7 @@ test('status and the bare decisionbook verb name a plan file that does not read,
   const file = path.join(given.repo, '.decisionbook', `${FORMAT}.jsonl`);
   const whole = fs.readFileSync(file, 'utf8');
   fs.writeFileSync(file, `${whole}{"t":"note","text":"cut\n`); // a line cut short, as a stopped write or a hand edit leaves it
-  assert.match(ab('status').out, new RegExp(`^ {2}decisionbook: refused \\.decisionbook/${FORMAT}\\.jsonl line 4 \\(record-invalid\\)$`, 'm'));
+  assert.match(ab('status').out, new RegExp(`^ {2}decisionbook: refused \\.decisionbook/${FORMAT}\\.jsonl line 4 \\(record-invalid\\): repair it: not a record this version knows$`, 'm'));
   assert.ok(ab('decisionbook').out.includes(`a record could not be read: .decisionbook/${FORMAT}.jsonl:4 (record-invalid); what it holds is unknown`));
   fs.writeFileSync(file, whole);
   for (const said of [ab('status').out, ab('decisionbook').out]) assert.doesNotMatch(said, /refused|could not be read/);

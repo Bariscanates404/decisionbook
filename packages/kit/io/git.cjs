@@ -12,8 +12,8 @@ const RS = '\u001e';
 const US = '\u001f';
 const LINK_MODE = '120000';
 const CAP_BYTES = 256 * 1024 * 1024; // the listing's own limit: about 2.4 M files of 60-byte paths; past it is `git-failed`
-// A planted promisor must not make a read dial: no lazy fetch, and for a git too old for that word, no transport (beats protocol.*).
-const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' });
+// No read dials a planted promisor (no lazy fetch; no transport for an older git) or takes the index lock a SIGKILL would strand.
+const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_OPTIONAL_LOCKS: '0' });
 const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false'];
 const FILTER_KEY = /^filter\.(.*)\.[^.]+$/;
 const LIST_CONFIG = ['config', '--name-only', '-z', '--list']; // this verb fires nothing (measured verb by verb)
@@ -91,15 +91,13 @@ async function sharedOf(git, base, branch) {
 const quads = (f) => Array.from({ length: Math.floor(f.length / 4) }, (_, i) => f.slice(i * 4, i * 4 + 4));
 const looseOf = (text) => quads(text.split(NUL)).filter(([, , p]) => !p || p.startsWith('!')).map(([source, at, p, key]) => ({ key, by: p ? `${source}:${at} ${p}` : null }));
 
-const gitFailed = (verb, res) => fail('git-failed', `${verb}: ${res.error || res.killedBy || res.code}`);
+const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || res.killedBy || res.code, res.signal].filter(Boolean).join(' '));
 
 // createGit ({ proc, root, env }) rows: lsFiles { key, refused?, disk, mode, link }; statusZ { xy, key, refused?, disk, from? }; commits {
 // sha, subject, body, files }; shared { sha, ref }; tracked git's paths; unignored { key, by }; head, branch, origin, author one line or
 // null; blame { sha, subject, author, mail } per line of a tracked file as the work tree holds it (`line`: that line only), none before a
 // first commit; me, who this clone commits as, { name, mail } read as blame names an author (`author.*` before `user.*`, through the
-// mailmap), each null where git holds none; filesOf, the files one commit changed; under, whether a commit is HEAD or under it;
-// amendable, whether HEAD's commit may still be rewritten: it was committed in this checkout (the reflog's last move of HEAD is a
-// commit) and no branch but HEAD's own, no remote branch and no tag holds it.
+// mailmap), each null where git holds none; filesOf, the files one commit changed; under, whether a commit is HEAD or under it.
 function createGit({ proc, root, env = {} }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
   let closed = null; // once per port: the config a run reads does not change under it
@@ -136,8 +134,6 @@ function createGit({ proc, root, env = {} }) {
     branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
     filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])),
     under: async (rev) => (await resolves(rev)) && (await line(['merge-base', '--is-ancestor', rev, 'HEAD'])) !== null,
-    amendable: async () => /^commit\b/.test((await line(['reflog', '-1', '--format=%gs', 'HEAD'])) ?? '') // `%(HEAD)`: `*` on HEAD's branch
-      && !/^ $/m.test(await git(['for-each-ref', '--contains', 'HEAD', '--format=%(HEAD)', 'refs/heads', 'refs/remotes', 'refs/tags'])),
     author: async (key) => ((await head()) && (await line(['log', '-1', '--format=%an', '--', key]))) || null,
     me: async () => {
       const said = async (field) => (await line(['config', `author.${field}`])) || (await line(['config', `user.${field}`]));

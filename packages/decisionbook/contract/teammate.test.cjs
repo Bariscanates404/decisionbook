@@ -128,7 +128,9 @@ test('a plan made READY with no decision of the person says so once; a value the
   const fix = (title, records) => verbs.create(io, { rest: [wire({ title, level: 'micro', records: [{ ...planned, to: `file:src/${title}.js` }, ...records] })] });
   const note = 'note: this plan holds no decision of the person. Where their message set a value';
   const [bare, stated] = [await fix('yazim', []), await fix('ucret', [feeOf('100 TL', { said: 'Kargo ücreti 100 TL olsun.' })])];
-  assert.deepEqual(stated.out.theirs, [{ key: 'kargo.ucreti', by: 'Amy', said: 'Kargo ücreti 100 TL olsun.' }], 'their words, in a small fix, with no question asked');
+  assert.deepEqual(stated.out.theirs, [{ key: 'kargo.ucreti', by: 'Amy', said: 'Kargo ücreti 100 TL olsun.', stated: true }],
+    'their words, in a small fix, with no question asked: stated, until their yes');
+  assert.match(stated.text, /"Kargo ücreti 100 TL olsun\."; stated in the task message, not yet confirmed: it is in the list the person sees before their yes$/m);
   await hears(io, 'Onaylıyorum.');
   const yes = { t: 'confirm', by: '', said: 'Onaylıyorum.' };
   const [statedReady, bareReady] = [await added(io, stated.out.id, yes), await added(io, bare.out.id, yes)];

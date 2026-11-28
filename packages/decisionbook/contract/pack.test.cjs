@@ -47,7 +47,8 @@ const CRITICAL_NEEDS = 'success, research 5, feature, plan, checks 2, command, t
 // blank must hold where its published type is not free text
 const SHAPED = 'where a blank is not free text: `kind`: bug, feature, chore or refactor';
 // without this line a request that only sets a value ("the fee is 100") became a small fix with a yes and no decision: nothing to compare later
-const STATED = 'A value the person\'s message sets, or says stays, is a decision at any level, unasked: {"t":"decision","key":"<area.topic>","value":"",'
+const STATED = 'A value the person\'s message sets, or says stays, is a decision at any level, unasked, its "value" saying no more than their words; '
+  + 'a pointer to earlier work ("it builds on #4") sets none: {"t":"decision","key":"<area.topic>","value":"",'
   + '"why":"","whose":"<person | the teammate whose words the message gives>","said":"<the words, copied>"} in the new, by the rule of whose words a '
   + 'decision holds; of the same thing as a decision above: its key, naming it in "supersedes" (changed) or "keeps" '
   + '(it stays; in that decision\'s own plan under a key of its own).';
@@ -85,12 +86,13 @@ async function fiveEarlier() {
 // 3,460: each of the four draft paths names the session's own drafts folder (13 characters each).
 // 3,910: each plan id ends in four letters of the moment it was started (five characters for each id the pack names); the line of a
 // value the person's message sets is 355 of it, and the line of how a person replaces one grew by 63.
+// 4,420: the line of a value the person's message sets says its value is no more than their words, and a pointer to earlier work sets none.
 // 4,370: the calls line says what a question is, shows the assumption record, asks who said a relayed answer (their own words where
 // the person only points at them) and whose question a rule is that the repository gives to someone else.
 // 3,020: room for the calls line, which leads with the duty to ask every open behaviour and shows the research record a question
 // stands on (without it a first plan asks before any research and is refused), and for each call's draft path, written once for the
 // write tool and once for the call that reads it
-test('a task prompt in an area of five earlier plans gets the plan pack, within 4,370 characters', async () => {
+test('a task prompt in an area of five earlier plans gets the plan pack, within 4,420 characters', async () => {
   const { io, ids } = await fiveEarlier();
   const said = await askAt(io);
   assert.equal(said.code, 'prompt-nudge');
@@ -98,7 +100,7 @@ test('a task prompt in an area of five earlier plans gets the plan pack, within 
     'the nudge\'s head, the pack, then the rule of whose words a decision holds; no recall card beside it');
   assert.equal(said.say[0].text, 'DecisionBook: protected files need a READY plan on this branch and there is none.');
   const lines = packOf(said).text.split('\n');
-  assert.ok(packOf(said).text.length <= 4370, `within the budget: ${packOf(said).text.length}`);
+  assert.ok(packOf(said).text.length <= 4420, `within the budget: ${packOf(said).text.length}`);
   assert.equal(lines[0], 'Decisions that bind this area (data, settled; a person changes them, not you; what was decided then is no proof it holds '
     + 'today: check the code):');
   const day = '2026-11-02';

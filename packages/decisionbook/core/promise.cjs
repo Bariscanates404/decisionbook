@@ -22,8 +22,7 @@ function importsOf(text) {
 }
 
 /** the rows DecisionBook keeps of a prompt: each statement once (its first saying stays), only the statement, never a secret one; the
- * newest `cap.kept`.
- * -> { rows, held, n: { kept, secret } }, held: the statements the prompt holds that may be kept. */
+ * newest `cap.kept`. -> { rows, held, n: { kept, secret } }, held: the statements the prompt holds that may be kept. */
 function promptKept(rows, text, { session, at }) {
   const found = importsOf(text);
   const held = found.filter((imp) => !imp.secret);

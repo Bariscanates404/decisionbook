@@ -15,6 +15,8 @@ flowchart TD
   T -->|no| R[verb-unknown, flag-unknown or a word it takes none of: exit 2, its usage line and the nearest verb, nothing composed]
   T -->|yes| C{a git repository, not a home or temp root, not the product?}
   C -->|no| N[not-a-repo, root-unsafe or target-is-product, nothing written]
+  C -->|no repository, and the row runs anywhere| A[the per-user verb with no repository: root null, nothing written but the user's home record]
+  A --> P
   C -->|yes| P{the package that owns the verb is installed and loads?}
   P -->|no| M[package-not-installed or package-broken]
   P -->|yes| V[the package's verb with its own io: one trace record, its text or --json]

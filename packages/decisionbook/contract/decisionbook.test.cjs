@@ -222,7 +222,7 @@ test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a
   assert.deepEqual([res.out.files, res.out.unplanned], [['lib/x.py', 'src/report/export.js', 'test/export.test.js'], 1],
     'a commit that names the plan is its work whole; one owned by a planned file gives its planned files and tests, CLAUDE.md is a number');
   assert.deepEqual(res.out.tests, ['test/export.test.js']);
-  assert.match(res.text, new RegExp(`1 files outside the plan not linked; the work is committed and its last commit cannot take this record in, so the record is one more commit: git add \\.decisionbook/${id}\\.jsonl, then git commit -m "DecisionBook: close ${id}" \\.decisionbook/${id}\\.jsonl`));
+  assert.match(res.text, new RegExp(`1 files outside the plan not linked; the work is committed; the plan record is one more commit: git add \\.decisionbook/${id}\\.jsonl, then git commit -m "DecisionBook: close ${id}" \\.decisionbook/${id}\\.jsonl`));
   assert.deepEqual((await verbs.show(io, { rest: ['file:src/report/export.js'] })).out.links.map((l) => [l.from, l.rel, l.to]),
     [['file:src/report/export.js', 'planned-in', `plan:${id}`], ['file:src/report/export.js', 'changed-in', `plan:${id}`]]);
   assert.deepEqual((await verbs.show(io, { rest: ['file:CLAUDE.md'] })).out.links, [], 'a file outside the plan is no link of it');
@@ -242,7 +242,7 @@ test('close with no own commit says nothing to record yet and records nothing; a
   io.state.commits = [{ after: 'h0', sha: 'c2', subject: 'wip', body: `DecisionBook: ${id}`, files: ['lib/x.py'] }, ...io.state.commits];
   io.state.head = 'c2';
   assert.deepEqual((await verbs.close(io, { rest: [id] })).text, `${id} closed: 1 own commit, 1 file, 0 tests; 1 other commit not attributed; `
-    + `the work is committed and its last commit cannot take this record in, so the record is one more commit: git add .decisionbook/${id}.jsonl, then git commit -m "DecisionBook: close ${id}" .decisionbook/${id}.jsonl\n`);
+    + `the work is committed; the plan record is one more commit: git add .decisionbook/${id}.jsonl, then git commit -m "DecisionBook: close ${id}" .decisionbook/${id}.jsonl\n`);
   assert.equal((await verbs.show(io, { rest: [id] })).out.state, 'closed');
 });
 

@@ -3,8 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // debug inject's driver: a scripted session through THE hook port's answer, on a copy of this repository in a scratch folder with a scratch
-// home, so nothing a handler writes (plans, promises, handoff drafts, receipts, the said record) lands here; the
-// copy goes unless --keep.
+// home, so nothing a handler writes (plans, promises, handoff drafts, receipts, the said record) lands here; the copy goes unless --keep.
 const { PassThrough } = require('node:stream');
 const { errors: { fail }, paths, host: { mcpToolOf }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');

@@ -18,15 +18,15 @@ const nameRefused = (name) => (!cleaned(name) && 'person-name-empty') || (isAiNa
 /** A kept row as a line says it (`words`: the line's, with name, day and from). */
 const nameLine = (words, row) => filled(words, { name: row.name, day: dayOf(row.at), from: FROM[row.from] ?? row.from });
 
-/** The name kept for `root` in the person's `home` -> { name, from, at } | null where none is kept (or no home is there). */
+/** The name kept for `root` in the person's `home` -> { name, from, at } | null where none is kept (or no home or repository is there). */
 function keptPerson(home, root) {
-  const row = Object(validate.jsonOrNull((home && home.readText(hereKey(root, 'cli', KEPT))) || ''));
+  const row = Object(validate.jsonOrNull((home && root && home.readText(hereKey(root, 'cli', KEPT))) || ''));
   return typeof row.name === 'string' && cleaned(row.name) ? { name: row.name, from: row.from, at: row.at } : null;
 }
 
 /** Keeps `name` as the person's here (`from`: git or person) -> the kept row; a name that is none is refused. */
 function keepPerson(io, name, from) {
-  const code = nameRefused(name) ?? (io.home ? null : 'person-no-home');
+  const code = nameRefused(name) ?? (io.home ? null : 'person-no-home') ?? (io.root ? null : 'not-a-repo');
   if (code) throw fail(code, shortOf(code));
   const row = { name: cleaned(name), from, at: io.clock.now() };
   io.home.writeAtomic(hereKey(io.root, 'cli', KEPT), `${JSON.stringify(row)}\n`);

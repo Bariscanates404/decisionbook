@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. `debug decisionbook` as a person reads it: every plan on the branch with why it is or is not READY and whether
-// a yes may be recorded, the plan files refused, what the session read and was told, the promises kept, and where the
-// person's statements are.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS } = require('../../contracts/codes.cjs');
+// PURE. `debug decisionbook` as a person reads it: every plan on the branch with why it is or is not READY and whether a yes may be
+// recorded, the plan files refused, what the session read and was told, the promises kept, and where the person's statements are.
+const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
+const { WORDS, shortOf } = require('../../contracts/codes.cjs');
 const { DIR } = require('../../contracts/shapes.cjs');
 const { amendedText, levelLine } = require('./records.cjs');
 
@@ -46,10 +45,10 @@ function debugText(out) {
 }
 
 /** The doctor's one line: how many plans read, or which files were refused, with what an unfinished merge left (`merging`: its lines). */
-function doctorText(web, merging) {
-  const torn = tornLines(web).map((r) => `${DIR}/${r.id}.jsonl line ${r.line} (${r.code})`);
-  if (!web.refused.length && !torn.length) return `${web.views.length} plans here`;
-  return `refused ${[...web.refused.map((r) => `${r.id} (${r.code})`), ...torn, ...merging].join(', ')}`;
+function doctorText(web, merging) { // each file or line that does not read, with what to do
+  const torn = tornLines(web).map((r) => ({ id: `${DIR}/${r.id}.jsonl line ${r.line}`, code: r.code }));
+  if (!web.refused.length && !torn.length) return `${counted(web.views.length, 'plan')} here`;
+  return `refused ${[...web.refused, ...torn].map((r) => `${r.id} (${r.code}): repair it: ${shortOf(r.code)}`).concat(merging).join('; ')}`;
 }
 /** Each line a plan's file holds that does not read: its plan, line and code; the plan reads without it. */
 const tornLines = (web) => web.views.flatMap((v) => v.refused.map((r) => ({ id: v.id, ...r })));

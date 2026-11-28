@@ -89,7 +89,7 @@ test('a protect policy that cannot be read makes every write the person\'s, and 
       const said = await handlers.preEdit(asMode(editEvent(file), mode), io);
       assert.deepEqual(ruling(said), [verdict, 'policy-unreadable'], `${file} in ${mode}`);
       assert.match(said.reason, new RegExp(`^DecisionBook gate: policy-unreadable: ${file.replace(/\./g,
-        '\\.')}: the protect policy in \\.decisionbook/config\\.json cannot be read, so every write asks the person until it is repaired \\(policy-unreadable: SyntaxError\\)`));
+        '\\.')}: the protect policy in \\.decisionbook/config\\.json cannot be read, so every write asks the person until it is repaired \\(policy-unreadable: not valid JSON\\)`));
       if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person what you want and why/);
     }
   }
@@ -98,7 +98,7 @@ test('a protect policy that cannot be read makes every write the person\'s, and 
   assert.match(textOf(started),
     /^Tell the person: what DecisionBook protects here changed since the last session: no longer protected: src\/\*\*; the config cannot be read, so every write asks the person until it is repaired\.$/m);
   assert.match(textOf(started),
-    /^Tell the person: the protect policy in \.decisionbook\/config\.json cannot be read, so every write asks the person until it is repaired \(policy-unreadable: SyntaxError\)\.$/m);
+    /^Tell the person: the protect policy in \.decisionbook\/config\.json cannot be read, so every write asks the person until it is repaired \(policy-unreadable: not valid JSON\)\.$/m);
   for (const verb of ['find', 'resume']) { // the readers keep answering and name the config they could not read
     assert.deepEqual((await decisionbook.verbs[verb](io, { rest: ['x'] })).out.refused, [{ id: CONFIG, code: 'policy-unreadable' }], `${verb}: names the unreadable config`);
   }

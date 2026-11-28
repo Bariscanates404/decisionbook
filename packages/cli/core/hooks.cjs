@@ -103,8 +103,7 @@ function lostAsk(event, payload, lost, past) {
 const STOP_HELD = WORDS.hooks.stopHeld;
 
 /** Allow is never passed on (it would skip the host's permission prompt); the one door into the agent's context, so no secret shape leaves
- * it.
- * `plain`: lines for the person that are no verdict and no failure (a row of a module that is off). */
+ * it. `plain`: lines for the person that are no verdict and no failure (a row of a module that is off). */
 function replyOf(event, merged, notes, plain) {
   const rule = Object.hasOwn(EVENTS, event) ? EVENTS[event] : null;
   const text = scrub(merged.texts.join('\n'));

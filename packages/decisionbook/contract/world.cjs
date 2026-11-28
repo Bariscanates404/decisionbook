@@ -34,7 +34,7 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   const state = { branch, head, commits, tracked, changed };
   const git = { branch: async () => state.branch, head: async () => state.head, origin: async () => origin,
     commits: async (base) => state.commits.filter((c) => !base || c.after === base), shared: async () => [], // no other branch
-    under: async () => true, filesOf: async (sha) => state.commits.find((c) => c.sha === sha)?.files ?? [], amendable: async () => state.amendable === true, // a HEAD another ref holds, unless a test says no
+    under: async () => true, filesOf: async (sha) => state.commits.find((c) => c.sha === sha)?.files ?? [],
     lsFiles: async () => state.tracked.map((key) => ({ key, disk: key })),
       tracked: async (keys) => state.tracked.filter((key) => keys.some((k) => key.startsWith(k))),
     author: async (key) => authors[key] || null, statusZ: async () => state.changed.map((key) => ({ xy: ' M', key, disk: key })),

@@ -6,8 +6,7 @@
 // this terminal (`on`); a verb's own question is its grave act's typed phrase, which the cli asks through it (steps/person).
 const readline = require('node:readline');
 
-/** The question goes to stderr so --json stays one document. `person()`: whether a person sits at this terminal (the root's actor),
- * asked once. */
+/** Questions go to stderr (--json stays one document); `person()`: whether a person is at this terminal (the root's actor), asked once. */
 function createTerminal({ in: input, err, person }) {
   let lines = null;
   let seated = null;

@@ -29,13 +29,21 @@ function yesCovers({ actor, rows, view, danger, risk }) {
   return unseen.length ? { refused: yesUnseen(unseen) } : { amended };
 }
 
+/** The plan's `rows` the person had not seen when they typed at `at`: those written after the session's last turn before it ended (a
+ * `turn` row of its `here` rows, kept by the Stop hook), so no message of the session showed them; no turn on record: none. */
+function unshownAt(rows, here, at) {
+  const ended = here.filter((row) => row.t === 'turn' && !isAfter(row.at, at)).at(-1)?.at;
+  return ended ? rows.filter((row) => isAfter(row.at, ended) && !isAfter(row.at, at)) : [];
+}
+
 /** Whether the person's answers are their yes: every blocking question has their answer, none keeps an old decision (a keep is no
- * yes), and `added` (this write's records in words after the plan's `new`) brought one; else their yes in words. -> words | null */
+ * yes), and `added` (this write's records in words after `new`) brought one in their own words, never relayed; else their yes in words. */
 function answersAreYes(view, added) {
   if (!allAnswered(view) || answersKeep(view)) return null;
-  const brought = added.filter((r) => r.t === 'decision' && personSigned(r) && view.questions.some((q) => q.blocking && q.q === r.answers));
+  const brought = added.filter((r) => r.t === 'decision' && personSigned(r) && !r.saidBy
+    && view.questions.some((q) => q.blocking && q.q === r.answers));
   const theirs = brought.map((r) => r.said).filter(Boolean);
   return brought.length ? wordCut([...new Set(theirs)].join(' '), HEARD.said) : null;
 }
 
-module.exports = { yesCovers, answersAreYes, NOT_ASKED };
+module.exports = { yesCovers, answersAreYes, unshownAt, NOT_ASKED };

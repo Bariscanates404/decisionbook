@@ -101,6 +101,16 @@ test('[I-19] real forks reach READY: research citing a real line, or one asked f
   assert.deepEqual(await unmetOf(io, critical), ['ready-answers'], 'the floor per level stays: critical work needs five');
 });
 
+test('[I-19] a question parked with someone else holds no plan back, and the answers row says so to the AI', async () => {
+  const io = pinsWorld();
+  const parked = { ...askFork('Q1', 'pins.unset', 'Unset: keep 5 or no limit?'), blocking: false, to: 'Emma (BA)', source: 'the issue: "the limits are hers"' };
+  const waiting = await pinPlanned(io, [parked]);
+  assert.match((await verbs.ready(io, { rest: [waiting] })).text, /\n {2}ready-answers: [^\n]*A question parked with someone else \("to"\) never holds the plan back: it counts as a fork once a human answers it, and nothing waits for it before then;/u);
+  const noFork = (file) => ({ t: 'item', kind: 'no-fork', file, text: `read ${file}: the limit is one constant, nothing in it is a person's choice` });
+  const spoken = await pinPlanned(io, [parked, noFork('app/validators/pin_limit_validator.rb'), noFork('spec/validators/pin_spec.rb')], { title: 'Pin cap' });
+  assert.equal((await verbs.ready(io, { rest: [spoken] })).out.code, 'plan-ready', 'no-fork items, Q1 unanswered: READY, as the text says');
+});
+
 test('[I-20] the fan-out signal counts only consumers outside the plan\'s own plan', async () => {
   const io = pinsWorld();
   const consumerItems = (paths) => paths.map((text) => ({ t: 'item', kind: 'consumer', text }));

@@ -25,8 +25,7 @@ function recordedLine(o) {
   return `${o.id}: ${what}`;
 }
 
-/** The issue a new plan was linked to, then the earlier plans this write was linked to because the session read them and what such a
- * link is. */
+/** The issue a new plan was linked to, then the earlier plans this write linked as the session read them, and what such a link is. */
 function linkedLines(o) {
   const issues = (o.issues || []).map((l) => filled(WORDS.linkedIssue, { to: l.to, from: l.source }));
   return o.linked.length ? [...issues, ...o.linked.map((l) => `built-on ${l.id}: ${l.why}`), WORDS.linked] : issues;
@@ -41,12 +40,13 @@ const reuseLines = (o) => (o.existing.length ? [WORDS.reuse, ...o.existing.map(r
 
 /** Each decision recorded as a human's, with whose it is, the words stored and what it replaces or keeps: the AI sees in the same turn
  * whose words stand behind it. */
-const theirsLines = (o) => (o.theirs || []).map(({ key, said, replaces = [], keeps = [], ...whose }) => filled(WORDS.recordedTheirs, {
-  whose: whoseOf(whose), key: shown.key(key), said: shown.said(said), replaces: replaces.length ? `, replaces ${shown.replaces(replaces.join(', '))}` : '',
-  keeps: keeps.length ? `, keeps ${shown.keeps(keeps.join(', '))}` : '' }));
+const theirsLines = (o) => (o.theirs || []).map(({ key, said, replaces = [], keeps = [], stated, ...whose }) => filled(
+  WORDS.recordedTheirs, { whose: whoseOf(whose), key: shown.key(key), said: shown.said(said), replaces: replaces.length ? `, replaces ${shown.replaces(replaces.join(', '))}` : '',
+  keeps: keeps.length ? `, keeps ${shown.keeps(keeps.join(', '))}` : '', stated: stated ? `; ${WORDS.recordedStated}` : '' }));
 
 /** The reply of `new`, `add` and `ready`; a contract the write took on comes before what it recorded. */
 function writtenText(o) {
+  if (o.code === 'plan-close-done') return closedText(o); // `ready` on a closed plan
   const state = o.state || o; // `ready` answers the state alone
   const risen = hasRisen({ file: o.file, state }) ? [levelLine(state.level)] : [];
   const contracts = (o.contracts || []).map(planContractLine);
@@ -58,30 +58,27 @@ function writtenText(o) {
 
 // a word of a printed shell command: as it is where a shell reads it plainly, else in single quotes
 const shellWord = (word) => (/^[\w./:@%+=,-]+$/.test(word) ? word : `'${word.replaceAll('\'', '\'\\\'\'')}'`);
-// the subject of the one commit that carries the work and the plan: the closer's line of what shipped, else the plan's title,
-// then its issues as git hosts link them (one the
-// title names already is not said twice)
+// the subject of the work's commit: the closer's line of what shipped, else the plan's title, then its
+// issues as git hosts link them (one the title names already is not said twice)
 function commitSubject({ title, issues, subject = shown.title(title) }) { // the closer's own line is never cut
   const tags = issues.map((issue) => (/^\d/.test(issue) ? `#${issue}` : issue)).filter((tag) => !mentions(subject, tag));
   return `${subject}${tags.length ? ` (${tags.join(', ')})` : ''}`;
 }
 
-/** The one commit a close leaves to make: the riding work with the plan's file; the record into the work's last commit; or, where
- * that commit cannot take it in, the record alone. */
-function commitWay(o) {
-  const file = `${DIR}/${o.id}.jsonl`;
-  const [subject, ...files] = [commitSubject(o), ...(o.rides ?? []), file].map(shellWord);
-  if (o.into) return filled(WORDS.closeInto, { file, how: o.subject ? `-m ${subject}` : '--no-edit' });
-  if (!o.rides) return filled(WORDS.closeCommit, { id: o.id, file });
-  return filled(WORDS.closeRides, { files: files.join(' '), subject });
+/** The one commit a close leaves to make: the plan record alone, the work being committed. */
+const recordCommit = (id) => filled(WORDS.closeCommit, { id, file: `${DIR}/${id}.jsonl` });
+/** The commit of the plan's work not committed yet (`rides`), made before its close. */
+function workCommit(o) {
+  const [subject, ...files] = [commitSubject(o), ...o.rides].map(shellWord);
+  return filled(WORDS.workCommit, { files: files.join(' '), subject });
 }
 
 /** What `close` answers: what shipped, and the one commit left to make. */
 function closedText(o) {
-  if (o.code === 'plan-close-empty') return `${o.id}: ${shortOf(o.code)}`;
+  if (['plan-close-empty', 'plan-close-done'].includes(o.code)) return `${o.id}: ${shortOf(o.code)}`;
   const unplanned = o.unplanned ? `; ${filled(WORDS.closeUnplanned, { n: o.unplanned })}` : '';
   const other = counted(o.other, WORDS.otherUnit);
-  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit: commitWay(o) }), ...o.open].join('\n');
+  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit: recordCommit(o.id) }), ...o.open].join('\n');
 }
 
-module.exports = { writtenText, closedText, commitWay };
+module.exports = { writtenText, closedText, recordCommit, workCommit };

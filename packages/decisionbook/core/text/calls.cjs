@@ -38,8 +38,7 @@ function shapesLine(records) {
   return said.length ? filled(WORDS.fillShaped, { shapes: said.join('; ') }) : '';
 }
 
-/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, and the shapes its blanks
- * hold. */
+/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, and the shapes its blanks hold. */
 function nextAdd(view, danger, session) {
   const fill = skeletonOf(view, view.level.level, { rows: view.unmet.map((row) => row.id), danger });
   const records = [...fill.ai, ...fill.person];

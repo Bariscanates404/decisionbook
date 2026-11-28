@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn } = require('./support.cjs');
+const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
 const OTHER = 'app/y.rb';
@@ -73,12 +73,13 @@ test('each message while READY work is in the tree, or its close is not committe
   const edit = { tool_name: 'Edit', tool_input: { file_path: path.join(repo, FILE), old_string: 'X', new_string: 'Y' } };
   assert.deepEqual(hookDecisionOf(said('PreToolUse', edit)), {}, 'the session works under the plan');
   fs.writeFileSync(path.join(repo, FILE), 'class Y\nend\n');
-  const due = new RegExp(`DecisionBook: the work of plan ${id} is in the work tree and no close records it[^\\n]+run atlasbound decisionbook close ${id} first`);
+  const due = new RegExp(`DecisionBook: plan ${id} has work no close records[^\\n]+tell them to commit their work first[^\\n]+run atlasbound decisionbook close ${id} `);
   for (const prompt of ['Looks good to me. Wrap it up and tell me what to commit.', 'Thanks, and how long did the tests take?', 'ok']) {
-    assert.match(told(prompt), due, `work in the tree, no close: "${prompt}" is told to close first, each time`);
+    assert.match(told(prompt), due, `work in the tree, no close: "${prompt}" is told to commit, then close, each time`);
   }
+  git(repo, 'commit', '-qam', 'Poll option limit');
   assert.match(ab('decisionbook', 'close', id).out, / closed: /);
-  const waits = new RegExp(`DecisionBook: plan ${id} is closed and no commit holds its record yet[^\\n]+git add [^\\n]*${FILE}[^\\n]*git commit -m `);
+  const waits = new RegExp(`DecisionBook: plan ${id} is closed and no commit holds its record yet[^\\n]+git add \\.decisionbook/${id}\\.jsonl, then git commit -m "DecisionBook: close ${id}"`);
   for (const prompt of ['wrap it up, what do I commit?', 'One more thing before I commit: is the README fine?', 'ok']) {
     assert.match(told(prompt), waits, `closed, not committed: "${prompt}" is told the one commit, each time`);
   }

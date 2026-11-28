@@ -117,14 +117,12 @@ test('[I-21] the related verb of a file returns exactly the plans of its area, b
   async () => {
   const io = teamWorld();
   const res = await verbs.related(io, { rest: ['src/billing/retry.ts'] });
-  assert.deepEqual(cardRanks(res), [['retry-limit', 'file'], ['invoice-layout', 'near'], ['webhook-timeout', 'concern']],
-    'not legacy-csv (src/billing-old is another folder), export-rows (area reporting), the FAQ (no file), the banner, the port, nor the held draft');
+  assert.deepEqual(cardRanks(res), [['retry-limit', 'file'], ['invoice-layout', 'near'], ['webhook-timeout', 'concern']], 'not legacy-csv (src/billing-old is another folder), export-rows (area reporting), the FAQ (no file), the banner, the port, nor the held draft');
   assert.deepEqual(res.out.cards.map((c) => c.path), ['src/billing/retry.ts ← planned-in retry-limit',
     'src/billing/retry.ts → same folder src/billing/invoice.ts ← planned-in invoice-layout',
     'src/billing/retry.ts ← planned-in retry-limit → decides billing.retry-limit → area billing → billing.webhook-timeout']);
   const words = await verbs.related(io, { rest: ['billing', 'retry'] });
-  assert.deepEqual(cardRanks(words), [['retry-faq', 'words'], ['retry-limit', 'words']],
-    'both words, newer first; one word of two is no card; the held draft never');
+  assert.deepEqual(cardRanks(words), [['retry-faq', 'words'], ['retry-limit', 'words']], 'both words, newer first; one word of two is no card; the held draft never');
 });
 
 test('[I-6] decisionbook find returns every plan holding a word, the ones holding both first, and none holding neither', async () => {
@@ -146,8 +144,7 @@ test('decisionbook find holds a whole word or a declared tag, never a word insid
     { id: 'pasaport', title: 'Pasaport doğrulama', n: 5, plans: ['app/pasaport/check.go'] }, // inside a word of another language
   ].map((i) => [`.decisionbook/${i.id}.jsonl`, teamLog(i)])) });
   const hits = (await verbs.find(io, { rest: ['port'] })).out.hits;
-  assert.deepEqual(hits.map((h) => [h.id, h.matched]), [['tunnel', ['tags']], ['dev-port', ['title', 'links']]],
-    'newer first; the three that hold port only inside a word are not found');
+  assert.deepEqual(hits.map((h) => [h.id, h.matched]), [['tunnel', ['tags']], ['dev-port', ['title', 'links']]], 'newer first; the three that hold port only inside a word are not found');
   assert.deepEqual((await verbs.find(io, { rest: ['doğru'] })).out.hits, [], 'doğru is inside doğrulama: a word of any script is matched whole');
 });
 
@@ -172,7 +169,7 @@ test('[I-7] close records exactly the commits of the work, their files and their
   await assert.rejects(verbs.close(io, { rest: [id] }), { code: 'plan-not-ready' }, 'a plan never READY shipped nothing: close refuses it');
   const res = await closeReady(io, { rest: [id] });
   assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', own: [{ sha: 'c1', subject: COMMITS[0].subject }, { sha: 'c2', subject: COMMITS[1].subject }, { sha: 'c3', subject: 'teammate tweak' }], files: ['lib/csv.rb', 'spec/report/export_spec.rb', 'src/report/export.ts', 'src/report/format.ts', 'test/report/export.test.ts'], tests: ['spec/report/export_spec.rb', 'test/report/export.test.ts'], other: 2, by: 'Amy' });
-  assert.equal(res.text, `${id} closed: 3 own commits, 5 files, 2 tests; 2 other commits not attributed; ` + `the work is committed and its last commit cannot take this record in, so the record is one more commit: git add .decisionbook/${id}.jsonl, then git commit -m "DecisionBook: close ${id}" .decisionbook/${id}.jsonl\n`);
+  assert.equal(res.text, `${id} closed: 3 own commits, 5 files, 2 tests; 2 other commits not attributed; ` + `the work is committed; the plan record is one more commit: git add .decisionbook/${id}.jsonl, then git commit -m "DecisionBook: close ${id}" .decisionbook/${id}.jsonl\n`);
 });
 
 test('close credits a commit by the whole issue token, never by a number that only contains it',
@@ -187,8 +184,7 @@ test('close credits a commit by the whole issue token, never by a number that on
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:42', why: 'the ticket' });
   await closeReady(io, { rest: [id] });
   const closed = planRecords(io, id).at(-1);
-  assert.deepEqual([closed.own.map((c) => c.sha), closed.files, closed.other], [['c1', 'c8'], ['lib/csv.rb', 'lib/header.rb'], 2],
-    'issue 142 and a version are not issue 42');
+  assert.deepEqual([closed.own.map((c) => c.sha), closed.files, closed.other], [['c1', 'c8'], ['lib/csv.rb', 'lib/header.rb'], 2], 'issue 142 and a version are not issue 42');
 });
 
 test('a plan\'s own record file is never a file outside the plan, in a commit or in the work tree', async () => {
@@ -212,40 +208,45 @@ test('the commit\'s subject is what shipped as the closer words it; a plan with 
   const before = planRecords(io, id).length + 1; // the ready record closeReady writes first
   await assert.rejects(closeReady(io, { rest: [id] }), (err) => err.code === 'plan-close-subject' && err.message.includes(`${id}: Q9: a question of this plan is still unanswered`) && err.message.includes('run the close again with --subject "<what shipped, in one line>"'));
   assert.equal(planRecords(io, id).length, before, 'nothing is written');
-  const res = await closeReady(io, { rest: [id], flags: { subject: 'Feed format v1: sorted lines' } });
-  assert.match(res.text, /git commit -m 'Feed format v1: sorted lines \(#7\)'\n$/, 'the closer\'s line, with the issue');
-  assert.equal(planRecords(io, id).at(-1).subject, 'Feed format v1: sorted lines', 'kept, so the commit is told the same way again');
-  // a long line of the closer's is the subject whole; where the work's last commit takes the record in, the amend carries it too
+  await assert.rejects(verbs.close(io, { rest: [id], flags: { subject: 'Feed format v1: sorted lines' } }),
+    (err) => err.code === 'plan-close-uncommitted' && err.detail.endsWith('git commit -m \'Feed format v1: sorted lines (#7)\''), 'the closer\'s line, with the issue');
+  io.state.commits = [{ sha: 'c1', subject: 'Feed format v1: sorted lines (#7)', body: '', files: ['src/report/export.ts'], after: 'h0' }];
+  [io.state.head, io.state.changed] = ['c1', []];
+  await verbs.close(io, { rest: [id], flags: { subject: 'Feed format v1: sorted lines' } });
+  assert.equal(planRecords(io, id).at(-1).subject, 'Feed format v1: sorted lines', 'kept as what shipped');
+  // a long line of the closer's is kept whole; with the work committed it is the record's, and no commit is rewritten for it
   const long = 'Feed format v1: lines sorted by restaurant id, schemaVersion on every line, compact JSON; the count trailer waits for the PM';
-  const amended = bookWorld();
-  const kept = await begin(amended, { title: 'Feed format v1: sorted lines, count trailer' });
-  await added(amended, kept, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the feed' });
-  amended.state.commits = [{ sha: 'c1', subject: 'feed', body: '', files: ['src/report/export.ts'], after: 'h0' }];
-  amended.state.head = 'c1';
-  amended.state.amendable = true;
-  const into = await closeReady(amended, { rest: [kept], flags: { subject: long } });
-  assert.ok(into.text.includes(`git commit --amend -m '${long}'`) || into.text.includes(`git commit -m '${long}'`), into.text);
+  const committed = bookWorld();
+  const kept = await begin(committed, { title: 'Feed format v1: sorted lines, count trailer' });
+  await added(committed, kept, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the feed' });
+  committed.state.commits = [{ sha: 'c1', subject: 'feed', body: '', files: ['src/report/export.ts'], after: 'h0' }];
+  committed.state.head = 'c1';
+  const recorded = await closeReady(committed, { rest: [kept], flags: { subject: long } });
+  assert.deepEqual([planRecords(committed, kept).at(-1).subject, /--amend/.test(recorded.text)], [long, false], recorded.text);
 });
 
-test('close before the commit takes the plan\'s changed files as the work and prints the one commit for them and the plan', async () => {
+test('close before the commit writes nothing and prints the work\'s commit', async () => {
   const io = bookWorld();
   const id = await begin(io);
   await added(io, id, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:42', why: 'the ticket' });
   io.state.changed = ['src/report/export.ts', 'test/report/export.test.ts', 'notes/it\'s a draft.txt', `.decisionbook/${id}.jsonl`];
-  const res = await closeReady(io, { rest: [id] });
-  const work = ['src/report/export.ts', 'test/report/export.test.ts'];
-  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', own: [], files: work, tests: ['test/report/export.test.ts'],
-    unplanned: 1, other: 0, rides: work, by: 'Amy' }, 'the note beside the work is a number; the plan\'s own file is neither');
-  assert.equal(res.text, `${id} closed: 0 own commits, 2 files, 1 test; 0 other commits not attributed; 1 files outside the plan not linked; `
-    + `one commit carries the work and this record: git add src/report/export.ts test/report/export.test.ts .decisionbook/${id}.jsonl, `
-    + 'then git commit -m \'Report export is slow (#42)\'\n');
+  const before = planRecords(io, id).length + 1; // the ready record closeReady writes first
+  await assert.rejects(closeReady(io, { rest: [id] }), (err) => err.code === 'plan-close-uncommitted' && err.detail === `${id}: work of this plan is `
+    + 'not committed yet, so nothing was written: the person commits it, then you close: git add src/report/export.ts test/report/export.test.ts, '
+    + 'then git commit -m \'Report export is slow (#42)\'', 'the work and its test; the note beside it and the plan\'s own file are not the work');
+  assert.equal(planRecords(io, id).length, before, 'nothing is written');
   const named = bookWorld();
   const titled = await begin(named, { title: 'Report export is slow (#42)' });
   await added(named, titled, [{ t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' }, { t: 'link', rel: 'for', to: 'issue:#42', why: 'the ticket' }]);
   named.state.changed = ['src/report/export.ts'];
-  assert.match((await closeReady(named, { rest: [titled] })).text, /git commit -m 'Report export is slow \(#42\)'\n$/, 'an issue the title names is not said twice');
-  assert.match((await verbs.show(io, { rest: [id, 'closed'] })).text, /its work rides in the commit that carries this record, not made yet/);
+  await assert.rejects(closeReady(named, { rest: [titled] }), (err) => err.detail.endsWith('git commit -m \'Report export is slow (#42)\''), 'an issue the title names is not said twice');
+  // committed as printed: the close names that commit, and the note left in the tree is no work of the plan
+  io.state.commits = [{ sha: 'c1', subject: 'Report export is slow (#42)', body: '', files: ['src/report/export.ts', 'test/report/export.test.ts'], after: 'h0' }];
+  [io.state.head, io.state.changed] = ['c1', ['notes/it\'s a draft.txt', `.decisionbook/${id}.jsonl`]];
+  await verbs.close(io, { rest: [id] });
+  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'c1', own: [{ sha: 'c1', subject: 'Report export is slow (#42)' }],
+    files: ['src/report/export.ts', 'test/report/export.test.ts'], tests: ['test/report/export.test.ts'], other: 0, by: 'Amy' });
   // near miss: with no changed file of the plan there is nothing to record, whatever else the tree holds
   const other = bookWorld({ changed: ['notes/todo.txt'] });
   const idle = await begin(other);
@@ -300,8 +301,7 @@ test('close and the card count only the branch\'s own commits: a teammate\'s mer
   async () => {
   const { io, root, teammate, own } = mergedRepo();
   const [card] = (await verbs.related(io, { rest: ['src/report/export.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built.own.map((c) => c.sha), card.built.files], ['a-export', [own], ['src/report/stream.ts']],
-    'the parked plan\'s card: what it built on this branch');
+  assert.deepEqual([card.id, card.built.own.map((c) => c.sha), card.built.files], ['a-export', [own], ['src/report/stream.ts']], 'the parked plan\'s card: what it built on this branch');
   await verbs.close(io, { rest: ['a-export'] });
   const closed = JSON.parse(nodeFs.readFileSync(path.join(root, '.decisionbook/a-export.jsonl'), 'utf8').trim().split('\n').at(-1));
   assert.deepEqual([closed.own, closed.files, closed.other], [[{ sha: own, subject: 'stream the rows' }], ['src/report/stream.ts'], 0],
@@ -333,24 +333,23 @@ function mergedOutRepo() {
   return { ...repo, merge: repo.git('rev-parse', 'HEAD') };
 }
 
-test('the commit made from close\'s one command is the plan\'s own: why, pr and show name it, read from git, never stored', async () => {
+test('a record whose work rides in its commit is read with that commit: why, pr and show name it from git', async () => {
   const { root, git, commit, io } = realRepo();
   const fork = commit('src/report/export.ts', 'export const a = 1;\n', 'start');
   git('checkout', '-q', '-b', 'feat/export');
   writePlan(root, { id: 'a-export', title: 'Report export', head: fork, plan: 'src/report/**', day: 1 });
   nodeFs.writeFileSync(path.join(root, 'src/report/export.ts'), 'export const a = 2;\n');
-  const res = await verbs.close(io, { rest: ['a-export'] });
-  const said = /git add (.+), then git commit -m '(.+)'\n$/.exec(res.text);
-  assert.deepEqual(said.slice(1), ['src/report/export.ts .decisionbook/a-export.jsonl', 'Report export']);
+  const rides = { t: 'closed', head: fork, own: [], files: ['src/report/export.ts'], tests: [], other: 0, rides: ['src/report/export.ts'], by: 'Amy', at: onDay(2) };
+  nodeFs.appendFileSync(path.join(root, '.decisionbook/a-export.jsonl'), `${JSON.stringify(rides)}\n`); // it names no commit: written before one
   assert.deepEqual((await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits, [], 'not committed yet: no commit is named');
-  git('add', '--', ...said[1].split(' '));
-  git('commit', '-q', '-m', said[2]);
+  assert.match((await verbs.show(io, { rest: ['a-export', 'closed'] })).text, /its work rides in the commit that carries this record, not made yet/);
+  git('add', '--', 'src/report/export.ts', '.decisionbook/a-export.jsonl');
+  git('commit', '-q', '-m', 'Report export');
   const sha = git('rev-parse', 'HEAD');
-  const closed = JSON.parse(nodeFs.readFileSync(path.join(root, '.decisionbook/a-export.jsonl'), 'utf8').trim().split('\n').at(-1));
-  assert.deepEqual([closed.own, closed.rides], [[], ['src/report/export.ts']], 'the record names no commit: it was written before one');
   assert.deepEqual((await verbs.why(io, { rest: ['src/report/export.ts:1'] })).out.commits.map((c) => [c.sha, c.plans.map((p) => p.id)]), [[sha, ['a-export']]]);
   assert.deepEqual((await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits, [{ sha, subject: 'Report export' }]);
   assert.match((await verbs.show(io, { rest: ['a-export', 'closed'] })).text, /closed by Amy: 1 own commit, 1 file, 0 tests, 0 not attributed$/m);
+  const file = nodeFs.readFileSync(path.join(root, '.decisionbook/a-export.jsonl'), 'utf8'); assert.deepEqual([(await verbs.close(io, { rest: ['a-export'] })).text.trim(), (await verbs.ready(io, { rest: ['a-export'] })).text.trim(), nodeFs.readFileSync(path.join(root, '.decisionbook/a-export.jsonl'), 'utf8') === file], ['a-export: already closed: nothing changes', 'a-export: already closed: nothing changes', true], 'a second close, or ready on a closed plan, changes nothing');
   // near miss: a later commit of another file is not the plan's work, though it comes after the close
   const later = commit('src/other/util.ts', 'export const u = 1;\n', 'unrelated');
   assert.deepEqual((await verbs.why(io, { rest: ['src/other/util.ts:1'] })).out.commits.map((c) => [c.sha, c.plans.length]), [[later, 0]]);
@@ -370,31 +369,48 @@ function workRepo() {
 }
 const PLAN_FILE = '.decisionbook/a-export.jsonl';
 
-test('work committed before its close: the record goes into that commit, so one commit holds the code and the plan', async () => {
-  const { git, io, fork, closedRows, whyOf, since } = workRepo();
+/** The one command a close printed, run as printed: its `git add` files, then its `git commit -m` message and files. */
+function runPrinted(git, text) {
+  const [, add, message, files] = /git add (.+), then git commit -m "(.+)" (.+)\n$/.exec(text);
+  git('add', '--', ...add.split(' '));
+  git('commit', '-q', '-m', message, '--', ...files.split(' '));
+}
+
+test('work committed before its close: the record names that commit as own, and the record is a commit of its own', async () => {
+  const { git, io, closedRows, whyOf, since } = workRepo();
   git('commit', '-q', '-am', 'Round the totals'); // the person committed what their AI named; no close ran yet
   const work = git('rev-parse', 'HEAD');
   const res = await verbs.close(io, { rest: ['a-export'] });
-  assert.equal(res.text, 'a-export closed: 0 own commits, 1 file, 0 tests; 0 other commits not attributed; the work\'s last commit takes this record in '
-    + `(it was made here and no other branch, remote or tag holds it), so one commit holds the work and the plan: git add ${PLAN_FILE}, then git commit --amend --no-edit\n`);
+  assert.equal(res.text, 'a-export closed: 1 own commit, 1 file, 0 tests; 0 other commits not attributed; the work is committed; the plan record is one '
+    + `more commit: git add ${PLAN_FILE}, then git commit -m "DecisionBook: close a-export" ${PLAN_FILE}\n`);
   assert.deepEqual(closedRows().map(({ head, own, rides, into }) => ({ head, own, rides, into })),
-    [{ head: fork, own: [], rides: ['src/report/export.ts'], into: work }], 'the record names the commit it goes into and the head that one came after');
-  git('add', '--', PLAN_FILE);
-  git('commit', '-q', '--amend', '--no-edit');
-  const sha = git('rev-parse', 'HEAD');
-  assert.deepEqual([since(), git('status', '--porcelain')], ['1', ''], 'one commit since the fork, nothing left to commit');
-  assert.deepEqual(await whyOf('src/report/export.ts:1'), [[sha, ['a-export']]]);
-  assert.deepEqual((await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits, [{ sha, subject: 'Round the totals' }]);
+    [{ head: work, own: [{ sha: work, subject: 'Round the totals' }], rides: undefined, into: undefined }], 'the record names the work\'s commit as its own');
+  runPrinted(git, res.text);
+  assert.deepEqual([since(), git('status', '--porcelain'), git('rev-parse', 'HEAD~1'), git('log', '-1', '--format=%s')],
+    ['2', '', work, 'DecisionBook: close a-export'], 'the work\'s commit stands as the person made it; the record is the commit after it');
+  assert.deepEqual(await whyOf('src/report/export.ts:1'), [[work, ['a-export']]]);
+  assert.deepEqual((await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits, [{ sha: work, subject: 'Round the totals' }]);
   assert.match((await verbs.show(io, { rest: ['a-export', 'closed'] })).text, new RegExp(`^closed by ${PERSON}: 1 own commit, 1 file, 0 tests, 0 not attributed$`, 'm'));
 });
 
-test('a commit another ref holds, or one HEAD was moved to, is never rewritten: its close says the record is one more commit', async () => {
+test('a close with --subject never prints a command that changes an existing commit\'s message', async () => {
+  const { git, io, closedRows } = workRepo();
+  git('commit', '-q', '-am', 'Round the totals'); // made here, held by no other ref: a commit git would still let be rewritten
+  const work = git('rev-parse', 'HEAD');
+  const res = await verbs.close(io, { rest: ['a-export'], flags: { subject: 'Totals rounded half-even' } });
+  assert.doesNotMatch(res.text, /--amend/);
+  assert.equal(closedRows()[0].subject, 'Totals rounded half-even', 'the closer\'s line is the record\'s, never a commit\'s new message');
+  runPrinted(git, res.text);
+  assert.deepEqual([git('log', '-1', '--format=%s', work), git('rev-parse', 'HEAD~1')], ['Round the totals', work], 'the person\'s message stands');
+});
+
+test('whatever holds the work\'s commit (a remote branch, a tag, a checkout), its close says the record is one more commit', async () => {
   const pushed = workRepo();
   pushed.git('commit', '-q', '-am', 'Round the totals');
   const work = pushed.git('rev-parse', 'HEAD');
   pushed.git('update-ref', 'refs/remotes/origin/feat/export', work); // pushed to its own remote branch
   const res = await verbs.close(pushed.io, { rest: ['a-export'] });
-  assert.match(res.text, /its last commit cannot take this record in, so the record is one more commit: git add \.decisionbook\/a-export\.jsonl, then git commit -m "DecisionBook: close a-export"/);
+  assert.match(res.text, /the work is committed; the plan record is one more commit: git add \.decisionbook\/a-export\.jsonl, then git commit -m "DecisionBook: close a-export"/);
   assert.deepEqual(pushed.closedRows().map(({ own, rides, into }) => [own.map((c) => c.sha), rides, into]), [[[work], undefined, undefined]]);
   const tagged = workRepo();
   tagged.git('commit', '-q', '-am', 'Round the totals');
@@ -404,37 +420,36 @@ test('a commit another ref holds, or one HEAD was moved to, is never rewritten: 
   moved.git('commit', '-q', '-am', 'Round the totals');
   moved.git('checkout', '-q', '--detach');
   moved.git('checkout', '-q', 'feat/export'); // HEAD came here by a checkout, not by the commit
-  assert.match((await verbs.close(moved.io, { rest: ['a-export'] })).text, /one more commit/, 'only a commit made here, with HEAD not moved since, is amended');
+  assert.match((await verbs.close(moved.io, { rest: ['a-export'] })).text, /one more commit/, 'HEAD came by a checkout: the same');
 });
 
-test('work committed apart from the record is still the plan\'s own; a close again makes it one commit', async () => {
-  const { git, io, closedRows, whyOf, since } = workRepo();
-  await verbs.close(io, { rest: ['a-export'] }); // closed before the commit, as told
-  git('commit', '-q', '-am', 'Round the totals'); // not the printed command: the plan's file stays out
+test('close before the work\'s commit records nothing; after it the close names that commit, a later one is not the plan\'s', async () => {
+  const { git, io, closedRows, whyOf, since, commit } = workRepo();
+  await assert.rejects(verbs.close(io, { rest: ['a-export'] }), (err) => err.code === 'plan-close-uncommitted'
+    && err.detail.endsWith('git add src/report/export.ts, then git commit -m \'Report export\''));
+  assert.deepEqual(closedRows(), [], 'nothing is written');
+  git('commit', '-q', '-am', 'Round the totals'); // the person's own message, the plan's file left out
   const work = git('rev-parse', 'HEAD');
-  assert.deepEqual(await whyOf('src/report/export.ts:1'), [[work, ['a-export']]], 'the first commit after the close to change the riding file');
-  assert.deepEqual((await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits, [{ sha: work, subject: 'Round the totals' }]);
-  assert.equal((await verbs.inbox(io, { rest: [] })).text, 'Waiting for you on feat/export: open questions 0, questions parked with someone 0, READY plans not closed 1, set aside 0\n'
-    + '- a-export closed, its record in no commit yet (atlasbound decisionbook close a-export prints the one commit): Report export\n');
-  const again = await verbs.close(io, { rest: ['a-export'] });
-  assert.match(again.text, /git add \.decisionbook\/a-export\.jsonl, then git commit --amend --no-edit\n$/);
-  assert.deepEqual(closedRows().map((r) => r.into), [work], 'the close no commit held gave way: one closed record, never two');
+  const res = await verbs.close(io, { rest: ['a-export'] });
+  assert.equal((await verbs.inbox(io, { rest: [] })).text, 'Waiting for you on feat/export: open questions 0, questions parked with someone 0, READY plans not closed 1, set aside 0\n' + '- a-export closed, its record in no commit yet (atlasbound decisionbook close a-export prints the one commit): Report export\n');
+  runPrinted(git, res.text);
+  assert.deepEqual([since(), (await verbs.inbox(io, { rest: [] })).text], ['2', 'Nothing waits for you on feat/export.\n']);
+  assert.deepEqual([await whyOf('src/report/export.ts:1'), (await verbs.pr(io, { rest: ['a-export'] })).out.plans[0].commits],
+    [[[work, ['a-export']]], [{ sha: work, subject: 'Round the totals' }]]);
+  // near miss: a later commit that changes the work's file again is not the plan's work
+  const later = commit('src/report/export.ts', 'export const a = 3;\n', 'a later fix, no plan');
+  assert.deepEqual(await whyOf('src/report/export.ts:1'), [[later, []]]);
+});
+
+test('the person\'s hand commit of work files only, then close: own names it; a Team answer commit between is counted as other', async () => {
+  const { git, io, closedRows } = workRepo();
+  git('commit', '-q', '-m', 'Round the totals', '--', 'src/report/export.ts'); // the work's files only, by hand
+  const work = git('rev-parse', 'HEAD');
   git('add', '--', PLAN_FILE);
-  git('commit', '-q', '--amend', '--no-edit');
-  assert.deepEqual([since(), (await verbs.inbox(io, { rest: [] })).text], ['1', 'Nothing waits for you on feat/export.\n']);
-  assert.deepEqual(await whyOf('src/report/export.ts:1'), [[git('rev-parse', 'HEAD'), ['a-export']]]);
-  // the record committed alone instead: the code's commit is the plan's own, the record's is not
-  const split = workRepo();
-  await verbs.close(split.io, { rest: ['a-export'] });
-  split.git('commit', '-q', '-am', 'Round the totals');
-  const code = split.git('rev-parse', 'HEAD');
-  split.git('add', '--', PLAN_FILE);
-  split.git('commit', '-q', '-m', 'the plan');
-  assert.deepEqual(await split.whyOf('src/report/export.ts:1'), [[code, ['a-export']]]);
-  assert.deepEqual((await verbs.pr(split.io, { rest: ['a-export'] })).out.plans[0].commits, [{ sha: code, subject: 'Round the totals' }]);
-  // near miss: a later commit that changes the riding file again is not the plan's work
-  const later = split.commit('src/report/export.ts', 'export const a = 3;\n', 'a later fix, no plan');
-  assert.deepEqual(await split.whyOf('src/report/export.ts:1'), [[later, []]]);
+  git('commit', '-q', '-m', 'Team: Emma answered Q2', '--', PLAN_FILE); // an answer that reached the plan's file, committed apart
+  const res = await verbs.close(io, { rest: ['a-export'] });
+  assert.deepEqual(closedRows().map(({ own, other }) => [own.map((c) => c.sha), other]), [[[work], 1]]);
+  assert.match(res.text, /^a-export closed: 1 own commit, 1 file, 0 tests; 1 other commit not attributed; the work is committed; /);
 });
 
 test('a session is brought to close: its turn is held once per tree, each message is told the commit, the plan stays open', async () => {
@@ -449,31 +464,40 @@ test('a session is brought to close: its turn is held once per tree, each messag
   io.state.changed = ['src/report/export.js'];
   const held = await handlers.stop({ hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false }, io);
   assert.deepEqual([held.verdict, held.plan, held.reason], ['deny', id, `DecisionBook: stop-unclosed: ${id}: this session's work under this READY plan is in the `
-    + 'work tree and no close records it as it is now. Is the work finished? Run atlasbound decisionbook close with this plan\'s id (where less or other than its title shipped, add --subject "<what shipped, in one line>"), then give the person the one '
-    + 'commit it prints, as printed. Is it not finished? Tell the person what is left. This is said once for the work tree as it is']);
+    + 'work tree and no close records it as it is now. Is the work finished? Tell the person to commit it; when they say it is committed, run atlasbound '
+    + 'decisionbook close with this plan\'s id (where less or other than its title shipped, add --subject "<what shipped, in one line>") and give them the one '
+    + 'commit it prints for the plan record. Is it not finished? Tell the person what is left. This is said once for the work tree as it is']);
   assert.deepEqual(await stop(), ['allow', 'stop-clean'], 'the same tree again: not held twice');
-  const due = `DecisionBook: the work of plan ${id} is in the work tree and no close records it as it is now. When the person says the work is done, or asks `
-    + `what to commit: run atlasbound decisionbook close ${id} first (where less or other than its title shipped, with --subject "<what shipped, in one line>"), then give them the one commit it prints, as printed.`;
-  assert.equal(await told('Looks good to me. Wrap it up and tell me what to commit.'), due, 'the person\'s own words for done bring the close');
+  const due = `DecisionBook: plan ${id} has work no close records as it is now. When the person says the work is done, or asks what to commit: tell them `
+    + `to commit their work first; when they say it is committed, run atlasbound decisionbook close ${id} (where less or other than its title shipped, with `
+    + '--subject "<what shipped, in one line>") and give them the one commit it prints for the plan record, as printed.';
+  assert.equal(await told('Looks good to me. Wrap it up and tell me what to commit.'), due, 'the person\'s own words for done bring the commit, then the close');
+  await assert.rejects(verbs.close(io, { rest: [id] }), { code: 'plan-close-uncommitted' });
+  assert.deepEqual(closedRows(), [], 'the work is not committed: no close is recorded');
+  io.state.commits = [{ sha: 'c1', subject: 'Report export is slow', body: '', files: ['src/report/export.js'], after: 'h0' }];
+  [io.state.head, io.state.changed] = ['c1', []]; // the person committed it
   await verbs.close(io, { rest: [id] });
-  io.state.changed = ['src/report/export.js', logFile(id)];
+  io.state.changed = [logFile(id)];
   assert.equal(closedRows()[0].by, PERSON, 'closed in the session the person prompted since the plan began: theirs, by name');
-  const commit = `git add src/report/export.js ${logFile(id)}, then git commit -m 'Report export is slow'`;
+  const commit = `git add ${logFile(id)}, then git commit -m "DecisionBook: close ${id}" ${logFile(id)}`;
   assert.equal(await told('what do I commit?'), `DecisionBook: plan ${id} is closed and no commit holds its record yet. When the person asks what to commit, give `
-    + `them this, as printed: one commit carries the work and this record: ${commit}`);
+    + `them this, as printed: the work is committed; the plan record is one more commit: ${commit}`);
   assert.deepEqual(await stop(), ['allow', 'stop-clean'], 'closed on this tree: nothing owed');
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), ['allow', 'gate-in-scope'], 'no commit holds the close: the work goes on under it');
   io.fs.writeAtomic('src/report/export.js', 'b\n'); // the person asked for one more change
+  io.state.changed = ['src/report/export.js', logFile(id)];
   assert.deepEqual([await stop(), await stop({ stop_hook_active: true })], [['deny', 'stop-unclosed'], ['allow', 'stop-clean']], 'the tree moved past the close: held once more');
   assert.equal(await told('and now?'), due, 'the old commit is not handed for a tree it no longer fits');
+  io.state.commits = [{ sha: 'c2', subject: 'one more change', body: '', files: ['src/report/export.js'], after: 'h0' }, ...io.state.commits];
+  [io.state.head, io.state.changed] = ['c2', [logFile(id)]];
+  assert.equal(await told('committed'), due, 'HEAD moved past the close: it names a commit no more');
   await verbs.close(io, { rest: [id] });
-  assert.equal(closedRows().length, 1, 'the close no commit held gave way to this one');
+  assert.deepEqual(closedRows().map((r) => r.own.map((c) => c.sha)), [['c2', 'c1']], 'the close no commit held gave way to this one');
   // near miss: once a commit holds the record the plan is closed for good, and an edit needs a plan again
   io.state.changed = [];
-  assert.deepEqual([ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), await told('thanks'), await stop()],
-    [['deny', 'plan-none'], '', ['allow', 'stop-clean']]);
+  assert.deepEqual([ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), await told('thanks'), await stop()], [['deny', 'plan-none'], '', ['allow', 'stop-clean']]);
   // near miss: a session no person prompted since the plan began closes as the AI
-  const alone = bookWorld({ changed: ['src/report/export.js'] });
+  const alone = bookWorld({ commits: [{ sha: 'c1', subject: 'export', body: '', files: ['src/report/export.js'], after: 'h0' }] });
   const lone = (await readyOne(alone)).id;
   alone.session = 's1';
   await verbs.close(alone, { rest: [lone] });
@@ -491,8 +515,7 @@ test('close runs on its plan\'s branch as it was when the work was done; elsewhe
   const [reads, commitsOf] = [[], io.git.commits];
   io.git.commits = (...args) => reads.push(args[0]) && commitsOf(...args);
   const [card] = (await verbs.related(io, { rest: ['src/report/format.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built, reads], ['a-export', undefined, []],
-    'on main: what feat/export built is not on main\'s line, so no built line and no git read for it');
+  assert.deepEqual([card.id, card.built, reads], ['a-export', undefined, []], 'on main: what feat/export built is not on main\'s line, so no built line and no git read for it');
   const refused = { code: 'plan-close-off-branch', message: `plan-close-off-branch: a-export: ${BACK}; HEAD: main` };
   await assert.rejects(verbs.close(io, { rest: ['a-export'] }), refused);
   git('checkout', '-q', '--detach', 'feat/export');
@@ -595,8 +618,7 @@ test('the refusal\'s route closes with both own commits, the branch put back whe
   remote.git('merge', '-q', '--ff-only', 'origin/main');
   assert.deepEqual(await closeOf(remote), holdsHead('origin/main'), 'local main is stale at the fork; the fetched origin/main holds the merge, HEAD itself');
   remote.git('reset', '-q', '--hard', remote.planned);
-  assert.deepEqual(await closeOf(remote), ['plan-closed', [remote.planned, remote.named], false],
-    'its own tip again: origin/feat/export, its pushed copy, is its own line, never another branch');
+  assert.deepEqual(await closeOf(remote), ['plan-closed', [remote.planned, remote.named], false], 'its own tip again: origin/feat/export, its pushed copy, is its own line, never another branch');
 });
 
 /** What a push and `git clone` leave: origin/<b> at each branch b's tip, and the symbolic ref origin/HEAD pointing at origin/<head> (the remote's default
@@ -613,8 +635,7 @@ test('the remote\'s default pointer is no branch of its own: a plan on the defau
   // main's next READY: a-export is parked, a card
   writePlan(trunk.root, { id: 'b-stream', title: 'Stream rows', head: trunk.planned, plan: 'src/stream/**', day: 2, branch: 'main' });
   const [card] = (await verbs.related(trunk.io, { rest: ['src/report/stream.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built?.own.map((c) => c.sha)], ['a-export', [trunk.planned, trunk.named]],
-    'the parked plan\'s card on a cloned main: what it built');
+  assert.deepEqual([card.id, card.built?.own.map((c) => c.sha)], ['a-export', [trunk.planned, trunk.named]], 'the parked plan\'s card on a cloned main: what it built');
   assert.deepEqual(await closeOf(trunk), ['plan-closed', [trunk.planned, trunk.named], false],
     'origin/main is main\'s own remote copy and origin/HEAD only points at it');
   const feature = ownRepo('feat/export');

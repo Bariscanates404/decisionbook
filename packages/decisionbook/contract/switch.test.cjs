@@ -133,7 +133,7 @@ test('[I-17] protect: candidates are tracked files by kit\'s roles and a root en
   assert.deepEqual(JSON.parse(io.fs.readText('.decisionbook/config.json')).protect, [], 'a refusal writes nothing');
 });
 
-test('[I-18] the manifest declares the eight hooks and the three commands, and the texts research first',
+test('[I-18] the manifest declares the eight hooks and the four commands, and the texts research first',
   async () => {
   const { atlasbound: manifest } = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'));
   assert.deepEqual(manifest.hooks.map((h) => [h.event, h.handler]), [['SessionStart', 'session'], ['UserPromptSubmit', 'prompt'], ['PreToolUse', 'preEdit'],
@@ -146,12 +146,12 @@ test('[I-18] the manifest declares the eight hooks and the three commands, and t
   assert.deepEqual(manifest.hooks[4].matcher.split('|').sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Read', 'Write'],
     'a read is a first touch, the gate never sees one');
   assert.deepEqual(manifest.commands.map((c) => c.dest), ['.claude/commands/decisionbook.md', '.claude/commands/decide.md', '.claude/commands/resume-handoff.md',
-    '.claude/commands/resume-handoff.md']);
-  assert.deepEqual(manifest.commands.slice(2).map((c) => [c.src, c.with, c.without]),
+    '.claude/commands/resume-handoff.md', '.claude/commands/analytics.md']);
+  assert.deepEqual(manifest.commands.slice(2, 4).map((c) => [c.src, c.with, c.without]),
     [['commands/resume-handoff.md', 'handoff', undefined], ['commands/resume-handoff-alone.md', undefined, 'handoff']], '/resume-handoff: one file beside Handoff, one without it');
   const texts = manifest.commands.map((c) => fs.readFileSync(path.join(PKG, c.src), 'utf8'));
   const runs = texts.join('\n').match(/`[^`\n]*`/g).map((s) => s.slice(1, -1)).filter((s) => /^(atlasbound|node|npx|bash|sh) /.test(s));
-  assert.ok(runs.length > 8 && runs.every((cmd) => /^atlasbound (decisionbook|protect)\b/.test(cmd)), runs.join('\n'));
+  assert.ok(runs.length > 8 && runs.every((cmd) => /^atlasbound (decisionbook|protect|analytics)\b/.test(cmd)), runs.join('\n'));
   const [plan] = texts;
   // the records the pack's two calls carry are shaped there once (`decisionbook plan`), never a second copy here
   for (const word of [/Research first, zero questions/, /A question before any research is refused/, /"decides":/, /"whyNotCode":/, /`"effect"`/,
@@ -165,7 +165,8 @@ test('[I-18] the manifest declares the eight hooks and the three commands, and t
   assert.doesNotMatch(plan, /"t":"confirm"|"kind":"step"|"rel":"plans"/, 'no second copy of a shape the pack hands');
 });
 
-test('the /decisionbook command\'s last step closes before the commit, so one commit carries the code and the plan', () => {
+test('the /decisionbook command\'s last step closes after the person\'s commit, and the record is a commit of its own', () => {
   const last = fs.readFileSync(path.join(PKG, 'commands', 'decisionbook.md'), 'utf8').split('\n').filter((l) => /^\d+\. /.test(l)).at(-1);
-  assert.match(last, /^9\. When the work is done, before its commit, on its branch .*`atlasbound decisionbook close <id>` .*one commit carries the code and the plan/);
+  assert.match(last, /^9\. When the work is done and the person has committed it, on its branch .*`atlasbound decisionbook close <id>` .*for the plan record alone/);
+  assert.doesNotMatch(last, /before its commit|--amend/);
 });

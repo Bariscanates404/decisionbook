@@ -88,8 +88,7 @@ test('[I-3] transitions: a bare off closes every entry the record holds, another
   const io = telemetryWorld({ home: homeOf(v2({ modules: { bound: { on: true, core: 1, policy: 3, at: AT }, db: entry(true, 'db') } })) });
   await telemetry.optOut(io, {});
   assert.equal(storedChoice(io).all, 'off');
-  assert.deepEqual(Object.entries(storedChoice(io).modules).map(([ns, one]) => [ns, one.on]).sort(),
-    [['bound', false], ['cli', false], ['db', false], ['handoff', false]]);
+  assert.deepEqual(Object.entries(storedChoice(io).modules).map(([ns, one]) => [ns, one.on]).sort(), [['bound', false], ['cli', false], ['db', false], ['handoff', false]]);
   await telemetry.optIn(io, { rest: ['db'], ...typed });
   assert.equal(storedChoice(io).all, null);
   assert.deepEqual(await codesByNs(io), { cli: 'telemetry-off', db: 'telemetry-on', handoff: 'telemetry-off' });
@@ -150,6 +149,8 @@ test('[I-4] a no is never asked again; an on under an older pair is; an answered
   addressFilled('', '');
 });
 
+test('telemetry on under a switch keeps the choice and says that the switch overrides it in this process', async () => assert.match(telemetry.debug.render(await telemetry.optIn(telemetryWorld({ env: { DO_NOT_TRACK: '1' } }), { rest: [], ask: async () => true })),
+  /^telemetry: OFF for cli, db \(decisionbook\), handoff \(DO_NOT_TRACK is set in this process; your choice is kept: on, once it is unset\)$/m));
 test('[I-4] nothing asked or written for an AI, a pipe, a wrapped terminal, a switch, your off, or an empty address', async () => {
   const cases = [{ actor: { who: 'ai' } }, { ask: null }, { actor: { who: 'terminal', wrapped: 'expect' } }, { env: { DO_NOT_TRACK: '1' } },
     { env: { CI: '1' } }, { env: { ATLASBOUND_TELEMETRY: 'no' } }, { home: homeOf(v2({ all: 'off' })) }];

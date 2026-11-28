@@ -253,8 +253,11 @@ test('a relayed answer names who said it and where; a copied one needs its sourc
   assert.deepEqual([theirs.by, theirs.saidBy, theirs.source], [PERSON, 'Dana', 'said in session'], 'relayed by the person: theirs, with who said it');
   assert.deepEqual([ai.by, ai.saidBy, ai.source], [PERSON, 'Dana', comment], 'read at its address: recorded here, with whose words and where');
   assert.ok(theirs.said.length <= 500 && theirs.said.endsWith('~') && long.startsWith(theirs.said.slice(0, -1).trimEnd()), theirs.said);
+  assert.equal(planRecords(w.io, w.id).find((r) => r.t === 'confirm'), undefined, 'Dana\'s relayed words answer Q1 and are no yes of the person\'s');
+  await w.say(`Evet, ${long}`);
+  await w.add([{ t: 'confirm', by: '', said: `Evet, ${long}` }]);
   const yes = planRecords(w.io, w.id).find((r) => r.t === 'confirm');
-  assert.ok(yes.said.length <= 500, 'the product\'s own confirm is bounded the same way');
+  assert.ok(yes.said.length <= 500, 'the person\'s yes is bounded the same way');
 });
 
 test('the prompt hook keeps the person\'s sentences in their home only; while a question waits it says the rule of answers', async () => {

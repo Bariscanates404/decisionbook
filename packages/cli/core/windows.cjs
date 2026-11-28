@@ -12,8 +12,7 @@ const SCRIPT = /^\.(cmd|bat)$/i;
 // one spelling to compare, per platform: a Windows folder is one in any case and with either separator; a final separator aside
 const SPELLED = { win32: (dir) => dir.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase(), posix: (dir) => dir.replace(/\/+$/, '') };
 
-/** `word` on `env` ({ PATH, PATHEXT, ComSpec }), `exists(dir, name)` the disk's answer -> { file, cmd, args } or null when no folder holds
- * it. */
+/** `word` on `env` ({ PATH, PATHEXT, ComSpec }), `exists(dir, name)` the disk's answer -> { file, cmd, args } or null where none is. */
 function windowsCommand(word, env, exists, root = null) {
   const inside = (dir) => Boolean(root) && `${SPELLED.win32(dir)}\\`.startsWith(`${SPELLED.win32(root)}\\`);
   const dirs = windowsFolders(env.PATH).filter((dir) => !inside(dir));

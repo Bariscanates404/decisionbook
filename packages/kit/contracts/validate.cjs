@@ -33,10 +33,10 @@ function json(text, code = 'json-invalid') {
     return plainRead(String(text).replace(/^\u{feff}/u, ''));
   } catch (err) {
     if (!isFail(err, 'json-invalid')) throw fail(code, err.code || err.name);
-    throw Object.assign(fail(code, 'SyntaxError'), { broken: brokenAt(String(text), err) });
+    throw Object.assign(fail(code, 'not valid JSON'), { broken: brokenAt(String(text), err) });
   }
 }
-/** Where JSON text broke, for the person who sent it (the message stays `SyntaxError`): none given, or the line and column of the first
+/** Where JSON text broke, for the person who sent it (the message says `not valid JSON`): none given, or the line and column of the first
  * character the reader could not take. */
 function brokenAt(text, err) {
   if (!text.trim()) return { empty: true };

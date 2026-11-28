@@ -94,7 +94,7 @@ test('[I-6] broken stdin fails open with the visible line and exit 0', () => {
   assert.equal(res.code, 0);
   assert.match(replyOf(res).systemMessage, /no verdict formed.*hook-input-invalid/);
   const rowIn = traceRows(repo).find((r) => r.step === 'hook.in');
-  assert.deepEqual([rowIn.ok, rowIn.err], [false, { code: 'hook-input-invalid', msg: 'hook-input-invalid: SyntaxError' }], 'traced, with why: not JSON');
+  assert.deepEqual([rowIn.ok, rowIn.err], [false, { code: 'hook-input-invalid', msg: 'hook-input-invalid: not valid JSON' }], 'traced, with why: not JSON');
 });
 
 

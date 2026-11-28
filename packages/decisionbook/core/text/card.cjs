@@ -24,8 +24,7 @@ function builtLine({ files, own }) {
 const cardDecision = (d, day) => (d.conflict ? `${shown.key(d.key)} ${rivalText(d.conflict)}` : `${shown.key(d.key)} = ${shown.value(d.value)} (by ${
   whoseOf(d)}${agedOf(d, day)})${d.supersededBy ? ` replaced${replacedBy(d)}` : ''}`);
 
-/** The commands that show more of a card: its decisions, the history of the file it was found by, its first
- * decision. */
+/** The commands that show more of a card: its decisions, the history of the file it was found by, its first decision. */
 function deeperLine(card) {
   const file = card.file ? [showCall(refOf('file', shown.file(card.file)))] : [];
   const decision = card.decisions.length ? [showCall(refOf('decision', shown.key(card.decisions[0].key)))] : [];

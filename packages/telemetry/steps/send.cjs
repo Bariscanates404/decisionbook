@@ -28,13 +28,13 @@ function nextRequest(io, states, drop) {
   return requestFrom((drop ? boundQueue(io, leaves) : queued(io).items).filter(leaves));
 }
 
-/** What waits and was received here, the last attempt, and the forgets that wait. */
+/** What waits and was received here, the last attempt, and the forgets that wait; null outside a repository (none is kept there). */
 function storeSummary(io) {
+  if (!io.root) return null;
   const { items } = queued(io);
-  const period = storedPeriod(io);
+  const { forget = [], expired = 0 } = storedPeriod(io) ?? {};
   const count = (states) => items.filter((item) => states.includes(item.state)).length;
-  return { waiting: count(UNSENT), received: count(['received']), last: attemptOf(io), forget: period?.forget.length ?? 0,
-    expired: period?.expired ?? 0 };
+  return { waiting: count(UNSENT), received: count(['received']), last: attemptOf(io), forget: forget.length, expired };
 }
 
 // The next attempt by the server's answer: 429 waits its Retry-After (at least a day); network or 5xx backs off, doubling to a week;

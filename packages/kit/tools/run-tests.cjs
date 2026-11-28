@@ -4,14 +4,14 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // dev only, never shipped: the ONE way the packages' tests run, each run in a home of its own (worldEnv).
-// `unit [name...]`: the unit files of the named packages
-// but the slow-listed ones, for the commit hook (a name that is no package means every package); `all`: every test file, for check.
-// Both at --test-concurrency=10, --test-timeout=120000. Then, at a normal load (at most 2 per CPU), every file is held to its time budget
-// (unit 1 s, other 10 s, × load/CPUs): a slower file is red unless owners.json `slow` names it (that list only shrinks).
-// `all` also holds each package's real-bin spawns (kit/testing/fake-io.cjs countSpawn) to its caps.spawns. A time the reporter does not
-// give is said, never counted as fast; a run ended by a signal or without the reporter's summary is red. A file owners.json `alone`
-// names runs after the rest, one at a time. KIT_TEST_TIME=said (test-time.cjs), set only by the release's own check, judges no time; any
-// other value is refused; `--time-said` is the same, for cmd.exe (npm's shell on Windows), which cannot set a variable before a command.
+// `unit [name...]`: the unit files of the named packages but the slow-listed ones, for the commit hook (a name that is no package means
+// every package); `all`: every test file, for check. Both at --test-concurrency=10 (KIT_TEST_JOBS=1..9 lowers it, for a busy machine),
+// --test-timeout=120000. Then, at a normal load (at most 2 per CPU), every file is held to its time budget (unit 1 s, other 10 s, ×
+// load/CPUs): a slower file is red unless owners.json `slow` names it (that list only shrinks). `all` also holds each package's real-bin
+// spawns (kit/testing/fake-io.cjs countSpawn) to its caps.spawns. A time the reporter does not give is said, never counted as fast; a run
+// ended by a signal or without the reporter's summary is red. A file owners.json `alone` names runs after the rest, one at a time.
+// KIT_TEST_TIME=said (test-time.cjs), set only by the release's own check, judges no time; any other value is refused; `--time-said` is
+// the same, for cmd.exe (npm's shell on Windows), which cannot set a variable before a command.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -36,13 +36,25 @@ function chosen(tier, names) {
 }
 
 const PRELOAD = path.join(__dirname, '..', 'testing', 'passwd-preload.cjs');
-/** What every test process runs in: a home of its own (HOME = PASSWD_HOME, a new folder under `tmp`) and kit's password-home preload,
- * so no test and no program a test starts reads or writes the home of whoever runs the tests. */
+const installed = (name) => /^atlasbound(\.(cmd|ps1|exe))?$/i.test(name);
+/** PATH with each folder that holds an installed atlasbound swapped for links to its other files: node, npm and git stay reachable. */
+const pathWithout = (tmp, value) => value.split(path.delimiter).map((dir) => {
+  try { // no readable folder, or a link Windows refuses without the symlink right: the folder stays as it was
+    const names = fs.readdirSync(dir);
+    if (!names.some(installed)) return dir;
+    const links = fs.mkdtempSync(path.join(tmp, 'path-'));
+    names.filter((name) => !installed(name)).forEach((name) => fs.symlinkSync(path.join(dir, name), path.join(links, name)));
+    return links;
+  } catch { return dir; }
+}).join(path.delimiter);
+/** What every test process runs in: a home of its own (HOME = PASSWD_HOME, a new folder under `tmp`), kit's password-home preload and
+ * a PATH with no installed atlasbound, so no test and no program a test starts reads or writes the home of whoever runs the tests. */
 function worldEnv(tmp, spawnsFile) {
   const home = path.join(tmp, 'home');
   fs.mkdirSync(home);
   const options = process.env.NODE_OPTIONS ?? '';
-  return { ...process.env, HOME: home, PASSWD_HOME: home, [SPAWNS_VAR]: spawnsFile,
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'; // Windows spells it Path
+  return { ...process.env, HOME: home, PASSWD_HOME: home, [SPAWNS_VAR]: spawnsFile, [pathKey]: pathWithout(tmp, process.env[pathKey] ?? ''),
     NODE_OPTIONS: options.includes(PRELOAD) ? options : `${options} --require ${JSON.stringify(PRELOAD)}`.trim() };
 }
 
@@ -88,7 +100,7 @@ function runTests([tier = 'all', ...words], names = words.filter((word) => word 
   const runs = [[files.filter((f) => !alone.includes(f)), 10], [alone, 1]].filter(([some]) => some.length).map(([some, at], i) => {
     const junitFile = path.join(tmp, `junit-${i}.xml`);
     const reporters = ['--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=junit', `--test-reporter-destination=${junitFile}`];
-    const res = spawnSync(process.execPath, ['--test', `--test-concurrency=${at}`, '--test-timeout=120000', ...reporters, ...some], { cwd: ROOT, stdio: 'inherit', env });
+    const res = spawnSync(process.execPath, ['--test', `--test-concurrency=${Math.min(at, /^[1-9]$/.exec(process.env.KIT_TEST_JOBS ?? '')?.[0] ?? at)}`, '--test-timeout=120000', ...reporters, ...some], { cwd: ROOT, stdio: 'inherit', env });
     return { res, junit: fs.existsSync(junitFile) ? fs.readFileSync(junitFile, 'utf8') : '' };
   });
   const factor = Math.max(before, loadFactor());

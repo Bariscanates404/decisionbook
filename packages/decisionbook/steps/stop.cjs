@@ -7,7 +7,7 @@
 // home, never the repository.
 const { isGuarded } = require('../core/gate.cjs');
 const { stopVerdict, unclosedVerdict } = require('../core/stop.cjs');
-const { hereKeep, keptStart } = require('./here.cjs');
+const { hereKeep, keptStart, sessionAdd } = require('./here.cjs');
 const { startName, closeName } = require('../base/here.cjs');
 const { guardedPolicy, changedNow } = require('./changed.cjs');
 const { closeStanding, letGo } = require('./closing.cjs');
@@ -26,6 +26,7 @@ async function keepStart(event, io) {
 
 // then the close: a turn that ends on work of the session's plan no close records is held, once per state of the work tree
 async function stopCheck(event, io) {
+  sessionAdd(io, event.session_id, { t: 'turn' }); // first, before any git: the turn ended, so the plan as it is now was before the person
   const said = await unrecorded(event, io);
   if (said.out.verdict !== 'allow' || event.stop_hook_active === true) return said;
   const at = await closeStanding(io, event.session_id);

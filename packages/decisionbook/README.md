@@ -6,7 +6,7 @@ shipped. A gate holds every write of a protected file to a READY plan. It import
 invariants have ids (I-n); each is named in the title of the test that holds it.
 
 A person types `atlasbound decisionbook <new|add|ready|show|find|related|plan|resume|inbox|why|pr|close>`, or `db` for the first word; the slash
-command is `/decisionbook`.
+command is `/decisionbook`; `/analytics` runs `atlasbound analytics`.
 
 ## A plan file, by example
 
@@ -143,7 +143,8 @@ git's name is the suggestion), and "the AI" is your coding session.
   each decision recorded as yours with its words, so a wrong one is seen in the same turn.
 - The one check: `said` stands in one message you typed in this session (case, spacing, line breaks, a mail's `>` and the
   punctuation at its edges aside), and what is stored is the whole sentence it stands in, never the part: a sentence ends at a full
-  stop, `!`, `?` or a blank line, and at a line's end only before a list item, a chat line or a header. A confirm's and a waiver's words come
+  stop, `!`, `?` or a blank line, and at a line's end only before a list item, a chat line or a header. Words given as a teammate's
+  that no format names are put to you only when the quote holds their whole sentence; a quote of part of a sentence is yours. A confirm's and a waiver's words come
   from a message after the plan was written. A refused record writes nothing (`said-not-theirs`); the stored words are cut at 500
   characters to a whole word, marked `~`.
 - Not checked: that the words are about the record, that the value keeps their meaning, which question they answer.
@@ -159,8 +160,8 @@ git's name is the suggestion), and "the AI" is your coding session.
 - An answer read at its source never replaces or keeps a decision of yours, and gives no yes: the plan still waits for your own.
 - A teammate's words in your message: only where the format names the speaker (a chat line `Emma: …` and its lines, a chat
   header of a name and a time, the `>` lines under `Emma wrote:`). The product never reads the speaker from prose; any other
-  words given as theirs are refused (`whose-unproven`) and your AI asks you once, listing them all: your answer after that
-  question is the proof.
+  words given as theirs are put to you on the host's permission prompt (`whose-unproven`), listing them all: your Allow is the
+  proof. Denied, they are your own words, and the same list is asked again only once you have written since.
   A plan made READY lists who decided what so you can correct it.
 - A new plan is linked to the issue your task message names as the work ("issue #12", "fix #12", `GH-12`, the address of an issue of
   this repository), else the one the branch names after `issue` or `gh` (`issue-12`): `for issue:#12`, written by the product with
@@ -195,18 +196,25 @@ git's name is the suggestion), and "the AI" is your coding session.
 - The pack fits 5,938 characters: up to 8 binding decisions newest first, 3 unconfirmed assumptions, 3 check commands, 12 files,
   the level this task runs at, and the two calls as fill-in JSON.
 - `plan <path|words>` prints the same pack, `related <path|words>` up to 10 cards, `find <words>` the plans that hold a word.
-- `close <id>` runs on the plan's branch and records the plan's own commits with the files it plans and their tests; any other file
-  they touched is a number, a file of `.decisionbook/` never. Run before the commit, it takes the changed files of the plan as the
-  work (`rides`) and prints one `git add`, `git commit` command for them and the plan's file: the commits that carry that work are the plan's own
-  too, read from git (the one that holds the record's line, else the first after the close to change each riding file). Run after
-  the work's commit, it prints `git commit --amend --no-edit` for the plan's file where that commit was made here and no other ref
-  holds it (`into`), else the record's own commit. A close no commit holds yet leaves the plan open: edits pass under it and the
-  next close takes its place. A session's turn that ends on work no close records is held once per tree (`stop-unclosed`), and each
+- `close <id>` runs on the plan's branch once the work is committed and records the plan's own commits with the files it plans and
+  their tests; any other file they touched is a number, a file of `.decisionbook/` never. It prints the record's own commit and never
+  asks for an amend. Run while a changed file of the plan is not committed, it writes nothing and prints the work's `git add`,
+  `git commit` command instead. A record that names riding work (`rides`) is read with the commits that carry it, from git. A close no
+  commit holds yet leaves the plan open: edits pass under it and the next close takes its place. A session's turn that ends on work no close records is held once per tree (`stop-unclosed`), and each
   prompt is told the commit that waits.
 - A commit is the plan's own when its message names the plan id or its issue, or when it touches a planned file. Others are only counted.
 - Close reads first-parent commits only. It refuses a line another branch already holds, and names the routes to close it.
 - One READY row, `standards`, is filled only where another installed package hands the patterns a plan's new files follow; with none
   it asks nothing. Its tests are `contract/standards.test.cjs`.
+
+### What it measures, when you turn analytics on
+
+- Off by default. `atlasbound analytics on`, typed by you, turns it on in this clone; from then on each plan opened since, once
+  READY, is measured from its own records alone (`core/measure.cjs`): that it is measured work, the seconds to its first READY and
+  to its first close, and each grounding gap found in it once by its id. A gap the plan says does not apply is not counted.
+- No plan opened before is measured, and a READY or close stored again is the same measure. Nothing is read from a trace or a
+  session, nothing is stored and nothing is sent; `atlasbound analytics` prints it, and what it could not measure it says is not
+  measured, never a zero.
 
 ## What the shell gate does
 

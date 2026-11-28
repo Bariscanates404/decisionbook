@@ -12,7 +12,7 @@ under Telemetry, to a service AtlasBound runs.
 
 In the repository:
 
-- What `setup` wires: the hooks and the commands it allows in `.claude/settings.local.json`, the four slash commands in
+- What `setup` wires: the hooks and the commands it allows in `.claude/settings.local.json`, the five slash commands in
   `.claude/commands/` (kept out of git in this clone's own `.git/info/exclude`), and a block in `.gitignore` for
   `.claude/settings.local.json` and `.atlasbound/*`. In a clone nobody set up yet, also one team notice row in `.claude/settings.json`, a file a team
   commits: it holds no path of this machine and no text of yours, and it tells a teammate's session once that the repository
@@ -23,7 +23,10 @@ In the repository:
   short error texts with secrets scrubbed. The hooks' day files are kept for the last 14 days that have one, unless your config says
   otherwise; the file of a typed command is kept until you remove it.
 - `.atlasbound/cli/`: what setup wrote, so uninstall can take it back, the product's config, and per session digests of what the session
-  was told, never the text.
+  was told, never the text. The config holds the analytics switch: off until you turn it on (`atlasbound analytics on`, yours only),
+  then the time you did. While it is on, `atlasbound analytics` reads the plans in `.decisionbook/` opened since then and prints their
+  measures (time to first READY, grounding gaps found, time to close); they are worked out each time it runs, never stored and
+  never sent.
 - `.atlasbound/telemetry/`: every daily report made here (waiting, received or refused, 14 days) and when the next attempt is due.
 - `.atlasbound/drafts/`: a record your AI session wrote for a command to read, in that session's own folder; removed once the command
   took it, kept when the command refused it, so a refused one may hold your answer in your own words.
@@ -52,14 +55,14 @@ keeps the team's files and says what is left in `~/.atlasbound/`, which `rm -rf 
 
 The daily usage report described under Telemetry, and nothing else.
 
-- Your code, your records, your prompts and your paths are never sent by this package.
+- Your code, your records, your prompts and your paths are never sent by this package, and neither is what analytics measures.
+- The texts the hooks add to your AI session become part of that session, which your own AI provider receives under your own account, as
+  it receives the rest of the session.
+- No command of this package starts a model or your `claude` command line.
 - One read is made by your own `gh`, not by this package: to check words a record says a teammate wrote on an issue, the package
   starts `gh` with one read of that issue or comment, under your own login, and only on the host your clone's `origin` names. Nothing
   of the repository is sent with it; an address on any other host is never asked. An enterprise token of your environment is handed to
   that `gh` only when your own `GH_HOST` names that host; otherwise `gh` reads with the login it holds for it.
-- The texts the hooks add to your AI session become part of that session, which your own AI provider receives under your own account, as
-  it receives the rest of the session.
-- No command of this package starts a model or your `claude` command line.
 
 ## Telemetry
 
@@ -123,7 +126,9 @@ requests. Reports are kept 30 days, then only monthly totals for 13 months, with
 row goes with its last report.
 
 See: `atlasbound telemetry next` (the exact request, before it leaves) and `history`. Stop: `atlasbound telemetry off [module]`. Delete:
-`atlasbound telemetry reset --forget`. `atlasbound uninstall` removes the reports kept here; to have the server's copy deleted, run
+`atlasbound telemetry reset --forget`. Your choice is kept in your home folder, so `atlasbound telemetry off` typed in any folder holds
+for every repository. The reports are kept in each repository, so typed outside one it cannot reach a report already waiting in a
+repository: while telemetry is off that report never leaves, and `atlasbound telemetry off` typed in that repository deletes it. `atlasbound uninstall` removes the reports kept here; to have the server's copy deleted, run
 `atlasbound telemetry reset --forget` first (otherwise it expires in 30 days).
 
 ## Contact

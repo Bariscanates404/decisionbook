@@ -10,14 +10,13 @@ const { WIRE } = require('../contracts/shapes.cjs');
 
 const spaceName = ({ space }) => (space.packages.length === 1 && space.packages[0] !== space.ns ? `${space.ns} (${space.packages[0]})` : space.ns);
 const WHEN = { 'telemetry-on': (state) => `, ${dayOf(state.since)}`, 'telemetry-default': () => ` until ${WIRE.betaUntil}` };
-const whyOf = (state, killed) => (state.code === 'telemetry-killed' ? `${killed} is set in this process`
-  : `${shortOf(state.code)}${WHEN[state.code]?.(state) ?? ''}`);
+const whyOf = (state, killed, kept) => (state.code === 'telemetry-killed' ? `${killed} is set in this process${kept ? '; your choice is kept: on, once it is unset' : ''}` : `${shortOf(state.code)}${WHEN[state.code]?.(state) ?? ''}`);
 
 /** One line per rule that holds: ON for the namespaces on, OFF for the rest, each with why. */
-function stateLines({ states, killed }) {
+function stateLines({ states, killed, overridden }) {
   const groups = new Map();
   states.forEach((state) => {
-    const key = `${state.on ? 'ON' : 'OFF'} for |(${whyOf(state, killed)})`;
+    const key = `${state.on ? 'ON' : 'OFF'} for |(${whyOf(state, killed, overridden)})`;
     groups.set(key, [...(groups.get(key) ?? []), spaceName(state)]);
   });
   if (!states.length) return [TEXT.noModule];
@@ -25,6 +24,7 @@ function stateLines({ states, killed }) {
 }
 
 function hereLines({ here }) {
+  if (!here) return [TEXT.noRepo];
   const last = here.last ? `; last attempt ${dayOf(here.last.at)}: ${here.last.code}` : '';
   return [`here: ${here.waiting} reports wait, ${here.received} were received${last}`,
     ...(here.forget ? [sentence('forgetWaits', { n: here.forget })] : []),
@@ -39,7 +39,7 @@ const nextLines = (view) => [...statusLines(view), ...(view.body ? [sentence('wo
 const historyLines = ({ reports }) => (reports.length
   ? reports.flatMap((one) => [`${one.day} ${one.ns} ${one.state}, attempts ${one.attempts}:`, one.line]) : [TEXT.noHistory]);
 
-const resetLines = ({ code, deleted, forget }) => [`${forget ? 'telemetry is off; ' : ''}${deleted} waiting reports deleted here; ${shortOf(code)}`];
+const resetLines = ({ code, deleted, forget }) => [`${forget ? 'telemetry is off; ' : ''}${deleted === null ? TEXT.noRepo : `${deleted} waiting reports deleted here`}; ${shortOf(code)}`];
 
 /** The view of any telemetry verb, as lines. */
 function renderTelemetry(view) {

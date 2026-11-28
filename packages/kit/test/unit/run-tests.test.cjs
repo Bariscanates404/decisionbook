@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { loadPackages } = require('../../tools/packages.cjs');
 const { TIME_VAR, timeVerdict } = require('../../tools/test-time.cjs');
+const { runnerTree } = require('./runner-tree.cjs');
 
 const RUN_TESTS = path.join(__dirname, '..', '..', 'tools', 'run-tests.cjs');
 
@@ -39,25 +40,6 @@ test('a release says an over-budget file and passes; without it the same time is
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** A copy of kit's runner and what it requires, in a tree of one package `kit` holding `units` (name -> source) as its unit files and
- * `owners` merged into its owners.json -> run(env): the runner's `unit kit` result. The outer runner's context would make the inner one skip. */
-function runnerTree(units, owners = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-tree-'));
-  const kit = path.join(__dirname, '..', '..');
-  // the runner's own files are copied (it finds the tree from where it lies); what they require is linked
-  for (const part of ['tools/run-tests.cjs', 'tools/packages.cjs', 'tools/test-time.cjs', 'owners.json', 'package.json']) {
-    fs.cpSync(path.join(kit, part), path.join(root, 'kit', part), { recursive: true });
-  }
-  for (const part of ['testing', 'base']) fs.symlinkSync(path.join(kit, part), path.join(root, 'kit', part));
-  const own = path.join(root, 'kit', 'owners.json');
-  fs.writeFileSync(own, JSON.stringify({ ...JSON.parse(fs.readFileSync(own, 'utf8')), ...owners }));
-  fs.mkdirSync(path.join(root, 'kit', 'test', 'unit'), { recursive: true });
-  Object.entries(units).forEach(([name, text]) => fs.writeFileSync(path.join(root, 'kit', 'test', 'unit', name), text));
-  const outer = Object.fromEntries(Object.entries(process.env).filter(([key]) => ![TIME_VAR, 'NODE_TEST_CONTEXT'].includes(key)));
-  return { root, run: (env = {}) => spawnSync(process.execPath, [path.join(root, 'kit', 'tools', 'run-tests.cjs'), 'unit', 'kit'],
-    { encoding: 'utf8', timeout: 60000, env: { ...outer, ...env } }) };
-}
-
 test('a test run killed by a signal is red, said with the signal and that no summary was left, with or without the switch', () => {
   // the one unit file kills the test runner that started it
   const { root, run } = runnerTree({ 'killed.test.cjs':
@@ -84,25 +66,16 @@ test('a file owners.json names alone runs after every other file has ended; the 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('KIT_TEST_JOBS lowers the worker count: at 1, two files that would meet at the usual count run one after the other', () => {
+  const lock = JSON.stringify(path.join(os.tmpdir(), `kit-jobs-${process.pid}`)); // each file holds it a moment: a second holder fails
+  const held = `const fs = require('node:fs');\nrequire('node:test')('holds', async () => { fs.mkdirSync(${lock});
+    await new Promise((r) => setTimeout(r, 40)); fs.rmdirSync(${lock}); });\n`;
+  const { root, run } = runnerTree({ 'a.test.cjs': held, 'b.test.cjs': held });
+  assert.equal(run({ KIT_TEST_JOBS: '1' }).status, 0);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('a time switch other than said is refused before any test runs', () => {
   const res = spawnSync(process.execPath, [RUN_TESTS, 'unit', 'kit'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, [TIME_VAR]: 'off' } });
   assert.deepEqual([res.status, res.stderr, res.stdout], [2, 'run-tests: KIT_TEST_TIME is said or unset, never "off"\n', '']);
-});
-
-test('the runner gives every test process a home of its own and the password-home preload, whatever home it was started from', () => {
-  const outer = path.join(os.tmpdir(), 'kit-outer-home'); // whoever runs the tests: never read, never written
-  const probe = `const os = require('node:os');
-const assert = require('node:assert/strict');
-require('node:test')('in a home of its own', () => {
-  const { HOME, PASSWD_HOME, NODE_OPTIONS } = process.env;
-  assert.ok(HOME && HOME === PASSWD_HOME && HOME !== ${JSON.stringify(outer)}, String(HOME));
-  assert.equal(os.userInfo().homedir, HOME);
-  assert.ok(NODE_OPTIONS.includes('passwd-preload.cjs'), NODE_OPTIONS);
-});\n`;
-  const { root, run } = runnerTree({ 'a.test.cjs': probe });
-  const res = run({ HOME: outer, PASSWD_HOME: '', NODE_OPTIONS: '' });
-  assert.equal(res.status, 0, res.stdout + res.stderr);
-  assert.match(res.stdout, /^tests: 1 run, 1 passed, 0 failed, 0 skipped/m);
-  assert.equal(fs.existsSync(outer), false, 'nothing was made in the home of whoever ran it');
-  fs.rmSync(root, { recursive: true, force: true });
 });

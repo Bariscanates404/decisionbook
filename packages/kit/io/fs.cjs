@@ -20,6 +20,8 @@ const APPEND = O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW;
 const READ_CAP = 256 * 1024 * 1024;
 const OPEN = { dir: 0o777, file: 0o666, tight: false }; // the umask decides
 const PRIVATE = { dir: 0o700, file: 0o600, tight: true };
+const NOWHERE = { ...Object.fromEntries(['readText', 'real', 'keyAt', 'list', 'mtimeMs', 'modeOf'].map((name) => [name, () => null])),
+  exists: () => false, placeAt: async () => null }; // the disk under root null
 let temps = 0;
 
 function unless(errno, op) {
@@ -59,12 +61,12 @@ function readBounded(impl, file, { key, noLink, maxBytes, wholeUtf8, tail }) {
   }
 }
 
-// `hold`: a folder kept in this process (a verb that only reads leaves no file there, yet reads back what it wrote); a removed file is
-// null, its folders stay.
+// `hold`: a folder kept in this process ('': all), so a verb that only reads leaves no file there yet reads back what it wrote; a removed
+// file is null, its folders stay.
 function holding(disk, dir) {
   const held = new Map();
   const folders = new Set();
-  const holds = (key) => key.startsWith(`${dir}/`);
+  const holds = (key) => !dir || key.startsWith(`${dir}/`);
   const textOf = (key, opts) => (held.has(key) ? held.get(key) : disk.readText(key, opts));
   const exists = (key) => (held.has(key) ? held.get(key) !== null : folders.has(key) || disk.exists(key));
   function list(key) {
@@ -75,10 +77,7 @@ function holding(disk, dir) {
     return [...names].sort();
   }
   const folder = (key) => { for (let up = key; up; up = dirOf(up)) folders.add(up); };
-  function put(key, text) {
-    folder(dirOf(key));
-    return Boolean(held.set(key, text));
-  }
+  const put = (key, text) => folder(dirOf(key)) ?? Boolean(held.set(key, text)); // its folders, then the file: true
   return {
     ...disk, readText: textOf, exists, list,
     writeAtomic: (key, text) => (holds(key) ? put(key, text) : disk.writeAtomic(key, text)),
@@ -94,8 +93,9 @@ function holding(disk, dir) {
 }
 
 /** `private` (a person's home): what this fs makes is the user's alone, folders 0700 and files 0600, and a wider one is tightened at its
- * next write. */
+ * next write. Root null (a verb outside any repository): no folder, so nothing is found and what is written stays in this process. */
 function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
+  if (root === null) return holding(NOWHERE, '');
   const disk = diskFs(root, impl, own ? PRIVATE : OPEN);
   return hold === null ? disk : holding(disk, hold);
 }

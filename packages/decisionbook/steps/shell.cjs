@@ -8,7 +8,6 @@ const { text: { shell: { writtenBy, setBy, readBy } }, paths: { resolveFrom, nam
   scripts: { scriptReaders }, person: { asksPerson } } = require('@atlasbound/kit');
 const { CONFIG, bound } = require('../contracts/shapes.cjs');
 const { claimed, heldAs } = require('../core/whose.cjs');
-const { otherOf } = require('../base/text.cjs');
 const { whoseListing, whoseNote } = require('../core/text/refused.cjs');
 const { unplacedReason, unplacedOf, shellReason, gateReason } = require('../core/text/gate.cjs');
 const { guardOf } = require('./host.cjs');
@@ -144,15 +143,18 @@ function sentDraft(io, event, cwd) {
   const sent = (key?.startsWith(draftsOf(event.session_id)) && bound.jsonOrNull(io.fs.readText(key, { noLink: true }) ?? 'null')) || [];
   return [].concat(sent.records ?? sent); // a new's plan holds its records
 }
-/** Its teammate words no format names (core/whose), put to the person once as the host's prompt; on Allow this call's verb credits them. */
+/** Its teammate words no format names, quoted as whole sentences (core/whose), put to the person as the host's prompt; on Allow this
+ * call's verb credits them. A list they denied is not put again until they write once more. */
 async function whoseShown(io, event, cwd) {
   const person = await personOf(io);
-  const [heard, shown, asked] = ['prompt', ALLOWED, SHOWN].map((t) => sessionRows(io, event.session_id).filter((row) => row.t === t));
+  const rows = sessionRows(io, event.session_id);
+  const [heard, shown] = ['prompt', ALLOWED].map((t) => rows.filter((row) => row.t === t));
   const items = sentDraft(io, event, cwd).map((raw) => raw?.t === 'decision' && claimed(raw, person, { questions: [] })).filter(Boolean)
-    .map((record) => [otherOf(record, person), heldAs({ record, heard, person, ended: [], shown })]) // allowed: asked no more
-    .filter(([who, held]) => who && !held.refused && !held.saidBy && !held.read).map(([who, held]) => ({ who, said: held.said }));
-  const listing = items.length && whoseListing(items); // one the person denied (shown, never allowed) is not asked: their own words
-  return listing && !asked.some((row) => row.listing === listing) ? (sessionAdd(io, event.session_id, { t: SHOWN, items, listing }),
+    .map((record) => heldAs({ record, heard, person, ended: [], shown })).filter((held) => held.asks && !held.saidBy) // allowed: no more
+    .map((held) => ({ who: held.asks, said: held.said }));
+  const listing = items.length && whoseListing(items);
+  const last = rows.findLastIndex((row) => row.t === SHOWN && row.listing === listing); // shown, never allowed: denied
+  return listing && (last < 0 || rows.slice(last).some((row) => row.t === 'prompt')) ? (sessionAdd(io, event.session_id, { t: SHOWN, items, listing }),
   { verdict: 'ask', code: 'whose-unproven', reason: listing, context: whoseNote(items) }) : null; // the AI reads it on a Deny too
 }
 

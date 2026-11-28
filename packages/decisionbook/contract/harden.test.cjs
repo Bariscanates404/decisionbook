@@ -65,7 +65,8 @@ test('the session start tells when protection changed since the last session her
     /^Tell the person: what DecisionBook protects here changed since the last session: no longer protected: src\/\*\*, db\/\*\*; newly protected: app\/\*\*\.$/m);
   assert.doesNotMatch(textOf(await session(io)), /changed since/, 'said once');
   io.fs.writeAtomic(CONFIG, 'torn');
-  assert.match(textOf(await session(io)), /no longer protected: lib\/\*\*, app\/\*\*; the config cannot be read[^]*\(policy-unreadable: SyntaxError\)\.$/,
+  assert.match((await decisionbook.doctor(io)).says, /^refused \.decisionbook\/config\.json \(policy-unreadable\): repair it: the protect policy in \.decisionbook\/config\.json cannot be read/u, 'doctor says what to do');
+  assert.match(textOf(await session(io)), /no longer protected: lib\/\*\*, app\/\*\*; the config cannot be read[^]*\(policy-unreadable: not valid JSON\)\.$/,
     'a torn config is told to the person, never a quiet allow');
   assert.match(JSON.stringify(io.home.readText([...io.home.store.keys()].find((k) => k.endsWith('seen.json')))), /"policy\\":null/,
     'and the look is kept, so the next readable one is compared');

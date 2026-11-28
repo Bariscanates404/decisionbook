@@ -271,7 +271,7 @@ test('[I-66] the JSON door reads what JSON.parse is defined to read, at any size
   assert.deepEqual([big.length > 1024 * 1024, door(big).n, door(`${BOM}{"a":1}`), door('{"a":1,"a":2}'), door(`"${esc('d800')}"`).length, door('1e999')], [true, 1, { a: 1 }, { a: 2 }, 1, Infinity]);
   assert.deepEqual(Object.keys(door('{"__proto__":1,"b":2}')), ['__proto__', 'b']);
   for (const text of ['{"a":', '{"a":1,}', "{'a':1}", '', 'undefined', '{"a":1} x', `"${ch(10)}"`]) refuses('json-invalid', () => door(text));
-  assert.throws(() => door('{"a":', 'config-invalid'), { code: 'config-invalid', message: 'config-invalid: SyntaxError' });
+  assert.throws(() => door('{"a":', 'config-invalid'), { code: 'config-invalid', message: 'config-invalid: not valid JSON' });
   const where = (text) => { try { return door(text, 'record-invalid'); } catch (err) { return err.broken; } }; // for the person who sent it
   assert.deepEqual([where('{"a":1,\n "b": }'), where('  \n'), where('{"a":1} x')], [{ line: 2, column: 7 }, { empty: true }, { line: 1, column: 9 }]);
   assert.equal(door(`${'['.repeat(512)}${']'.repeat(512)}`).length, 1);

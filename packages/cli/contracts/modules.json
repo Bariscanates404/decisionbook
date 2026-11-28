@@ -23,8 +23,8 @@
       "title": "why the code is so: decisions, plans, the plan gate",
       "packages": ["decisionbook"],
       "alias": ["db"],
-      "what": "/decisionbook, /decide, /resume-handoff's decisions, protect and the plan-before-code gate",
-      "loses": "you lose /decisionbook, /decide, the decisions on /resume-handoff and the plan gate before an edit",
+      "what": "/decisionbook, /decide, /analytics, /resume-handoff's decisions, protect and the plan-before-code gate",
+      "loses": "you lose /decisionbook, /decide, /analytics and what it measures, the decisions on /resume-handoff and the plan gate before an edit",
       "words": ["protect", "decisionbook", "db", "debug decisionbook", "debug resume"]
     }
   ]

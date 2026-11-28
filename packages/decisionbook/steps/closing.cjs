@@ -7,8 +7,8 @@
 // commit that waits; what a turn was told stays in the person's home, as their sentences do until let go.
 const { text: { lines: { filled } }, hash: { sha256 }, paths: { hereKey } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
-const { commitWay } = require('../core/text/state.cjs');
+const { ownOf, sinceHead } = require('../core/close.cjs');
+const { recordCommit } = require('../core/text/state.cjs');
 const { closeName } = require('../base/here.cjs');
 const { worksOn, hereValue, hereKeep, hereRows, sessionNames } = require('./here.cjs');
 const { secondsBetween } = require('../base/text.cjs');
@@ -16,15 +16,16 @@ const { teammateOf } = require('./teammate.cjs');
 const store = require('./store.cjs');
 
 /** git's word on a plan's work now: HEAD's line since the plan's head, the files changed and not committed, those of them that are
- * the plan's work (`rides`), and these as the tree holds them in one digest: the state a close fits, or a turn's end was told of. */
+ * the plan's work (`rides`), and these as the tree holds them in one digest: the state a turn's end was told of. */
 async function workNow(io, view) {
   const commits = (await io.git.commits(sinceHead(view), { firstParent: true })) ?? [];
   const changed = (await io.git.statusZ()).map((row) => row.key).filter(Boolean);
-  const rides = closedOf(view, commits, { head: null, changed, free: false }).rides ?? [];
+  const { ofWork, unkept } = ownOf(view); // the plan's work not committed yet: its planned files and tests, the store's never
+  const rides = unkept(changed).filter(ofWork).sort();
   return { commits, changed, rides, tree: sha256(JSON.stringify(rides.map((file) => [file, io.fs.readText(file)]))) };
 }
-/** A close as this machine keeps it: the tree it `closed` on, which a turn's end was `told` of with it. */
-const keepClosed = (io, id, tree) => hereKeep(io, closeName(id), { closed: tree, told: tree });
+/** A close as this machine keeps it: the tree it closed on, which a turn's end was `told` of with it. */
+const keepClosed = (io, id, tree) => hereKeep(io, closeName(id), { told: tree });
 
 /** Whether no commit holds a closed plan's record yet: git's status names its file and blames the record's line on none. */
 const isUnsealed = async (io, view, changed) => view.stage === 'closed' && changed.includes(store.pathOf(view.id))
@@ -51,26 +52,23 @@ async function planUnder(io, session) {
 }
 
 /** What every message of the person is told of a plan's close (their ask: a context, said each time, never held as said before): the
- * one commit it left to make while it `fits`; else, with work in the tree (`rides`) or a close git moved past, to close first.
+ * record's commit while the close `fits`; else, with work in the tree (`rides`) or a close git moved past, to commit, then close.
  * -> the text | null */
 function closeTold(view, { fits, rides }) {
-  const closed = view.stage === 'closed' ? view.closed : null;
-  if (!fits) return closed || rides.length ? filled(WORDS.closeDue, { id: view.id }) : null;
-  const commit = commitWay({ ...closed, id: view.id, title: view.title, issues: issuesOf(view) });
-  return filled(WORDS.closeWaits, { id: view.id, commit });
+  if (fits) return filled(WORDS.closeWaits, { id: view.id, commit: recordCommit(view.id) });
+  return view.stage === 'closed' || rides.length ? filled(WORDS.closeDue, { id: view.id }) : null;
 }
 
 const NO_PLAN = { rides: [], told: null };
-/** Where a session's plan stands on its close. `rides`, `tree`: its work in the tree now; `kept`: what this machine keeps of its
- * close; `told`: what a message is told (closeTold). A close no commit holds fits while the commit it goes into is HEAD, or the tree is
- * as it closed on. */
+/** Where a session's plan stands on its close. `rides`, `tree`: its work in the tree not committed now; `kept`: what this machine
+ * keeps of its close; `told`: what a message is told (closeTold). A close no commit holds fits while HEAD is the one it closed on and
+ * no work is left uncommitted. */
 async function closeStanding(io, session) {
   const view = await planUnder(io, session);
   if (!view) return NO_PLAN;
   const { rides, tree } = await workNow(io, view);
   const kept = hereValue(io, closeName(view.id)) ?? {};
-  const { into } = view.stage === 'closed' ? view.closed : { into: false };
-  const fits = view.stage === 'closed' && (into ? into === await io.git.head() : rides.length > 0 && tree === kept.closed);
+  const fits = view.stage === 'closed' && !rides.length && view.closed.head === await io.git.head();
   return { id: view.id, rides, tree, kept, told: closeTold(view, { fits, rides }) };
 }
 

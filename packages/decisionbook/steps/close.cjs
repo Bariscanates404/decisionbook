@@ -2,20 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// `close <id>`: record what shipped and who closed it, and print the one commit that holds the code and the plan (its changed files ride
-// in it; work committed first takes the record into its last commit while that may be rewritten). Only a READY plan, on its own branch
-// (only there is HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next.
+// `close <id>`: record what shipped, the plan's own commits, and who closed it, and print the one commit of the record; work not committed
+// yet is refused with the commit the person makes first, and nothing is written. Only a READY plan, on its own branch (only there is
+// HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next.
 const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { isAnswered } = require('../base/text.cjs');
 const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
 const { closedFlow } = require('../core/flow.cjs');
-const { closeElsewhere, closeHeld, theirPlan } = require('../core/text/refused.cjs');
+const { closeElsewhere, closeHeld } = require('../core/text/refused.cjs');
+const { workCommit } = require('../core/text/state.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { AI } = require('../core/whose.cjs');
-const { actorOf, personOf, promptedSince } = require('./here.cjs');
+const { personOf, promptedSince } = require('./here.cjs');
 const { workNow, isUnsealed, keepClosed, letGo } = require('./closing.cjs');
-const { teammateOf } = require('./teammate.cjs');
+const { closedToTheAi } = require('./teammate.cjs');
 const { flowRow } = require('./phase.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
@@ -51,21 +52,23 @@ function closeSubject(view, flags) {
   if (!said && open.length) throw fail('plan-close-subject', `${view.id}: ${open.join(', ')}: ${shortOf('plan-close-subject')}`);
   return said ? { subject: said } : {};
 }
-
 async function close({ rest, flags = {} }, io) {
   if (!rest[0]) throw fail('plan-args', 'close <id> [--subject "<what shipped, one line>"]');
   const view = store.readPlan(io, rest[0]);
+  const { commits, changed, rides, tree } = await workNow(io, view);
+  const unsealed = await isUnsealed(io, view, changed); // a close no commit holds: this one takes its place; one held: nothing changes
+  if (view.stage === 'closed' && !unsealed) return { out: { id: view.id, code: 'plan-close-done' }, code: 'plan-close-done', n: {} };
   const subject = closeSubject(view, flags);
-  const teammate = actorOf(io).who === 'terminal' ? null : await teammateOf(io, view.id);
-  if (teammate) throw fail(...theirPlan('plan-close-theirs', view.id, teammate));
+  await closedToTheAi(io, view.id, 'plan-close-theirs');
   const head = await ownLine(io, view);
-  const { commits, changed, tree } = await workNow(io, view);
-  const closed = closedOf(view, commits, { head, changed, free: commits[0]?.sha === head && await io.git.amendable() });
+  const work = { title: view.title, issues: issuesOf(view), rides, ...subject }; // not committed yet: its commit comes first
+  if (rides.length) throw fail('plan-close-uncommitted', `${view.id}: ${shortOf('plan-close-uncommitted')}: ${workCommit(work)}`);
+  const closed = closedOf(view, commits, head);
   const by = await closerOf(io, view);
-  if (await isUnsealed(io, view, changed)) store.dropLine(io, view.id, view.closed.line); // no commit holds it: this close takes its place
+  if (unsealed) store.dropLine(io, view.id, view.closed.line);
   const n = { commits: commits.length, own: closed.own.length };
-  // nothing of its own yet, committed or changed: no record is written, so a later close works
-  if (!closed.own.length && !closed.rides) return { out: { id: view.id, code: 'plan-close-empty' }, code: 'plan-close-empty', n };
+  // nothing of its own committed yet: no record is written, so a later close works
+  if (!closed.own.length) return { out: { id: view.id, code: 'plan-close-empty' }, code: 'plan-close-empty', n };
   store.put(io, view.id, { t: 'closed', ...closed, by, ...subject });
   keepClosed(io, view.id, tree);
   letGo(io, view.id);

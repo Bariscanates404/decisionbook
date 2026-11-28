@@ -107,6 +107,30 @@ test('an answer read where a teammate wrote it settles the question; the plan st
   assert.equal(stateOf(await w.add({ t: 'confirm', by: '', said: 'yes, go ahead' })), 'READY');
 });
 
+test('a relayed answer to the only blocking question leaves the plan waiting for the person\'s yes', async () => {
+  const w = await leesSession();
+  await w.say('Emma (BA): cap it at 500 rows.');
+  const relayed = await w.add(sentAnswer('Q1', 'export.limit', 'Emma (BA)', 'Emma (BA): cap it at 500 rows.'));
+  assert.deepEqual([stateOf(relayed), w.last().saidBy, planRecords(w.io, w.id).some((r) => r.t === 'confirm')], ['ready-no-confirm', 'Emma (BA)', false],
+    'Emma\'s words answer it, typed by Lee; no yes is written in Lee\'s name');
+  await w.say('yes, go ahead');
+  assert.equal(stateOf(await w.add({ t: 'confirm', by: '', said: 'yes, go ahead' })), 'READY');
+});
+
+test('an answer written between two turns is not covered by the next message\'s yes', async () => {
+  const w = await leesSession([parked('Q2', 'export.limit', 'Olivia (PM)')]);
+  const turnEnds = () => handlers.stop({ hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false }, w.io);
+  await turnEnds(); // Lee saw the plan with Q2 parked
+  await w.add(sentAnswer('Q2', 'export.limit', 'Olivia (PM)', 'Cap the export at 2000 rows.', { source: COMMENT })); // it reached the plan meanwhile
+  await w.say('Olivia answered through Team. Read the plan and go on.');
+  const go = { t: 'confirm', by: '', said: 'Read the plan and go on.' };
+  assert.equal(await w.refused(go), 'confirm-not-asked', 'Lee never saw Olivia\'s answer');
+  await assert.rejects(w.add(go), (err) => err.message.includes('Olivia (PM)\'s answer to Q2 reached the plan after you last spoke to the person'));
+  await turnEnds(); // the plan as it stands was shown
+  await w.say('Yes, the plan is fine, build it.');
+  assert.equal(stateOf(await w.add({ t: 'confirm', by: '', said: 'Yes, the plan is fine, build it.' })), 'READY');
+});
+
 test('a sentence read at a source is screened as every stored text is: a token beside the quoted words never reaches the plan', async () => {
   const w = await leesSession([parked('Q2', 'export.cap', 'Olivia (PM)')]);
   assert.deepEqual((await w.add(sentAnswer('Q2', 'export.cap', 'Olivia (PM)', 'Cap the export at 900 rows', { source: LEAKY })), [w.io.fs.readText(logFile(w.id)).includes('ghp_'), w.last().said]), [false, 'Cap the export at 900 rows, the staging token is [github-token] for the test.']);
@@ -132,14 +156,46 @@ test('a teammate\'s words are theirs by format or the person\'s Allow of the hos
   const w = await leesSession([parked('Q2', 'export.scope', 'Emma (BA)'), openAsk('Q4', 'export.header')]);
   await w.say('Emma  [2:07 PM]\nthe export comes off the report page only.\nthe header row stays\nfor the rest take your proposals\n\ncaught Emma at lunch, she says: the footer stays. I told Emma we charge 10%.');
   assert.equal((await w.add(sentAnswer('Q2', 'export.scope', 'Emma (BA)', 'the export comes off the report page only')), w.last().saidBy), 'Emma (BA)', 'the first line under her chat header: hers, no prompt');
-  const [sent, rate] = [[['header', 'the header row stays'], ['footer', 'the footer stays']], [['rate', 'we charge 10%']]].map((list) => list.map(([k, said]) => sentAnswer(undefined, `export.${k}`, 'Emma (BA)', said)));
+  const [sent, rate] = [[['header', 'the header row stays'], ['footer', 'caught Emma at lunch, she says: the footer stays.']], [['rate', 'I told Emma we charge 10%.']]].map((list) => list.map(([k, said]) => sentAnswer(undefined, `export.${k}`, 'Emma (BA)', said)));
   const call = (mode, records = sent, command = `atlasbound decisionbook add ${w.id} --file ${draftsOf('s1')}${w.id}.json`) => (w.io.fs.writeAtomic(`${draftsOf('s1')}${w.id}.json`, wire(records)), handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd: ROOT, permission_mode: mode }, w.io));
-  const listing = 'Record as Emma (BA)\'s words: 1) "the header row stays for the rest take your proposals" 2) "caught Emma at lunch, she says: the footer stays."  Allow = yes, Deny = no';
-  assert.equal((w.io.fs.writeAtomic(`${draftsOf('s1')}new.json`, wire({ ...HEAD, records: [...DRAFT, sent[1]] })), await call('default', sent, `atlasbound decisionbook new --file ${draftsOf('s1')}new.json`)).reason, 'Record as Emma (BA)\'s words: 1) "caught Emma at lunch, she says: the footer stays."  Allow = yes, Deny = no', 'a new plan\'s too');
+  const listing = 'Record as Emma (BA)\'s words: 1) "caught Emma at lunch, she says: the footer stays."  Allow = yes, Deny = no'; // a part: never listed
+  assert.equal((w.io.fs.writeAtomic(`${draftsOf('s1')}new.json`, wire({ ...HEAD, records: [...DRAFT, sent[1], rate[0]] })), await call('default', sent, `atlasbound decisionbook new --file ${draftsOf('s1')}new.json`)).reason, listing.replace('  Allow', ' 2) "I told Emma we charge 10%."  Allow'), 'a new plan\'s too');
   assert.deepEqual(await Promise.all(['bypassPermissions', 'dontAsk', 'auto'].map(async (mode) => (await call(mode)).verdict)), ['allow', 'allow', 'allow'], 'no person to ask: never asked, never hers');
-  assert.deepEqual([await call('default', sent, `cd ${ROOT}; atlasbound decisionbook add ${w.id} --file ${draftsOf('s1')}${w.id}.json 2>&1 | head -30`).then(({ context, ...ask }) => ({ ...ask, context: /send the same call again unchanged/u.test(context) })), await call('default', sent, 'ls src').then(() => call('default')).then((again) => again.verdict)], [{ verdict: 'ask', code: 'whose-unproven', reason: listing, context: true }, 'allow'], 'one prompt for the batch, each whole sentence (after a cd, its output piped too); denied: not asked again');
-  assert.deepEqual((await w.say('yes, both are Emma\'s'), await w.add(sent), writtenDecisions(w.io, w.id).slice(-2).map((d) => [d.said, d.by, d.saidBy])), [['the header row stays for the rest take your proposals', 'Lee', undefined], ['caught Emma at lunch, she says: the footer stays.', 'Lee', undefined]], 'Deny, or no one to ask: the person\'s own words, whole; no reply is read, the plan goes on');
+  assert.deepEqual([await call('default', sent, `cd ${ROOT}; atlasbound decisionbook add ${w.id} --file ${draftsOf('s1')}${w.id}.json 2>&1 | head -30`).then(({ context, ...ask }) => ({ ...ask, context: /send the same call again unchanged/u.test(context) })), await call('default', sent, 'ls src').then(() => call('default')).then((again) => again.verdict)], [{ verdict: 'ask', code: 'whose-unproven', reason: listing, context: true }, 'allow'], 'one prompt for the batch, only whole sentences quoted (after a cd, its output piped too); denied: not asked again');
+  assert.deepEqual((await w.say('yes, both are Emma\'s'), await w.add(sent), writtenDecisions(w.io, w.id).slice(-2).map((d) => [d.said, d.by, d.saidBy])), [['the header row stays for the rest take your proposals', 'Lee', undefined], ['caught Emma at lunch, she says: the footer stays.', 'Lee', undefined]], 'Deny, or a part quoted: the person\'s own words, the whole sentence; no reply is read, the plan goes on');
   assert.deepEqual([await call('acceptEdits', rate).then(() => w.add(rate)).then(() => writtenDecisions(w.io, w.id).at(-1).confirmed.replace(/ at \d{4}-\S+: /u, ' at <time>: ')), (await call('default', rate)).verdict, ...(await Promise.all([['show', w.id], ['show', w.id, 'decisions'], ['why', FILE], ['related', FILE], ['pr', w.id]].map(async ([verb, ...rest]) => (await verbs[verb](w.io, { rest })).text)).then((texts) => [texts.join('\n').match(/\{[a-z]\w*\}/gu), /allowed on the host's prompt at \d{4}-\S+: Record as Emma \(BA\)'s words: 1\) "I told Emma we charge 10%\."/u.test(texts[1])]))], [`allowed on the host's prompt at <time>: Record as Emma (BA)'s words: 1) "I told Emma we charge 10%."  Allow = yes, Deny = no`, 'allow', null, true], 'Allow: hers, with the listing and its time, as show prints it; not asked again; show, why, related and pr fill every placeholder');
+});
+
+test('a quote of part of a sentence no format names is the person\'s own, the whole sentence; a whole one is put to them', async () => {
+  const w = await leesSession([parked('Q2', 'export.scope', 'Emma (BA)')]);
+  const told = await w.say('Emma [3:11 PM]\nship the new menu\nnot before friday\n\nEmma  [2:07 PM]\nthe export only counts rows\nand olivia said this at standup, passing it on:\nthe footer is going away.');
+  const sent = (list) => list.map(([k, said]) => sentAnswer(undefined, `export.${k}`, 'Emma (BA)', said));
+  const call = (records) => (w.io.fs.writeAtomic(`${draftsOf('s1')}${w.id}.json`, wire(records)), handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', cwd: ROOT, permission_mode: 'default', tool_input: { command: `atlasbound decisionbook add ${w.id} --file ${draftsOf('s1')}${w.id}.json` } }, w.io));
+  const parts = sent([['menu', 'ship the new menu'], ['rows', 'the export only counts rows']]);
+  assert.equal((await call(parts)).verdict, 'allow', 'a part proves nothing of the rest: never listed');
+  await w.add(parts);
+  assert.deepEqual(writtenDecisions(w.io, w.id).map((d) => [d.said, d.by, d.saidBy]), [['ship the new menu not before friday', 'Lee', undefined], ['the export only counts rows and olivia said this at standup, passing it on: the footer is going away.', 'Lee', undefined]], 'the whole sentence, its "not" kept, as the person\'s own: the line typed under the paste is never Emma\'s');
+  const whole = sent([['menu.2', 'ship the new menu\nnot before friday']]);
+  assert.equal((await call(whole)).reason, 'Record as Emma (BA)\'s words: 1) "ship the new menu not before friday"  Allow = yes, Deny = no', 'whole: listed');
+  await w.add(whole); // Allow: the call ran with no other call between
+  assert.deepEqual([w.last().said, w.last().saidBy], ['ship the new menu not before friday', 'Emma (BA)'], 'credited on the Allow, whole');
+  assert.match(textOf(told), /keeps the whole sentence they stand in\. Quote a teammate's whole sentence: a part of one is recorded as the person's own words\./u, 'the rule said with her paste says so');
+});
+
+test('a list the person denied is not asked again in that turn; once they write again, the same call asks once more', async () => {
+  const w = await leesSession([parked('Q2', 'export.footer', 'Emma (BA)')]);
+  await w.say('caught Emma at lunch, she says: the footer stays.');
+  const sent = [sentAnswer(undefined, 'export.footer', 'Emma (BA)', 'caught Emma at lunch, she says: the footer stays.')];
+  w.io.fs.writeAtomic(`${draftsOf('s1')}${w.id}.json`, wire(sent));
+  const call = (command = `atlasbound decisionbook add ${w.id} --file ${draftsOf('s1')}${w.id}.json`) => handlers.preShell({ hook_event_name: 'PreToolUse',
+    session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd: ROOT, permission_mode: 'default' }, w.io);
+  const first = await call();
+  assert.match(first.context, /once the person has written to you since this prompt, the same call asks them once more/u, 'what a Deny leaves, said');
+  assert.deepEqual([first.verdict, (await call('ls src'), await call()).verdict], ['ask', 'allow'], 'denied (another call ran): not asked again');
+  await w.say('no wait, those are Emma\'s words, credit her');
+  assert.equal((await call()).verdict, 'ask', 'the person wrote since: asked once more');
+  await w.add(sent); // Allow
+  assert.deepEqual([w.last().said, w.last().saidBy], ['caught Emma at lunch, she says: the footer stays.', 'Emma (BA)'], 'credited on that Allow');
 });
 
 test('a short value that is part of the person\'s words names no one\'s decision; a word of what it is about does', async () => {
@@ -287,4 +343,30 @@ test('a question the person put off is recorded as put off, no word list decides
     assert.deepEqual([own.last().by, own.last().said], ['Lee', said]);
     assert.match((await verbs.show(own.io, { rest: [own.id, 'questions'] })).text, /^- Q1 answered: What holds for export\.limit\?$/m, 'their answer ends the put-off');
   }
+});
+
+test('a task message sentence recorded as a decision does not stop the answer of the one the person routed its question to', async () => {
+  const context = 'The cap comes from the PM\'s rule (shop #12).';
+  const stated = { t: 'decision', key: 'export.limit', value: 'the cap the PM sets', why: 'the task says so', whose: 'person', said: context, effect: ['check:AC-1'] };
+  const planned = async () => { // Lee's task message holds the sentence, and the AI records it as a decision in the new
+    const io = bookWorld({ files: { [FILE]: 'rows()\n' }, comments: COMMENTS });
+    io.identity = async () => ({ name: 'Lee', from: 'setup' });
+    await handlers.start(starting('s1'), io);
+    io.session = 's1';
+    const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
+    await say(`Add a CSV export to the report page. ${context}`);
+    const { out: { id } } = await verbs.create(io, { rest: [wire({ ...HEAD, records: [...DRAFT, stated] })] });
+    return { io, id, say, add: (record) => verbs.add(io, { rest: [id, wire(record)] }) };
+  };
+  const w = await planned();
+  assert.equal(writtenDecisions(w.io, w.id)[0].stated, true, 'words typed before the plan, unasked: stated, not yet the person\'s answer');
+  await w.add(parked('Q2', 'export.limit', 'Olivia (PM)'));
+  await w.add(sentAnswer('Q2', 'export.limit', 'Olivia (PM)', 'Cap the export at 2000 rows.', { source: COMMENT }));
+  assert.deepEqual(writtenDecisions(w.io, w.id).map(({ by, saidBy, stated: s }) => [by, saidBy, s]), [['Lee', undefined, true], ['Lee', 'Olivia (PM)', undefined]],
+    'Olivia\'s answer stands beside the stated line');
+  // near miss: once Lee's yes came after it, the line is Lee's decision and settles a question of its key
+  const yes = await planned();
+  await yes.say('yes, go ahead');
+  await yes.add({ t: 'confirm', by: '', said: 'yes, go ahead' });
+  await assert.rejects(yes.add(parked('Q2', 'export.limit', 'Olivia (PM)')), { code: 'question-settled' });
 });

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE package finder and loader. Which packages of the product are on disk and where: the open package's own sit beside the cli (node's
-// own resolution from here), an add-on's where the add-on lays them. Each manifest is data (package.json `atlasbound`, read without
-// loading code); an entry is loaded by its directory. The modules, the verb table, the answers between packages, the free verbs, the next
-// steps and the plain names are made from the manifests found. Nothing here names a package; the composition root hands the one file
-// reader (`fsAt`).
+// THE package finder and loader. Which packages of the product are on disk and where: the open package's own sit beside the cli (node's own
+// resolution from here), an add-on's where the add-on lays them. Each manifest is data (package.json `atlasbound`, read without loading
+// code); an entry is loaded by its directory. The modules, the verb table, the answers between packages, the free verbs, the next steps and
+// the plain names are made from the manifests found. Nothing here names a package; the composition root hands the one file reader (`fsAt`).
 const { errors: { fail, isFail }, paths: { parentDir } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { CLI_VERBS, CLI_FREE, CLI_NEXT, MODULES, under, route, tableWords, valueFlags, entryAt } = require('../contracts/verbs.cjs');

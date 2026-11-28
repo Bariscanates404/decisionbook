@@ -1,7 +1,7 @@
 {
   "$comment": "DecisionBook's namespace: plans, answers, gate decisions and a plan's flow from opened to closed as counts, codes and ranges. A new metric, dimension, bucket set or count read raises policy; a new step or code word raises schema.",
   "namespace": "db",
-  "schema": 3, "policy": 2,
+  "schema": 4, "policy": 2,
   "lock": {"1": "18ace5620c4e373d30a949be060004a550afdbe15a96c0fc9f3446574498c127", "2": "d571accbd2f386e96916314d8e0911bb32cc404490aeae6584afea2123a0f225"},
   "says": "DecisionBook: plans, answers and gate decisions",
   "steps": {
@@ -19,7 +19,7 @@
     "conflict-unasked", "decision-no-effect", "decision-teammates", "decision-theirs", "decision-unnamed", "draft-shown", "flow-closed", "flow-ready", "gap-uncited", "gate-in-scope", "gate-not-protected", "gate-not-write-tool", "gate-off",
     "gate-question", "guarded-person", "level-micro-rejected", "level-raised", "level-waived", "link-unsourced", "no-fork-stated",
     "no-fork-unplanned", "no-fork-unsaid", "node-invalid", "phase-created", "phase-first-write", "phase-ready", "plan-args",
-    "plan-close-empty", "plan-close-merged", "plan-close-off-branch", "plan-close-theirs", "plan-closed", "plan-continued", "plan-created",
+    "plan-close-done", "plan-close-empty", "plan-close-merged", "plan-close-off-branch", "plan-close-theirs", "plan-closed", "plan-continued", "plan-created",
     "plan-draft-here", "plan-none", "plan-not-critical", "plan-not-here", "plan-not-ready", "plan-open", "plan-out-of-scope",
     "plan-conflict", "plan-lost", "plan-unmerged", "plan-other-task", "plan-outgrown", "plan-outside", "plan-ready", "plan-recorded", "plan-set-aside", "plan-shown", "plan-unknown", "plan-yes-taken", "policy-narrowed",
     "policy-unreadable", "policy-word-unknown", "prompt-earlier", "prompt-nudge", "prompt-passed", "prompt-recall", "prompt-resume",

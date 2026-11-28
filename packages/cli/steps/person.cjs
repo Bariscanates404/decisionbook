@@ -4,11 +4,10 @@
 'use strict';
 // What only a person may run. A verb's row declares it (`by: person`; `when` narrows it to the flags named), and a wiring that takes a
 // module out is the person's too. Sent by anyone else it is refused before its package's code runs, in one line: who was found, and the
-// exact command the person types. Who acts is kit's one answer (the root's `io.actor`). An AI's shell command that names such a verb,
-// bare or through any wrapper, is denied at the hook port before it runs (kit's reader of a command's text). A GRAVE act (a row with
-// a `phrase`: it takes a protection away or sends something off this machine) is refused under a program that can type
-// for a person, and is done only once the person types the phrase that names it. Every answer of who acts is the root's `actor` trace
-// row, beside the verb's own.
+// exact command the person types. Who acts is kit's one answer (the root's `io.actor`). An AI's shell command that names such a verb, bare
+// or through any wrapper, is denied at the hook port before it runs (kit's reader of a command's text). A GRAVE act (a row with a `phrase`:
+// it takes a protection away or sends something off this machine) is refused under a program that can type for a person, and is done only
+// once the person types the phrase that names it. Every answer of who acts is the root's `actor` trace row, beside the verb's own.
 const { errors: { fail }, text: { shell, lines: { filled } }, paths: { nameOf }, person: { hostCalled }, host: { SHELL_TOOLS } } = require('@atlasbound/kit');
 const { PRODUCT, YES_FLAG } = require('../contracts/verbs.cjs');
 const { PORT_GATE, EVENTS } = require('../contracts/shapes.cjs');

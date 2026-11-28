@@ -73,10 +73,8 @@ function lostAnswer({ view, items, n }) {
   return open.length ? { out: { ...unreadyState(view), code: 'plan-lost', open }, code: 'plan-lost', n } : null;
 }
 
-/** THE state a plan is left in, by `ready <id>` (`asked`) and by every write (`before`: the rows it found unmet), one ladder: told with
- * its open item where its decision lost a conflict; a plan set aside stays aside unless asked; its missing rows; made READY (a draft, a
- * READY plan on a yes given again, and when asked a plan parked, closed or set aside: the switch; `made`); else told as it is: a
- * frozen READY plan is never stored again. */
+/** THE state a plan is left in, by `ready <id>` (`asked`) and by every write (`before`: the rows it found unmet): its lost item; aside
+ * stays aside unless asked; its missing rows; made READY (a draft, a yes given again, asked: one parked or aside; `made`); else as is. */
 async function stateLadder(io, judged, { before, asked }) {
   const { view, n } = judged;
   const lost = lostAnswer(judged);
@@ -92,7 +90,9 @@ const leftAs = (io, view, asked) => (asked ? { ready: true, code: 'plan-ready', 
 /** `ready <id>`: READY at the level code decides, else each missing row. */
 async function ready({ rest: [id] }, io) {
   if (!id) throw fail('plan-args', 'ready <id>');
-  const { made, ...left } = await stateLadder(io, await planRubric(io, id), { before: null, asked: true });
+  const judged = await planRubric(io, id); // a closed plan is never made READY again:
+  if (judged.view.stage === 'closed') return { out: { id, code: 'plan-close-done' }, code: 'plan-close-done', n: judged.n };
+  const { made, ...left } = await stateLadder(io, judged, { before: null, asked: true });
   if (made) phase(io, {}, id, 'ready');
   return left;
 }

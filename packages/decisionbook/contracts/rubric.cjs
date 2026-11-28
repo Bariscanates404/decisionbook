@@ -57,11 +57,10 @@ const GROWN_FACTOR = 3;
 const GROWN_FLOOR = 6; // a yes covers max(GROWN_FACTOR x files held at the person's prompt, GROWN_FLOOR) files added after it
 // The answers row counts forks once by key: research that `settles` one citing file:line, or a person's decision answering a question
 // naming what it `decides` and `whyNotCode`, every `effect` landing in the plan (EFFECTS; no plan text to land on). A question sharing
-// RESTATE of the TASK's words is refused.
-// The level's number is a floor of what is asked, never a ceiling. A task with fewer forks states it after the asking: an item of kind
-// NONE whose text says why (NONE_WORDS words at least) stands for the rest only while every question the plan asks (one that names what
-// it `decides`) has the person's answer, and only once those questions reach the number or each planned path has a NONE item of its own
-// (`file`): no filler question, and no plan that asks nothing because that was the cheapest.
+// RESTATE of the TASK's words is refused. The level's number is a floor of what is asked, never a ceiling. A task with fewer forks states
+// it after the asking: an item of kind NONE whose text says why (NONE_WORDS words at least) stands for the rest only while every question
+// the plan asks (one that names what it `decides`) has the person's answer, and only once those questions reach the number or each planned
+// path has a NONE item of its own (`file`): no filler question, and no plan that asks nothing because that was the cheapest.
 const FORKS = Object.freeze({ EFFECTS: ['file', 'check', ...itemKind.filter((kind) => !['step', 'gap', 'no-fork'].includes(kind))], RESTATE: 0.6,
   TASK: ['title', 'why', 'success', 'goal'], NONE: 'no-fork', NONE_WORDS: 3 });
 // Research is the AI's own reading of this repository (core/ready). A tool's answer is a pointer, never research: an MCP server's tool

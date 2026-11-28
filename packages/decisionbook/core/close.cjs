@@ -3,9 +3,8 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. Closeout's attribution: a commit is the plan's own when its message names the plan id or one of its issues, else when it
-// touches a planned file; any other commit is counted, never attributed. One commit holds the code and the plan: work not committed yet
-// is the plan's own by its files (a planned file, or a test) and rides in the commit that carries the close record; work committed
-// before its close rides too where its last commit can still take the record in (`into`: HEAD, the plan's own, made here, no other ref's).
+// touches a planned file; any other commit is counted, never attributed. A close records committed work only: work not committed yet
+// (a changed planned file, or a test) is what the person commits first, and a commit already made is never rewritten.
 const { repo: { fileRole } } = require('@atlasbound/kit');
 const { isBookFile, refValue } = require('../contracts/shapes.cjs');
 const { byTime, mentions } = require('../base/text.cjs');
@@ -29,25 +28,15 @@ function ownOf(view) {
   const workOf = (c) => unkept(c.files).filter((f) => named(c) || ofWork(f));
   return { isOwn: (c) => named(c) || c.files.some(planned), ofWork, unkept, workOf };
 }
-// the work's last commit, where it takes the record in: nothing of the work is changed, and HEAD is the plan's own, with work, and free
-const takesRecord = (now, [last], inTree, workOf) => now.free && !inTree.length && last?.sha === now.head && workOf(last).length && last;
-const NOT_NOW = { head: null, changed: [], free: false }; // read with no work tree: an open plan's commits only
-
-/** `now`: HEAD, the work tree's files not committed yet (`changed`), and whether HEAD may still be rewritten (`free`: kit git
- * amendable). The changed files of the work are `rides`, and beside riding work every other changed file is a number too. With nothing
- * of the work changed and HEAD its own, free commit, that commit is the one the record goes `into`: its work rides, and `head` is the
- * commit it came after. */
-function closedOf(view, commits, now = NOT_NOW) {
-  const { isOwn, ofWork, unkept, workOf } = ownOf(view);
-  const every = commits.filter(isOwn);
-  const inTree = unkept(now.changed).filter(ofWork).sort();
-  const last = takesRecord(now, every, inTree, workOf);
-  const [own, rides, head] = last ? [every.slice(1), workOf(last).sort(), commits[1]?.sha ?? sinceHead(view)] : [every, inTree, now.head];
-  const touched = new Set([...every.flatMap((c) => unkept(c.files)), ...(inTree.length ? unkept(now.changed) : [])]).size;
-  const files = [...new Set([...every.flatMap(workOf), ...inTree])].sort();
+/** What a close records of `commits` (HEAD's line since the plan's head), at `head`: the plan's own commits, their work's files and
+ * tests, any other file they touched as a number, every other commit as a number. */
+function closedOf(view, commits, head = null) {
+  const { isOwn, unkept, workOf } = ownOf(view);
+  const own = commits.filter(isOwn);
+  const touched = new Set(own.flatMap((c) => unkept(c.files))).size;
+  const files = [...new Set(own.flatMap(workOf))].sort();
   return { head, own: own.map((c) => ({ sha: c.sha, subject: c.subject || null })), files, tests: files.filter((f) => fileRole(f).role === 'test'),
-    ...(touched > files.length && { unplanned: touched - files.length }), other: commits.length - every.length,
-    ...(rides.length && { rides }), ...(last && { into: last.sha }) };
+    ...(touched > files.length && { unplanned: touched - files.length }), other: commits.length - own.length };
 }
 
 function builtOf(web, view, commits) {
@@ -62,4 +51,4 @@ function builtOf(web, view, commits) {
   return { own, files: files.filter((file) => !isBookFile(file)).sort((a, b) => rank(a) - rank(b)) };
 }
 
-module.exports = { closedOf, sinceHead, builtOf, issuesOf };
+module.exports = { closedOf, ownOf, sinceHead, builtOf, issuesOf };

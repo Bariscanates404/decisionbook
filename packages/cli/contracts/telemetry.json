@@ -9,7 +9,7 @@
     "uninstall": "measured-untimed", "doctor": "measured", "status": "measured", "debug.trace": "measured", "debug.doctor": "measured",
     "debug.shell": "measured", "debug.inject": "measured", "modules": "measured", "cli.verb": "measured", "hook.said": "local-only",
     "actor": "local-only", "debug.who": "local-only", "packages": "local-only", "probes": "local-only", "protect": "local-only",
-    "leftovers": "local-only"
+    "leftovers": "local-only", "analytics": "local-only"
   },
   "codes": [
     "actor-ai", "actor-prompt", "actor-terminal", "args-invalid", "capability-missing", "child-hard-stop", "committed-unread",

@@ -5,12 +5,12 @@
 // Whose a plan and a line of it are to this clone, as git says: the one answer the open plan's readers, `new`, `close`, a compared link
 // and a decision written over a line all ask, and the mark by which a reader names a teammate instead of "the person".
 const { isTheirs, sameSlot, headsOf, isAnswered, sameName } = require('../base/text.cjs');
-const { teammatesLine } = require('../core/text/refused.cjs');
-const { everyRow, personOf } = require('./here.cjs');
+const { errors: { fail } } = require('@atlasbound/kit');
+const { teammatesLine, theirPlan } = require('../core/text/refused.cjs');
+const { everyRow, personOf, actorOf } = require('./here.cjs');
 const { PHASE } = require('./phase.cjs');
 const store = require('./store.cjs');
 const trust = require('./trust.cjs');
-
 // a plan is this clone's work too once a session here made it or the person's yes to it is kept here (steps/trust: the yes the gate
 // reads); a record an AI adds takes nothing up, and with no home no yes is kept: git alone says whose it is
 const takenUp = (io, id) => Boolean(io.home) && (everyRow(io).some((row) => row.t === PHASE && row.id === id && row.phase === 'created')
@@ -65,4 +65,8 @@ async function teammatesLineRefused(io, batch, value) {
   return theirs ? teammatesLine(`${batch.id}/${value.key}`, theirs.author) : null;
 }
 
-module.exports = { teammateOf, markTeammates, parkedWaiting, standingLinesOf, teammatesLineRefused };
+async function closedToTheAi(io, id, code) { // a teammate's plan `id` an AI session acts on is refused (`code`), naming whose it is
+  const teammate = actorOf(io).who !== 'terminal' && await teammateOf(io, id);
+  if (teammate) throw fail(...theirPlan(code, id, teammate));
+}
+module.exports = { teammateOf, markTeammates, parkedWaiting, standingLinesOf, teammatesLineRefused, closedToTheAi };

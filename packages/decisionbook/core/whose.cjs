@@ -7,8 +7,8 @@
 // sentences are kept. Typed: the person's; a teammate's where the format names them or the person allowed the host's prompt listing them,
 // else the person's own words, never read from the prose. At source: that one's with its address; it replaces or keeps nothing, no yes.
 const { person: { saidAfter }, said: { sentencesOf, quotedAt, wholeOf, voicedBy, isAbout }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { isAi, saidOf, isKeep, isTheirs, personsOwn, sameSlot, isLive, isKeeping, foundIn, wholeAt, wordCut, asList,
-  refsNamed, namedInConflict, conflictsIn, otherOf } = require('../base/text.cjs');
+const { isAi, saidOf, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeeping, foundIn, wholeAt, wordCut, asList,
+  refsNamed, namedInConflict, conflictsIn, otherOf, sameWords } = require('../base/text.cjs');
 const { HEARD } = require('../contracts/rubric.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { unstanding } = require('./ready.cjs');
@@ -44,13 +44,17 @@ const notRead = (read, said) => (!read && 'no-source') || read.unread || (quoted
 /** The whole sentences of the source the words stand in, as stored. */
 const sourceWords = (read, said, units = sentencesOf(read.text)) => wordCut(wholeOf(units, quotedAt(said, units)[0]), HEARD.said);
 
-/** Where typed words (`found`) stand: a teammate's by format or the person's Allow (`shown`); else the person's own, the whole sentence. */
-function typedAs({ record, person, shown }, found, other) {
+/** Where typed words (`found`) stand: a teammate's by format or the person's Allow (`shown`); else the person's own, the whole sentence.
+ * No format names them: only a quote of whole sentences is put to the person (`asks`: whom); a part proves nothing. */
+function typedAs({ record, person, shown = [] }, found, other) {
   const voiced = other ? found.places.find((place) => voicedBy(found.units, place, other)) : undefined;
-  const said = wordCut(wholeAt(found, voiced), HEARD.said);
-  const allowed = other && !voiced && (shown || []).find((one) => one.items.some((item) => item.who === other && item.said === said));
-  return { by: person, said, saidBy: voiced || allowed ? other : undefined, source: voiced || allowed ? WORDS.saidInSession : undefined,
-    words: saidOf(record), ...(allowed && { confirmed: filled(WORDS.whoseConfirmed, allowed) }) };
+  const whole = wholeAt(found, voiced);
+  const said = wordCut(whole, HEARD.said);
+  const asks = !voiced && sameWords(whole, saidOf(record)) && other;
+  const allowed = asks && shown.find((one) => one.items.some((item) => item.who === other && item.said === said));
+  const theirs = voiced || allowed ? other : undefined;
+  return { by: person, said, saidBy: theirs, source: theirs && WORDS.saidInSession, words: saidOf(record),
+    asks, ...(allowed && { confirmed: filled(WORDS.whoseConfirmed, allowed) }) };
 }
 
 /** Words found nowhere the record may stand on: typed before the question that ends a conflict, else not theirs, or not read. */
@@ -59,7 +63,7 @@ const unfound = ({ record, heard, ended }, other, why) => (ended.length && their
   || (other ? [UNPROVEN, unproven(why, { who: other, source: record.source, heard })] : unsaid(NOT_THEIRS, heard));
 
 /** THE one judgement of a record made as a human's in a session: where its quoted words stand (typed here, or read at the record's
- * source). -> { by, said, saidBy?, source?, words?, read? } | { refused: [code, detail, ask?] } */
+ * source). -> { by, said, saidBy?, source?, words?, read?, asks? } | { refused: [code, detail, ask?] } */
 function heldAs(ask) {
   const { record, heard, since, person, read } = ask;
   const other = otherOf(record, person);
@@ -88,9 +92,9 @@ function withSince(sent) {
   return { ...sent, ended, since };
 }
 
-/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh? } | { refused }: the AI's own is the AI's and,
- * like an answer read at its source, changes no person's decision (othersOwn); the person's at their terminal as typed, an unlink after
- * their prompt since `new`, else as its words stand (heldAs); `fresh`: words after `new`. `sent`: { actor, record, view, decisions, heard,
+/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh?, stated? } | { refused }: the AI's own is the
+ * AI's and, like an answer read at its source, changes no person's decision (othersOwn); the person's at their terminal as typed, an
+ * unlink after their prompt since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard,
  * person, read } */
 function whoseRecord(sent) {
   const ask = withSince(sent);
@@ -100,7 +104,14 @@ function whoseRecord(sent) {
   const { read, ...other } = held; // read at its source: no typed words behind it, so it gives no yes
   if (other.by === AI || read) return othersOwn({ ...other, ...(read && { fresh: false }) }, ask);
   const refused = ask.record.t === 'decision' && decisionRefused(ask, typing, words);
-  return refused ? { refused } : { ...other, ...(words !== undefined && { fresh: theirWords(ask.heard, words, ask.view.at) !== null }) };
+  return refused ? { refused } : { ...other, asks: undefined, ...typedWhen(ask, words) }; // asks: the host's prompt's, never stored
+}
+/** When typed words stand: `fresh`, after `new`; a decision no question asked, on words from before the plan, is `stated`: it locks its
+ * key only once the person's yes comes after it (base/text locksKey). */
+function typedWhen({ heard, view, record }, words) {
+  if (words === undefined) return {};
+  const fresh = theirWords(heard, words, view.at) !== null;
+  return { fresh, ...(!fresh && record.t === 'decision' && !record.answers && { stated: true }) };
 }
 /** A person's decision that does not place the lines it must; in a session also each ref of its question, and no blanket answer over
  * someone else's line. -> [code, detail] | null */
@@ -132,13 +143,14 @@ function takenAs(ask, typing) {
 }
 
 /** A record that stands on no words the person typed (`other`: the AI's own, or an answer read at its source), refused where it
- * replaces a human's line, keeps any, or decides a key a human decided in this plan: only the person's own words change those. */
+ * replaces a human's line, keeps any, or decides a key a human decided in this plan: only the person's own words change those. A line
+ * stated in the task message the person has not said yes to since locks nothing (core/fold). */
 function othersOwn(other, { record, decisions, view }) {
-  const theirs = decisions.filter(isTheirs).map((d) => d.ref);
+  const theirs = decisions.filter(locksKey).map((d) => d.ref);
   const replaces = asList(record.supersedes).filter((ref) => theirs.includes(ref));
   if (replaces.length) return { refused: refusedRefs('supersede-theirs', [...new Set(replaces)]) };
   if (asList(record.keeps).length) return { refused: refusedRefs('keep-theirs', record.keeps) };
-  const over = record.t === 'decision' && !record.proposed && view.decisions.some((d) => sameSlot(d, record) && isTheirs(d));
+  const over = record.t === 'decision' && !record.proposed && view.decisions.some((d) => sameSlot(d, record) && locksKey(d));
   return over ? { refused: refusedRefs('decision-theirs', [`${view.id}/${record.key}`]) } : other;
 }
 

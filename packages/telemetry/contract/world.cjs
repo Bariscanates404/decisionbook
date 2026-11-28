@@ -54,7 +54,7 @@ function telemetryWorld({ at = '2026-11-18T10:00:00.000Z', env = {}, files = {},
   const clock = clockAt(at);
   const repo = memoryFs(files);
   const trace = kitIo.createTrace({ fs: repo, clock }).forPackage('telemetry', telemetry.vocabulary);
-  return { fs: repo, home: memoryFs(home), clock, trace, run: 'cli-20261118-1', version: '0.25.2', env: { get: (name) => env[name] ?? null },
+  return { root: '/repo', fs: repo, home: memoryFs(home), clock, trace, run: 'cli-20261118-1', version: '0.25.2', env: { get: (name) => env[name] ?? null },
     packageData: (rel) => (rel === FILE ? rows : []), proc: { pid: () => 4242, alive: () => true }, actor: () => actor };
 }
 

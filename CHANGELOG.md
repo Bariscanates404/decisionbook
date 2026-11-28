@@ -2,6 +2,79 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.25.6
+
+0.25.5 was 0.25.4 with one security change. 0.25.6 carries that change and everything below.
+
+### Whose words a decision holds
+
+- A teammate's words that no format of the message names (no `Emma:` line, no chat header, no `Emma wrote:`) are put to
+  you on Claude Code's permission prompt only when your AI quotes their whole sentence, and your AI is told to. A quote of
+  part of a sentence proves nothing about the rest: the whole sentence is recorded as your own words and not listed, so a
+  line you type under a paste with no full stop between is never credited as the teammate's. Every record still keeps the
+  whole sentence; your own words, and a teammate's the format names, are kept as before.
+- A list you denied on that prompt is recorded as your own words, as it was listed. The same list is asked again once you
+  have written to your AI since; before that it is not asked again.
+- A question you parked with someone else (`to`) holds no plan back, and your AI is told so: it counts once a human answers
+  it, and nothing waits for it before then.
+
+### GitHub Enterprise
+
+- `GITHUB_ENTERPRISE_TOKEN` now reaches `gh` under the same rule as `GH_ENTERPRISE_TOKEN`: only when your own `GH_HOST`
+  names the host your clone's `origin` names. 0.25.5 did not hand it to `gh` at all.
+
+### A plan is closed on committed work
+
+- `close` records committed work only. While a changed file of the plan is not committed, it writes nothing and answers
+  `plan-close-uncommitted` with the `git add` and `git commit` command for that work: you commit, then your AI closes. The
+  close names those commits as the plan's own, and its record is one more commit of its own.
+- A commit already made is never rewritten: no close prints `git commit --amend` any more.
+- A second `close` of a plan whose record a commit holds answers `plan-close-done` and changes nothing. `ready` on a
+  closed plan says it is closed; it made the plan READY again.
+- The usage report counts that answer, `plan-close-done`, by its code (DecisionBook's report schema is 4).
+
+### Your yes is yours, and it comes after the plan you were shown
+
+- The yes that makes a plan READY is a message you type after the plan as it stands was shown to you. An answer that reached
+  the plan between two turns is not covered by your next message's yes: the confirmation is refused and says what reached
+  the plan, so you are shown it first.
+- A teammate's answer that you relay answers the question, and never counts as your yes: the plan waits for your own.
+- A sentence of your task message that reads as a decision ("cap it at 500") is recorded as stated. It settles no question
+  and does not stop the answer of the person you routed that question to, until your yes comes after it.
+
+### Commands that are yours work from any folder
+
+- The `telemetry` commands, `whoami`, `leftovers` and `debug who` run outside a repository too. `telemetry off`
+  typed in any folder holds everywhere: while it is off, a report waiting in a repository never leaves, and `telemetry off`
+  typed in that repository deletes it. `whoami --name` still needs the repository it names you in.
+- `telemetry on` typed while `DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` or `CI` is set says that telemetry is off in
+  this process and that your choice is kept for when the variable is gone.
+
+### Fixes
+
+- No stale `.git/index.lock`: a `git status` that a hook reads and stops on its time limit could leave an empty lock file
+  that blocked your next commit. No git command AtlasBound runs to read takes that lock any more, and a stopped one names
+  the signal that ended it.
+- A plan file whose last line lost its line end (a crash, an editor) no longer gets the next record glued onto that line:
+  the line is ended first, the record is kept, and the broken line is still named.
+- `doctor` names each file or line that does not read, with what to do about it.
+- A DecisionBook command typed with too few words exits 2 with its usage line, as `help` says. A JSON text that does not
+  read says "not valid JSON". `setup` asks its protect question again when the answer is none of the three (three times
+  at most). `uninstall --purge` ends by saying this repository's part is gone.
+- GUIDE: protect's example uses your own paths and says what a pattern that covers no file does; a decision that answers
+  a question needs its `effect`; `config-invalid` and `policy-unreadable` each say which file they mean.
+
+### Analytics, on your machine only
+
+- `atlasbound analytics on` (yours only, at your own terminal) turns on local analytics in this clone. From then on
+  DecisionBook measures each plan opened since, once it is READY, from the plan's own records: the time to its first READY,
+  the grounding gaps found in it, the time to its close. No plan opened before is measured.
+- `atlasbound analytics` prints the plans measured, the median times and the distinct gaps; what it could not measure it
+  says is not measured, never a zero. `atlasbound analytics status` says whether it is on and since when;
+  `atlasbound analytics off` (you or your AI session) stops it. `/analytics` asks your AI session to run it.
+- Off by default. Only the switch is stored, in `.atlasbound/cli/config.json`; the measures are worked out each time and
+  never sent, and the usage report names no plan.
+
 ## 0.25.5
 
 ### Security

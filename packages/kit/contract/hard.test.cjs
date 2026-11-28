@@ -10,6 +10,7 @@ const nodeFs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const kit = require('@atlasbound/kit');
 
 const { createFs, createGit, proc, env } = kit.io;
@@ -139,6 +140,34 @@ test('[I-45] a listing past the default cap still answers: git\'s cap is sized f
   assert.equal(rows.length, count);
   const fake = { run: async (spec) => ({ code: null, stdout: '', killedBy: 'cap', error: null, seen: spec }) };
   await assert.rejects(createGit({ proc: fake, root: dir, env: {} }).lsFiles(), (e) => isFail(e, 'git-failed') && /cap/.test(e.message));
+}));
+
+test('[I-68] every git child of the port runs with optional locks off', async () => {
+  const envs = [];
+  const recording = { run: async (spec) => { envs.push(spec.env); return { code: 0, stdout: '', killedBy: null, error: null }; } };
+  const port = createGit({ proc: recording, root: os.tmpdir(), env: { PATH: '/usr/bin' } });
+  for (const verb of Object.values(port)) await verb(['a.txt'], 'main');
+  assert.ok(envs.length > Object.keys(port).length, 'every verb started a child');
+  assert.deepEqual([...new Set(envs.map((given) => given.GIT_OPTIONAL_LOCKS))], ['0']);
+});
+
+test('[I-68] a git child the port stopped names the signal that ended it in git-failed', async () => {
+  const stopped = { run: async () => ({ code: null, signal: 'SIGKILL', stdout: '', killedBy: 'stop', error: null }) };
+  const port = createGit({ proc: stopped, root: os.tmpdir(), env: {} });
+  await assert.rejects(port.statusZ(), (e) => isFail(e, 'git-failed') && e.detail === 'config: stop SIGKILL');
+});
+
+test('[I-68] a status through the port never rewrites the index: a stat-dirty file is read, the index stays as it was', () => inTmp(async (dir) => {
+  const git = gitRepo(dir);
+  nodeFs.writeFileSync(path.join(dir, 'a.txt'), 'x\n');
+  git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x');
+  nodeFs.utimesSync(path.join(dir, 'a.txt'), 1e9, 1e9); // the same bytes, another mtime: a status that may lock refreshes the entry
+  const index = path.join(dir, '.git', 'index');
+  const indexNow = () => [nodeFs.statSync(index).ino, createHash('sha256').update(nodeFs.readFileSync(index)).digest('hex')];
+  const before = indexNow();
+  assert.deepEqual(await gitOf(dir).statusZ(), []);
+  assert.deepEqual(indexNow(), before);
 }));
 
 const lockText = (over = {}) => `${JSON.stringify({ pid: process.pid, nonce: 'a'.repeat(64), at: '2026-11-03T00:00:00.000Z', ...over })}\n`;

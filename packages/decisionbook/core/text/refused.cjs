@@ -65,6 +65,9 @@ const notSaid = (code, told) => [...(told ? [] : [WORDS.unseen]), shortOf(code)]
 const yesOutgrown = (grown) => filled(WORDS.confirmGrew, { what: grown.join('; ') });
 /** A confirm after the plan's goal, tasks or checks changed with no message of the person since: which of them. */
 const yesUnseen = (kinds) => filled(WORDS.confirmUnseen, { what: kinds.join(', ') });
+/** A confirm on words typed before the person saw what reached the plan after the session last spoke to them: what reached it. */
+const yesUnshown = (rows) => filled(WORDS.confirmUnshown, { what: [...new Set(rows.map((r) => (r.answers
+  ? filled(WORDS.reached.answer, { who: r.saidBy ?? r.by, q: r.answers }) : filled(WORDS.reached.record, r))))].join('; ') });
 
 /** A close on another branch than the plan's: where to close it, and how to bring that branch back if it is gone. */
 function closeElsewhere(view, here) {
@@ -92,4 +95,5 @@ function closeHeld(view, held, head) {
 const noSuchLine = (source) => filled(WORDS.noSuchLine, { source }); // a record cites a line its file does not have
 
 module.exports = { researchFirst, restatesTask, asksPermission, settledDecision, refusedRefs, unknownRefs, keptOtherValue, teammatesLine,
-  recordPlace, noSuchLine, batchRefusal, whoseListing, whoseNote, notSaid, yesOutgrown, yesUnseen, closeElsewhere, closeHeld, theirPlan };
+  recordPlace, noSuchLine, batchRefusal, whoseListing, whoseNote, notSaid, yesOutgrown, yesUnseen, yesUnshown, closeElsewhere, closeHeld,
+  theirPlan };

@@ -25,9 +25,9 @@ async function firstName(io) {
   return nameLine(io.terminal.on ? W.kept : W.keptUnasked, keepPerson(io, name, typed ? 'person' : 'git'));
 }
 
-/** What `whoami` says: the kept name with where it came from, and git's where it names someone else now; or that none is kept. */
-function whoLines({ git, ...kept }) {
-  if (!kept.name) return [filled(W.none, { why: W.notKept })];
+/** What `whoami` says: the kept name and where it came from, and git's where it differs; or that none is kept, or no repository is here. */
+function whoLines({ git, ...kept }, root) {
+  if (!kept.name) return [root ? filled(W.none, { why: W.notKept }) : W.noRepo];
   return [nameLine(W.kept, kept), ...(git && git !== kept.name ? [filled(W.gitDiffers, { git })] : [])];
 }
 
@@ -37,7 +37,7 @@ async function whoami(args, io) {
   const kept = name === undefined ? keptPerson(io.home, io.root) : keepPerson(io, name === true ? '' : name, 'person');
   const out = { name: null, from: null, at: null, ...kept, git: cleaned((await io.git.me()).name) || null };
   const code = (name !== undefined && 'person-kept') || (kept ? 'person-named' : 'person-unnamed');
-  return { out, n: {}, codes: { [code]: 1 }, text: `${whoLines(out).map((line) => line.trim()).join('\n')}\n` };
+  return { out, n: {}, codes: { [code]: 1 }, text: `${whoLines(out, io.root).map((line) => line.trim()).join('\n')}\n` };
 }
 
 module.exports = { personAtSetup, whoami };

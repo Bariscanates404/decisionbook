@@ -22,7 +22,7 @@ const textAt = (io, key) => io.fs.readText(key, { noLink: 'symbolic' });
 /** git's blame of a file of the store, a row per line; none while no commit holds the file. */
 const blameHeld = async (io, key) => ((await io.git.author(key)) ? io.git.blame(key) : []);
 
-const put = (io, id, record, { first = false } = {}) => io.fs[first ? 'createExclusive' : 'append'](pathOf(id), storedLine(record, io.clock.now()));
+const put = (io, id, record, { first = false } = {}) => commit(io, { id, lines: [storedLine(record, io.clock.now())], fresh: first });
 /** A plan's file less one line: a close record no commit holds gives way to the close that takes its place (steps/close). */
 const dropLine = (io, id, line) => io.fs.writeAtomic(pathOf(id),
   textAt(io, pathOf(id)).split('\n').filter((_, i) => i !== line - 1).join('\n'));
@@ -31,7 +31,10 @@ const dropLine = (io, id, line) => io.fs.writeAtomic(pathOf(id),
 // file. commit -> false where another process made a fresh batch's file while it was judged: nothing is written, the new takes the
 // next id (steps/write)
 const hold = (io, batch, record) => batch.lines.push(storedLine(record, io.clock.now()));
-const commit = (io, batch) => io.fs[batch.fresh ? 'createExclusive' : 'append'](pathOf(batch.id), batch.lines.join(''));
+function commit(io, { id, lines, fresh }) { // a last line left without its end (cut off, or saved so) is ended first, never glued onto
+  const held = fresh ? null : textAt(io, pathOf(id)) ?? '';
+  return fresh ? io.fs.createExclusive(pathOf(id), lines.join('')) : io.fs.append(pathOf(id), `${held && !held.endsWith('\n') ? '\n' : ''}${lines.join('')}`);
+}
 
 const batchOf = (batch, id) => (batch && batch.id === id ? batch : { lines: [], fresh: false });
 
@@ -53,6 +56,7 @@ function planRows(io, id, batch = null) {
 }
 const readPlan = (io, id, batch = null, { rows, refused, lines } = planRows(io, id, batch)) => foldPlan(rows, refused, lines);
 
+/** Every plan file here folded, nothing else read (no home, no session), and the ids that do not read; `batch`: a write's records. */
 function plansOf(io, batch) {
   const listed = (io.fs.list(DIR) || []).filter((name) => name.endsWith('.jsonl')).map((name) => name.slice(0, -'.jsonl'.length));
   const ids = batch && batch.fresh && !listed.includes(batch.id) ? [...listed, batch.id] : listed;
@@ -119,4 +123,4 @@ const keepsPlan = (io) => io.fs.list(DIR) !== null;
 const taken = (io) => (id) => io.fs.exists(pathOf(id));
 
 module.exports = { pathOf, textAt, blameHeld, put, dropLine, hold, commit, planRows, readPlan, readWeb, unreadPlans, bookConfig, readPolicy,
-  zonesOf, writeConfig, keepsPlan, taken };
+  zonesOf, writeConfig, keepsPlan, taken, plansOf };

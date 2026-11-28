@@ -8,6 +8,8 @@ const { SHAPES, DIR } = require('./contracts/shapes.cjs');
 const { vocabulary, verbs, handlers, gateRead } = require('./run/verbs.cjs');
 const { decisionbook, bookDoctor: doctor, plansHere } = require('./debug/decisionbook.cjs');
 const { promptsOf } = require('./steps/here.cjs');
+const { readWeb, planRows, plansOf } = require('./steps/store.cjs');
+const { planMeasures } = require('./core/measure.cjs');
 const { paths: { hereKey } } = require('@atlasbound/kit');
 const codes = require('./contracts/codes.cjs');
 
@@ -17,5 +19,9 @@ module.exports = { SHAPES, codes, vocabulary, verbs, handlers, gateRead, doctor,
   homeStores: (io) => [hereKey(io.root, 'decisionbook')], debug: { decisionbook },
   keptStores: { [DIR]: codes.WORDS.keptStore },
   // the answers package.json `atlasbound.provides` names that are not an entry function as it stands: this branch's plans (id, state,
-  // level, what is unmet) as `debug decisionbook` counts them, for Handoff's note; the session's prompt rows, for `debug who`
-  answers: { plans: (io) => plansHere(io), prompts: promptsOf } };
+  // level, what is unmet) as `debug decisionbook` counts them, for Handoff's note; the session's prompt rows, for `debug who`; the
+  // measures of every plan here opened since `since`, from the plan files alone, for `atlasbound analytics`
+  answers: { plans: (io) => plansHere(io), prompts: promptsOf,
+    measures: (io, { since }) => plansOf(io).views.flatMap((view) => planMeasures(view, since)) },
+  // for a reader of other trees, which writes nothing: the plans' folder, every plan of `io.root` as the verbs fold it, one plan's records
+  reader: { dir: DIR, web: (io) => readWeb(io), rows: (io, id) => planRows(io, id) } };

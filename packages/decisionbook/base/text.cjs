@@ -31,6 +31,8 @@ const otherOf = (record, person) => (record.saidBy && !sameName(record.saidBy, p
 const personSigned = (d) => !d.proposed && !isAi(d.by); // the person's own record: their name, on words they typed or an act of theirs
 // a human's line: the person's own, or someone's answer the AI wrote down, naming whose it is (`saidBy`) and where their words are
 const isTheirs = (d) => personSigned(d) || (!d.proposed && Boolean(d.saidBy && d.source));
+// a human's line that holds its key against anyone else's answer; one `stated` (task words, unasked) once the person's yes came after it
+const locksKey = (d) => isTheirs(d) && !d.stated;
 // the person's question is answered by the person, one parked with someone else (`to`) by any human's line, made after it was written
 const personAnswers = (d, q) => d.answers === q.q && isTheirs(d) && !isBefore(d.at, q.at);
 const isAnswered = (view, q) => view.decisions.some((d) => personAnswers(d, q));
@@ -89,6 +91,6 @@ const wholeAt = (found, place = found.places[0]) => wholeOf(found.units, place);
 
 module.exports = { lineKey, asList, asciiFolded, byTime, isBefore, isAfter, isTime, secondsBetween, mentions, decisionRef, lineRef, slotOf,
   sameSlot, planSlot, stepPath, isAi, saidOf, sameName, otherOf, personAnswers, isAnswered, putOff, isKeep, headsOf, replacedOf,
-  personSigned, isTheirs, personsOwn,
+  personSigned, isTheirs, locksKey, personsOwn,
   STATE, isLive, isKeeping, isReplaced, isShown, isDecided, holdsAlone, conflictsIn, lineIn, refsNamed, namedInConflict, wordCut,
   forkQuestions, yesAgain, wordSet, sameWords, alike, ofKind, keyArea, promptWords, keptSaid, foundIn, wholeAt };

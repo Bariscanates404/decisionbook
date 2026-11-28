@@ -75,13 +75,17 @@
         "src": "commands/resume-handoff-alone.md",
         "dest": ".claude/commands/resume-handoff.md",
         "without": "handoff"
+      },
+      {
+        "src": "commands/analytics.md",
+        "dest": ".claude/commands/analytics.md"
       }
     ],
     "verbs": [
       { "words": ["protect"], "call": "verbs.protect", "flags": ["--source", "--none"], "asks": true, "by": "person", "when": ["--none"],
         "phrase": "protect",
         "what": "choose which files need a plan you approve before an AI session edits them: protect <path or glob>[,...]; with no word, what you could choose",
-        "help": {"usage": "<path or glob>[,...]", "when": "once, when setup asks; again whenever you want to protect more", "example": "atlasbound protect \"src/**,index.html\"", "changes": ".decisionbook/config.json: commit it, so your team shares the same protection", "flags": {"--source": "protect the source folders and entry files it found", "--none": "protect nothing (takes protection away: you only, after the phrase)"}} },
+        "help": {"usage": "<path or glob>[,...]", "when": "once, when setup asks; again whenever you want to protect more", "example": "atlasbound protect \"src/**,app.js\"   # your own folders and files", "changes": ".decisionbook/config.json: commit it, so your team shares the same protection; a pattern that covers no tracked file is refused and nothing is protected: fix the pattern", "flags": {"--source": "protect the source folders and entry files it found", "--none": "protect nothing (takes protection away: you only, after the phrase)"}} },
       { "words": ["decisionbook"], "short": "db", "call": "verbs.plan", "noWords": true,
         "what": "how planning before code works: your AI session starts a plan with /decisionbook, you answer its questions and approve",
         "help": {"when": "to learn how DecisionBook works", "example": "atlasbound decisionbook", "changes": "nothing"} },
@@ -126,9 +130,10 @@
         "help": {"line": "show the plan part the next session on this branch would get", "when": "to see what a new session inherits", "example": "atlasbound debug resume", "changes": "nothing"} }
     ],
     "free": ["decisionbook"],
+    "freeAlone": ["analytics"],
     "next": [{ "step": 2, "verb": "protect", "what": "choose what needs a plan before an AI session edits it" }],
     "provides": { "planGate": "gateRead", "plans": "answers.plans", "protect": "verbs.protect", "notice": "verbs.notice",
-      "prompts": "answers.prompts" },
+      "prompts": "answers.prompts", "measures": "answers.measures" },
     "needs": { "guarded": null, "guardedWay": null, "research": null, "imports": null, "standards": null, "heard": null },
     "teamStore": ".decisionbook",
     "sealed": [".decisionbook/"],

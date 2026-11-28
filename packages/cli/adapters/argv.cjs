@@ -21,6 +21,7 @@ const { debugWho } = require('../debug/who.cjs');
 const { whoami } = require('../steps/whoami.cjs');
 const { debugInject } = require('./inject.cjs');
 const { leftovers, leftoversRemove } = require('../steps/leftovers.cjs');
+const { analyticsStatus, analyticsSet, analyticsSummary } = require('../steps/analytics.cjs');
 const { draftGiven, dropDraft, draftKept } = require('../steps/drafts.cjs');
 const { modulesChosen, choiceByPerson, modules, modulesSet, offLine } = require('../steps/modules.cjs');
 const { isPersons, onlyThePerson, phraseOf, typedBy, typedOrRefused } = require('../steps/person.cjs');
@@ -47,7 +48,8 @@ function parse(argv) {
 const LOCAL = { setup: ['setup', setup], update: ['update', setup], doctor: ['doctor', doctor], status: ['status', status], debugTrace: ['debug.trace', debugRuns],
   debugDoctor: ['debug.doctor', debugDoctor], debugShell: ['debug.shell', debugShell],
   modules: ['modules', modules], modulesSet: ['modules', modulesSet], debugInject: ['debug.inject', debugInject],
-  debugWho: ['debug.who', debugWho], whoami: ['whoami', whoami], leftovers: ['leftovers', leftovers], leftoversRemove: ['leftovers', leftoversRemove] };
+  debugWho: ['debug.who', debugWho], whoami: ['whoami', whoami], leftovers: ['leftovers', leftovers], leftoversRemove: ['leftovers', leftoversRemove],
+  analytics: ['analytics', analyticsSummary], analyticsStatus: ['analytics', analyticsStatus], analyticsSet: ['analytics', analyticsSet] };
 
 /** The repository help speaks of, opened only to look; null outside one, where no module is on or off. */
 function lookedAt(flags) {
@@ -205,7 +207,8 @@ const dueAfter = (io, row) => (row.host || row.reads || row.looks || row.pkg ===
   : () => io.answer('due', {}));
 
 async function verbRun(argv, parsed, row) {
-  const io = compose({ start: absolute(parsed.flags.target || process.cwd()), mode: modeOf(row, Boolean(parsed.flags.target)) });
+  const io = compose({ start: absolute(parsed.flags.target || process.cwd()), mode: modeOf(row, Boolean(parsed.flags.target)),
+    anywhere: Boolean(row.anywhere) });
   composed = io;
   const words = parsed.words.slice(row.words.length);
   const draft = draftGiven(io, row, { flags: parsed.flags, rest: words }, process.cwd());
