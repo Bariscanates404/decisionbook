@@ -2,18 +2,24 @@
 
 **Everything behind your code, kept with your code.**
 
-[Quick start](#quick-start) · [Example record](#what-a-plan-looks-like) · [Guide](GUIDE.md) · [Privacy](PRIVACY.md) ·
+[Quick start](#quick-start) · [Video library](https://atlasbound.dev/en/videos/) · [Example record](#what-a-plan-looks-like) ·
+[Guide](GUIDE.md) · [Privacy](PRIVACY.md) ·
 [Security](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) · [Changelog](CHANGELOG.md)
 
 > The issue was half-written. The agent filled in the rest itself.<br>
 > Why is this code like this? Nobody knows.<br>
 > The developer left. The reasons left too.
 
-The issue and its documents, the research in the code, the questions, the answers, the decisions and the checks:
-DecisionBook keeps them beside your code, for Claude Code, and hands them to the next session, the next teammate and
-the next agent. Handoff comes with it. DecisionBook is the first product of [AtlasBound](https://atlasbound.dev).
+Give Claude Code a GitHub issue. DecisionBook guides the agent as it reads the issue and its comments, checks the repository
+and earlier decisions, and follows relevant links it can access, including Figma designs and Confluence pages. The agent
+asks a person to settle open decisions and records its sources, the answers, their rationale and the checks as local JSON
+lines beside the code. Handoff carries unfinished work into a fresh session. DecisionBook is the first product of
+[AtlasBound](https://atlasbound.dev).
 
 ## See it work
+
+[**Browse the AtlasBound video library**](https://atlasbound.dev/en/videos/) for 12 short videos across *Product Explained*
+and *Pain to Solution*. Start with **What is DecisionBook?** for a walkthrough from a GitHub issue to a tested change.
 
 ### You hand over the issue: decisions already made are found, credited and linked
 
@@ -51,8 +57,8 @@ the current code.
 - **Your decision, in your own words.** Your own AI reads your answer and records what it understood you decided, with your
   words beside it. A decision recorded as yours must quote words you typed in that session; a record that does not is
   refused.
-- **Protected files need an approved plan.** An AI edit of a protected file needs a READY plan, and a plan is READY only
-  after your yes.
+- **Protected files need an approved plan.** READY records the developer's approval of the plan they reviewed. An answer
+  from a teammate settles its question and is recorded with its attribution.
 - **`/clear` and teammates keep it.** Handoff carries the work across `/clear`; DecisionBook keeps plans and decisions as
   plain files in `.decisionbook/`, so a teammate who pulls gets them too.
 
@@ -133,7 +139,7 @@ To take it all out again: `atlasbound uninstall` (you type the phrase it names, 
 | **Work records** | Plain JSON lines in `.decisionbook/`, one file per plan, appended and never rewritten; yours to review and commit with the code. |
 | **Handoff** | A note per branch and short excerpts of your messages, in your home folder (`~/.atlasbound/`), never in the repository. |
 | **Model use** | The product calls no model. What its hooks add to your Claude Code session becomes part of that session, which goes to the model provider your session already uses, under your account, like the rest of the session. |
-| **Network** | Your code never leaves your machine. During the beta one thing does: a daily usage report of step counts, time ranges and outcome codes, which helps us find the product's faults. It starts once its notice has been shown to you, `atlasbound telemetry next` prints every byte before it leaves, and `atlasbound telemetry off` turns it off. |
+| **Network** | During the beta, the AtlasBound service receives a daily usage report of step counts, time ranges and outcome codes, which helps us find the product's faults. It starts once its notice has been shown to you, `atlasbound telemetry next` prints every byte before it leaves, and `atlasbound telemetry off` turns it off. |
 | **Analytics** | Off until you turn it on in a repository (`atlasbound analytics on`, yours only). Then DecisionBook measures each plan opened from then on, from the plan's own records: the time to its first READY, the grounding gaps found, the time to its close. `atlasbound analytics` shows it; nothing of it is stored apart from the switch, and nothing is sent. `atlasbound analytics off` stops it. |
 | **Package** | Node.js built-ins only: no dependencies, no bundled third-party code, no install scripts. |
 
@@ -287,7 +293,7 @@ your AI session writes for a command (`.atlasbound/drafts/`, out of git) is remo
 the command refuses it, so a refused one may hold your words. The trace keeps a digest of what a step was given, never the
 text of your prompt. What it gives your Claude Code session goes where that session already goes.
 
-Your code never leaves your machine. During the beta telemetry is on by default: once its notice has been shown to you (by
+During the beta telemetry is on by default: once its notice has been shown to you (by
 setup at your plain terminal, or by Claude Code at a session start), one report per module and finished day goes to
 api.atlasbound.dev, at most once a day. A report holds step counts, time ranges and outcome codes, the version, Node's major
 version, the OS family and a random id that changes every 30 days; never your code, prompts, answers, names or paths. It
