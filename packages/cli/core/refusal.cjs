@@ -5,7 +5,7 @@
 // PURE: the refusals of the command line over the verb table (`catalog`): a command typed wrong (exit 2, with its usage line and the
 // nearest verb), where a JSON word broke, and a refusal as its one stderr line and, with --json, as one JSON object.
 const { errors: { fail, isFail }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { COMMON_FLAGS, USAGE_CODES } = require('../contracts/verbs.cjs');
+const { COMMON_FLAGS, USAGE_CODES, valueFlags } = require('../contracts/verbs.cjs');
 const { isCode, shortOf, WORDS: { typed: W } } = require('../contracts/codes.cjs');
 const { usageLine, closestVerb, aloneFlags } = require('./help.cjs');
 
@@ -58,9 +58,10 @@ function typedWrong(row, flags, rest) {
  * would wire the wrong repository. A word after a group's own that is none of its commands is no verb of that group. */
 function verbRow(catalog, { words, flags }) {
   const sent = (flag) => flags[flag.slice(2)]; // no value: nothing, an empty word, or the next flag
-  const empty = catalog.valueFlags.find((flag) => Object.hasOwn(flags, flag.slice(2)) && (!sent(flag) || String(sent(flag)).startsWith('--')));
-  if (empty) throw fail('flag-needs-value', empty);
   const row = catalog.route(words);
+  const takes = row ? valueFlags([row]) : catalog.valueFlags; // a flag takes a value where its verb says so
+  const empty = takes.find((flag) => Object.hasOwn(flags, flag.slice(2)) && (!sent(flag) || String(sent(flag)).startsWith('--')));
+  if (empty) throw fail('flag-needs-value', empty);
   if (!row) throw unknownVerb(catalog, words);
   const rest = words.slice(row.words.length);
   if (groupWord(catalog, row, rest)) throw unknownVerb(catalog, words, true);

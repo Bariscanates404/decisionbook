@@ -31,12 +31,13 @@ const outcome = (p) => p.then((res) => (res.out.state ? (res.out.state.ready ? '
   (err) => [err.code, err.message]);
 
 /** A started AI session `s1` on a protected world; `say` is a person's prompt in it. */
-async function askedWorld({ home, level = 'micro' } = {}) {
+async function askedWorld({ home, level = 'micro', task = null } = {}) {
   const io = bookWorld({ files: { [EXPORT]: 'a\nb\nc\n', [CSV]: 'x\n', [ROWS]: 'r\n', 'test/report.test.js': 't\n' }, ...(home === null ? { home: null } : {}) });
   writeConfig(io, { protect: ['src/**'] });
   await handlers.start({ hook_event_name: 'SessionStart', session_id: 's1', source: 'startup' }, io);
   io.session = 's1';
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
+  if (task) await say(task); // the person's first message, where a test begins with one
   const create = (records) => outcome(verbs.create(io, { rest: [wire({ ...head, level, records })] }));
   const created = async (records) => (await verbs.create(io, { rest: [wire({ ...head, level, records })] })).out.id;
   const add = (id, records) => outcome(verbs.add(io, { rest: [id, wire(records)] }));
@@ -50,8 +51,7 @@ const NOT_ASKED = 'a confirm is the person\'s yes, and no person\'s message came
 const grew = (what) => `the plan grew past what the person saw (${what}): show them the change; their next message lets you record the yes`;
 
 test('a confirm sent in the turn that planned is refused; after the person\'s next prompt the same add is READY', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const whole = await w.create([...draftOf('micro', [EXPORT]), YES]);
   assert.equal(whole[0], 'confirm-not-asked', 'a new holding its own yes');
   assert.deepEqual(w.planned(), [], 'nothing of the batch is written');
@@ -71,8 +71,7 @@ test('a confirm sent in the turn that planned is refused; after the person\'s ne
 // the yes comes in turn 2, the plan then gains the six files the first plan did not name
 // (tests, types, docs): the confirm of that same turn is kept, so the person is not asked again in a third turn
 test('the second turn: the answers in one add, more files in another, then the confirm, and READY in that turn', async () => {
-  const w = await askedWorld({ level: 'normal' });
-  await w.say(TASK);
+  const w = await askedWorld({ level: 'normal', task: TASK });
   const id = await w.created([...draftOf('normal', [EXPORT, CSV, ROWS]), ...asks]);
   await w.say(`${ANSWERED}, and yes, go ahead`);
   assert.equal(await w.add(id, answers), 'ready-no-confirm');
@@ -86,8 +85,7 @@ test('the second turn: the answers in one add, more files in another, then the c
 });
 
 test('a goal, a check or a task changed after the person\'s message refuses the yes: shown first, then their next message', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const id = await w.created(draftOf('micro', [EXPORT]));
   await w.say('yes');
   const late = [{ t: 'amend', success: 'all helpers are deleted' },
@@ -112,8 +110,7 @@ test('a goal, a check or a task changed after the person\'s message refuses the 
 // an AI that asks first and writes the plan after gets the person's answers before it, and they say each decision twice; the pack
 // has the plan sent with its questions in it before anything is asked, and the person's one message answers each question once
 test('a plan sent with its questions before the person is asked: their one message answers each, and one add is READY', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const asks = [['Q1', 'report.export.batch', 'Rows per write: 100 or 1,000?'], ['Q2', 'report.export.empty', 'An empty report: a header only, or no file?']]
     .map(([q, decides, text]) => ({ t: 'question', q, text, decides, whyNotCode: 'a product preference', blocking: true }));
   const made = await verbs.create(w.io, { rest: [wire({ ...head, records: [...draftOf('micro', [EXPORT]), ...asks] })] });
@@ -147,8 +144,7 @@ test('a decision typed after a slash command of the repository stands on the per
 
 // a later message such as "thanks, also what is 2+2?" is no assent: it makes nothing the sender signed with a person's name theirs.
 test('a decision is the person\'s only on words they typed, kept as their whole sentence: a name or a later message is refused', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const a = await w.created(draftOf('micro', [EXPORT]));
   const refused = async (record) => (await w.add(a, [record]))[0];
   assert.equal(await refused(mine), 'said-not-theirs', 'words they never typed: a name the sender writes is no person');
@@ -166,8 +162,7 @@ test('a decision is the person\'s only on words they typed, kept as their whole 
 });
 
 test('a person\'s decision naming theirs in supersedes replaces it on their own words, its own plan\'s too; never the AI\'s', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const a = await w.created(draftOf('micro', [EXPORT]));
   await w.say('stream the rows');
   await w.add(a, [mine]);
@@ -187,8 +182,7 @@ test('a person\'s decision naming theirs in supersedes replaces it on their own 
 });
 
 test('an AI decision over a key the person decided is refused and their line holds; the AI\'s proposal is kept as a proposal', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const a = await w.created(draftOf('micro', [EXPORT]));
   await w.say('stream the rows');
   await w.add(a, [mine]);
@@ -202,8 +196,7 @@ test('an AI decision over a key the person decided is refused and their line hol
 
 test('a small fix that grew into normal work after the person\'s prompt is refused: they saw a smaller plan',
   async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const id = await w.created(draftOf('micro', [EXPORT]));
   await w.say('yes, go ahead');
   const before = w.io.fs.readText(`.decisionbook/${id}.jsonl`);
@@ -250,8 +243,7 @@ test('past max(3 x held, 6) added files, or a danger zone path whatever the coun
 });
 
 test('a raising signal added after the person\'s prompt is refused though the files are the same', async () => {
-  const w = await askedWorld({ level: 'normal' });
-  await w.say(TASK);
+  const w = await askedWorld({ level: 'normal', task: TASK });
   const id = await w.created([...draftOf('normal', [EXPORT]), ...asks]);
   await w.say(`${ANSWERED}, and yes`);
   await w.add(id, answers); // the person's answers come after their message: a `new` holds none
@@ -271,8 +263,7 @@ test('a raising signal added after the person\'s prompt is refused though the fi
 // the home, records the person's confirm itself
 const UNSEEN = `the product could not see a person's message in this session: ${NOT_ASKED}`;
 test('in a session a confirm needs a positive row of that session; without one it is refused and nothing is written', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const id = await w.created(draftOf('micro', [EXPORT]));
   await w.say('yes, go ahead');
   const before = w.io.fs.readText(`.decisionbook/${id}.jsonl`);
@@ -309,8 +300,7 @@ test('outside an AI session a confirm needs a person\'s terminal: with none it i
 });
 
 test('debug decisionbook says, for the session, whether a person\'s prompt came after each plan\'s new', async () => {
-  const w = await askedWorld();
-  await w.say(TASK);
+  const w = await askedWorld({ task: TASK });
   const id = await w.created(draftOf('micro', [EXPORT]));
   const line = async () => (await decisionbook.debug.decisionbook(w.io, {})).text.split('\n').find((l) => l.startsWith(`${id} `));
   assert.match(await line(), /; a person's prompt after its plan in session s1: no$/);

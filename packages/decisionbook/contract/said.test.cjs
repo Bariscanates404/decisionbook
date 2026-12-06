@@ -6,12 +6,11 @@
 // `said` stands in a message they typed in this session. Replace or keep is the AI's reading, said in `supersedes` or `keeps`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { paths: { hereKey } } = require('@atlasbound/kit');
 const { bookWorld, PERSON, writeConfig, wire, planRecords, logFile, starting, theirAnswer, stateOf, editEvent, ruling, sentBy } = require('./world.cjs');
 const { REPLIES, oneWordChanged } = require('./replies.cjs');
 
-const { verbs, handlers } = decisionbook;
 const LESSON = 'lessons/orbit.html';
 const HEAD = { why: 'the lesson needs it', success: 'the calculator shows it', kind: 'feature', level: 'micro' };
 const DRAFT = [{ t: 'research', tool: 'read', asked: 'the presets', answer: 'a PRE list', source: `${LESSON}:1` },

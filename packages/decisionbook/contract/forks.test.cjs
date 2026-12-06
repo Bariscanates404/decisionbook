@@ -57,9 +57,9 @@ test('[I-19] filler earns nothing: one-word questions, a decision with no effect
   await added(io, id, personDecides('Q3', 'pins.zero', ['check:AC-1'], { proposed: true }));
   const res = await verbs.ready(io, { rest: [id] });
   assert.deepEqual(res.out.unmet.map((u) => u.code), ['ready-answers']);
-  assert.deepEqual(res.out.rows, { met: 11, asked: 12 });
+  assert.deepEqual(res.out.rows, { met: 12, asked: 13 });
   const FORKS = 'forks counted: none \\(normal work needs at least 3, or a no-fork item per planned file: ask only what a human must decide, never to reach the number\\)';
-  assert.match(res.text, new RegExp(`not READY as normal work: 11 of 12 rows met\\n {2}ready-answers: [^\\n]+\\n {2}what to research, and to ask only where a human must decide [^\\n]+\\n {2}${FORKS}$`, 'm'));
+  assert.match(res.text, new RegExp(`not READY as normal work: 12 of 13 rows met\\n {2}ready-answers: [^\\n]+\\n {2}what to research, and to ask only where a human must decide [^\\n]+\\n {2}${FORKS}$`, 'm'));
 });
 
 test('[I-19] a question that restates the task, or a fork a person already decided on the same files, is refused and names it', async () => {

@@ -46,6 +46,9 @@ function keyPair() {
   return { publicKey: publicKey.export({ format: 'jwk' }).x, privateKey: privateKey.export({ format: 'pem', type: 'pkcs8' }) };
 }
 
+/** publicKeyOf(privateKey) -> the public half of a private key, in the carried form. */
+const publicKeyOf = (privateKey) => crypto.createPublicKey(privateOf(privateKey)).export({ format: 'jwk' }).x;
+
 /** sign(type, value, privateKey) -> the signature, or a coded refusal: signed-type-invalid, canonical's refusals, key-invalid. */
 const sign = (type, value, privateKey) => crypto.sign(null, signedBytes(type, value), privateOf(privateKey)).toString('base64url');
 
@@ -58,4 +61,4 @@ function verify(type, value, { signature, publicKey }) {
   if (!given || !crypto.verify(null, bytes, key, given)) throw fail('signature-invalid');
 }
 
-module.exports = Object.freeze({ keyPair, sign, verify });
+module.exports = Object.freeze({ keyPair, publicKeyOf, sign, verify });

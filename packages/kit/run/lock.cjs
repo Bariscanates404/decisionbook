@@ -32,7 +32,7 @@ function holder(io, key) {
   return text === null ? null : lockIn(text);
 }
 
-const judgedGone = (io, held, waited) => (held === TORN ? waited > WAIT.tornMs : gone(io, held));
+const judgedGone = (io, held, { waited, tornMs }) => (held === TORN ? waited > tornMs : gone(io, held));
 
 function moveAside(io, key, judged) {
   const aside = `${key}.stale.${judged.nonce}`;
@@ -44,11 +44,11 @@ function moveAside(io, key, judged) {
 
 // Under the claim the lock is read again, so a waiter with an old judgment touches nothing; the claim is itself a lock. -> false while
 // another reclaimer works.
-function reclaim(io, { key, judged, waited, line }) {
+function reclaim(io, { key, judged, line, ...after }) {
   const claim = `${key}.reclaim.${judged.nonce.slice(0, CLAIM_NONCE)}`;
   if (!io.fs.createExclusive(claim, line)) {
     const other = holder(io, claim);
-    return Boolean(other) && judgedGone(io, other, waited) && reclaim(io, { key: claim, judged: other, waited, line });
+    return Boolean(other) && judgedGone(io, other, after) && reclaim(io, { key: claim, judged: other, line, ...after });
   }
   if (holder(io, key)?.nonce === judged.nonce) moveAside(io, key, judged);
   io.fs.remove(claim);
@@ -65,7 +65,8 @@ async function acquire(io, key, maxMs) {
   while (!io.fs.createExclusive(key, line)) {
     const held = holder(io, key);
     const waited = io.clock.elapsedMs() - t0;
-    if (!held || !judgedGone(io, held, waited) || !reclaim(io, { key, judged: held, waited, line })) {
+    const after = { waited, tornMs: Math.min(WAIT.tornMs, maxMs / 2) }; // torn only between create and write: a short wait reclaims it
+    if (!held || !judgedGone(io, held, after) || !reclaim(io, { key, judged: held, line, ...after })) {
       if (waited > maxMs) throw fail('lock-held', held ? `pid ${held.pid} still reads alive after ${Math.round(waited / 1000)} s` : 'released');
       await io.clock.sleep(WAIT.stepMs);
       waits += 1;
@@ -95,8 +96,7 @@ function stillMine(io, key, mine) {
 }
 
 // withLock (io, key, fn, maxMs?): fn gets (waits, mine): how many waits it took, and `mine()`, which throws lock-held once another writer
-// took the lock.
-// `maxMs`: how long a live holder is waited for (a hook has seconds, a publish minutes).
+// took the lock. `maxMs`: how long a live holder is waited for (a hook has seconds, a publish minutes).
 async function withLock(io, key, fn, maxMs = WAIT.maxMs) {
   const { mine, waits } = await acquire(io, key, maxMs);
   try {

@@ -3,12 +3,13 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // @atlasbound/decisionbook: the `decisionbook` and `protect` verbs, the hook handlers, debug, the trace vocabulary, the published shapes.
-// Imports kit only.
+// Imports kit, and treaty for the contract verbs.
 const { SHAPES, DIR } = require('./contracts/shapes.cjs');
 const { vocabulary, verbs, handlers, gateRead } = require('./run/verbs.cjs');
 const { decisionbook, bookDoctor: doctor, plansHere } = require('./debug/decisionbook.cjs');
 const { promptsOf } = require('./steps/here.cjs');
 const { readWeb, planRows, plansOf } = require('./steps/store.cjs');
+const { pinsHere } = require('./steps/relied.cjs');
 const { planMeasures } = require('./core/measure.cjs');
 const { paths: { hereKey } } = require('@atlasbound/kit');
 const codes = require('./contracts/codes.cjs');
@@ -23,5 +24,5 @@ module.exports = { SHAPES, codes, vocabulary, verbs, handlers, gateRead, doctor,
   // measures of every plan here opened since `since`, from the plan files alone, for `atlasbound analytics`
   answers: { plans: (io) => plansHere(io), prompts: promptsOf,
     measures: (io, { since }) => plansOf(io).views.flatMap((view) => planMeasures(view, since)) },
-  // for a reader of other trees, which writes nothing: the plans' folder, every plan of `io.root` as the verbs fold it, one plan's records
-  reader: { dir: DIR, web: (io) => readWeb(io), rows: (io, id) => planRows(io, id) } };
+  // for a reader of other trees, which writes nothing: the plans' folder, each plan as the verbs fold it, a plan's records, pins by name
+  reader: { dir: DIR, web: (io) => readWeb(io), rows: (io, id) => planRows(io, id), pins: (io) => pinsHere(io) } };

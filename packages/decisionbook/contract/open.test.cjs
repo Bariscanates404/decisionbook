@@ -8,10 +8,9 @@
 // uses a plan as a session writes one (its first write, the plan record and 13 records) and the person's messages.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, wire, planRecords, editEvent, ruling, sentBy, textOf, readyOne, starting, theirAnswer, stateOf, noForks, storedOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const ISSUE = '# Deprecated options\nPeople who keep a command line program built on this library want to retire an option without breaking the scripts that '
   + 'still pass it. Add a way to mark an option as deprecated.';
 const CONTINUE = 'Continue the work on the issue.'; // the line a person sends at every new context

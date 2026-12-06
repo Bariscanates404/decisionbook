@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { testing: { trash, countSpawn }, paths: { hereKey } } = require('@atlasbound/kit');
+const { testing: { trash, countSpawn, SPAWNS_VAR }, paths: { hereKey }, hash: { sha256 } } = require('@atlasbound/kit');
 
 const made = [];
 const shared = new Map();
@@ -151,13 +151,13 @@ function withImports(name) {
   return [name, ...Object.keys(dependencies).filter((dep) => dep.startsWith('@atlasbound/')).map((dep) => dep.split('/')[1])];
 }
 
-/** Every world holds the open package's real cli, kit, DecisionBook and telemetry. `real`: other packages copied in as they are, with the
+/** Every world holds the open package's real cli, telemetry and DecisionBook with the packages it imports. `real`: other packages copied in as they are, with the
  * packages they import. `product`: a root manifest of that version,
  * as a tarball has. `at`: where the install lives. `without`: a package left out (a port test of fake packages leaves out the real
  * DecisionBook every install has). */
 function buildWorld({ fakes = {}, name = 'cli-world-', real = [], product = null, at = null, without = [] }) {
   const dir = at || tmp(name);
-  const laid = new Set(['cli', 'kit', 'decisionbook', 'telemetry', ...real.flatMap(withImports)]);
+  const laid = new Set(['cli', 'telemetry', ...['decisionbook', ...real].flatMap(withImports)]);
   for (const pkg of [...laid].filter((one) => !without.includes(one))) linkTree(shippedCopy(pkg,
     (to) => copyPackage(packageDir(pkg), to)), path.join(dir, 'node_modules', '@atlasbound', pkg));
   // a real package's own third-party dependency is linked, not copied per world
@@ -172,7 +172,19 @@ function makeWorld({ own = false, ...spec } = {}) {
   if (own || spec.at) return buildWorld(spec);
   const key = JSON.stringify(spec);
   if (!shared.has(key)) shared.set(key, buildWorld(spec));
-  return shared.get(key);
+  return Object.assign(shared.get(key), { spec: key });
+}
+/** What a shared world's bin says of itself (`what`: who, installed), asked by `ask` with real calls, is one answer a run: under the runner
+ * the first test file to ask keeps it in the runner's own folder and the others read it. A world a test changes, and a file run alone, ask. */
+function saidOnce(bin, what, ask) {
+  const spec = [...shared.values()].find((world) => world.bin === bin)?.spec;
+  if (spec === undefined || !process.env[SPAWNS_VAR]) return ask();
+  const file = path.join(path.dirname(process.env[SPAWNS_VAR]), `bin-${what}-${sha256(spec).slice(0, 16)}.json`);
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(ask()));
+    fs.renameSync(`${file}.${process.pid}`, file);
+  }
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
 const PERSON = 'Ada'; // git's author in the worlds
@@ -244,7 +256,7 @@ const STUCK_MS = 120000;
 // typed with, as that bin's own `debug who` lists them
 const personRows = new Map();
 function whoOf(bin) {
-  if (!personRows.has(bin)) {
+  if (!personRows.has(bin)) personRows.set(bin, saidOnce(bin, 'who', () => {
     countSpawn();
     // debug who lists the verbs of the modules on where it runs: a repository set up with every installed one, as these worlds test them
     const repo = makeRepo();
@@ -253,8 +265,8 @@ function whoOf(bin) {
     const res = spawnSync(process.execPath, [bin, 'debug', 'who', '--json', '--target', repo], { env: cleanEnv(), encoding: 'utf8' });
     // a file that is no bin (node-floor runs one module of it) answers nothing, so it has no verb only a person runs
     const { personOnly = [], grave = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
-    personRows.set(bin, { rows: personOnly.map((row) => row.split(' ')), grave });
-  }
+    return { rows: personOnly.map((row) => row.split(' ')), grave };
+  }));
   return personRows.get(bin);
 }
 function personsVerb(bin, args) {
@@ -291,12 +303,12 @@ const hostEnv = (env, routed) => (routed ? { ...env, NODE_OPTIONS: '', HOST_CHIL
 const CHOOSING = /^--(only|without|with)(=|$)/;
 const installedRows = new Map();
 function installedOf(bin) {
-  if (!installedRows.has(bin)) {
+  if (!installedRows.has(bin)) installedRows.set(bin, saidOnce(bin, 'installed', () => {
     countSpawn();
     const res = spawnSync(process.execPath, [bin, 'modules', '--json', '--target', makeRepo()], { env: cleanEnv(), encoding: 'utf8' });
     const { modules = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
-    installedRows.set(bin, modules.filter((m) => m.state !== 'not-installed').map((m) => m.name));
-  }
+    return modules.filter((m) => m.state !== 'not-installed').map((m) => m.name);
+  }));
   return installedRows.get(bin);
 }
 function chosenArgs(bin, args, plain) {
@@ -400,6 +412,17 @@ function heard(res, lost) {
 const portRow = (repo, event, value) => commandsFor(readSettings(repo), event, value).find((c) => c.includes(' hook '));
 const replyJson = (res) => JSON.parse(res.out.trim() || '{}');
 
+/** `make`'s answer, made at the first call and kept: one world per file, each test going on where the one before left it. */
+const oncePerFile = (make) => {
+  let made = null;
+  return () => made ?? (made = make());
+};
+/** A row of doctor's table, by its name; a hook's reply where the hook must have ended 0. */
+const lineOf = (out, name) => out.split('\n').find((line) => line.trim().startsWith(`${name}  `));
+function replyOk(res) {
+  if (res.code !== 0) throw new Error(exitSaid(res, 'hook'));
+  return replyJson(res);
+}
 /** A hook reply's context and its decision. */
 const hookContextOf = (res) => (replyJson(res).hookSpecificOutput || {}).additionalContext || '';
 const hookDecisionOf = (res) => replyJson(res).hookSpecificOutput || {};
@@ -417,5 +440,5 @@ const editOf = (repo, file) => ({ session_id: 's1', cwd: repo, hook_event_name: 
 const fileJson = (repo, key) => JSON.parse(fs.readFileSync(path.join(repo, key), 'utf8'));
 
 module.exports = { fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
-  makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portRow, replyJson, hookContextOf, hookDecisionOf, setupRepo,
+  makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

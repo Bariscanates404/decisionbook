@@ -142,10 +142,9 @@ async function planPrompt(event, io) {
   const { draft, ...out } = (await promptLine(text, io)) || { code: 'prompt-passed' };
   return { out, code: out.code, ...(draft && { codes: { 'draft-shown': 1 } }), rule: await whoseSaid(io, out.code === 'prompt-nudge') };
 }
-/** The one rule of whose words a decision holds, said with every message of the person that may carry one: a task message told to
- * plan (`planned`: a plan opens from it), any message while the branch's plan is a draft, and the answers (an open plan of the
- * branch holds a question no human answered yet). Said by its key once per context before the answers and once with them, so the
- * rule is in sight where the words are recorded, whatever the state of the questions. -> [say item] | [] */
+/** The one rule of whose words a decision holds, said with every message of the person that may carry one: a task message told to plan
+ * (`planned`: a plan opens from it), any message while the branch's plan is a draft, and the answers (an open plan of the branch holds a
+ * question no human answered yet); said by its key once per context before the answers and once with them. -> [say item] | [] */
 async function whoseSaid(io, planned) {
   if (!store.keepsPlan(io)) return [];
   const branch = await io.git.branch();

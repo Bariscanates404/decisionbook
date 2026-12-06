@@ -9,12 +9,13 @@ const { bound, problemOf, recordProblems, shapesTold, shapeOf, nodeOf, isPlanLin
 const { anyOverlap, wordGlob } = require('../base/glob.cjs');
 const { scopeOf } = require('../core/fold.cjs');
 const { builtOnOf } = require('../core/web.cjs');
-const { questionRefused, noForkRefused, oneAnswer } = require('../core/ready.cjs');
-const { yesCovers, answersAreYes, unshownAt, NOT_ASKED } = require('../core/yes.cjs');
+const { questionRefused, noForkRefused, oneAnswer, pinTerms, unreadPins } = require('../core/ready.cjs');
+const { relayLines } = require('../core/text/contract.cjs');
+const { yesCovers, answersAreYes, shownOr, NOT_ASKED } = require('../core/yes.cjs');
 const { whoseRecord, claimed, theirWords, unsaid, NOT_THEIRS, NO_WHOSE } = require('../core/whose.cjs');
 const { isAi, personSigned, isAfter, isKeep, wordCut, asList, isLive, holdsAlone, saidOf, foundIn } = require('../base/text.cjs');
 const { FORKS, HEARD, isPointerTool } = require('../contracts/rubric.cjs');
-const { recordPlace, batchRefusal, noSuchLine, theirPlan, yesUnshown } = require('../core/text/refused.cjs');
+const { recordPlace, batchRefusal, noSuchLine, theirPlan } = require('../core/text/refused.cjs');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { trackedNow } = require('./changed.cjs');
 const { sessionReads, sessionRead, sessionRows, actorOf, promptsOf, personOf, startedFrom } = require('./here.cjs');
@@ -23,38 +24,41 @@ const { teammateOf, standingLinesOf, teammatesLineRefused } = require('./teammat
 const { planContracts } = require('./promise.cjs');
 const { planRubric, stateLadder } = require('./ready.cjs');
 const { phase, allowedNow } = require('./phase.cjs');
-const { sourceRead } = require('./source.cjs');
+const { sourceRead, citedLine } = require('./source.cjs');
 const store = require('./store.cjs');
 const trust = require('./trust.cjs');
 
+// a record naming a term of a pin that applies to the plan as the whole write leaves it (a link after the record too) and is not verified
+// here (never read included) plans on what no one read: refused, with what to tell; judged once every record of the write is held
+function termsUnread(io, batch, { values, held, besideHead }) {
+  const termed = held.filter(({ record }) => ['decision', 'assumption', 'item'].includes(record.t)); // no web read for a write of none
+  const view = termed.length ? store.readWeb(io, { batch }).views.find((v) => v.id === batch.id) : null;
+  return termed.map((one) => ({ ...one, named: pinTerms(view, [one.record], false, true) })).filter(({ named }) => named.length).map(({ named, sent }) => ({ place: recordPlace(values.indexOf(sent), values.length, besideHead), problems: [['contract-term-unread', [`${named.join(', ')}: ${shortOf('contract-term-unread')}`, ...relayLines(unreadPins(view))].join(' ')]] }));
+}
 /** The problem of a record whose `<file>:<line>` names no line here (a last newline starts none); a source no ref is its shape's. */
 function uncited(io, record) {
   const code = (record.t === 'research' && record.settles && 'research-uncited')
     || (shapeOf(record) === 'Gap' && record.source && 'gap-uncited');
   if (!code || bound.problems('ref', record.source).length) return null;
-  const at = record.source.lastIndexOf(':');
-  const text = io.fs.readText(record.source.slice(0, at));
-  const cited = text !== null && text.replace(/\n$/, '').split('\n').length >= Number(record.source.slice(at + 1));
-  return cited ? null : [code, noSuchLine(record.source)];
+  return citedLine(io, record.source).text !== undefined ? null : [code, noSuchLine(record.source)];
 }
 
 /** What a confirm covers on the plan as the batch leaves it (core/yes): one an AI sends holds the person's words since the plan's `new`,
  * and its newest keep unless it quotes the keep's own message (never a yes from a keep itself), typed after the plan as it stood then
- * was before them (unshownAt). -> { amended, said? } | { refused } */
+ * was before them (shownOr); the product's own (`own`: their answers) at their last message. -> { amended, said? } | { refused } */
 function yesFor(io, batch, view, { said, own }) {
   const actor = actorOf(io);
   const rows = actor.who === 'prompt' ? store.planRows(io, batch.id, batch).rows : [];
   const yes = yesCovers({ actor, rows, view, ...store.zonesOf(io) });
   if (yes.refused) return { refused: [NOT_ASKED, `${view.id}: ${yes.refused}`] };
-  if (actor.who === 'terminal' || own) return yes;
-  const kept = view.decisions.filter(isKeep).reduce((last, d) => (!last || isAfter(d.at, last.at) ? d : last), null);
+  if (actor.who === 'terminal') return yes;
   const heard = promptsOf(io);
+  if (own) return shownOr(rows, sessionRows(io, io.session), { at: heard.at(-1)?.at, view, or: yes });
+  const kept = view.decisions.filter(isKeep).reduce((last, d) => (!last || isAfter(d.at, last.at) ? d : last), null);
   const since = kept && !oneAnswer(kept, theirWords(heard, said) ?? said) ? kept.at : view.at;
   const found = foundIn(heard, said, since);
   if (!found) return { refused: unsaid(NOT_THEIRS, heard) };
-  const unshown = unshownAt(rows, sessionRows(io, io.session), found.at);
-  if (unshown.length) return { refused: [NOT_ASKED, `${view.id}: ${yesUnshown(unshown)}`] };
-  return { ...yes, said: theirWords(heard, said, since, found) };
+  return shownOr(rows, sessionRows(io, io.session), { at: found.at, view, or: { ...yes, said: theirWords(heard, said, since, found) } });
 }
 
 /** A `compared` link is the person's answer to the lost item it names (core/lost), on a plan of this clone's own (a teammate clears
@@ -181,7 +185,7 @@ async function judgeAll(io, batch, values, { tracked, besideHead }) {
     });
     if (!judged.problems) {
       store.hold(io, batch, judged.record);
-      held.push({ t: judged.record.t, existing: judged.existing, record: judged.record, fresh: judged.fresh });
+      held.push({ t: judged.record.t, existing: judged.existing, record: judged.record, fresh: judged.fresh, sent: queue[i] });
     } else if (i < values.length) {
       refused.push({ place: recordPlace(values.indexOf(queue[i]), values.length, besideHead), problems: judged.problems });
     }
@@ -235,7 +239,7 @@ async function judgedBatch(io, batch, values, refusedHead) {
   const before = unmetBefore(io, batch);
   batch.allowed = allowedNow(io, io.session); // the person's Allow of this call's prompt, and earlier ones
   const { held, refused } = await judgeAll(io, batch, values, { tracked, besideHead: refusedHead.length > 0 });
-  const allRefused = [...refusedHead, ...refused];
+  const allRefused = [...refusedHead, ...refused, ...termsUnread(io, batch, { values, held, besideHead: refusedHead.length > 0 })];
   if (allRefused.length) {
     const { code, detail } = batchRefusal(allRefused);
     const lacked = allRefused.some((one) => one.problems.some(([why]) => why === 'research-first')) ? [{ t: 'research' }] : [];

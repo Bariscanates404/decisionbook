@@ -7,10 +7,9 @@
 // reply hands the one `add` that supplies what is missing, as fill-in JSON.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, sentBy } = require('./world.cjs');
 
-const { verbs } = decisionbook;
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n' };
 const made = (io, value) => verbs.create(io, { rest: [JSON.stringify(value)] });
 const head = { title: 'Workers in the scheduler', why: 'runs compete', success: 'workers limit runs', kind: 'feature', level: 'normal' };
@@ -68,13 +67,13 @@ test('a valid new that is not READY keeps one plan, and the one add its reply na
     return { first, missing: missing.map((r) => r.kind || r.t), second };
   };
   const small = await started('micro');
-  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 4, asked: 5 }, ['confirm']], 'the small form lacks the person\'s yes only');
+  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 5, asked: 6 }, ['confirm']], 'the small form lacks the person\'s yes only');
   assert.equal(small.second.out.state.ready, true, small.second.text);
   const normal = await started('normal');
   assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm']);
   assert.deepEqual(normal.missing, ['check', 'confirm'], 'the missing rows in rubric order, the person\'s yes last; the answers are asked, never a blank');
   assert.deepEqual(normal.second.out.state.unmet.map((u) => u.code), ['ready-answers'], 'the add filled every row it named');
-  assert.match(normal.second.text, /not READY as normal work: 11 of 12 rows met\n {2}still missing, as said before: ready-answers\n$/,
+  assert.match(normal.second.text, /not READY as normal work: 12 of 13 rows met\n {2}still missing, as said before: ready-answers\n$/,
     'a reply to an add says what changed, the row left by its code, and no fill-in again');
 });
 

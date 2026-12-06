@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. A plan's measures, folded from its own records and nothing else (no trace, no session, no model): that it is measured work, the
-// seconds from its opening to its first READY and to its first close, and each gap found in it, once by its id. A measure's event id is
-// fixed by the plan, its kind and a gap's id, so the same fold gives the same record and a repeat is never a second one. Only a plan
-// opened at or after `since` (when measuring began) yields any, so nothing is measured back; and none before its first READY.
+// PURE. A plan's measures from its own records alone: measured work, the seconds from opening to first READY and first close, each gap
+// once by its id. An event id is fixed by plan, kind and gap id, so a repeat is never a second record; only a plan opened at or after
+// `since` yields any (nothing measured back), and none before its first READY.
 const { hash: { sha256 }, text: { lines: { dayOf } } } = require('@atlasbound/kit');
 const { isBefore, isTime, secondsBetween } = require('../base/text.cjs');
 

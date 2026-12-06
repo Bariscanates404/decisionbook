@@ -13,13 +13,10 @@ const path = require('node:path');
 const os = require('node:os');
 const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf, planRecords } = require('./world.cjs');
+const { bookWorld, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf, planRecords, MODES, LABELS } = require('./world.cjs');
 
 const { handlers } = decisionbook;
 const CONFIG = '.decisionbook/config.json';
-const LABELS = '.atlasbound/labels';
-const MODES = [[undefined, 'ask'], ['default', 'ask'], ['acceptEdits', 'ask'], ['plan', 'ask'], ['bypassPermissions', 'deny'], ['auto', 'deny'],
-  ['dontAsk', 'deny']];
 /** A write tool's event naming a host path as it is spelled. */
 const writing = (hostPath, content = '{}', tool = 'Write') => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: tool,
   tool_input: { file_path: hostPath, content } });

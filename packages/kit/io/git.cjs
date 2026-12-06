@@ -97,7 +97,8 @@ const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || re
 // sha, subject, body, files }; shared { sha, ref }; tracked git's paths; unignored { key, by }; head, branch, origin, author one line or
 // null; blame { sha, subject, author, mail } per line of a tracked file as the work tree holds it (`line`: that line only), none before a
 // first commit; me, who this clone commits as, { name, mail } read as blame names an author (`author.*` before `user.*`, through the
-// mailmap), each null where git holds none; filesOf, the files one commit changed; under, whether a commit is HEAD or under it.
+// mailmap), each null where git holds none; filesOf, the files one commit changed; under, whether a commit is HEAD or under it;
+// fileAt, a file's bytes as a commit holds it, from this clone's own objects (no read fetches): { bytes } | { missing: commit | file }.
 function createGit({ proc, root, env = {} }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
   let closed = null; // once per port: the config a run reads does not change under it
@@ -133,6 +134,14 @@ function createGit({ proc, root, env = {} }) {
     resolves,
     branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
     filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])),
+    fileAt: async (commit, path) => {
+      if (!(await resolves(commit))) return { missing: 'commit' };
+      const held = await line(['rev-parse', '--verify', '-q', `${commit}:${path}`]);
+      if (held === null || (await line(['cat-file', '-t', held])) !== 'blob') return { missing: 'file' };
+      const res = await proc.run({ cmd: 'git', args: [...(await closing()), 'cat-file', 'blob', held], ...child, raw: true });
+      if (res.code !== 0 || res.killedBy) throw gitFailed('cat-file', res);
+      return { bytes: res.stdout };
+    },
     under: async (rev) => (await resolves(rev)) && (await line(['merge-base', '--is-ancestor', rev, 'HEAD'])) !== null,
     author: async (key) => ((await head()) && (await line(['log', '-1', '--format=%an', '--', key]))) || null,
     me: async () => {

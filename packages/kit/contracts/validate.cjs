@@ -5,10 +5,11 @@
 // THE validation owner: the only JSON door and the only shape checker, run at the boundaries. createValidate
 // binds ONE shallow checker to a package's tables; a new schema is a row in that package's contracts. A refusal is a coded error
 // (refuse[name], else shape-invalid) naming the first bad field; unknown keys are ignored.
-// A shape is { field: type }: str int num bool obj arr any id digest address utc code counts codeCounts msg word ref, an enum name, or
-// another shape name; `T[]`, `T{}`, a trailing `?` = may be null.
+// A shape is { field: type }: str int num bool obj arr any id digest address utc code counts codeCounts msg word ref, a form of a
+// file's address on a Git host (base/source FORMS), an enum name, or another shape name; `T[]`, `T{}`, a trailing `?` = may be null.
 const { fail, isFail, MSG_CAP } = require('../base/errors.cjs');
 const { plainRead } = require('../base/canonical.cjs');
+const { FORMS } = require('../base/source.cjs');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v) => Number.isInteger(v) && v >= 0;
@@ -53,7 +54,9 @@ function jsonOrNull(text) {
   }
 }
 
+const formed = Object.fromEntries(Object.entries(FORMS).map(([type, form]) => [type, (v) => typeof v === 'string' && form.test(v)]));
 const typesOf = (isCode) => ({
+  ...formed,
   str: (v) => typeof v === 'string' && v.length > 0,
   msg: (v) => typeof v === 'string' && v.length <= MSG_CAP,
   int: isInt,
@@ -85,8 +88,20 @@ function exampleOf(tables, name, { fixed = {}, whole = false } = {}) {
     optional: fields.filter((field) => !shown.includes(field)).map(([f]) => f) };
 }
 
-/** createValidate({ shapes, enums, refuse, isCode }) -> { shape, problems, refusal, knows, json, jsonOrNull, lines, kept, jsonSchema,
- * example }. problems: every problem of `value` as `name`, so a writer fixes them in one go ([] when it fits). */
+/** For a record that is exactly its keys: every key `value` holds that its shape does not name, and every one the shape names that it
+ * lacks, at any depth, as `<Shape>.<key>`; [] when none. A reader that ignores unknown keys never asks. */
+function straysOf(shapes, type, value) {
+  const list = LISTS[/(\[\]|\{\})\??$/.exec(type)?.[1]];
+  const fields = shapes[baseOf(type)];
+  if (list) return (list(value) || []).flatMap((v) => straysOf(shapes, baseOf(type), v));
+  if (!fields || !isObj(value)) return [];
+  const unlike = (a, b) => Object.keys(a).filter((key) => !Object.hasOwn(b, key));
+  const odd = [...unlike(value, fields), ...unlike(fields, value)].map((key) => `${baseOf(type)}.${key}`);
+  return [...odd, ...Object.entries(fields).flatMap(([field, t]) => straysOf(shapes, t, value[field]))];
+}
+
+/** createValidate({ shapes, enums, refuse, isCode }) -> { shape, problems, strays, refusal, knows, json, jsonOrNull, lines, kept,
+ * jsonSchema, example }. problems: every problem of `value` as `name`, so a writer fixes them in one go ([] when it fits). */
 function createValidate({ shapes, enums, refuse, isCode }) {
   const TYPES = typesOf(isCode);
   const fitsBase = (type, v) => (enums[type] ? enums[type].includes(v) : TYPES[type](v));
@@ -100,7 +115,6 @@ function createValidate({ shapes, enums, refuse, isCode }) {
     return fitsBase(type, value) ? [] : [`${at} is not ${enums[type] ? `one of ${enums[type].join(', ')}` : type}`];
   }
   const why = (type, value, at) => whys(type, value, at)[0] || null;
-
   /** shape(name, value) -> value, or throws fail(refuse[name] | shape-invalid, the first bad field). */
   function shape(name, value) {
     const bad = why(name, value, name);
@@ -145,7 +159,8 @@ function createValidate({ shapes, enums, refuse, isCode }) {
   }
 
   const example = (name, asked) => exampleOf({ shapes, enums }, name, asked);
-  return { shape, problems: (name, value) => whys(name, value, name), refusal, knows, json, jsonOrNull, lines, kept, jsonSchema, example };
+  return { shape, problems: (name, value) => whys(name, value, name), strays: (name, value) => straysOf(shapes, name, value), refusal,
+    knows, json, jsonOrNull, lines, kept, jsonSchema, example };
 }
 
 module.exports = { createValidate, jsonOrNull };

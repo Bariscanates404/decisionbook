@@ -6,10 +6,9 @@
 // the public entry and kit's fake io. Every [I-n] names an invariant of this package.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs } = require('@atlasbound/decisionbook');
 const { bookWorld: world, begin, added, logFile, recordsFor, unmetOf, leavesOthers, tracedSteps, wire, readFor } = require('./world.cjs');
 
-const { verbs } = decisionbook;
 const batch = added; // an array of records is one batch
 const step = (order, file, over = {}) => ({ t: 'item', kind: 'step', order, file, change: `change ${order}`, verify: 'AC-1', ...over });
 const stepless = (records) => records.filter((r) => r.kind !== 'step');

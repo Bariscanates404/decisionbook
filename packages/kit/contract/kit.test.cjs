@@ -202,6 +202,30 @@ test('[I-8] lsFiles over a repo with an NFD name and a symlink returns the NFC k
     ['alias.js', 'alias.js', true], ['caf\u{e9}.js', nfd, false], ['plain.js', 'plain.js', false]].sort());
 }));
 
+test('fileAt hands the bytes a commit holds for a path, names a commit or a file this clone lacks, and never fetches one', async () => inTmp(async (dir) => {
+  const [there, here] = ['there', 'here'].map((name) => path.join(dir, name));
+  [there, here].forEach((one) => nodeFs.mkdirSync(one));
+  const provider = repo(there);
+  const bytes = Buffer.concat([Buffer.from('{"a":"caf\u{e9}"}\n'), Buffer.from([0xff, 0x00, 0x0a])]); // no text: the bytes come back as they are
+  nodeFs.mkdirSync(path.join(there, 'docs'));
+  nodeFs.writeFileSync(path.join(there, 'docs', 'price.jsonl'), bytes);
+  git(there, 'add', '-A');
+  git(there, 'commit', '-q', '-m', 'the price');
+  const commit = git(there, 'rev-parse', 'HEAD').trim();
+  nodeFs.writeFileSync(path.join(there, 'docs', 'price.jsonl'), 'changed since\n');
+  assert.deepEqual(await provider.fileAt(commit, 'docs/price.jsonl'), { bytes });
+  assert.deepEqual(await provider.fileAt(commit, 'docs/absent.jsonl'), { missing: 'file' });
+  assert.deepEqual(await provider.fileAt(commit, 'docs'), { missing: 'file' }, 'a folder is no file');
+  assert.deepEqual(await provider.fileAt('0'.repeat(40), 'docs/price.jsonl'), { missing: 'commit' });
+  // a clone that names the provider as a promisor would fetch the missing commit when asked for it: the port's reads are closed to that
+  const consumer = repo(here);
+  git(here, 'config', 'remote.origin.url', there);
+  git(here, 'config', 'remote.origin.promisor', 'true');
+  git(here, 'config', 'extensions.partialClone', 'origin');
+  assert.deepEqual(await consumer.fileAt(commit, 'docs/price.jsonl'), { missing: 'commit' });
+  assert.equal(nodeFs.readdirSync(path.join(here, '.git', 'objects', 'pack')).length, 0, 'nothing was fetched');
+}));
+
 test('unignored names each path git would show, with the rule that brought it back or none; an ignored one is not named', async () => inTmp(async (dir) => {
   const g = repo(dir);
   nodeFs.mkdirSync(path.join(dir, 'sub'));

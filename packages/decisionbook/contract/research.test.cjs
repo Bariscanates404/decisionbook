@@ -8,10 +8,9 @@
 // normal work gets one note under three; a small fix nothing. At critical a no-fork item stands for a planned file only once it was read.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, begin, added, recordsFor, unmetOf, planRecords, readFor, readyOne, noForks, stateOf, stepRows: trace, readOf, ROOT } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const FILES = { 'src/report/export.js': 'a\nb\nc\n', 'src/report/csv.js': 'x\n', 'src/report/rows.js': 'r\n' };
 const filesWorld = () => bookWorld({ files: FILES });
 const bashAt = (command) => ({ ...readOf('', 's1', 'Bash'), hook_event_name: 'PreToolUse', tool_input: { command }, cwd: ROOT }); // session s1

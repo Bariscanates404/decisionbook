@@ -92,10 +92,9 @@ function withSince(sent) {
   return { ...sent, ended, since };
 }
 
-/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh?, stated? } | { refused }: the AI's own is the
- * AI's and, like an answer read at its source, changes no person's decision (othersOwn); the person's at their terminal as typed, an
- * unlink after their prompt since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard,
- * person, read } */
+/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh?, stated? } | { refused }: the AI's own is the AI's
+ * and, as an answer read at its source, changes no person's decision (othersOwn); the person's at their terminal as typed, an unlink after
+ * their prompt since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, person, read } */
 function whoseRecord(sent) {
   const ask = withSince(sent);
   const typing = ask.actor.who === 'terminal';

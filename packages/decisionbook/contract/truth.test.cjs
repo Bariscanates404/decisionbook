@@ -12,10 +12,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { PERSON, bookWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const closeReady = async (io, { rest: [id], ...flags }) => verbs.close(io, { rest: [id], ...flags }, io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ t: 'ready', head: planRecords(io, id)[0].head, scope: [], level: 'normal', at: '2026-11-02T07:00:00.000Z' })}\n`)); // READY first: a draft closes nothing
 const timeless = (record) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'at')); // a record as written, less its time
 const gateSays = async (io, file) => {
@@ -60,7 +59,7 @@ test('[I-2] a plan one record short is not READY: the missing row is named and t
     for (const record of nearMiss(miss)) await added(io, id, record);
     const res = await verbs.ready(io, { rest: [id] });
     assert.deepEqual(res.out.unmet.map(({ code }) => code), [miss.row], miss.row);
-    assert.match(res.text, new RegExp(`not READY as normal work: 11 of 12 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
+    assert.match(res.text, new RegExp(`not READY as normal work: 12 of 13 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
     assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'ready'), [], `${miss.row}: nothing READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['deny', 'plan-draft-here', id], `${miss.row}: the gate stays shut, naming this session's draft (the world's session began first)`);
     for (const record of miss.fix) await added(io, id, record);

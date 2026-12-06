@@ -135,7 +135,7 @@ test('an AI\'s shell command that names a verb only a person runs is denied at t
   for (const [verb, command] of WRAPPED) {
     const said = bash(command);
     assert.equal(said.permissionDecision, 'deny', command);
-    assert.ok(said.permissionDecisionReason.startsWith(`atlasbound: person-only: \`atlasbound ${verb}\`: a verb only a person runs, so a shell `), command);
+    assert.ok(said.permissionDecisionReason.startsWith(`atlasbound: person-only: \`atlasbound ${verb}\`: a verb only a person runs, so a shell `) && said.permissionDecisionReason.includes('hides the name or the verb (a shell variable, text decoded or built when it runs, a script file, xargs) is not read here: the verb itself refuses it'), command);
   }
   for (const command of FREE) assert.deepEqual(bash(command), {}, command);
   const denied = traceRows(repo).filter((row) => row.err && row.err.code === 'person-only-shell');

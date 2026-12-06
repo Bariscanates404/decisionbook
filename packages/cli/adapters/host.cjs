@@ -31,15 +31,17 @@ function parsed({ fs }, key, shape = 'HostFile') {
     throw fail('host-invalid', `${key}: ${err.code}`);
   }
 }
-/** A settings file as it reads, or null where it does not: the team's file is never a reason to refuse. */
-const readable = (hostIo, key) => {
+/** `made()`, or `instead` where it refuses with `code`: that refusal alone. */
+function orInstead(code, made, instead) {
   try {
-    return parsed(hostIo, key);
+    return made();
   } catch (err) {
-    if (!isFail(err, 'host-invalid')) throw err;
-    return null;
+    if (!isFail(err, code)) throw err;
+    return instead;
   }
-};
+}
+/** A settings file as it reads, or null where it does not: the team's file is never a reason to refuse. */
+const readable = (hostIo, key) => orInstead('host-invalid', () => parsed(hostIo, key), null);
 /** The install record. One that chooses no module is none this cli writes (the last module is never switched off): it does not read. */
 function priorOf(hostIo) {
   const record = parsed(hostIo, STATE, 'InstallRecord');
@@ -95,15 +97,7 @@ function noticePlan(hostIo, asked = false) {
 }
 
 /** A link in the path refuses that write alone (a repository may track .claude/skills -> ../agents/skills). */
-function placed(fs, key, text) {
-  try {
-    fs.writeAtomic(key, text);
-    return true;
-  } catch (err) {
-    if (!isFail(err, 'path-link')) throw err;
-    return false;
-  }
-}
+const placed = (fs, key, text) => orInstead('path-link', () => fs.writeAtomic(key, text) ?? true, false);
 
 // each file at a path of ours that is neither ours nor what an earlier setup wrote there: the person's own where none did (setup
 // stops), else ours they changed since (`ours`: it comes back, their text kept beside it)

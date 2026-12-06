@@ -125,5 +125,29 @@ const entryAt = (entry, path) => path.split('.').reduce((value, key) => (value =
 /** Flags that take the next word as their value: of every command's, and each row's `values` (the flags of its `flags` that take one). */
 const valueFlags = (table) => [...new Set([...FLAGS, ...table].flatMap((row) => (row.value ? [row.flag] : row.values ?? [])))];
 
+/** argv as words and flags, `takes` the flags that take the next word as their value. */
+function argvSplit(argv, takes) {
+  const words = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const [name, value] = argv[i].split(/=(.*)/s);
+    if (!name.startsWith('--')) words.push(argv[i]);
+    else if (value !== undefined) flags[name.slice(2)] = value;
+    else if (takes.includes(name)) flags[name.slice(2)] = argv[(i += 1)];
+    else flags[name.slice(2)] = true;
+  }
+  return { words, flags };
+}
+
+/** argv read over a verb table -> { words, flags }. One flag may take a value for one verb and be a switch for another, so the words
+ * are read first as if every row's value flags took one (no value is then taken for a word), and the row those words route to reads
+ * the line again by its own. */
+function argvRead(table, argv) {
+  const wide = argvSplit(argv, valueFlags(table));
+  const row = route(table, tableWords(table, wide.words));
+  const { words, flags } = row ? argvSplit(argv, valueFlags([row])) : wide;
+  return { words: tableWords(table, words), flags };
+}
+
 module.exports = { CLI_VERBS, CLI_FREE, CLI_NEXT, FLAGS, COMMON_FLAGS, HELP_FLAGS, VERSION_FLAGS, USAGE_CODES, PRODUCT, TURN_OFF,
-  YES_FLAG, MODULES, DEBUG_SAYS, under, route, tableWords, valueFlags, entryAt };
+  YES_FLAG, MODULES, DEBUG_SAYS, under, route, tableWords, valueFlags, argvRead, entryAt };

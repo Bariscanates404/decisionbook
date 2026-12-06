@@ -6,10 +6,9 @@
 // their words are, every reader shows both, and a new plan is linked to the issue its work starts from.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, PERSON, wire, planRecords, writtenDecisions, starting, theirAnswer, begin, refusedWith, added, textOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const FILE = 'src/billing/fee.js';
 const HEAD = { title: 'Delivery fee', why: 'the fee is hard-coded', success: 'the fee reads from one place', kind: 'feature', level: 'micro' };
 const DRAFT = [{ t: 'research', tool: 'read', asked: 'the fee', answer: 'a constant', source: `${FILE}:1` },

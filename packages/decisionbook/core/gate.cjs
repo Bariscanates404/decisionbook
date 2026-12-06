@@ -2,19 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. The gate's ladder for one write: protection taken away is the person's; unprotected allows; a draft file is never guarded; a file
-// no open plan names is denied; a draft holds back the files it names. READY is the freeze: in a session that works on the plan (`ours`) a
-// write inside it passes in silence, and a session of another task is denied (it plans its own); a file outside it is the person's, asked
-// (their yes adds it to the plan, and a plan grown past its READY level covers no edit until it holds that level); a danger path planned
-// below critical work is denied; an untrusted plan asks once.
+// PURE. The gate's ladder for one write (ADR I-5, I-15, I-28): protection taken away is the person's; unprotected allows; a draft file is
+// never guarded; a file no open plan names is denied; a draft holds back its files. READY is the freeze: a session that works on it
+// (`ours`) writes inside it in silence, another task is denied; a file outside is asked of the person; the rest in underPlan's order.
 const { isDangerPath, higher } = require('../contracts/rubric.cjs');
 const { person: { asksPerson }, paths: { inStore } } = require('@atlasbound/kit');
 const { globCovers } = require('../base/glob.cjs');
 const { scopeOf, seenLinks, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
-const { yesTakenBack } = require('./ready.cjs');
+const { yesTakenBack, unreadPins, unnamed, pinsMoved } = require('./ready.cjs');
 const { gateReason, draftWhy, outsideWhy, outgrownWhy, elsewhereWhy, otherTaskWhy, conflictWhy } = require('./text/gate.cjs');
 const { lostLine, unreadLines } = require('./text/open.cjs');
+const { relayLines } = require('./text/contract.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 
 const PERSON_ONLY = ['policy-narrowed', 'policy-unreadable', 'guarded-person', 'plan-not-here', 'plan-outside'];
@@ -31,12 +30,17 @@ const levelWith = (active, file, danger, risk) => planLevel({ ...seenView(active
 const outgrown = (active, unseen) => !unseen.length && Boolean(active.confirm) && seenLinks(active).length > active.confirm.after
   && higher(active.level.level, active.ready.level) && active.unmet.length > 0;
 
-/** What holds a READY plan until the person answers, by its code, or null: a conflict one of its decisions is in, or their yes taken
- * back. The gate, a session's start and the inbox read this one answer. */
-const planHeldBy = (v) => (v.decisions.some((d) => d.conflict) && 'plan-conflict') || (yesTakenBack(v) && 'plan-yes-taken') || null;
+/** What holds a READY plan, by its code, or null (the gate, a session's start, the inbox): until the person answers, a conflict or their
+ * yes taken back; until `ready` reads again, a pin not verified here for it, or pins other than its READY read (one moved, one newly
+ * applies, another clone); until a record names it, a term a pin read relies on. */
+const HELD = [['plan-conflict', (v) => v.decisions.some((d) => d.conflict)], ['plan-yes-taken', yesTakenBack], ['plan-contract-unread', (v) => unreadPins(v).length],
+  ['ready-contract-term-unnamed', (v) => unnamed(v).length], ['plan-contract-unread', pinsMoved]];
+const planHeldBy = (v) => HELD.find(([, holds]) => holds(v))?.[0] ?? null;
+const HELD_WHY = { 'plan-conflict': conflictWhy, 'ready-contract-term-unnamed': (v) => unnamed(v).join(', '),
+  'plan-contract-unread': (v) => [unreadPins(v).map((reading) => reading.pin).join(', '), ...relayLines(unreadPins(v))].join('; ') };
 function answerHolds(active) {
   const code = planHeldBy(active);
-  return code && ['deny', code, active.id, ...(code === 'plan-conflict' ? [conflictWhy(active)] : [])];
+  return code && ['deny', code, active.id, ...(HELD_WHY[code] ? [HELD_WHY[code](active)] : [])];
 }
 // order: what holds the plan until the person answers (a conflict of their decisions, a keep of theirs newer than their yes), the plan's
 // own deny (no yes opens it), a plan grown past its level, the untrusted-plan ask, then inside, a danger path outside, any other outside;

@@ -76,5 +76,4 @@ const bothReasons = (plan, promise) => `${plan} ; ${promise}`;
 const stopReason = (code, named) => `${WORDS.stopPrefix} ${code}: ${shown.files(named.join(', '))}: ${shortOf(code)}`;
 
 module.exports = { gateReason, conflictWhy, otherTaskWhy, outsideWhy, outgrownWhy, elsewhereWhy,
-  draftWhy, asideWay, takesOutWhy, cameFromWhy, unplacedReason, unplacedOf, shellReason, bothReasons,
-  stopReason };
+  draftWhy, asideWay, takesOutWhy, cameFromWhy, unplacedReason, unplacedOf, shellReason, bothReasons, stopReason };

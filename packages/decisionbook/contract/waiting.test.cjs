@@ -8,10 +8,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, begin, added, logFile, starting, textOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const FILE = 'src/quote.js';
 const planned = { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the quote is here' };
 const read = { t: 'research', tool: 'read', asked: 'how a quote rounds', answer: 'it does not round', source: `${FILE}:1` };

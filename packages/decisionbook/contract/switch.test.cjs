@@ -8,10 +8,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld: world, begin, added, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, textOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const PKG = path.dirname(require.resolve('@atlasbound/decisionbook'));
 
 test('[I-13] who, when and why on every answer; an AI assumption is its own record and never a person\'s answer',

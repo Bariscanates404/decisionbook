@@ -6,10 +6,9 @@
 // it understood, the person's own words beside it; the tests run one task over sessions: the person's prompts, the AI's records.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, wire, planRecords, recordsFor, editEvent, ruling, lastN, theirAnswer, stateOf, storedOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const ISSUE = 'Add a way to mark an option as deprecated: when the program is run with a deprecated option, the library writes a warning';
 const FILES = { 'lib/option.js': 'a\nb\n', 'lib/command.js': 'c\nd\n', 'Readme.md': 'r\n' };
 const HEAD = { title: 'Option.deprecated(message) warns on use', why: 'retire an option without breaking scripts',

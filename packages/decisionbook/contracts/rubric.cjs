@@ -34,6 +34,7 @@ const RUBRIC = Object.freeze([
   { id: 'precedent', code: 'ready-no-precedent', floor: full(1) }, // a user-interface surface only
   { id: 'risk', code: 'ready-no-risk', floor: critical() },
   { id: 'rollback', code: 'ready-no-rollback', floor: critical() },
+  { id: 'contracts', code: 'ready-contract-unread', floor: all() }, // every pinned contract its paths rely on, read and verified here
   { id: 'confirm', code: 'ready-no-confirm', floor: all() }, // the person's yes to this plan, recorded
 ]);
 
@@ -55,12 +56,9 @@ const FANOUT_MIN = 3; // shared consumers outside the plan's own plan that make 
 const MICRO_FILES = 2;
 const GROWN_FACTOR = 3;
 const GROWN_FLOOR = 6; // a yes covers max(GROWN_FACTOR x files held at the person's prompt, GROWN_FLOOR) files added after it
-// The answers row counts forks once by key: research that `settles` one citing file:line, or a person's decision answering a question
-// naming what it `decides` and `whyNotCode`, every `effect` landing in the plan (EFFECTS; no plan text to land on). A question sharing
-// RESTATE of the TASK's words is refused. The level's number is a floor of what is asked, never a ceiling. A task with fewer forks states
-// it after the asking: an item of kind NONE whose text says why (NONE_WORDS words at least) stands for the rest only while every question
-// the plan asks (one that names what it `decides`) has the person's answer, and only once those questions reach the number or each planned
-// path has a NONE item of its own (`file`): no filler question, and no plan that asks nothing because that was the cheapest.
+// The answers row (ADR I-19; EFFECTS: where an `effect` may land, RESTATE: how much of the TASK's words a refused question shares). The
+// level's number is a floor of what is asked: a NONE item that says why in NONE_WORDS words stands for the rest only once every question
+// asked is answered and the asking reached the number or each planned path has its own (`file`): no filler question, no empty asking.
 const FORKS = Object.freeze({ EFFECTS: ['file', 'check', ...itemKind.filter((kind) => !['step', 'gap', 'no-fork'].includes(kind))], RESTATE: 0.6,
   TASK: ['title', 'why', 'success', 'goal'], NONE: 'no-fork', NONE_WORDS: 3 });
 // Research is the AI's own reading of this repository (core/ready). A tool's answer is a pointer, never research: an MCP server's tool

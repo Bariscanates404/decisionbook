@@ -6,10 +6,9 @@
 // `debug gate`'s read of this gate judges the file the hook would, with the session and the mode the hook has.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers, gateRead } = require('@atlasbound/decisionbook');
 const { ROOT, bookWorld, readyOne, editEvent, starting, writeConfig, ruling, wire, begin, added, recordsFor, planRecords } = require('./world.cjs');
 
-const { verbs, handlers, gateRead } = decisionbook;
 const TRACKED = ['app/models/user.rb', 'app/views/x.erb', 'lib/a.rb', 'README.md'];
 const shellOf = (command) => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd: ROOT });
 const protectedNow = (io) => JSON.parse(io.fs.readText('.decisionbook/config.json')).protect;

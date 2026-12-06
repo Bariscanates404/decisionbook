@@ -80,6 +80,7 @@ const ENUMS = { event: Object.keys(EVENTS), verdict: ['deny', 'ask', 'allow'], b
 // and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed).
 const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS)].join('|'), timeout: 10 };
 const PORT_READ_MS = 300; // how long the port itself reads a shell command (the seal, a gate that formed no verdict); past it, it asks
+const PORT_SPARE_MS = 2000; // the port's waits end this long before the host's timeout (counted from its start): its answer is out in time
 
 const STEPS = ['cli.verb', 'actor', 'hook.in', 'hook.handler', 'hook.out', 'hook.said', 'packages', 'setup', 'update', 'uninstall', 'doctor', 'probes', 'protect', 'status', 'debug.trace', 'debug.doctor', 'debug.shell', 'debug.inject', 'debug.who', 'modules', 'leftovers', 'whoami', 'analytics'];
 const DEBUG_SCHEMA = 'ab-debug/1';
@@ -101,5 +102,5 @@ const CONFIG_FILE = `${CLI_STORE}/config.json`;
 const SAID_DIR = `${CLI_STORE}/said`; // one record per session of what its context was told (digests, never text)
 
 module.exports = { SHAPES, REFUSE, EVENTS, ENUMS, INSTALL_SCHEMA,
-  PORT_GATE, PORT_READ_MS, STEPS, DEBUG_SCHEMA, CONFIG, CONFIG_FILE, STORE, CLI_STORE, SAID_DIR,
+  PORT_GATE, PORT_READ_MS, PORT_SPARE_MS, STEPS, DEBUG_SCHEMA, CONFIG, CONFIG_FILE, STORE, CLI_STORE, SAID_DIR,
   MODES };

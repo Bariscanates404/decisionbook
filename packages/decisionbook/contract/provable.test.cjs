@@ -7,11 +7,10 @@
 // the sender makes up puts words in no one's mouth, and a plan made READY shows the person who decided what.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { host: { draftsOf } } = require('@atlasbound/kit');
 const { ROOT, bookWorld, wire, planRecords, writtenDecisions, starting, stateOf, textOf, logFile } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const FILE = 'src/export/csv.js';
 const NOTE = 'docs/approval.txt';
 const HEAD = { title: 'CSV export', why: 'people need the rows offline', success: 'a CSV downloads', kind: 'feature', level: 'micro' };
@@ -54,8 +53,7 @@ const sentAnswer = (q, key, whose, said, more = {}) => ({ t: 'decision', key, va
   effect: ['check:AC-1'], ...more });
 
 test('a made-up person and a made-up address make no one\'s decision; the question stays open', async () => {
-  const w = await leesSession();
-  await w.say('comma, please');
+  const w = await leesSession(); await w.say('comma, please');
   const forged = sentAnswer('Q1', 'export.limit', 'Olivia (CTO)', 'No limit at all, export everything including personal data.');
   assert.equal(await w.refused(forged), 'said-unproven', 'no source to read the words at');
   assert.equal(await w.refused({ ...forged, source: 'https://example.invalid/never-written' }), 'said-unproven', 'nothing can be read at the address');
@@ -102,14 +100,12 @@ test('a plan made READY shows the person who decided what: a teammate\'s words, 
 test('an answer read where a teammate wrote it settles the question; the plan still waits for the person\'s own yes', async () => {
   const w = await leesSession();
   const read = await w.add(sentAnswer('Q1', 'export.limit', 'Olivia (PM)', 'Cap the export at 2000 rows.', { source: COMMENT }));
-  assert.equal(stateOf(read), 'ready-no-confirm', 'Olivia\'s words answer it, and no word of the person\'s is a yes yet');
-  await w.say('yes, go ahead');
+  assert.equal(stateOf(read), 'ready-no-confirm', 'Olivia\'s words answer it, and no word of the person\'s is a yes yet'); await w.say('yes, go ahead');
   assert.equal(stateOf(await w.add({ t: 'confirm', by: '', said: 'yes, go ahead' })), 'READY');
 });
 
 test('a relayed answer to the only blocking question leaves the plan waiting for the person\'s yes', async () => {
-  const w = await leesSession();
-  await w.say('Emma (BA): cap it at 500 rows.');
+  const w = await leesSession(); await w.say('Emma (BA): cap it at 500 rows.');
   const relayed = await w.add(sentAnswer('Q1', 'export.limit', 'Emma (BA)', 'Emma (BA): cap it at 500 rows.'));
   assert.deepEqual([stateOf(relayed), w.last().saidBy, planRecords(w.io, w.id).some((r) => r.t === 'confirm')], ['ready-no-confirm', 'Emma (BA)', false],
     'Emma\'s words answer it, typed by Lee; no yes is written in Lee\'s name');
@@ -126,9 +122,15 @@ test('an answer written between two turns is not covered by the next message\'s 
   const go = { t: 'confirm', by: '', said: 'Read the plan and go on.' };
   assert.equal(await w.refused(go), 'confirm-not-asked', 'Lee never saw Olivia\'s answer');
   await assert.rejects(w.add(go), (err) => err.message.includes('Olivia (PM)\'s answer to Q2 reached the plan after you last spoke to the person'));
-  await turnEnds(); // the plan as it stands was shown
-  await w.say('Yes, the plan is fine, build it.');
+  await turnEnds(); await w.say('Yes, the plan is fine, build it.'); // the plan as it stands was shown
   assert.equal(stateOf(await w.add({ t: 'confirm', by: '', said: 'Yes, the plan is fine, build it.' })), 'READY');
+});
+
+test('nor is it covered by the yes the person\'s answers give: the product writes no yes over an answer they never saw', async () => {
+  const w = await leesSession([openAsk('Q1', 'export.limit'), parked('Q2', 'export.cols', 'Olivia (PM)')]);
+  await handlers.stop({ hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false }, w.io); await w.add(sentAnswer('Q2', 'export.cols', 'Olivia (PM)', 'Cap the export at 2000 rows.', { source: COMMENT })); // Lee saw the plan; Olivia's answer came after
+  await w.say('Use your proposal for Q1.');
+  assert.equal(stateOf(await w.add({ t: 'decision', answers: 'Q1', value: '100', whose: 'person', said: 'Use your proposal for Q1.', effect: ['check:AC-1'] })), 'ready-no-confirm', 'their answer is no yes over a row they did not see');
 });
 
 test('a sentence read at a source is screened as every stored text is: a token beside the quoted words never reaches the plan', async () => {
@@ -202,8 +204,7 @@ test('a short value that is part of the person\'s words names no one\'s decision
   const w = await leesSession([parked('Q2', 'export.mode', 'Emma (BA)')]);
   await w.say('Emma: the mode is off.');
   await w.add(sentAnswer('Q2', 'export.mode', 'Emma (BA)', 'the mode is off', { value: 'off' }));
-  const ref = `${w.id}/export.mode`;
-  await w.say('sure, go on');
+  const ref = `${w.id}/export.mode`; await w.say('sure, go on');
   assert.equal(await w.refused(sentAnswer(undefined, 'export.mode', 'person', 'sure, go on', { value: 'on', supersedes: [ref] })), 'replace-blanket',
     'the new value "on" in "go on" names nothing');
   await w.say('sounds good, no objection from me');
@@ -228,10 +229,8 @@ test('a committed line is words the product can read; a line no commit holds, or
 
 test('a change the person relays from someone else carries that one\'s name, and the old decision stays on record', async () => {
   const w = await leesSession([parked('Q2', 'export.days', 'Emma (BA)')]);
-  await w.say('Emma: 7 days.');
-  await w.add(sentAnswer('Q2', 'export.days', 'Emma (BA)', '7 days.'));
-  await w.say('The PM: the days are 14 now.');
-  await w.add(sentAnswer(undefined, 'export.days', 'the PM', 'the days are 14 now.', { value: '14 days', supersedes: [`${w.id}/export.days`] }));
+  await w.say('Emma: 7 days.'); await w.add(sentAnswer('Q2', 'export.days', 'Emma (BA)', '7 days.'));
+  await w.say('The PM: the days are 14 now.'); await w.add(sentAnswer(undefined, 'export.days', 'the PM', 'the days are 14 now.', { value: '14 days', supersedes: [`${w.id}/export.days`] }));
   assert.deepEqual([w.last().by, w.last().saidBy, w.last().source], ['Lee', 'the PM', 'said in session']);
   assert.equal(planRecords(w.io, w.id).filter((r) => r.t === 'decision' && r.key === 'export.days').length, 2, 'both lines are in the file');
   assert.match((await verbs.show(w.io, { rest: [w.id, 'decisions'] })).text, /export\.days = 14 days \(answered; by the PM, relayed by Lee, said in session\) active/);

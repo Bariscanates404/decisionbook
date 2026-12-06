@@ -19,6 +19,9 @@ const { why } = require('../steps/why.cjs');
 const { pr } = require('../steps/pr.cjs');
 const stop = require('../steps/stop.cjs');
 const { protect } = require('../steps/protect.cjs');
+const contract = require('../steps/contract.cjs');
+const owner = require('../steps/owner.cjs');
+const contractSaid = require('../core/text/contract.cjs');
 const { bookConfig, readWeb } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
@@ -35,7 +38,7 @@ const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLine
 const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) }, code: 'protect-shown' });
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
-// verb: [its step, what does it, the text of its answer]
+// verb: [its step, what does it, the text of its answer, the exit code an answer leaves when it is not 0]
 const VERBS = {
   plan: ['decisionbook.plan', planHelp, (o) => [o.says, ...o.open].join('\n')],
   create: ['decisionbook.create', create, writtenText],
@@ -52,6 +55,15 @@ const VERBS = {
   pr: ['decisionbook.pr', pr, prText],
   protect: ['decisionbook.protect', protect, protectText],
   notice: ['decisionbook.notice', notice, (o) => o.line],
+  contractList: ['decisionbook.contract', contract.contractList, contractSaid.listText],
+  contractShow: ['decisionbook.contract', contract.contractShow, contractSaid.readingsText],
+  contractCheck: ['decisionbook.contract', contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
+  contractDiff: ['decisionbook.contract', contract.contractDiff, contractSaid.diffText],
+  contractOffline: ['decisionbook.contract', contract.contractOffline, contractSaid.offlineText],
+  contractKey: ['decisionbook.contract', owner.contractKey, contractSaid.keyText],
+  contractTrust: ['decisionbook.contract', owner.contractTrust, contractSaid.trustText],
+  contractPublish: ['decisionbook.contract', owner.contractPublish, contractSaid.publishedText],
+  contractAccept: ['decisionbook.contract', owner.contractAccept, contractSaid.acceptedText],
 };
 // handler: [its step, what does it]
 const HANDLERS = {
@@ -64,7 +76,7 @@ const HANDLERS = {
   start: ['decisionbook.start', stop.keepStart],
   stop: ['decisionbook.stop', stop.stopCheck],
 };
-const STEPS = [...Object.values(VERBS), ...Object.values(HANDLERS)].map(([step]) => step).concat('decisionbook.debug', 'plan.phase', 'plan.flow', 'research.read', 'research.pointer', 'ready.research');
+const STEPS = [...new Set([...Object.values(VERBS), ...Object.values(HANDLERS)].map(([step]) => step))].concat('decisionbook.debug', 'plan.phase', 'plan.flow', 'research.read', 'research.pointer', 'ready.research', 'ready.contracts');
 const vocabulary = Object.freeze({ steps: STEPS, isCode }); // what a trace of this package accepts; the composition root binds it
 
 // a row names the file it judged and the plan it read or wrote (repo-relative path and id, never a command or a record's text)
@@ -74,9 +86,10 @@ const tracedStep = ({ io, step, fn, ref = null }) => (input) => traced(io, step,
     ...(ref && { ref: { file: out.file ?? out.files?.[0] ?? null, plan: out.plan ?? out.id ?? null } }) };
 })(input, { run: io.run, ref });
 
-const verbs = Object.freeze(Object.fromEntries(Object.entries(VERBS).map(([name, [step, fn, textOf]]) => [name, async (io, args = {}) => {
+const verbRows = Object.entries(VERBS);
+const verbs = Object.freeze(Object.fromEntries(verbRows.map(([name, [step, fn, textOf, exitOf]]) => [name, async (io, args = {}) => {
   const { out } = await tracedStep({ io, step, fn, ref: {} })({ rest: [], flags: {}, ...args }); // debug: a verb's row names its plan
-  return { out, text: `${textOf(out)}\n` };
+  return { out, text: `${textOf(out)}\n`, ...(exitOf?.(out) ? { exit: exitOf(out) } : {}) };
 }])));
 
 const handlers = Object.freeze(Object.fromEntries(Object.entries(HANDLERS).map(([name, [step, fn]]) => [name,

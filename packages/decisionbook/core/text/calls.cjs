@@ -8,6 +8,7 @@ const { text: { lines: { filled } }, host: { draftCall } } = require('@atlasboun
 const { WORDS } = require('../../contracts/codes.cjs');
 const { SHAPES, shapeOf } = require('../../contracts/shapes.cjs');
 const { skeletonOf } = require('../skeleton.cjs');
+const { relayLines } = require('./contract.cjs');
 
 /** `words`: `new`, or `add <id>`; the draft is named by the plan it writes (`new` before there is one), in `session`'s drafts folder. */
 const draftedCall = (words, value, session) => draftCall(`${WORDS.call} ${words}`, words.split(' ').at(-1), JSON.stringify(value), session);
@@ -38,11 +39,12 @@ function shapesLine(records) {
   return said.length ? filled(WORDS.fillShaped, { shapes: said.join('; ') }) : '';
 }
 
-/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, and the shapes its blanks hold. */
+/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, the shapes its blanks hold, and `tell`. */
 function nextAdd(view, danger, session) {
   const fill = skeletonOf(view, view.level.level, { rows: view.unmet.map((row) => row.id), danger });
   const records = [...fill.ai, ...fill.person];
-  return { call: addCall(view.id, records, session), shapes: shapesLine(records) };
+  const tell = relayLines(view.unmet.find((row) => row.id === 'contracts')?.missing ?? []).join(' ');
+  return { call: addCall(view.id, records, session), shapes: shapesLine(records), ...(tell && { tell }) };
 }
 
 module.exports = { draftedCall, addCall, showCall, jsonCall, replaceLine, shapesLine, nextAdd };

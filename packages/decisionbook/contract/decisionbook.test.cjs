@@ -45,7 +45,7 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   for (const record of recordsFor('normal', ['src/report/export.js'], '.critical')) await added(io, critical, record);
   await leavesOthers(io, critical); // the small fix's decisions on the same file
   assert.deepEqual(await unmetOf(io, critical), ['ready-research', 'ready-edges', 'ready-answers', 'ready-no-risk', 'ready-no-rollback']);
-  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 15 of 20 rows met\n {2}ready-research: research is your own reading/);
+  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 16 of 21 rows met\n {2}ready-research: research is your own reading/);
   for (const t of ['ready', 'closed', 'plan']) await assert.rejects(added(io, small, { t, head: 'h9', scope: [] }), { code: 'record-verb-only' });
 });
 
@@ -272,7 +272,7 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   assert.deepEqual(shown.notes.map((n) => n.text), ['after the tear']);
   io.fs.writeAtomic('.decisionbook/old.jsonl', `${wire({ schema: 'decisionbook-record/2', t: 'plan', id: 'old', title: 'x' })}\n`);
   await assert.rejects(verbs.show(io, { rest: ['old'] }), { code: 'schema-major' });
-  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Probe', 'Record', 'Step', 'amend', 'aside', 'assumption',
+  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Probe', 'Record', 'Relied', 'Step', 'amend', 'aside', 'assumption',
     'check', 'closed', 'confirm', 'decision',
     // + Probe and Step (record.json variants); + Gap; + resume; + unlink; + aside; + later (a reader of /1 names its line, keeps the rest)
     'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'unlink', 'waiver']); // + pointer (research rests on files read)

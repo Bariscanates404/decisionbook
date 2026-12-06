@@ -15,6 +15,9 @@ const { researchWhere } = require('./host.cjs');
 const { markTeammates } = require('./teammate.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
+const { pinsKnown } = require('../contracts/reading.cjs');
+const { pinnedLines } = require('../core/text/contract.cjs');
+const { pinsHere, receiptsHere } = require('./relied.cjs');
 
 /** The earlier plans of the work `text` names (its files and its words) and the files the session touched and the branch changed, the best
  * RELATED_CARDS as the walk ranks them, each with what it built and why it was picked; `named`: its files; `absent`: what was not found. */
@@ -26,7 +29,9 @@ async function areaFor(io, text, session) {
   const viewOf = (card) => ({ ...web.views.find((v) => v.id === card.id), built: card.built ? card.built.files : [], picked: card.picked });
   const views = cards.slice(0, RELATED_CARDS).map(viewOf);
   await markTeammates(io, views.flatMap((v) => v.decisions)); // the pack says whose each decision is
+  const plan = web.views.find((v) => v.branch === branch && ['draft', 'ready'].includes(v.state))?.id ?? null;
   return { files, named: namedFiles(io, text), n, views,
+    pinned: pinnedLines(pinsKnown(pinsHere(io), files, receiptsHere(io).of(plan)), plan), // the pins on these files; nothing is read
     open: openLines(await openItems(io, web)),
     absent: absentLines({ found: cards.length, untouched: untouchedOf(web, files) }) }; // a plan not read is an open item
 }
@@ -34,7 +39,7 @@ async function areaFor(io, text, session) {
 /** The pack; a record that later uses one of its plans is linked to it as read through `door`. A coded failure of the walk packs no
  * earlier plan, counted in n (recallUnread), and says the plans could not be read, with its code. -> { pack, n } */
 async function packFor(io, { text, session, door }) {
-  let area = { files: [], named: [], views: [], n: { recallUnread: 1 } };
+  let area = { files: [], named: [], views: [], pinned: [], n: { recallUnread: 1 } };
   try {
     area = await areaFor(io, text, session);
   } catch (err) {
@@ -43,7 +48,8 @@ async function packFor(io, { text, session, door }) {
   }
   const first = await researchWhere(io, text);
   const { views, files: seeds, named, absent, open } = area;
-  const pack = packOf({ views, seeds, named, ...store.zonesOf(io), first, absent, open, session });
+  const packed = packOf({ views, seeds, named, ...store.zonesOf(io), first, absent, open, session });
+  const pack = { ...packed, text: [packed.text, ...area.pinned].join('\n') };
   sessionRead(io, session, pack.ids, door);
   if (pack.refs.length) sessionAdd(io, session, { t: 'packed', refs: pack.refs }); // a file card of this session does not say them again
   return { pack, n: { ...area.n, packed: 1, packChars: pack.text.length } };

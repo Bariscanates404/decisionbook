@@ -9,10 +9,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const kit = require('@atlasbound/kit');
-const decisionbook = require('@atlasbound/decisionbook');
+const { handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, begin, added, writeConfig, starting, readOf, tracedSteps, logFile, planRecords } = require('./world.cjs');
 
-const { handlers } = decisionbook;
 const FILES = { 'src/report/export.js': 'line one\n' };
 
 /** node's own error for a file that is not there: an Error whose `code` is the string ENOENT, exactly as fs throws it. */

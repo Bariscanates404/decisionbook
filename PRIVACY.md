@@ -63,6 +63,8 @@ The daily usage report described under Telemetry, and nothing else.
   starts `gh` with one read of that issue or comment, under your own login, and only on the host your clone's `origin` names. Nothing
   of the repository is sent with it; an address on any other host is never asked. An enterprise token of your environment is handed to
   that `gh` only when your own `GH_HOST` names that host; otherwise `gh` reads with the login it holds for it.
+  On Windows that `gh` is also handed `APPDATA`, `LOCALAPPDATA`, `USERPROFILE` and `SystemRoot`, so it finds the login `gh auth login`
+  keeps under `%AppData%\GitHub CLI`; no other variable of your environment reaches it.
 
 ## Telemetry
 

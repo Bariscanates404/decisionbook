@@ -7,10 +7,9 @@
 // beside it, and shows who replaced it with which words.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, wire, planRecords, starting, theirAnswer, stateOf } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const LESSON = 'lessons/orbit-transfer.html';
 const replaceAsks = (q, decides, text, proposal) => ({ t: 'question', q, text, decides, whyNotCode: 'only the person changes it', proposal, blocking: true });
 const TR = { task: 'Ders 16\'daki Hohmann transfer hesaplayıcısına Jüpiter ön ayar düğmesi ekle.',

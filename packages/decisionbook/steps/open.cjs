@@ -29,12 +29,9 @@ async function leftOpen(io, branch) {
   return met.open && isBefore((met.open.ready || met.open).at, since) ? met : null;
 }
 
-/** A `new` (`planned`: the paths it plans; `records`: what it brings) is refused while the branch holds a plan an earlier session left
- * open and it names none but that plan's files or none at all: its READY plan (frozen: the work goes on from it until it is closed or set
- * aside; in the session that made it READY a new parks it, in sight), its draft until that is READY, closed or set aside. Beside a
- * teammate's READY plan a new always opens: their settled work is not this clone's to go on with unasked. So does one whose decision
- * names a decision of the open plan (it replaces or keeps it), or whose question asks to replace one (the first step of settling a
- * conflict): a change of mind on record is no second plan of the same work. */
+/** A `new` (`planned`: its paths; `records`: what it brings) naming none but the files of a plan an earlier session left open, or none,
+ * is refused (ADR I-28: the work goes on from that READY plan or draft). It opens beside a teammate's READY plan, and where a decision or
+ * a question of it names one of the open plan's decisions: a change of mind on record is no second plan of the same work. */
 const NAMING = ['decision', 'question'];
 async function newBesideOpen(io, branch, planned, records) {
   const { open, whose } = (await leftOpen(io, branch)) ?? {};
@@ -46,10 +43,9 @@ async function newBesideOpen(io, branch, planned, records) {
   throw fail('plan-open', `${which}: ${shortOf('plan-open')}`);
 }
 
-/** The branch's open plan as a session of this machine meets it, and whose it is to that session: core/gate's, with a plan whose
- * decision lost a conflict after it edited left out (`items.lost`: it covers no edit; the plan that restores its files is new work), each
- * teammate's draft passed over (steps/teammate), so this machine's own work comes first (`mine`); else a teammate's draft (`teammate`); a
- * draft an earlier session here left is `earlier` until a message (`task`) is on it. -> { open, whose } */
+/** The branch's open plan as a session here meets it, and whose it is: core/gate's, less a plan whose decision lost a conflict after it
+ * edited (`items.lost`: it covers no edit; restoring its files is new work) and each teammate's draft (steps/teammate), so own work comes
+ * first (`mine`); else a teammate's draft (`teammate`); an earlier session's draft is `earlier` until a message (`task`) is on it. */
 async function openFor(io, { web, items, branch }, task = null) {
   const working = web.views.filter((v) => !items.lost.some((l) => l.plan === v.id));
   const drafts = working.filter((v) => v.branch === branch && v.state === 'draft');

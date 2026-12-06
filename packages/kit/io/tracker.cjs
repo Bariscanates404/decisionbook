@@ -2,37 +2,65 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE issue tracker port: one issue or one comment at its address, read through the person's own `gh` with one GET. `gh` is started for
-// one host only, the one this clone's origin names (no record, variable or file names another; no remote, no tracker), and is handed an
-// enterprise token only where the person's own GH_HOST names that host. No address is null; another host's or an ungiven one is unread.
+// THE port to the person's own `gh`, one GET a read: an issue or a comment at its address, a file as one commit holds it. `gh` is started
+// for one host only, the one this clone's origin names (no record, variable or file names another; no remote, none), and is handed an
+// enterprise token only where the person's own GH_HOST names that host. No URL is handed to any program: a read asks one API path, and
+// what came counts only where it says it is that address's. No address is null; another host's or an ungiven one is unread.
 const { jsonOrNull } = require('../contracts/validate.cjs');
+const { FORMS } = require('../base/source.cjs');
 
 const ADDRESS = /^https:\/\/([\w.-]+)\/(?!\.\.?\/)([\w.-]+)\/(?!\.\.?\/)([\w.-]+)\/(?:issues|pull)\/(\d+)(?:#issuecomment-(\d+))?$/; // a dot step is no name
 // the host a remote names: `https://[user@]host[:port]/...` (http, ssh, git too) or `user@host:path`; a path or a bare number names none
 const HOST = /^(?:(?:https?|ssh|git)(?:\+ssh)?:\/\/(?:[^/@]*@)?|[^/@:]+@(?=[^/:]*:))([\w.-]*[a-z][\w.-]*)(?::\d+)?[:/]/i;
 const READ_MS = 15000;
-const UNREACHABLE = Object.freeze({ unread: 'unreachable' });
+// all the person's `gh` runs on and reads its login from, as a starter of the product hands it on; on Windows also its login (APPDATA),
+// state (LOCALAPPDATA), home (USERPROFILE) and SystemRoot (Go opens no socket without it); gh.exe is found here and starts nothing else
+const ghEnvOn = (platform) => `PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME${platform === 'win32' ? ' APPDATA LOCALAPPDATA USERPROFILE SystemRoot' : ''}`.split(' ');
+const PLACED = { host: 'gitHost', owner: 'hostName', repo: 'hostName', commit: 'commit', path: 'recordsPath' }; // a file's address, by its forms
 
-/** createTracker({ proc, env, root, git }) -> read(address): { text } (the body) | { unread } | null. An address is asked once. */
+/** What the host's answer for a file holds -> { bytes }, or why it is not that file: `moved` (it names another address, or no file),
+ * `too-large` (the host hands a file over 1 MB with no content). `download_url` and every other link in it are never read. */
+function handedFile(row, { host, owner, repo, commit, path }) {
+  const link = String(row.html_url);
+  if (!link.startsWith(`https://${host}/${owner}/${repo}/blob/${commit}/`) || !link.endsWith(path) || row.type !== 'file') return { unread: 'moved' };
+  if (row.encoding !== 'base64' || typeof row.content !== 'string') return { unread: row.content === '' ? 'too-large' : 'moved' };
+  return { bytes: Buffer.from(row.content, 'base64') };
+}
+
+/** createTracker({ proc, env, root, git }) -> read(address): { text } (the body) | { unread } | null; file(source): { bytes } |
+ * { unread: host | unreachable | moved | too-large }. An address is asked once. */
 function createTracker({ proc, env, root, git }) {
   const asked = new Map();
+  const once = (key, ask) => asked.get(key) ?? asked.set(key, ask()).get(key);
   let own = null; // the clone's own host, in lower case (git is asked for the origin once)
   const plain = Object.fromEntries(Object.entries(env).filter(([key]) => !/ENTERPRISE_TOKEN$/.test(key))); // gh's own login serves it
-  async function fetched(host, path, repository) {
-    if (host !== await (own ??= git.origin().then((at) => HOST.exec(at ?? '')?.[1].toLowerCase() ?? null))) return UNREACHABLE;
+  /** One GET on the clone's own host -> the JSON object gh printed, null where it printed none (not there, refused, too slow), or
+   * undefined for any other host: nothing is started. */
+  async function fetched(host, path) {
+    if (host !== await (own ??= git.origin().then((at) => HOST.exec(at ?? '')?.[1].toLowerCase() ?? null))) return undefined;
     const handed = env.GH_HOST?.toLowerCase() === host ? env : plain;
     const res = await proc.run({ cmd: 'gh', args: ['api', '--hostname', host, path], env: handed, cwd: root, timeoutMs: READ_MS });
-    const row = res.code === 0 && !res.killedBy ? Object(jsonOrNull(res.stdout)) : {};
-    if (typeof row.body !== 'string' || !String(row.html_url).startsWith(repository)) return UNREACHABLE; // what came is that address's
-    return { text: row.body };
+    const row = res.code === 0 && !res.killedBy ? jsonOrNull(res.stdout) : null;
+    return row !== null && typeof row === 'object' && !Array.isArray(row) ? row : null;
   }
   return { read(address) {
     const [whole, host, owner, repo, number, comment] = ADDRESS.exec(String(address).trim()) ?? [];
     if (!whole) return Promise.resolve(null);
     const path = `repos/${owner}/${repo}/issues/${comment ? `comments/${comment}` : number}`;
-    if (!asked.has(whole)) asked.set(whole, fetched(host, path, `https://${host}/${owner}/${repo}/`));
-    return asked.get(whole);
+    return once(whole, async () => {
+      const row = Object(await fetched(host, path));
+      return typeof row.body === 'string' && String(row.html_url).startsWith(`https://${host}/${owner}/${repo}/`) ? { text: row.body } : { unread: 'unreachable' };
+    });
+  }, file(source) {
+    const placed = Object.entries(PLACED).every(([field, form]) => typeof source[field] === 'string' && FORMS[form].test(source[field]));
+    if (!placed) return Promise.resolve({ unread: 'host' });
+    const { host, owner, repo, commit, path } = source;
+    const asks = `repos/${owner}/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${commit}`;
+    return once(`${host} ${asks}`, async () => {
+      const row = await fetched(host, asks);
+      return row ? handedFile(row, source) : { unread: row === null ? 'unreachable' : 'host' };
+    });
   } };
 }
 
-module.exports = { createTracker };
+module.exports = { createTracker, GH_ENV: ghEnvOn(process.platform), ghEnvOn };

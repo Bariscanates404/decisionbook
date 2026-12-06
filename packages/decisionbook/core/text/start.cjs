@@ -15,6 +15,7 @@ const { showCall, replaceLine, jsonCall } = require('./calls.cjs');
 const { draftWhy, asideWay } = require('./gate.cjs');
 const { NONE, openLines, leadLines } = require('./open.cjs');
 const { planHeldBy } = require('../gate.cjs');
+const { pinnedLines } = require('./contract.cjs');
 const { settledLine, findingLine, stepLine, openQuestionLines, parkedLines, confirmLines, assumptionLine, levelLine } = require('./records.cjs');
 
 // a READY plan's start is the whole intake a new session builds from (the decisions with the person's sentences, the files, the
@@ -66,11 +67,9 @@ function readyPlanLines(view, branch, max) {
 
 // whose the branch's open plan is to a session (steps/open openFor) where it is said in one line: its words and the key it is said by
 const ONE_LINE = { teammate: { words: WORDS.draftTheirs, key: 'decisionbook.draft' }, earlier: { words: WORDS.draftLeft, key: 'decisionbook.draft' } };
-/** `open`: the branch's open plan as this machine's sessions meet it; `whose` it is to the session (a teammate's draft, or one an
- * earlier session here left: one line); `items`: the open items (steps/touch); `parked`: the questions that wait with someone on the
- * team (steps/teammate parkedWaiting), said whatever the branch's plan is and whose. What leads (text/open leadLines) stands first, and
- * no plan is asked for while it does; those questions and the plans that lost a conflict follow, each in at most a share of the room, and
- * the plan's lists give way. */
+/** `open`: the branch's open plan; `whose` it is to the session; `items`: the open items (steps/touch); `parked`: questions waiting with
+ * someone on the team (steps/teammate), said whatever the plan. What leads (text/open leadLines) stands first and asks for no plan; then
+ * those questions and the lost plans, each in a share of the room; under the plan, each pin that applies in one line and its call. */
 function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NONE, parked = [], idle } = {}) {
   const merging = leadLines(items);
   const waiting = parkedLines(parked);
@@ -81,7 +80,9 @@ function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NO
   const slots = { id: open.id, branch: shown.branch(branchWord(branch)), title: shown.title(open.title),
     files: shown.openFiles(scopeOf(open).join(', ')) };
   if (ONE_LINE[whose]) return around([filled(ONE_LINE[whose].words, slots)]);
-  return around(open.state === 'draft' ? draftLines(open, branch) : readyPlanLines(open, branch, max - bytes([...merging, ...after, ''])));
+  const pinned = pinnedLines(open.receipts.pins, open.id); // which pinned contracts the plan rests on, and whether each is read here
+  return around([...(open.state === 'draft' ? draftLines(open, branch)
+    : readyPlanLines(open, branch, max - bytes([...merging, ...after, ...pinned, '']))), ...pinned]);
 }
 
 /** The start's text as the one thing said of the branch's open plan in a context (the cli's rule by key: the same text again says

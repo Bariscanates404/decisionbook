@@ -47,11 +47,9 @@ function listsOf({ views, first, checks, files, absent }, cut) {
   return { lines: areaLines({ decisions: shown, more, assumed, checks, files: cut ? [] : files, absent }), refs: shown.map((d) => d.ref) };
 }
 
-/** The pack: `views` the area's earlier plans, each with `built` (the files it built; none: a first task here, the level line and the
- * calls only) and `picked` (why the walk took it), `seeds` the work's files (the first names where the rest are), `named` the prompt's
- * files, what its `new` is judged on, `first` where another package sends the research first (none: ''), `absent` what
- * was not found (text/recall's lines), `open` the open items' lines (the lists give way to them), `session` whose drafts its calls name
- * -> { text, refs, ids } (refs: `<id>/<key>`). */
+/** The pack: `views` the area's earlier plans with `built` (none: a first task, the level line and calls only) and `picked`; `seeds` the
+ * work's files; `named` the prompt's; `first` where research is sent first (none: ''); `absent` what was not found; `open` the open
+ * items' lines (the lists give way); `session` whose drafts its calls name -> { text, refs, ids } (refs: `<id>/<key>`). */
 function packOf({ views, seeds = [], named = [], danger = [], risk = null, first, absent = [], open = [], session }) {
   const commands = views.map((v) => v.checks.map((c) => c.command).filter(Boolean));
   const paths = views.map((v) => [...scopeOf(v), ...v.built]);

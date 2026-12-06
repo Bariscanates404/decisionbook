@@ -164,7 +164,8 @@ reads that address itself (through your own `gh`) and refuses the record when th
 `gh` only about the host your clone's `origin` names: an address on any other host is not read, whatever `GH_HOST` says, and
 a clone with no remote reads none; such a record is refused like one whose words could not be read. An enterprise token of
 your environment (`GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) is handed to that `gh` only when your own `GH_HOST` names
-that host; otherwise `gh` reads with the login it holds for the host (`gh auth login`). A
+that host; otherwise `gh` reads with the login it holds for the host (`gh auth login`; on Windows it is handed `APPDATA`, where
+that login lives, and `LOCALAPPDATA`, `USERPROFILE`, `SystemRoot`, nothing else). A
 sentence you said for yourself ("the rest is fine as you suggested") is yours, never a colleague's. It settles the
 open questions only: a decision a colleague made is replaced by words of yours that name it, or by your answer when your
 AI asks you about that decision by name (`replace-blanket` otherwise). The same holds wherever you pass their words on:

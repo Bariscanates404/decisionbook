@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 AtlasBound
+// SPDX-License-Identifier: AGPL-3.0-only
+// See LICENSE and NOTICE in the package root.
+'use strict';
+// PURE. What the person's contract verbs build before anything is written: the trust anchor with one more key or policy, the four
+// signed records of a revision, the pin a consumer accepts. Data in, data out; the step (steps/owner) reads and writes the files.
+const treaty = require('@atlasbound/treaty');
+const { errors: { fail }, source: { FORMS }, canonical: { canonical }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { WORDS, ruleOf } = require('./codes.cjs');
+const { bound: { jsonOrNull }, orRefused } = require('./shapes.cjs');
+
+const { LAYOUT, READ } = treaty;
+const PUBLIC_KEY = /^[A-Za-z0-9_-]{43}$/; // an Ed25519 public key as treaty carries it: raw, base64url
+const ADDRESS = /^sha256:[0-9a-f]{64}$/;
+const isPlainName = (word) => typeof word === 'string' && FORMS.name.test(word); // a flag given no value is no name
+const flagList = (words) => String(words).split(',').filter(Boolean);
+/** A time cut to its second, as a record and a pin carry it. */
+const secondOf = (now) => `${now.slice(0, 19)}Z`;
+/** What did not verify, as a verb's refusal: the reading's code, treaty's own code as its detail, what to do as the next step. */
+const unreadFail = ({ code, why, next = ruleOf(code) }) => Object.assign(fail(code, why ?? WORDS.contract.asked), { routes: [next] });
+
+/** Treaty's refusal as a verb's: the reading code `code`, treaty's own code as its why. */
+const unreadAs = (code) => (err) => {
+  throw unreadFail({ code, why: err.code });
+};
+/** A trust anchor's text as treaty shapes it (`absent`: what stands for no file), or the refusal of one that is not an anchor. */
+const anchorOf = (text, absent) => orRefused(() => (text === null ? absent : treaty.trustOf(jsonOrNull(text))), unreadAs(READ.refused));
+/** What `contract trust` was asked to add: { seat, key, kind } or { policy }; null where the flags are neither form. */
+function trustAsked({ seat, key, kind = 'person', policy }) {
+  if (policy !== undefined) return seat === undefined && key === undefined && ADDRESS.test(String(policy)) ? { policy } : null;
+  return isPlainName(seat) && PUBLIC_KEY.test(String(key)) && ['person', 'service'].includes(kind) ? { seat, key, kind } : null;
+}
+/** The anchor with that added, once: a policy address, or a key of a seat (a seat it knows keeps its kind). */
+function anchorWith(held, { seat, key, kind, policy }) {
+  if (policy) return { ...held, policies: [...new Set([...held.policies, policy])] };
+  const known = held.seats[seat] ?? { kind, keys: [] };
+  return { ...held, seats: { ...held.seats, [seat]: { ...known, keys: [...new Set([...known.keys, key])] } } };
+}
+
+/** The policy every record of a provider's own revision carries: its seat proposes and owns the module, nothing is escalated. */
+const signerPolicy = (seat, module) => ({ proposers: [seat], owners: { [module]: [seat] }, escalation: [], lightAdditions: false });
+/** The accepted revision record in a verified file's text: the last one whose meaning is `revision`. */
+const headRecord = (text, revision) => text.split('\n').filter(Boolean).map(treaty.recordFromText)
+  .findLast((record) => record.signed.type === 'contract-revision' && treaty.revisionMeaning(record).address === revision);
+/** The four records of one revision as `keys` ({ seat, publicKey, privateKey }) signs them: the revision, its proposal naming only
+ * the provider party, the owner's approval, the acceptance. `head`: the accepted revision record it replaces, or null. Terms that
+ * are no revision's are refused as a file that holds them would be. -> { records, address } */
+function revisionSigned({ module, contract, name, terms, organisation, time, head }, keys) {
+  const before = head ? [head] : [];
+  const common = { schema: treaty.SCHEMA.record, organisation, contract, author: keys.seat, time, policy: signerPolicy(keys.seat, module) };
+  const sealed = (type, body, earlier) => treaty.seal({ ...common, type, predecessors: earlier.map(treaty.recordId), body }, keys);
+  const said = { name, provider: module, repository: null, path: null, status: 'active', terms, decisions: [] };
+  const revision = sealed('contract-revision', said, before);
+  orRefused(() => treaty.recordFromText(canonical(revision)), unreadAs(READ.invalid));
+  const address = treaty.revisionMeaning(revision).address;
+  const proposal = sealed('proposal', { revision: treaty.recordId(revision), replaces: before.map(treaty.recordId)[0] ?? null, deadline: time,
+    affected: [module], approvers: [module] }, [revision, ...before]);
+  const approval = sealed('approval', { proposal: treaty.recordId(proposal), party: module, override: null }, [proposal]);
+  const accepted = { proposal: treaty.recordId(proposal), revision: address, approvals: [treaty.recordId(approval)] };
+  const acceptance = sealed('acceptance', accepted, [proposal, approval]);
+  return { records: [revision, proposal, approval, acceptance], address };
+}
+/** A contract file's text with `records` appended, each its own canonical line. */
+const grownText = (text, records) => [text && !text.endsWith('\n') ? `${text}\n` : text, ...records.map((record) => `${canonical(record)}\n`)].join('');
+
+const acceptTyped = (name, flags) => isPlainName(name) && [flags.digest, flags.revision].every((word) => typeof word === 'string')
+  && Boolean(flags.source || flags.local);
+const PARTS = { consumer: (pin) => pin.consumer.module, paths: (pin) => pin.consumer.paths, module: (pin) => pin.provider.module,
+  contract: (pin) => pin.contract, repository: (pin) => pin.provider.repository };
+/** Whose pin `name` is, from the flags: the held pin's own parts (a flag typed that differs from them: contract-pin-taken), or for
+ * a new pin every part typed, its provider's repository the source's unless typed. */
+function pinParts(name, held, flags, at) {
+  const typed = { consumer: flags.consumer, paths: flags.paths && flagList(flags.paths), module: flags['provider-module'],
+    contract: flags.contract, repository: flags['provider-repository'] };
+  if (typed.paths && typed.paths.some((glob) => /[\\'"]/.test(glob))) throw Object.assign(fail('contract-paths-invalid', 'paths'), { routes: [filled(WORDS.contract.pathsFix, { paths: typed.paths.map((glob) => glob.replace(/\\/g, '/').replace(/['"]/g, '')) })] }); // cmd.exe keeps quotes
+  if (!held) return { ...typed, repository: typed.repository ?? (at.host ? `${at.owner}/${at.repo}` : null) };
+  const was = Object.fromEntries(Object.keys(PARTS).map((part) => [part, PARTS[part](held)]));
+  const same = (part) => typed[part] === undefined || JSON.stringify(typed[part]) === JSON.stringify(was[part]);
+  if (!Object.keys(typed).every(same)) throw fail('contract-pin-taken', name);
+  return was;
+}
+/** The pin `name` as asked for, before its file is read and with no stamp yet: a new one, or the held one with its source moved to
+ * `at`. `terms`: the ones typed, else null (what the pin relies on there is known once the file is read: steps/owner). */
+function pinAsked(name, held, flags, at) {
+  const { consumer, paths, module, contract, repository } = pinParts(name, held, flags, at);
+  if (![consumer, paths, module, contract].every(Boolean)) throw fail('plan-args', WORDS.usage.contractAccept);
+  return { schema: treaty.SCHEMA.pin, consumer: { module: consumer, paths }, provider: { repository, module }, contract,
+    source: { ...at, digest: flags.digest }, revision: flags.revision, terms: flags.terms ? flagList(flags.terms) : null };
+}
+/** What `contract accept` answers for `pin` over what was `held` ({ pin, key }, both null for none), with the terms it relies on now. */
+function acceptedAs(name, held, pin) {
+  const unchanged = treaty.pinKey(pin) === held.key;
+  return { code: 'contract-accepted', pin: name, file: `${LAYOUT.pins}/${name}.json`, moved: Boolean(held.pin) && !unchanged, unchanged,
+    from: held.pin ? { commit: held.pin.source.commit, revision: held.pin.revision } : null,
+    to: { commit: pin.source.commit, revision: pin.revision, digest: pin.source.digest }, terms: pin.terms };
+}
+
+module.exports = { isPlainName, secondOf, unreadFail, anchorOf, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
+  acceptTyped, pinAsked, acceptedAs };

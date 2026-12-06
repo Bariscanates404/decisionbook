@@ -8,10 +8,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
-const decisionbook = require('@atlasbound/decisionbook');
-const { ROOT, bookWorld, readyOne, begin, added, logFile, planRecords, editEvent, starting, writeConfig, lastN, ruling } = require('./world.cjs');
+const { handlers, verbs } = require('@atlasbound/decisionbook');
+const { ROOT, bookWorld, readyOne, begin, added, logFile, planRecords, editEvent, starting, writeConfig, lastN, ruling, stepRows } = require('./world.cjs');
 
-const { handlers, verbs } = decisionbook;
 const editIn = (session, file = 'app/x.rb') => ({ ...editEvent(file), session_id: session });
 const CAT = "cat > app/x.rb <<'EOF'\nclass X\nEOF";
 const shellIn = (session, command = CAT) => ({ hook_event_name: 'PreToolUse', session_id: session, tool_name: 'Bash', tool_input: { command }, cwd: ROOT });
@@ -22,8 +21,7 @@ function guardedWorld(over = {}) {
   writeConfig(io, { protect: ['app/**'] });
   return io;
 }
-const phases = (io) => io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line))
-  .filter((r) => r.step === 'plan.phase').map((r) => [Object.keys(r.codes)[0], r.ref.session]);
+const phases = (io) => stepRows(io, 'plan.phase').map((r) => [Object.keys(r.codes)[0], r.ref.session]);
 
 test('[I-28] a READY plan made before this session began covers its edits with no resume: READY is the freeze', async () => {
   const io = guardedWorld();

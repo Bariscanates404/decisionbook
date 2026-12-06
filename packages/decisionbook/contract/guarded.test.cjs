@@ -7,14 +7,10 @@
 // command never reaches the gate, so a session start says when a label's lock changed. Where no package declares a folder the rung is off.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, editEvent, writeConfig, wire, textOf } = require('./world.cjs');
+const { handlers } = require('@atlasbound/decisionbook');
+const { bookWorld, editEvent, writeConfig, wire, textOf, MODES, LABELS } = require('./world.cjs');
 
-const { handlers } = decisionbook;
-const LABELS = '.atlasbound/labels';
 const LABEL = `${LABELS}/b.door.json`;
-const MODES = [[undefined, 'ask'], ['default', 'ask'], ['acceptEdits', 'ask'], ['plan', 'ask'], ['bypassPermissions', 'deny'], ['auto', 'deny'],
-  ['dontAsk', 'deny']];
 const labelOf = (id, lock) => wire({ id, note: 'a label', ...(lock ? { lock } : {}) });
 const startIn = (io, source = 'startup') => handlers.session({ hook_event_name: 'SessionStart', session_id: 's1', source }, io);
 

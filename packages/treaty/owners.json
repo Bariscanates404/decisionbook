@@ -1,0 +1,11 @@
+{
+  "package": {
+    "name": "treaty"
+  },
+  "caps": {
+    "pipeline": 1170,
+    "debug": 0,
+    "tests": 1482
+  },
+  "traceAs": {}
+}

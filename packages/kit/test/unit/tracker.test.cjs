@@ -2,25 +2,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The tracker port: one GET of an issue's or a comment's address through the person's gh, only on the host this clone's origin names;
-// anything else is null or says it could not be read, never a guess, and starts no gh.
+// The port to the person's gh: one GET of an issue's or a comment's address, or of a file as a commit holds it, only on the host this
+// clone's origin names; anything else is null or says why it could not be read, never a guess, and starts no gh.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { io: { createTracker } } = require('@atlasbound/kit');
+const { io: { createTracker, ghEnvOn }, paths: { childEnv } } = require('@atlasbound/kit');
 
 const COMMENT = 'https://tracker.invalid/shop/web/issues/12#issuecomment-3';
 const ORIGIN = 'https://tracker.invalid/shop/web.git';
 /** A tracker over a scripted gh: `answers` by the path asked; every call is kept. `origin`: the clone's remote address, as git gives it. */
 function ghScripted(answers, origin = ORIGIN, env = {}) {
-  const calls = [];
-  const handed = [];
+  const [calls, handed, asks] = [[], [], []];
   const proc = { run: async ({ cmd, args, env: given }) => {
     calls.push([cmd, ...args]);
     handed.push(given);
     const said = answers[args.at(-1)];
+    if (said?.killedBy) return { code: null, killedBy: said.killedBy, stdout: '' };
     return said === undefined ? { code: 1, stdout: '' } : { code: 0, stdout: typeof said === 'string' ? said : JSON.stringify(said) };
   } };
-  const asks = [];
   return { tracker: createTracker({ proc, env, root: '/repo', git: { origin: async () => asks.push(1) && origin } }), calls, asks, handed };
 }
 
@@ -28,8 +27,7 @@ test('a comment and an issue are read at their own path of the host the address 
   const { tracker, calls } = ghScripted({
     'repos/shop/web/issues/comments/3': { body: 'Round down.', html_url: COMMENT },
     'repos/shop/web/issues/12': { body: 'The fee.', html_url: 'https://tracker.invalid/shop/web/issues/12' } });
-  assert.deepEqual(await tracker.read(COMMENT), { text: 'Round down.' });
-  assert.deepEqual(await tracker.read(COMMENT), { text: 'Round down.' });
+  assert.deepEqual([await tracker.read(COMMENT), await tracker.read(COMMENT)], [{ text: 'Round down.' }, { text: 'Round down.' }]);
   assert.deepEqual(await tracker.read('https://tracker.invalid/shop/web/issues/12'), { text: 'The fee.' });
   assert.deepEqual(calls, [['gh', 'api', '--hostname', 'tracker.invalid', 'repos/shop/web/issues/comments/3'],
     ['gh', 'api', '--hostname', 'tracker.invalid', 'repos/shop/web/issues/12']]);
@@ -72,9 +70,7 @@ test('the origin names its host as git writes it, with a user, a port or over ss
   for (const origin of [null, '', '/srv/git/web.git', '../web.git', 'file:///srv/git/web.git', 'web.bundle', 'https://203.0.113.7/shop/web.git', 'git@203.0.113.7:shop/web.git',
     'someone@tracker.invalid/dir', 'git@tracker.invalid/shop/web.git']) { // a folder named like a login is a path
     const { tracker, calls } = ghScripted({ 'repos/shop/web/issues/12': { ...ISSUE, html_url: own } }, origin);
-    for (const host of ['tracker.invalid', '203.0.113.7', 'srv', 'git']) {
-      assert.deepEqual(await tracker.read(`https://${host}/shop/web/issues/12`), { unread: 'unreachable' }, `${origin} ${host}`);
-    }
+    for (const host of ['tracker.invalid', '203.0.113.7', 'srv', 'git']) assert.deepEqual(await tracker.read(`https://${host}/shop/web/issues/12`), { unread: 'unreachable' }, `${origin} ${host}`);
     assert.equal(calls.length, 0, `no tracker is this clone\'s where its origin is ${origin}`);
   }
 });
@@ -92,9 +88,69 @@ test('an enterprise token reaches gh only where the person\'s own GH_HOST names 
     assert.deepEqual(await tracker.read(own), { text: 'The fee.' });
     return Object.keys(handed[0]).filter((key) => key.endsWith('TOKEN')).sort();
   };
-  for (const host of [{}, { GH_HOST: '' }, { GH_HOST: 'elsewhere.invalid' }, { GH_HOST: 'tracker.invalid.elsewhere.invalid' }]) {
-    assert.deepEqual(await handedWith(host), ['GH_TOKEN', 'GITHUB_TOKEN'], `GH_HOST ${host.GH_HOST}`);
-  }
+  for (const host of [{}, { GH_HOST: '' }, { GH_HOST: 'elsewhere.invalid' }, { GH_HOST: 'tracker.invalid.elsewhere.invalid' }]) assert.deepEqual(await handedWith(host), ['GH_TOKEN', 'GITHUB_TOKEN'], `GH_HOST ${host.GH_HOST}`);
   for (const host of ['tracker.invalid', 'Tracker.Invalid']) assert.deepEqual(await handedWith({ GH_HOST: host }), Object.keys(tokens).filter((key) => key !== 'PATH').sort());
 });
 
+test('[I-53] on Windows gh is also handed its login folder, state, home and SystemRoot, and still no secret or other variable', () => {
+  const was = 'PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME'.split(' ');
+  const shell = Object.fromEntries([...was, ...'APPDATA LOCALAPPDATA USERPROFILE SystemRoot ANTHROPIC_API_KEY AWS_SECRET_ACCESS_KEY ATLASBOUND_SECRET ComSpec PATHEXT TEMP TMP NODE_OPTIONS'.split(' ')].map((key) => [key, `C:\\${key}`]));
+  const handed = childEnv({ pick: (keys) => Object.fromEntries(keys.filter((key) => key in shell).map((key) => [key, shell[key]])), realOf: () => null }, ghEnvOn('win32'), 'C:\\repo');
+  assert.deepEqual([Object.keys(handed).sort(), ghEnvOn('darwin'), ghEnvOn('linux')], [[...was, 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'SystemRoot'].sort(), was, was]);
+});
+
+
+const FILE = { host: 'tracker.invalid', owner: 'shop', repo: 'core', commit: 'c0ffee'.padEnd(40, '0'), path: 'docs/contracts/ct price.jsonl'.replace(' ', '_') };
+const ASKED = `repos/shop/core/contents/docs/contracts/ct_price.jsonl?ref=${FILE.commit}`;
+const LINK = `https://tracker.invalid/shop/core/blob/${FILE.commit}/${FILE.path}`;
+const BYTES = Buffer.concat([Buffer.from('{"signed":1}\n'), Buffer.from([0xff, 0x00])]);
+const fileAnswer = (change = {}) => ({ type: 'file', encoding: 'base64', content: `${BYTES.toString('base64').slice(0, 8)}\n${BYTES.toString('base64').slice(8)}\n`, html_url: LINK,
+  download_url: 'https://raw.tracker.invalid/shop/core/x', git_url: 'https://tracker.invalid/api/git/blobs/1', ...change });
+
+test('a file is read as its commit holds it by one GET of the contents path, its bytes exact, once, and no other link is asked', async () => {
+  const { tracker, calls } = ghScripted({ [ASKED]: fileAnswer() });
+  assert.deepEqual(await tracker.file(FILE), { bytes: BYTES });
+  assert.deepEqual(await tracker.file({ ...FILE, digest: 'sha256:x', note: 'a field the port does not read' }), { bytes: BYTES });
+  assert.deepEqual(calls, [['gh', 'api', '--hostname', 'tracker.invalid', ASKED]]);
+});
+
+test('a file on another host than the clone\'s, or whose address is not in its forms, starts no gh and says host', async () => {
+  const { tracker, calls } = ghScripted({ [ASKED]: fileAnswer() });
+  const bad = [...OTHER_HOSTS.map((host) => ({ host })), { host: 'tracker.invalid:8443' }, { host: 'someone@tracker.invalid' }, { owner: '..' }, { repo: 'core/../x' },
+    { commit: 'c0ffee0' }, { commit: 'HEAD' }, { path: '../ct.jsonl' }, { path: 'docs/ct.jsonl?ref=main' }, { path: LINK }, { path: 'docs/ct.md' }, { path: undefined }];
+  for (const change of bad) assert.deepEqual(await tracker.file({ ...FILE, ...change }), { unread: 'host' }, JSON.stringify(change));
+  assert.deepEqual(calls, []);
+  const none = ghScripted({ [ASKED]: fileAnswer() }, null);
+  assert.deepEqual([await none.tracker.file(FILE), none.calls], [{ unread: 'host' }, []], 'a clone with no origin has no host');
+});
+
+test('a file the host does not hand over is unreachable: no gh, a refusal, a timeout, an answer that is no JSON object', async () => {
+  for (const said of [undefined, { killedBy: 'timeout' }, 'Not Found', '[{"type":"file"}]', 'null']) {
+    const { tracker, calls } = ghScripted({ [ASKED]: said });
+    assert.deepEqual([await tracker.file(FILE), calls.length], [{ unread: 'unreachable' }, 1], String(said));
+  }
+});
+
+test('an answer that names another address than the one asked, or no file, is moved; a file handed with no content too large', async () => {
+  const other = [`https://tracker.invalid/shop/moved/blob/${FILE.commit}/${FILE.path}`, `https://tracker.invalid/other/core/blob/${FILE.commit}/${FILE.path}`,
+    `https://tracker.invalid/shop/core/blob/main/${FILE.path}`, `https://tracker.invalid/shop/core/blob/${'d'.repeat(40)}/${FILE.path}`,
+    `https://tracker.invalid/shop/core/blob/${FILE.commit}/docs/other.jsonl`, `https://elsewhere.invalid/shop/core/blob/${FILE.commit}/${FILE.path}`, undefined];
+  const answers = [...other.map((html_url) => fileAnswer({ html_url })), fileAnswer({ type: 'dir' }), fileAnswer({ type: 'symlink' }), fileAnswer({ encoding: 'utf-8' }), fileAnswer({ content: 7 })];
+  for (const answer of answers) {
+    const { tracker } = ghScripted({ [ASKED]: answer });
+    assert.deepEqual(await tracker.file(FILE), { unread: 'moved' }, JSON.stringify(answer).slice(0, 160));
+  }
+  const { tracker } = ghScripted({ [ASKED]: fileAnswer({ encoding: 'none', content: '' }) });
+  assert.deepEqual(await tracker.file(FILE), { unread: 'too-large' });
+});
+
+test('a file read hands gh the same variables as an issue read: an enterprise token only where GH_HOST names the clone\'s host', async () => {
+  const tokens = { GH_TOKEN: 'one', GH_ENTERPRISE_TOKEN: 'three', GITHUB_ENTERPRISE_TOKEN: 'four', PATH: '/bin' };
+  const handedWith = async (host) => {
+    const { tracker, handed } = ghScripted({ [ASKED]: fileAnswer() }, ORIGIN, { ...tokens, ...host });
+    await tracker.file(FILE);
+    return Object.keys(handed[0]).filter((key) => key.endsWith('TOKEN')).sort();
+  };
+  assert.deepEqual(await handedWith({ GH_HOST: 'elsewhere.invalid' }), ['GH_TOKEN']);
+  assert.deepEqual(await handedWith({ GH_HOST: 'Tracker.Invalid' }), ['GH_ENTERPRISE_TOKEN', 'GH_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
+});

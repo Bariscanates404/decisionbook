@@ -5,7 +5,7 @@
 // THE composition root: the only place that creates io, once per process, and hands each package what it asked for. It reads no package
 // by name: discover the packages (adapters/packages), read their manifests, build the shared io, give each package the answers its manifest
 // needs from the package whose manifest provides them. How a verb opens the repository is ONE mode word (contracts/shapes MODES).
-const { io: kitIo, errors: { fail, isFail }, paths: { parentDir, nameOf, upward, childEnv }, trace: { TRACE_DIR },
+const { io: kitIo, errors: { fail, isFail }, paths: { parentDir, nameOf, upward, childEnv, resolveFrom }, trace: { TRACE_DIR },
   child: { handedStop, selfCheck }, person: { createActor }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { isCode, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const validate = require('../contracts/validate.cjs');
@@ -20,8 +20,6 @@ const { installFacts } = require('../steps/doctor.cjs');
 const { keptPerson } = require('../core/whoami.cjs');
 
 const CLI_DIR = parentDir(__dirname);
-// what the person's `gh` runs on and reads its login from: the tracker port's child gets these and nothing else
-const TRACKER_ENV = 'PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME'.split(' ');
 const SELF = Object.freeze({ node: process.execPath, bin: `${CLI_DIR}/bin/atlasbound.cjs` }); // this install: the one place that spells either
 let FINDER = null;
 /** The packages of this install, found once per process: argv routes with its table before any repository is opened. */
@@ -156,7 +154,9 @@ function actorRows(trace, run) {
 function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, facts }) {
   const { root, boundFrom, fs, start } = opened; // start: the folder the verb was typed in (a path a person types is read from there)
   const git = kitIo.createGit({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, ['PATH', 'HOME'], root ?? start) });
-  const tracker = kitIo.createTracker({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, TRACKER_ENV, root ?? start), git });
+  const tracker = kitIo.createTracker({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, kitIo.ghEnv, root ?? start), git });
+  // a file the person names on the command line, wherever it lies on this machine: read from the folder the verb was typed in
+  const typed = (word, opts, at = resolveFrom(start, word)) => kitIo.createFs(parentDir(at)).readText(nameOf(at), opts);
   // what a session's write tool may write in the product's store: the host data's files and each wired manifest's
   const sessionWrites = () => [...HOST_OPEN, ...found.declared().manifests.flatMap((manifest) => manifest.sessionWrites ?? [])];
   // a data file every package of this install may declare (the cli's own and each one's on disk), e.g. the telemetry words it may leave as
@@ -165,7 +165,7 @@ function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, fa
   const session = stdio.out.isTTY ? null : kitIo.env.get(sessionEnv); // a terminal's text is the person's: no AI session's memory cuts it
   return Object.freeze({ root, start, boundFrom, session, self: SELF, run, config, version: productVersion(),
     versionNow: versionNowOf(trace, run), fs, home: userHomeFs(), clock: kitIo.clock, git, env: kitIo.env, proc: kitIo.proc, ...swap,
-    stdio, absent: found.absent, sessionWrites, actor, packageData, tracker, // actor(prompts): kit's one answer to "who is acting"
+    stdio, absent: found.absent, sessionWrites, actor, packageData, tracker, typed, // actor(prompts): kit's one answer to "who is acting"
     // who the person working here is: the name kept in their home since setup (steps/whoami); a root that holds an account hands that
     identity: async () => ({ name: null, from: 'setup', ...keptPerson(userHomeFs(), root) }),
     hostEnv: [projectEnv, sessionEnv, pidEnv], // the host's variables a session's command never sets (the shell gate)

@@ -17,5 +17,6 @@
   "web": { "label": 80, "linkWhy": 160 },
   "open": { "title": 100, "files": 400, "value": 200, "author": 80 },
   "read": { "held": 40 },
-  "store": { "stray": 40 }
+  "store": { "stray": 40 },
+  "contract": { "name": 64, "repository": 160, "id": 128, "says": 128, "text": 200 }
 }

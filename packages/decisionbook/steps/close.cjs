@@ -77,10 +77,9 @@ async function close({ rest, flags = {} }, io) {
   return { out: { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open }, code: 'plan-closed', n };
 }
 
-/** The commits that carry a close's riding work, newest first: the one that holds the record's line (the one commit the close
- * printed) for the riding files it changes; for a file committed apart from the record, the first commit after the close's head to
- * change it. History is walked only for such a file; where it finds none (that head is no longer under HEAD: a rebase, a squash) the
- * record's commit stands for all of the work. */
+/** The commits that carry a close's riding work, newest first: the one holding the record's line (the commit the close printed) for the
+ * riding files it changes; for a file committed apart, the first commit after the close's head to change it (history is walked for such a
+ * file only). None found (that head no longer under HEAD: a rebase, a squash): the record's commit stands for all of the work. */
 async function carriedBy(io, view) {
   const { closed } = view;
   const line = (await store.blameHeld(io, store.pathOf(view.id)))[closed.line - 1];

@@ -12,10 +12,9 @@ const { writeBatch } = require('./batch.cjs');
 const { newBesideOpen } = require('./open.cjs');
 const store = require('./store.cjs');
 
-/** `new`: the plan record and its records are one batch, written by one exclusive create only when every record holds,
- * so a refused new leaves nothing and its refusal names every problem, the plan record's with the records'. Beside a plan an
- * earlier session left open it is refused first (steps/open). Where another process made the file of that id while the batch was
- * judged, nothing was written: the whole batch is judged again under the next free id, so each of many at once keeps its own file. */
+/** `new`: the plan record and its records are one batch, written by one exclusive create only when every record holds, so a refused
+ * new leaves nothing and its refusal names every problem; beside a plan an earlier session left open it is refused first (steps/open).
+ * Where another process made the file of that id meanwhile, nothing was written: the batch is judged again under the next free id. */
 async function create({ rest }, io) {
   const { records = [], ...asked } = argOf(rest[0], filled(WORDS.usage.new, { drafts: draftsOf(io.session) }));
   const values = [].concat(records);

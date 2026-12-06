@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// A plan's phases in the trace: created, READY, the first write the gate allowed under it. One `plan.phase` row each, once per plan
-// and session, with what it took since the phase before it (or since the session's first row): seconds, the person's turns, and the
-// tool calls DecisionBook saw (a shell command; a file read, edited or written: the tools its handlers are wired to). No session or
-// home: nothing is kept and no row is written. And a plan's flow across sessions: one `plan.flow` row of numbers (core/flow) when it
-// first becomes READY and when it is closed, whoever does it.
+// A plan's phases in the trace (created, READY, the first write allowed under it): one `plan.phase` row each per plan and session, with
+// the seconds, the person's turns and the tool calls DecisionBook saw since the phase before (no session or home: none). And one
+// `plan.flow` row of numbers (core/flow) when it first becomes READY and when it is closed, whoever does it.
 const { isBefore, secondsBetween } = require('../base/text.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
 

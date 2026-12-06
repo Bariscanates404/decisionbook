@@ -8,10 +8,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { PERSON, bookWorld, writeConfig, wire, planRecords, logFile, starting, begin, added } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const FILE = 'src/kargo.js';
 const FEE = 'Kargo ücreti 200 TL olsun.';
 const ABE = { author: 'Abe', mail: 'abe@example.com' };

@@ -6,10 +6,9 @@
 // person's answer replaces or keeps it) or says in a non-goal why its change leaves it. A plan that only reads the file places nothing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, wire, starting, stateOf, editEvent, ruling } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const LESSON = 'dersler/16-hohmann-transfer.html';
 const INPUTS = 'Jüpiter (5,203 AU) ön ayarı eklenir; kaydırıcı aralığı 0,4–6 AU.';
 const head = (title) => ({ title, why: 'the lesson', success: 'it shows', kind: 'chore', level: 'micro' });

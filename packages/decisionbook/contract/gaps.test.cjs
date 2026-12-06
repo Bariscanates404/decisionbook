@@ -107,9 +107,9 @@ test('[I-27] show <id> gaps lists the gap items a plan recorded, as written: how
     question('Q1', 'existing-data'), askedGap('existing-data', 'Q1'), evidence('invalid-input', { text: 'nothing cited yet' }),
     na('tests-proof', 'the spec file covers every case already'), evidence('invalid-input', { source: `${FILE}:2`, text: 'abc raises' })]);
   const shown = await verbs.show(io, { rest: [id, 'gaps'] });
-  assert.deepEqual(shown.out.gaps, [{ gap: 'existing-data', status: 'asked', text: 'the person decides it', source: null, run: null, q: 'Q1' },
-    { gap: 'tests-proof', status: 'na', text: 'the spec file covers every case already', source: null, run: null, q: null },
-    { gap: 'invalid-input', status: 'evidence', text: 'abc raises', source: `${FILE}:2`, run: null, q: null }],
+  assert.deepEqual(shown.out.gaps.map((gap) => ({ ...gap, at: typeof gap.at })), [{ gap: 'existing-data', status: 'asked', text: 'the person decides it', source: null, run: null, q: 'Q1', at: 'string' },
+    { gap: 'tests-proof', status: 'na', text: 'the spec file covers every case already', source: null, run: null, q: null, at: 'string' },
+    { gap: 'invalid-input', status: 'evidence', text: 'abc raises', source: `${FILE}:2`, run: null, q: null, at: 'string' }],
     'the recorded ones only: a later item of a gap replaces it; no status is judged and no gap is said to be missing');
   assert.deepEqual(shown.text.split('\n').filter((line) => line.startsWith('gap ')), ['gap existing-data: asked Q1: the person decides it',
     'gap tests-proof: na: the spec file covers every case already', 'gap invalid-input: evidence: abc raises (src/poll/limit.rb:2)']);

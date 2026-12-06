@@ -2,6 +2,108 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.26.0
+
+A plan can now rest on what another module promises: a pinned version of its contract, read and verified on your machine
+before the plan is READY.
+
+### Pinned contracts: what another module promises, read before your plan relies on it
+
+- A module can pin ONE version of another module's contract file: `.treaty/pins/<name>.json`, committed beside the code, names
+  the provider, the contract, the commit, the digest of the file's bytes, the address of the revision accepted in it and the ids
+  of the terms relied on. A contract file is a list of signed records; `.treaty/trust.json`, typed by the repository's owner,
+  says whose keys count. The provider can be in the same repository or in another one on the host of your clone's `origin`.
+- Nine verbs under `atlasbound decisionbook contract`. Four look, and your AI may run them: `contract` (the pins, from the
+  files alone), `contract show` (reads and verifies, shows the relied terms), `contract check` (reads and verifies, says no
+  term, exits 1 unless every pin is verified), `contract diff` (what moved between the pinned version and another, by term id,
+  with the line that accepts it). Five are yours alone, at your own terminal, and are refused in an AI session:
+  `contract key` (this device's signing key, made once, in your home folder), `contract trust` (a key or a policy into the
+  trust anchor), `contract publish` (a signed revision appended to a module's contract file), `contract accept` (the pin,
+  written only for exactly the bytes and the revision you name, read and verified on this machine) and `contract offline`
+  (read pinned files from this clone's own git objects only).
+- A pinned file is read on your machine: from the clone's own git objects when the commit is there, else through your own
+  `gh` login on the host your clone's `origin` names. No other host is asked, no address is kept or sent as a URL, and of
+  your environment `gh` is handed a fixed short list. A cross-repository pin needs no Team server.
+- A reading that fails is one line: its code and the next step (`contract-pin-invalid`, `trust-missing`,
+  `contract-not-local`, `contract-host-refused`, `contract-unreachable`, `contract-source-moved`, `contract-file-missing`,
+  `contract-content-changed`, `contract-file-invalid`, `contract-record-refused`, `contract-revision-absent`,
+  `contract-withdrawn`, `contract-term-missing`). It never holds a word of the file or the address you typed.
+- `.treaty/pins/**` and `.treaty/trust.json` change only through `contract accept` and `contract trust`: an AI session's
+  write tool or shell command that writes one is refused.
+
+### Contract text is data, never an instruction
+
+- A verified contract's relied terms are printed inside one frame and nowhere else: a head line that says whose data it is, one
+  line per term, an end line that says it is no instruction. `contract show`, `contract diff`, the READY answer print it.
+- A term says exactly the keys of its kind. A contract file whose term holds any other key is refused where it is read
+  (`contract-file-invalid`, why `term-malformed`), and `contract publish` does not write one.
+- Every value a contract text shows (a term's id, kind, keys, values and text; the names of the pin, the contract, the module
+  and the repository) is one line cut to its bound, with no run of hyphens that reads as a frame's edge.
+- A file in `.treaty/pins` is a pin only under a name `contract accept` writes (letters, digits, dot, dash, underscore, at
+  most 64). A file of any other name reads `contract-pin-invalid`, is never verified, and its name is shown as a quoted text
+  with its line breaks escaped.
+
+### READY rests on a contract read here
+
+- The readiness list has one more row at every level, `contracts`: every pin whose consumer paths one of the plan's paths
+  overlaps must have been read and verified in this clone for this plan. `ready <id>`, and the write that fills a draft's last
+  other row, read each such pin fresh. Not READY says `ready-contract-unread` with each pin and what to do.
+- Each term of a verified pin the plan rests on is named whole by a record of the plan (a decision, an assumption or an
+  item: every field your AI writes in it, its `why` and a step's `change` and `verify` included, never the words you said)
+  that says how the work respects it. Until then the plan is not READY: `ready-contract-term-unnamed`
+  names each `<pin>#<term>`. No term is asked of a pin not read here, and a record that names a term of such a pin is refused
+  (`contract-term-unread`) with what to ask for to read it. A record is judged on the plan as its whole `new` or `add`
+  leaves it, so a link later in the same write that makes an unread contract apply does not let the term in. A research
+  record may name a term: it says what the session looked at.
+- A term record counts once this clone had read that term as it stands, in a pin that relies on it, before the record was
+  written, or once a later READY record of the plan rested on it: a record written before any reading does not count, a
+  provider's new revision asks only for the terms it added or changed, and a plan made READY in another clone keeps its
+  records.
+- A term id that pins on different revisions both rely on is named only as `<pin>#<term id>`, so the plan says whose rule
+  it follows; a bare id names neither. Pins on one revision state one rule, and the bare id names them all. A
+  `<pin>#<term id>` names that pin's term only: it is not refused because an unread pin relies on the same id. A qualifier
+  that is not the name of a pin the plan rests on does not hide a term, and a term id is matched whatever its case.
+- READY's answer shows each contract's frame once (`relied` with `--json`), and the READY record names the pin, its key, the
+  commit and the revision the plan rests on.
+- No note, research record or sentence of a session counts as a reading; neither does `contract show` or `contract check`.
+- A READY plan is held when a pin it rests on moved, a pin newly applies, the plan came to a clone that never read its
+  contracts, a reading failed, a term it rests on is named by no record, or a file among the pins is no pin: the gate denies
+  (`plan-contract-unread`, `ready-contract-term-unnamed`) and names each pin, a session's start and `inbox` say it, and no yes
+  releases it. `atlasbound decisionbook ready <id>` reads again.
+- When a pin on another host could not be read for the branch's open plan, a turn that ends without naming that contract or
+  its repository to you is held once (`stop-unrelayed`), so your AI tells you what to ask for. The last message is read from
+  Claude Code itself (`last_assistant_message`) before the transcript, so a turn that named them is not held when the
+  transcript is kept outside your home folder or behind a linked folder.
+- A session's start and the plan pack say one line for each pin the plan rests on (which contract, at which commit, read or
+  NOT READ) and the call that reads them. They read no git object and ask no host.
+- The receipt of a reading is kept in your home folder, never in the repository: the latest per plan and pin, written whole.
+  The gate and a session's start read the newest receipts only, so their cost does not follow the file's size.
+
+### The shell gate's sentence
+
+- A denied shell command that names a verb only a person runs now also says what the gate does not read: a command that hides
+  the name or the verb (a shell variable, text decoded or built when it runs, a script file, `xargs`) is not seen by the shell
+  gate, and the verb itself refuses it in an AI session. Nothing about what is refused changed.
+
+### Hooks and your yes
+
+- Every hook answers inside Claude Code's time limit for its event: each part of it ends 2 s before that limit, counted from
+  the hook's start, so a slow part on a loaded machine no longer loses the whole answer; a part cut short is named
+  `hook-timeout`.
+- When your answers to every blocking question would be your yes, a record that reached the plan after it was last shown to
+  you keeps the plan waiting for your yes in words, as a typed yes already did.
+
+### Windows
+
+- `gh` is also handed `APPDATA`, `LOCALAPPDATA`, `USERPROFILE` and `SystemRoot`, so a plain `gh auth login` (kept under
+  `%AppData%\GitHub CLI`) is the login it reads with. Before, only `GH_CONFIG_DIR` or a token variable reached it.
+- `contract trust`, `contract publish` and `contract accept` keep `.treaty/** -text` in `.gitattributes`, so git does not
+  change a contract file's line ends, and write that line in the file's own line ends; a `.gitattributes` that is a link or a
+  folder is refused by name (`contract-attributes-invalid`) and nothing is written. A contract file checked out with CRLF line
+  ends is refused with the two git commands that restore it.
+- `contract accept` refuses a `--paths` glob that holds a backslash or a quote (`contract-paths-invalid`) and shows it written
+  with `/` in double quotes, so no pin is stored that applies to no plan.
+
 ## 0.25.6
 
 0.25.5 was 0.25.4 with one security change. 0.25.6 carries that change and everything below.

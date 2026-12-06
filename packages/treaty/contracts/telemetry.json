@@ -1,0 +1,11 @@
+{
+  "$comment": "The telemetry words of treaty: what its trace rows may leave as. Telemetry reads them where treaty is installed; any other word leaves as other. telemetry/test/unit/words.test.cjs locks each list of treaty to its source.",
+  "codes": [
+    "acceptance-unfounded", "approval-ambiguous", "delegation-open-ended", "expiry-nothing-to-end", "history-missing", "key-retired",
+    "membership-unfounded", "person-needed", "pin-malformed", "pin-not-in-history", "policy-unvouched", "predecessor-missing",
+    "proposal-not-in-history", "proposal-understates", "provider-not-transferred", "record-body-malformed",
+    "record-envelope-malformed", "record-not-canonical", "reference-missing", "relied-kind-differs", "relied-meaning-differs",
+    "relied-term-missing", "role-missing", "signer-unknown", "term-id-repeated", "term-kind-reused", "term-malformed",
+    "transfer-unfounded", "trust-malformed", "verification-unfounded", "withdrawal-unanchored"
+  ]
+}

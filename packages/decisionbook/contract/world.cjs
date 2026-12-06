@@ -46,7 +46,7 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   // (a person's unless a test says no) with `above`, its ancestors' command words (null: the walk could not be done).
   // `heard`, the person's journaled prompts the root hands from handoff ({ id, at, text }); null: none handed; `absent`, why an answer
   // is null as the root says it (off by choice when `journalOff`, else not installed)
-  return { fs, home, clock, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
+  return { fs, home, typed: (word) => fs.readText(word), clock, proc: kit.io.proc, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
     identity: async () => ({ name: PERSON, from: 'git' }), tracker: { read: async (address) => comments[address] ?? null }, terminal: person, above: [], heard: () => heard, guardedWay: () => guardedWay, research: () => research,
     actor(prompts) {
       const walk = () => this.above && { chain: [['-zsh'], ...this.above], leader: 0 }; // under a login shell that leads the terminal
@@ -134,11 +134,13 @@ const writeConfig = (io, config) => io.fs.writeAtomic('.decisionbook/config.json
 /** The trace of the world's run as [step, ok, error code or null]; the n of the last trace record of one step. */
 const tracedSteps = (io) => io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line)).map((r) => [r.step, r.ok,
   r.err ? r.err.code : null]);
-const lastN = (io, step) => io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line))
-  .filter((r) => r.step === step).at(-1).n;
+const lastN = (io, step) => stepRows(io, step).at(-1).n;
 /** The trace rows of one step. */
 const stepRows = (io, step) => io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line)).filter((r) => r.step === step);
 const ruling = (said) => [said.verdict, said.code]; // a gate's answer as [verdict, code]
+const MODES = [[undefined, 'ask'], ['default', 'ask'], ['acceptEdits', 'ask'], ['plan', 'ask'], ['bypassPermissions', 'deny'], ['auto', 'deny'],
+  ['dontAsk', 'deny']]; // a person-only write, as each permission mode answers it (none: the host's default)
+const LABELS = '.atlasbound/labels';
 
 /** the whole text a handler gives, its context then its say items, as the hook port joins them before its one context rule holds what a context was
  * told. */
@@ -165,4 +167,4 @@ const theirAnswer = (q, key, value, said) => ({ t: 'decision', key, value, why: 
 const stateOf = (res) => (res.out.state.ready ? 'READY' : res.out.state.unmet.map((u) => u.code).join(','));
 
 module.exports = { ROOT, PERSON, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
-  asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, wire, textOf, sentBy, noForks, storedOf };
+  asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, sentBy, noForks, storedOf };

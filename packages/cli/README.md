@@ -21,7 +21,7 @@ flowchart TD
   P -->|no| M[package-not-installed or package-broken]
   P -->|yes| V[the package's verb with its own io: one trace record, its text or --json]
   K[a hook row fires] --> O[one port process: every handler of that event, each isolated]
-  O --> D[deny beats ask beats allow; a throw or a hang fails open with a visible line and a record]
+  O --> D[deny beats ask beats allow; a throw or a hang fails open with a visible line and a record; every wait ends 2 s inside the host's timeout]
   S[setup or update] --> W[the .gitignore block first, the files, the settings file last]
   W --> F[protect question, telemetry hint, next steps; a caught failure is said once with its code]
   U[uninstall] --> X[takes back only what installed.json holds and every free store; each kept store named with its package's reason]
@@ -97,8 +97,10 @@ flowchart TD
   refused, `person-wrapped`, where a program of kit's list stands above the terminal and can type for a person (terminal multiplexers,
   `script`, `expect`, `osascript`). A person who works inside a
   multiplexer opens a plain terminal for these acts.
-- **The limit, plainly.** No signal on a machine proves a person. A command built so that its text never holds the verb (decoded or
-  assembled when it runs) is not seen by the shell gate, and a terminal window, or a typing shell on a pseudo-terminal, that another
+- **The limit, plainly.** No signal on a machine proves a person. A command built so that its text never holds the name or the verb (a
+  shell variable, text decoded or assembled when it runs, a script file, `xargs`, a string built in an interpreter) is not seen by the
+  shell gate, which reads text and is best effort: the verb itself still refuses it in an AI session (`person-only`), whoever started
+  it, and the shell gate's own sentence says so. A terminal window, or a typing shell on a pseudo-terminal, that another
   program opens and types into reads as the person's. The product is a guard for an AI that works in the open, not a sandbox. Every
   run of a person-only verb is recorded with who the product took the sender for, why, and the programs above its terminal;
   `atlasbound debug who` lists the last ones, so a way round is visible afterwards.

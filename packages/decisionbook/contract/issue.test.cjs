@@ -6,10 +6,9 @@
 // nothing, a second plan takes only what was named after the first, and the person removes a wrong link.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, begin, added, refusedWith, planRecords, starting, PERSON } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 const ORIGIN = 'https://github.com/acme-example/shop.git';
 const forLinks = (io, id) => planRecords(io, id).filter((r) => r.t === 'link' && r.rel === 'for').map(({ to, source }) => [to, source]);
 

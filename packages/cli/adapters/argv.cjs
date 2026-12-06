@@ -6,7 +6,7 @@
 // on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with the usage line for a command typed
 // wrong.
 const { traced, errors: { fail, isFail }, paths, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
-const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, entryAt } = require('../contracts/verbs.cjs');
+const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt } = require('../contracts/verbs.cjs');
 const { shortOf, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { overview, everyCommand, groupHelp, wrap } = require('../core/help.cjs');
@@ -32,18 +32,7 @@ let composed = null; // the io of this process, once there is one: what an inter
 let interrupted = false;
 let afterAnswer = null; // telemetry's daily attempt, when this verb may make one: run once its answer is written
 
-function parse(argv) {
-  const words = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    const [name, value] = argv[i].split(/=(.*)/s);
-    if (!name.startsWith('--')) words.push(argv[i]);
-    else if (value !== undefined) flags[name.slice(2)] = value;
-    else if (catalog().valueFlags.includes(name)) flags[name.slice(2)] = argv[(i += 1)];
-    else flags[name.slice(2)] = true;
-  }
-  return { words: catalog().tableWords(words), flags };
-}
+const parse = (argv) => argvRead(catalog().verbs, argv);
 
 const LOCAL = { setup: ['setup', setup], update: ['update', setup], doctor: ['doctor', doctor], status: ['status', status], debugTrace: ['debug.trace', debugRuns],
   debugDoctor: ['debug.doctor', debugDoctor], debugShell: ['debug.shell', debugShell],
@@ -226,11 +215,13 @@ async function verbRun(argv, parsed, row) {
   return row.pkg ? res.out || {} : res;
 }
 
-/** A verb that answered nothing prints nothing: a server's verb hands stdout to its protocol, where one more line is an error. */
+/** A verb that answered nothing prints nothing: a server's verb hands stdout to its protocol, where one more line is an error. JSON
+ * holds U+2028 and U+2029 escaped: a reader that takes it as code ends a line at either. */
 function render(res, flags) {
   if (res.out === undefined && !res.text) return '';
   const scrubbed = (_, value) => (typeof value === 'string' ? secrets.scrub(value) : value);
-  return flags.json || !res.text ? `${JSON.stringify(res.out ?? null, scrubbed)}\n` : secrets.scrub(res.text);
+  const json = () => JSON.stringify(res.out ?? null, scrubbed).replace(/[\u2028\u2029]/gu, (end) => `\\u${end.charCodeAt(0).toString(16)}`);
+  return flags.json || !res.text ? `${json()}\n` : secrets.scrub(res.text);
 }
 const saidRefusal = (err) => refusalSaid(err, (code) => Boolean(composed && composed.trace.knows(code)));
 
@@ -283,7 +274,7 @@ function start() {
   watchInterrupts(() => work);
   hardStop(words);
   const isHook = words[0] === 'hook' && !asksHelp(argv) && !argv.some((arg) => VERSION_FLAGS.includes(arg));
-  if (isHook) work = hookPort(words[1]).then((text) => stopChildren().then(() => finish(text, 0)));
+  if (isHook) work = hookPort(words[1]).then((text) => finish(text, 0)); // the port stops its children itself, by its own budget
   else work = main(argv).then((res) => {
     childEnded(null);
     finish(render(res, flags), res.exit || 0);

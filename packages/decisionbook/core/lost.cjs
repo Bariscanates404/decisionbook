@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. A built plan whose own person decision lost a conflict after it was built: the line stood in a conflict with another plan's line
-// and the answer that replaced it took another value, so its edits may no longer match what holds (two answers met in ONE plan file are
-// that plan's own change: no item). Whether it edited, git says (steps/touch). Only a `compared` link naming the holding line clears it:
-// stored with the agent's why and the person's answer (steps/batch judged their words).
+// PURE. A built plan whose person decision lost a conflict with another plan's line after it was built (the answer took another value;
+// two answers in ONE plan file are its own change, no item): its edits may not match what holds; git says whether it edited (steps/touch).
+// Only a `compared` link naming the holding line clears it, with the agent's why and the person's answer (steps/batch judges them).
 const { isAfter, isTheirs, personsOwn, sameSlot, refsNamed, isLive, isReplaced, isShown, asList, lineRef } = require('../base/text.cjs');
 const { keyMeets } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
@@ -38,10 +37,9 @@ function contestedUntil(views, d, answer) {
   return Boolean(was?.conflict) && isLive(was) && was.conflict.plans.some((plan) => plan !== d.plan);
 }
 
-/** -> [{ plan, key, line, value, heldPlan, heldLine, now, to, files, head, closedFiles }]: each built plan's decision that lost a
- * conflict after it was built and is not cleared yet; `held…`, `now`, `to`: the line that holds now (the answer that replaced it, or
- * what was written over that answer since), its value and its ref; back at the plan's own value, nothing is left to compare. `head`:
- * the READY's (kept by every READY stored again), where git counts its edits from. */
+/** -> [{ plan, key, line, value, heldPlan, heldLine, now, to, files, head, closedFiles }]: each built plan's decision that lost a conflict
+ * after it was built, not cleared yet; `held…`, `now`, `to`: the line holding now (the answer that replaced it, or what was written over it
+ * since), its value and ref; back at the plan's own value nothing is left. `head`: the READY's (each READY stored again keeps it) */
 function lostAfterBuilt({ views, decisions }) {
   const built = views.filter((v) => v.builtAt); // set aside, closed or parked later, it was built and edited all the same
   const compared = (v, held) => v.links.some((l) => l.rel === 'compared' && l.to === lineRef(held) && l.why && l.said); // the line, not its key

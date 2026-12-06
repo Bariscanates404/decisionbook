@@ -38,7 +38,8 @@ async function stopChild(pid, exited) {
   return (await within(exited, GRACE_MS)) || NEVER_EXITED;
 }
 
-function collect(stream, capBytes, onOver) {
+// `raw`: the bytes as they came (cut at the cap), for a child whose output is a file's content and no text of its own
+function collect(stream, capBytes, onOver, raw = false) {
   const chunks = [];
   let size = 0;
   stream.on('data', (chunk) => {
@@ -48,6 +49,7 @@ function collect(stream, capBytes, onOver) {
   });
   return () => {
     const bytes = Buffer.concat(chunks);
+    if (raw) return bytes.subarray(0, capBytes);
     return size > capBytes ? new StringDecoder('utf8').write(bytes.subarray(0, capBytes)) : bytes.toString('utf8');
   };
 }
@@ -63,7 +65,7 @@ function feed(pipe, text) {
 }
 
 // A cause only asks; this one flow sends every signal, and the group is swept once, at the exit.
-async function supervise(child, { stdin, timeoutMs, capBytes }) {
+async function supervise(child, { stdin, timeoutMs, capBytes, raw }) {
   const [exited, closed, asked, ended] = [0, 1, 2, 3].map(() => Promise.withResolvers());
   child.once('exit', (code, signal) => exited.resolve({ code, signal, error: null }));
   child.once('close', closed.resolve);
@@ -75,7 +77,7 @@ async function supervise(child, { stdin, timeoutMs, capBytes }) {
   }, { pid: child.pid });
   LIVE.add(stop);
   const timer = setTimeout(stop, timeoutMs, 'timeout');
-  const stdout = collect(child.stdout, capBytes, () => stop('cap'));
+  const stdout = collect(child.stdout, capBytes, () => stop('cap'), raw);
   const stderr = collect(child.stderr, capBytes, () => stop('cap'));
   const stdinError = feed(child.stdin, stdin);
   const faults = [];
@@ -97,7 +99,7 @@ async function supervise(child, { stdin, timeoutMs, capBytes }) {
 // Windows starts a bare program word from the child's own folder before its PATH, so there it is looked up on the child's PATH alone
 const programFor = (cmd, env) => (POSIX ? cmd : windowsProgram(cmd, env, (file) => realOf(file) !== null));
 
-async function run({ cmd, args = [], stdin = '', env, timeoutMs = DEFAULTS.timeoutMs, capBytes = DEFAULTS.capBytes, cwd } = {}) {
+async function run({ cmd, args = [], stdin = '', env, timeoutMs = DEFAULTS.timeoutMs, capBytes = DEFAULTS.capBytes, cwd, raw } = {}) {
   const notStarted = (error, killedBy = null) => ({ code: null, signal: null, stdout: '', stderr: '', killedBy, error, stdinError: null });
   if (stopping) return notStarted(null, 'stop');
   const program = programFor(cmd, env);
@@ -111,7 +113,7 @@ async function run({ cmd, args = [], stdin = '', env, timeoutMs = DEFAULTS.timeo
   if (child.pid === undefined) return notStarted(await new Promise((resolve) => {
     child.once('error', (err) => resolve(err.code));
   }));
-  return supervise(child, { stdin, timeoutMs, capBytes });
+  return supervise(child, { stdin, timeoutMs, capBytes, raw });
 }
 
 function startDetached({ cmd, args = [], env, cwd } = {}) {

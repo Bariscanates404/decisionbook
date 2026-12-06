@@ -22,10 +22,9 @@ async function markTouched(io, decisions) {
   return decisions;
 }
 
-/** -> { merge, unread, lost }: the plan files an unfinished merge left unread ([{ id, code, why }]: no plan is read whole until then),
- * the other plan files not read whole ([{ file, code }]: a file that does not read, a line of one that does not), and each built plan
- * whose decision lost a conflict after it edited its files (core/lost; closed: the files it shipped; READY: a commit since its READY
- * on them; a git that cannot say counts as edited, so the item is shown). The product never changes the code. */
+/** -> { merge, unread, lost }: the plan files an unfinished merge left unread ([{ id, code, why }]: none is read whole until then), the
+ * other plan files not read whole ([{ file, code }]: a file or line that does not read), and each built plan whose decision lost a conflict
+ * after editing its files (core/lost; closed: its shipped files; READY: a commit on them since; a git that cannot say: edited, shown). */
 async function openItems(io, web) {
   const lost = lostAfterBuilt(web);
   const edited = await Promise.all(lost.map(async (l) => (l.closedFiles ? l.closedFiles.length > 0

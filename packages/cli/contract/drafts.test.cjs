@@ -10,24 +10,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, setupRepo, run, tmp, git, writeFiles, protect, fire, portRow, hookDecisionOf, readSettings } = require('./support.cjs');
+const { makeWorld, makeRepo, setupRepo, run, tmp, git, writeFiles, protect, fire, portRow, hookDecisionOf, readSettings, oncePerFile } = require('./support.cjs');
 
 const DRAFTS = '.atlasbound/drafts';
 const TEXT = 'the run\'s "done" event isn\'t logged {"x": 1}';
 const PLAN = { title: 'Done events', why: TEXT, success: 'the event is logged', kind: 'bug', level: 'micro' };
 
 /** One wired repository for the file: the real handoff beside DecisionBook. */
-const wired = (() => {
-  let once = null;
-  return () => {
-    if (once) return once;
-    const world = makeWorld({ real: ['handoff'] });
-    const home = tmp('drafts-home-');
-    const { repo } = setupRepo(world, { 'app/x.rb': 'class X\nend\n' });
-    once = { world, repo, env: { PATH: '/usr/bin:/bin', HOME: home } };
-    return once;
-  };
-})();
+const wired = oncePerFile(() => {
+  const world = makeWorld({ real: ['handoff'] });
+  const { repo } = setupRepo(world, { 'app/x.rb': 'class X\nend\n' });
+  return { world, repo, env: { PATH: '/usr/bin:/bin', HOME: tmp('drafts-home-') } };
+});
 const draft = (repo, name, value) => writeFiles(repo, { [`${DRAFTS}/${name}`]: typeof value === 'string' ? value : JSON.stringify(value) });
 const exists = (repo, key) => fs.existsSync(path.join(repo, key));
 const planLines = (repo, id) => fs.readFileSync(path.join(repo, '.decisionbook', `${id}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));

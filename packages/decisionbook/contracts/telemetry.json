@@ -12,7 +12,8 @@
     "decisionbook.session": "measured", "decisionbook.prompt": "measured", "decisionbook.recall": "measured",
     "decisionbook.shell": "measured", "decisionbook.start": "measured", "decisionbook.stop": "measured", "decisionbook.debug": "measured",
     "plan.phase": "measured", "plan.flow": "measured", "research.read": "measured", "research.pointer": "measured", "ready.research": "measured",
-    "decisionbook.inbox": "local-only", "decisionbook.why": "local-only", "decisionbook.pr": "local-only"
+    "decisionbook.inbox": "local-only", "decisionbook.why": "local-only", "decisionbook.pr": "local-only",
+    "decisionbook.contract": "local-only", "ready.contracts": "local-only"
   },
   "codes": [
     "answer-bound", "aside-not-asked", "ask-no-one", "compared-theirs", "confirm-by-person", "confirm-not-asked", "contract-unpromised",

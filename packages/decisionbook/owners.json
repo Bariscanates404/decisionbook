@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 5670,
+    "pipeline": 6243,
     "debug": 65,
-    "tests": 8835
+    "tests": 9423
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -37,6 +37,9 @@
     "steps/why.cjs": "inside the traced step decisionbook.why (run/verbs); n counts the commits blamed and the closed plans that list them",
     "steps/teammate.cjs": "inside the traced steps that ask whose a plan or a line is: decisionbook.create, decisionbook.add, decisionbook.close and every reader that names a conflict (run/verbs)",
     "steps/source.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch): what the product read at a record's source decides the record's refusal code",
-    "steps/pr.cjs": "inside the traced step decisionbook.pr (run/verbs); n counts the plans described"
+    "steps/pr.cjs": "inside the traced step decisionbook.pr (run/verbs); n counts the plans described",
+    "steps/contract.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the pins read and the ones verified, the codes say how each reading ended",
+    "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/verbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
+    "steps/owner.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term"
   }
 }

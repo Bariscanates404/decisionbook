@@ -7,13 +7,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, run, tmp, readSettings, commandsFor, fire, editOf, traceRows, setupRepo, protect, portRow, hookDecisionOf } = require('./support.cjs');
+const { makeWorld, makeRepo, run, tmp, readSettings, commandsFor, fire, editOf, traceRows, setupRepo, protect, portRow, hookDecisionOf, replyJson: replyOf } = require('./support.cjs');
 
 const hook = (event, matcher, handler) => ({ event, matcher, handler, timeout: 15 });
 const fake = (hooks, handlers) => ({ manifest: { hooks }, body: `{ handlers: ${handlers} }` });
 const allowing = (name) => `{ h: (p, io) => { mark('${name} ' + process.pid); return { verdict: 'allow' }; } }`;
 const portOf = (commands) => commands.filter((c) => c.includes(' hook '));
-const replyOf = (res) => (res.out.trim() ? JSON.parse(res.out) : {});
 
 /** A port test of fake packages only: the real DecisionBook every install has is left out, so its own handlers add nothing here. */
 function wired(fakes) {
@@ -74,18 +73,14 @@ test('[I-6] a throwing handler: the others still run, and its lost verdict on a 
   assert.ok(!seen.out.includes('secret file content'), 'an uncoded error records only its name');
 });
 
-test('[I-6] a hanging handler cannot take the others down: the deny still arrives, and the timeout is named', () => {
-  const { repo } = wired({
-    gatekeeper: { manifest: { hooks: [{ event: 'PreToolUse', matcher: 'Edit', handler: 'h', timeout: 1 }] },
-      body: '{ handlers: { h: () => new Promise(() => setInterval(() => {}, 1000)) } }' },
-    telemetry: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "deny", reason: "no" }) }'),
-  });
+test('[I-6] a hang is cut by its own deadline or 2 s before the host\'s 10 s, from the port\'s start; the deny still arrives', () => {
+  const hang = (timeout) => ({ manifest: { hooks: [{ ...hook('PreToolUse', 'Edit', 'h'), timeout }] }, body: '{ handlers: { h: () => new Promise(() => setInterval(() => {}, 1000)) } }' });
+  const { repo } = wired({ gatekeeper: hang(1), handoff: hang(10), telemetry: fake([{ ...hook('PreToolUse', 'Edit', 'h'), timeout: 10 }], '{ h: () => ({ verdict: "deny", reason: "no" }) }') });
   const t0 = process.hrtime.bigint();
-  const res = fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md'));
-  assert.ok(Number(process.hrtime.bigint() - t0) / 1e9 < 14, 'bound by the shorter deadline of the event, not left to the host kill');
-  const reply = replyOf(res);
-  assert.equal(reply.hookSpecificOutput.permissionDecision, 'deny');
-  assert.match(reply.systemMessage, /gatekeeper\.h.*hook-timeout/);
+  const reply = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md')));
+  const cut = traceRows(repo).filter((row) => row.step === 'hook.handler' && row.err).map((row) => [row.ref.handler, row.err.code, row.ms < 1500, row.ms < 8000]).sort();
+  assert.deepEqual([Number(process.hrtime.bigint() - t0) / 1e9 < 10, reply.hookSpecificOutput.permissionDecision, /gatekeeper\.h \(hook-timeout\), handoff\.h \(hook-timeout\)/.test(reply.systemMessage), cut],
+    [true, 'deny', true, [['gatekeeper.h', 'hook-timeout', true, true], ['handoff.h', 'hook-timeout', false, true]]], 'before the host would cancel the hook, each hang named; its own 500 ms, else the port\'s budget, not its own 9 s');
 });
 
 test('[I-6] broken stdin fails open with the visible line and exit 0', () => {

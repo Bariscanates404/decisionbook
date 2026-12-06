@@ -23,20 +23,19 @@ const APPLY = {
   research: (v, r) => v.research.push(
     { tool: r.tool, asked: r.asked, answer: r.answer, source: r.source ?? null, settles: r.settles ?? null }),
   pointer: (v, r) => v.pointers.push({ tool: r.tool, asked: r.asked, answer: r.answer, source: r.source ?? null }),
-  // a run asked the machine; what it observed is its answer
-  Probe: (v, r) => APPLY.research(v, { ...r, asked: r.command, answer: r.observed }),
+  Probe: (v, r) => APPLY.research(v, { ...r, asked: r.command, answer: r.observed }), // a run asked the machine; what it saw is its answer
   Step: (v, r) => {
     v.steps = [...v.steps.filter((s) => s.order !== r.order),
-      { order: r.order, file: r.file, change: r.change, verify: r.verify, after: r.after ?? null }].sort((a, b) => a.order - b.order);
+      { order: r.order, file: r.file, change: r.change, verify: r.verify, after: r.after ?? null, at: r.at ?? null }]
+      .sort((a, b) => a.order - b.order);
   },
   Gap: (v, r) => {
     v.gaps = [...v.gaps.filter((g) => g.gap !== r.gap),
-      { gap: r.gap, status: r.status, text: r.text, source: r.source ?? null, run: r.run ?? null, q: r.q ?? null }];
+      { gap: r.gap, status: r.status, text: r.text, source: r.source ?? null, run: r.run ?? null, q: r.q ?? null, at: r.at ?? null }];
   },
-  // written again under its q (new words, or blocking no more), a question takes the place of the one before it; one parked with
-  // someone else (`to`) never blocks; `supersedes`: the standing decisions it asks the person to replace (their answer places each,
-  // core/yes); written again in the same words, naming the same ones, it is the question that was asked then: the person's answer to it
-  // stands; naming others, it is asked now, so only words typed after it answer it
+  // written again under its q, a question takes the place of the one before it; one parked with someone else (`to`) never blocks;
+  // `supersedes`: the standing decisions it asks the person to replace (their answer places each, core/yes); again in the same words,
+  // naming the same ones, it is the question asked then and the person's answer stands; naming others, only words typed after answer it
   question: (v, r, line) => {
     const was = v.questions.find((q) => q.q === r.q && q.text === r.text && `${q.supersedes}` === `${r.supersedes ?? []}`);
     v.questions = [...v.questions.filter((q) => q.q !== r.q),
@@ -57,7 +56,7 @@ const APPLY = {
     v.amended = [...(r.amended ?? [])];
   },
   check: (v, r) => v.checks.push({ id: r.id, text: r.text, how: r.how ?? null, command: r.command ?? null }),
-  item: (v, r) => v.items.push({ kind: r.kind, text: r.text, covers: r.covers ?? [], file: r.file ?? null }),
+  item: (v, r) => v.items.push({ kind: r.kind, text: r.text, covers: r.covers ?? [], file: r.file ?? null, at: r.at ?? null }),
   // by: the person's yes to the gate's ask added it (steps/gate)
   link: (v, r) => v.links.push({ rel: r.rel, to: r.to, why: r.why ?? null, source: r.source ?? null, by: r.by ?? null,
     said: r.said ?? null }),
@@ -96,7 +95,7 @@ function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
   const view = { id: head.id, branch: head.branch ?? null, head: head.head ?? null, by: head.by ?? null, at: head.at ?? null, title: null,
     why: null, success: null, goal: null, kind: null,
     level: null, tags: [], research: [], pointers: [], questions: [], decisions: [], assumptions: [], confirm: null, amended: [],
-    checks: [], items: [], receipts: { read: [], there: [] }, // read receipts: a plan read alone has none (steps/store hands them)
+    checks: [], items: [], receipts: { read: [], there: [], pins: [] }, // what was read here: a plan read alone has none (steps/store)
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
     resumes: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
   records.forEach((rec, i) => {

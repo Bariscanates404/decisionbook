@@ -13,6 +13,7 @@ const { personAnswers, isAnswered, personSigned, isTheirs, holdsAlone,
   alike, ofKind, stepPath, wordSet, forkQuestions, yesAgain, mentions, asList } = require('../base/text.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
+const { seenBefore } = require('../contracts/reading.cjs');
 
 function lands(v, effect) {
   const kind = effect.split(':')[0];
@@ -34,11 +35,25 @@ const readResearch = (v) => v.research.filter((r) => citedFiles(r).some((file) =
 const unreadPlanned = (v) => v.receipts.there.filter((file) => scopeOf(v).includes(file) && !v.receipts.read.includes(file));
 // a file the plan names was read, or is not here yet (a new file has nothing to read)
 const readOrNew = (v, file) => v.receipts.read.includes(file) || !v.receipts.there.includes(file);
-// "no further fork", stated with its reason, stands for the forks a level asks beyond the ones found: never while a choice of the
-// person waits (a question that names what it decides, with no answer of theirs: one the AI answered itself still waits for them),
-// and only after the asking was done: the questions asked reach the level's number, or every planned path has a no-fork item of
-// its own (`file`: a path the plan covers; at critical one read in the plan's sessions, so a tool's pointer is never that reading) that
-// says what was read there and why nothing in it is open (`unread`: the paths with none)
+// A contract is read by this machine, never by a record: the row reads only the receipts a reading for the plan left in this clone
+// (`receipts.pins`, steps/store: each pin that applies, as its latest receipt for this plan says it) -> those not verified here
+const unreadPins = (v) => v.receipts.pins.map((one) => one.reading).filter((reading) => reading.state !== 'verified');
+// the terms the pins that apply rely on (`verified`: those read here, named only by records that count, contracts/reading seenBefore; else
+// the others) that `records` name whole (every agent text field; never said) or not (`named`), as <pin>#<term>; a shared id: <pin>#<term>
+function pinTerms(v, records, verified, named) {
+  const pins = v.receipts.pins.filter((one) => (one.reading.state === 'verified') === verified);
+  const says = (one, term) => records.filter((r) => !verified || seenBefore(one.seen?.[term], r, v.ready)).flatMap((r) => ['key', 'value', 'text', 'why', 'change', 'verify', 'run', 'scope'].map((field) => r[field])).filter(Boolean).map((text) => String(text).toLowerCase()).some((text) => mentions(text, `${one.reading.pin}#${term}`.toLowerCase()) || ((!verified || new Set(pins.filter((o) => o.terms.includes(term)).map((o) => o.reading.revision)).size < 2) && mentions(v.receipts.pins.reduce((left, o) => left.split(`${o.reading.pin}#${term}`.toLowerCase()).join(' '), text), term.toLowerCase()))); // case aside; an applying pin's <pin>#<term> names that pin only
+  return pins.flatMap((one) => one.terms.filter((term) => says(one, term) === named).map((term) => `${one.reading.pin}#${term}`));
+}
+const unnamed = (v) => pinTerms(v, [...v.assumptions, ...v.items, ...v.steps, ...v.gaps, ...v.decisions], true, false);
+// the pins that apply are not the ones its READY read (one moved, one newly applies, one no longer does), whatever was read since
+function pinsMoved(v) {
+  const keys = (rows) => rows.map((row) => row.key).sort().join(' ');
+  return keys(v.ready?.relied ?? []) !== keys(v.receipts.pins);
+}
+// "no further fork" with its reason stands for the forks beyond those found (ADR I-19): never while a person's choice waits (the AI's
+// own answer still waits), only once the asking reached the number or each planned path has its own (`file`; at critical one read in
+// the plan's sessions, never a tool's pointer) saying why nothing there is open (`unread`: the paths with none)
 const noFork = (v, n) => {
   const said = ofKind(v, FORKS.NONE).filter((i) => wordSet(i.text).size >= FORKS.NONE_WORDS);
   const asked = forkQuestions(v);
@@ -64,6 +79,7 @@ const SAYS = { answers: (v, n) => ({ forks: forksOf(v), needs: n, ...noFork(v, n
   replaces: (v) => ({ changed: v.changed }),
   research: (v, n) => ({ read: readResearch(v).length, needs: n, notRead: unreadPlanned(v) }),
   standards: (v) => ({ standards: v.undecided }),
+  contracts: (v) => ({ missing: unreadPins(v), unnamed: unnamed(v), ...(!unreadPins(v).length && { code: 'ready-contract-term-unnamed', text: shortOf('ready-contract-term-unnamed') }) }),
   // a yes on record that no longer holds was given before a danger path joined the plan: which
   confirm: (v, n, danger) => (v.confirm ? { yesFor: dangerSince(v, danger) } : { keptAnswer: answersKeep(v) }) };
 const HOLDS = {
@@ -79,6 +95,7 @@ const HOLDS = {
   danger: (v, n, danger) => scopeOf(v).filter((f) => anyOverlap([f], danger))
     .every((f) => v.decisions.some((d) => anyOverlap([f], d.files))),
   standards: (v) => !v.undecided?.length, // asked only where `ready` read the standards (steps/write); unread is said in its n
+  contracts: (v) => !unreadPins(v).length && !unnamed(v).length,
   actors: (v) => ofKind(v, 'actor').length > 0,
   edges: (v, n) => ofKind(v, 'edge').length >= n,
   impact: (v) => ofKind(v, 'impact').length > 0 && ofKind(v, 'consumer').every((c) => ofKind(v, 'impact').some((i) => i.covers.includes(c.text))),
@@ -148,9 +165,8 @@ const undecidedOf = (rows, decisions) => rows
   && rows.filter((row) => !decisions.some((d) => d.key === row.key && isDecided(d) && isTheirs(d)));
 
 /** The person's standing decisions draft `v` places before READY: each conflict a person's line of `v` is in (core/validity: only their
- * answer ends it), and one of another plan that holds on a file `v` edits (`holdsOn`: its files once its plan stands), unless a
- * person's answer here replaces or keeps it, a blocking question names it (its answer will: core/yes), or a non-goal item covers it
- * (why this change leaves it). -> [{ ref, conflict } | { ref, value | conflict, files }] */
+ * answer ends it), and one of another plan that holds on a file `v` edits (`holdsOn`), unless a person's answer here replaces or keeps it,
+ * a blocking question names it (core/yes), or a non-goal item covers it. -> [{ ref, conflict } | { ref, value | conflict, files }] */
 function changedOf(v, decisions, holdsOn) {
   const mine = decisions.filter((d) => d.plan === v.id && isTheirs(d));
   const contested = conflictsIn(mine).map((conflict) => ({ ref: lineIn(conflict, v.id).ref, conflict })); // it holds a READY plan too
@@ -175,8 +191,8 @@ function unreadyState(view) {
 
 // after a write a complete draft becomes READY; a READY plan is frozen, and stored again only when it holds a yes newer than its READY
 // (a danger path joined it and the person said yes again: the scope and level that yes covers are the new READY), or it grew to a
-// higher level and holds that level's rows now
-const readyAgain = (v) => v.state === 'draft' || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level));
+// higher level and holds that level's rows now, or the pins it rests on are other ones
+const readyAgain = (v) => v.state === 'draft' || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level || pinsMoved(v)));
 
 module.exports = { unmet, yesTakenBack, oneAnswer, allAnswered, answersKeep, unreadyState, levelRows, levelAt, unstanding, questionRefused,
-  noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned };
+  noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned, unreadPins, unnamed, pinTerms, pinsMoved };

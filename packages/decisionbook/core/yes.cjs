@@ -10,7 +10,7 @@ const { HEARD } = require('../contracts/rubric.cjs');
 const { foldPlan, planChange } = require('./fold.cjs');
 const { grownSince } = require('./level.cjs');
 const { allAnswered, answersKeep } = require('./ready.cjs');
-const { notSaid, yesOutgrown, yesUnseen } = require('./text/refused.cjs');
+const { notSaid, yesOutgrown, yesUnseen, yesUnshown } = require('./text/refused.cjs');
 
 const NOT_ASKED = 'confirm-not-asked'; // a confirm that is no yes of the person's
 const UNSEEN = ['amend', 'task', 'check']; // the plan's goal, tasks and checks: a yes covers them only once the person saw them
@@ -29,11 +29,12 @@ function yesCovers({ actor, rows, view, danger, risk }) {
   return unseen.length ? { refused: yesUnseen(unseen) } : { amended };
 }
 
-/** The plan's `rows` the person had not seen when they typed at `at`: those written after the session's last turn before it ended (a
- * `turn` row of its `here` rows, kept by the Stop hook), so no message of the session showed them; no turn on record: none. */
-function unshownAt(rows, here, at) {
+/** A yes typed at `at` covers what was shown: `or` unless the plan's (`view`) `rows` hold some the person had not seen then, written
+ * after the session's last turn before it (a `turn` row of its `here` rows, kept by the Stop hook): refused, naming them; no turn: or. */
+function shownOr(rows, here, { at, view, or }) {
   const ended = here.filter((row) => row.t === 'turn' && !isAfter(row.at, at)).at(-1)?.at;
-  return ended ? rows.filter((row) => isAfter(row.at, ended) && !isAfter(row.at, at)) : [];
+  const unshown = ended ? rows.filter((row) => isAfter(row.at, ended) && !isAfter(row.at, at)) : [];
+  return unshown.length ? { refused: [NOT_ASKED, `${view.id}: ${yesUnshown(unshown)}`] } : or;
 }
 
 /** Whether the person's answers are their yes: every blocking question has their answer, none keeps an old decision (a keep is no
@@ -46,4 +47,4 @@ function answersAreYes(view, added) {
   return brought.length ? wordCut([...new Set(theirs)].join(' '), HEARD.said) : null;
 }
 
-module.exports = { yesCovers, answersAreYes, unshownAt, NOT_ASKED };
+module.exports = { yesCovers, answersAreYes, shownOr, NOT_ASKED };

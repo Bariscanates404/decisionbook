@@ -7,11 +7,10 @@
 // fake io; the walk is reached through the real handlers (UserPromptSubmit, PostToolUse) and the `related` verb, which call its one owner.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { errors: { fail } } = require('@atlasbound/kit');
 const { bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
 
-const { verbs, handlers } = decisionbook;
 /** One plan's file as a team commits it: its plan record, plans, links, decisions (by Amy) and, when READY or closed, its ready or closed record; `head`:
  * the
  * git head it began (and was made READY) on; `closed`: true, or the closeout's own fields. */

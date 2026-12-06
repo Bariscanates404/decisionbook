@@ -1,0 +1,15 @@
+{
+  "name": "@atlasbound/treaty",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cross-repository contracts: signed records of what one repository provides and another relies on, and the pure rules of how a change is accepted.",
+  "license": "AGPL-3.0-only",
+  "files": ["index.cjs", "contracts/", "core/"],
+  "main": "./index.cjs",
+  "exports": {
+    ".": "./index.cjs"
+  },
+  "dependencies": {
+    "@atlasbound/kit": "0.0.0"
+  }
+}

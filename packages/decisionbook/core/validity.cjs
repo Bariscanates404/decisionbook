@@ -47,11 +47,9 @@ function stated(d, { oneOf, waits, dropped, replacedBy, keptBy }) {
     kept: keep && { by: keep.by, at: keep.at, plan: keep.plan, line: keep.line } };
 }
 
-/** Pass 4. The pairs of person lines that disagree, from three sources: two lines of one key in a plan that a merge kept, with other
- * values (the same words are no agreement, the same value is); two plans' live lines of one key and scope on files that meet (`met`);
- * a READY plan's replacement against another's replacement or standing keep of the same decision, under any key (neither named the
- * other). What a line replaces or keeps is no rival of it. Only lines of one key and scope, or placing one decision, can be a pair
- * (`near`): the rule is asked of those, so a long history costs no more than its lines. */
+/** Pass 4 (ADR I-3). The person lines that disagree: two of one key a merge kept, with other values; two plans' live lines of one key and
+ * scope on files that meet (`met`); two READY plans' replacements or keeps of one decision. What a line replaces or keeps is no rival of
+ * it; only lines of one key and scope, or placing one decision, are paired (`near`), so a long history costs no more than its lines. */
 function clashes(lines, { stands, lineOf, met, binds, replacedBy }) {
   const inPlan = [...stands.values()].filter(({ one }) => personsOwn(one) && isLive(lineOf.get(one)))
     .flatMap(({ one, heads }) => heads.filter((o) => o !== one && o.value !== one.value).map((o) => [lineOf.get(one), lineOf.get(o)]));
@@ -110,10 +108,9 @@ function stand(views, settled) {
   return lines.map((d) => ({ ...d, meets: meets(d), conflict: conflictOf.get(d) ?? null }));
 }
 
-/** The lines as they stand. A draft's line binds nothing until its plan is READY, but for one: a person's answer to a question that
- * names the lines of a conflict, where the answer places every one of them. None of those held, the person saw each and said which
- * holds, so that conflict ends with the answer, whatever else the plan waits for. Nothing else ends: a line named beside the
- * conflict's, one the question did not show, a conflict of another key than the answer decides wait for READY like any draft's. */
+/** The lines as they stand. A draft's line binds nothing until its plan is READY, but for a person's answer to a question naming the lines
+ * of a conflict, where it places every one: the person saw each and said which holds, so that conflict ends with the answer, whatever else
+ * the plan waits for. A line named beside the conflict's, one the question did not show, another key's conflict wait for READY. */
 function validity(views) {
   const shown = new Map(views.flatMap((v) => v.questions.filter((q) => q.supersedes.length).map((q) => [`${v.id}/${q.q}`, q.supersedes])));
   const places = (d, ref) => ref === d.ref || d.replacing.includes(ref) || d.keeps.includes(ref);

@@ -4,16 +4,22 @@
 'use strict';
 // Rows in the person's own home, never in a repository (git would replace an ignored file); no home: whatever needs a yes is asked again.
 const { storedLine, bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
-const { paths: { hereKey }, person: { saidAfter } } = require('@atlasbound/kit');
+const { paths: { hereKey }, person: { saidAfter }, lock: { withLock } } = require('@atlasbound/kit');
 const { sessionName, isSessionName, startName } = require('../base/here.cjs');
 const { keptSaid, isTime, isAfter, isAi } = require('../base/text.cjs');
 const { store: KEPT } = require('../contracts/promise.json');
 const { issuesIn, hasAddress, startIssue } = require('../core/issue.cjs');
 
-// a crash may tear the last line; a kept value is one line, so it is the first row
-const hereRows = (io, name) => ((io.home && io.home.readText(hereKey(io.root, 'decisionbook', name), { noLink: true })) || '').split('\n').map(jsonOrNull).filter(Boolean);
+// a crash may tear the last line; a kept value is one line, so it is the first row. `bound`: the newest bytes only, where a reader says so
+const hereRows = (io, name, bound = {}) => ((io.home && io.home.readText(hereKey(io.root, 'decisionbook', name), { noLink: true, ...bound }))
+  || '').split('\n').map(jsonOrNull).filter(Boolean);
 const hereHas = (io, name, match) => hereRows(io, name).some(match);
 const hereAdd = (io, name, row) => io.home && io.home.append(hereKey(io.root, 'decisionbook', name), `${JSON.stringify({ ...row, at: io.clock.now() })}\n`);
+/** A store of rows written whole under its own lock (kit's): `change` takes the rows it holds (`bound` as hereRows) and gives the
+ * rows it holds then, atomically, so two judgements at once never lose each other's rows between a read and a write. A holder is
+ * waited for two seconds, as a hook waits, then lock-held: a row is never worth a hang. */
+const hereRewrite = (io, name, change, bound) => io.home && withLock({ ...io, fs: io.home }, hereKey(io.root, 'decisionbook', `${name}.lock`),
+  async () => io.home.writeAtomic(hereKey(io.root, 'decisionbook', name), change(hereRows(io, name, bound)).map((row) => `${JSON.stringify(row)}\n`).join('')), 2000);
 const hereValue = (io, name) => hereRows(io, name)[0] ?? null;
 const hereKeep = (io, name, value) => io.home && io.home.writeAtomic(hereKey(io.root, 'decisionbook', name), `${JSON.stringify({ ...value, at: io.clock.now() })}\n`);
 
@@ -105,6 +111,6 @@ const keptAt = (io) => (io.home ? `~/${hereKey(io.root, 'decisionbook', KEPT)}` 
 const keptStart = (io, session) => (session ? hereValue(io, startName(session)) : null);
 const startedAt = (io, session) => [(keptStart(io, session) || {}).at].find(isTime) || null;
 
-module.exports = { everyRow, hereRows, hereHas, hereAdd, hereValue, hereKeep, sessionRows, sessionAdd, sessionReads, sessionRead, keepReads,
-  readsByPlan, saidByPack, contextEnds, keepPrompt, startedFrom, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows,
-  keepRows, keptAt, keptStart, startedAt, sessionNames };
+module.exports = { everyRow, hereRows, hereHas, hereAdd, hereRewrite, hereValue, hereKeep, sessionRows, sessionAdd, sessionReads,
+  sessionRead, keepReads, readsByPlan, saidByPack, contextEnds, keepPrompt, startedFrom, promptsOf, actorOf, personOf, promptedSince,
+  begunOf, worksOn, keptRows, keepRows, keptAt, keptStart, startedAt, sessionNames };

@@ -2,14 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. The issue a piece of work starts from, read only where the person names it as the work. In a message: the word `issue` before
-// the number (`issue #12`, `issue 12`), `GH-12`, a `#12` right after a verb of work (`fix #12`), each with the numbers listed after it
-// (`fix #12 and #13`), and the address of an issue of this repository. In a branch: the number after `issue` or `gh` (`issue-12`,
-// `fix/gh-12-export`). A number named any other way is no issue here: a pull request, a step, a colour, a count, a version, a date, a
-// status code, a line of a file, quoted code, another repository's issue, one the sentence says it is not. An issue right after a verb
-// of work (`fix #12`, `get issue #12 done`) is named as the task; any other naming may be a mention ("how issue #3 did it"), so the
-// task's issue is read before a mention's. A new plan is linked only where one issue is named so: nothing is guessed among several,
-// and nothing from a number alone.
+// PURE. The issue a piece of work starts from, read only where the person names it as the work (README: `issue #12`, `GH-12`, `fix #12
+// and #13`, this repository's issue address; a branch's `issue-12`, `gh-12`); any other number is none. After a verb of work it is the
+// task, read before a mention ("how issue #3 did it"); a new plan is linked only where one issue is named so, never by a guess.
 const NUMBER = '([1-9]\\d{0,6})(?![\\d\\p{L}])';
 const VERBS = 'fix(?:es)?|closes?|resolves?|implement|do|get|take|start|develop|tackle|continue|finish|work(?:ing)? on';
 const NOT = '(?<!\\b(?:not?|never|unlike|except|without)\\s+(?:the\\s+)?)'; // "not issue #12": named as what the work is not

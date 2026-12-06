@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. The level ratchet: the AI proposes, code decides, from what the plan touches alone (its planned paths, the shared consumers it
-// names), never the words it says of itself: one file gives one level in every plan. A hard path makes the work critical, never waived;
-// a soft signal (a risk area, shared consumers) unless waived; a micro fix past MICRO_FILES, a glob or a shared path runs as normal, unless
-// it writes only tests, fixtures or docs (QUIET_ROLES). No level proposed = critical. Each signal is said with what holds it. The risk
-// areas are the repository's own where its policy names them (`risk`), and the level says so; else the built-in list.
+// PURE. The level ratchet (ADR I-11): the AI proposes, code decides from what the plan touches alone, never its words: one file, one level.
+// Hard path: critical, never waived; soft signal (risk area, shared consumers) unless waived; a micro past MICRO_FILES, a glob or a shared
+// path runs as normal unless it writes only QUIET_ROLES; none proposed: critical. The policy's `risk` areas replace the built-in list.
 const { repo: { fileRole }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { higher, HARD_PATHS, RISK_AREAS, MICRO_PATHS, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, QUIET_ROLES } = require('../contracts/rubric.cjs');
 const { WORDS } = require('../contracts/codes.cjs');

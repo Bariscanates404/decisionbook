@@ -34,8 +34,7 @@ const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'hand
 const FIELDS = ['why', 'goal', 'plan', 'contract', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions', 'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
 const VERB_ONLY = ['plan', 'ready', 'closed']; // written by their own verb only: `add` refuses them
 
-const ENUMS = { ...RECORD.enums, schema: [SCHEMA], rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS,
-  gap: GAPS };
+const ENUMS = { ...RECORD.enums, schema: [SCHEMA], rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
 // a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the
 // lines it revises), and `whose` (person, a teammate's name, assumed) in their place; an answer may leave key and why to its question
 const WRITTEN = ['by', 'saidBy', 'confirmed', 'head', 'revises'];
@@ -102,15 +101,17 @@ const CHECKS = {
     [(v) => !asList(v.keeps).some((ref) => asList(v.supersedes).includes(ref)), 'placed-twice', (v) => `${v.key}: ${shortOf('placed-twice')}`]],
   research: [[(v) => !v.settles || bound.shape('Cited', v), 'research-uncited', (v) => v.source]],
 };
-/** What `run` refuses, as a problem [code, detail], or null; a coded refusal it throws is that problem, a fault passes. */
-function problemOf(run) {
+/** What `made` makes; where it stops with a coded refusal, what `refused` makes of that refusal (it may throw another). A fault passes. */
+function orRefused(made, refused) {
   try {
-    return run() || null;
+    return made();
   } catch (err) {
     if (!isFail(err)) throw err;
-    return [err.code, err.detail];
+    return refused(err);
   }
 }
+/** What `run` refuses, as a problem [code, detail], or null; a coded refusal it throws is that problem. */
+const problemOf = (run) => orRefused(() => run() || null, (err) => [err.code, err.detail]);
 /** every reason `value` is no record `add` takes, in one pass: the fields its shape misses, then each of its type's CHECKS; an
  * unknown type, or one only its verb writes, is refused alone. */
 function recordProblems(value) {
@@ -147,4 +148,5 @@ function refuseSecrets(items, place) {
 }
 
 module.exports = { SCHEMA, DIR, isBookFile, CONFIG, storedLine, isTaskPrompt, promptAs, asksLeave, RELS, BUILT_ON, SHAPES, shapeOf, bound,
-  isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, problemOf, recordProblems, shapesTold, refuseSecrets };
+  isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, orRefused, problemOf, recordProblems, shapesTold,
+  refuseSecrets };

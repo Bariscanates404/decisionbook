@@ -39,7 +39,7 @@ const tree = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: tru
   .map((name) => [name, fs.readFileSync(path.join(dir, name), 'utf8')]) : []);
 
 test('default: with no add-on package on disk a plain setup wires DecisionBook and Handoff, and update changes nothing', () => {
-  assert.deepEqual(fs.readdirSync(path.join(OPEN.dir, 'node_modules', '@atlasbound')).sort(), ['cli', 'decisionbook', 'handoff', 'kit', 'telemetry']);
+  assert.deepEqual(fs.readdirSync(path.join(OPEN.dir, 'node_modules', '@atlasbound')).sort(), ['cli', 'decisionbook', 'handoff', 'kit', 'telemetry', 'treaty']);
   const { repo, typed, on, wired } = matrixRepo();
   assert.deepEqual([on(), fileJson(repo, '.atlasbound/cli/installed.json').modules], [['handoff', 'decisionbook'], ['handoff', 'decisionbook']]);
   const first = wired();
@@ -151,7 +151,7 @@ test('a module the person switched off is turned on again by the person only: an
 
 test('not shipped is not switched off: with no Handoff package on disk it is not installed and cannot be turned on', () => {
   const alone = makeWorld();
-  assert.deepEqual(fs.readdirSync(path.join(alone.dir, 'node_modules', '@atlasbound')).sort(), ['cli', 'decisionbook', 'kit', 'telemetry']);
+  assert.deepEqual(fs.readdirSync(path.join(alone.dir, 'node_modules', '@atlasbound')).sort(), ['cli', 'decisionbook', 'kit', 'telemetry', 'treaty']);
   const { repo, typed, said, edit, on } = matrixRepo(alone);
   const states = () => Object.fromEntries(JSON.parse(typed('modules', '--json').out).modules.map((m) => [m.name, m.state]));
   assert.deepEqual([states(), on()], [{ handoff: 'not-installed', decisionbook: 'on' }, ['decisionbook']]);

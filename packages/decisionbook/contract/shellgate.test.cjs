@@ -8,10 +8,9 @@
 // protected files changed and no plan: Stop blocks once (never twice in a row, the host's stop_hook_active).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const decisionbook = require('@atlasbound/decisionbook');
+const { handlers } = require('@atlasbound/decisionbook');
 const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords } = require('./world.cjs');
 
-const { handlers } = decisionbook;
 const shellRuling = (said) => [said.verdict, said.code];
 const bash = (command, cwd = ROOT) => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd });
 const LINE = (file) => `this shell command writes ${file}; once the branch's READY plan covers the file, the same command passes`;
