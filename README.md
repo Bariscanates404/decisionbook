@@ -71,6 +71,7 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | See the data it keeps | [What a plan looks like](#what-a-plan-looks-like) |
 | Understand the two tools | [DecisionBook](#what-decisionbook-does) · [Handoff](#what-handoff-does) |
 | Use it with a team | [Teams and git](GUIDE.md#teams-and-git) |
+| Keep the questions and answers between colleagues on your company's own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
 | Know what is kept where, and what is sent | [Local by design](#local-by-design) · [Privacy](PRIVACY.md) |
 | Fix a setup that does not work | [Troubleshooting](GUIDE.md#troubleshooting) |
 | Read the measured results and their caveats | [The long-task experiment](#one-long-task-experiment) |
