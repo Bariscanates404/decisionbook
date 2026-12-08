@@ -75,7 +75,7 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | Fix a setup that does not work | [Troubleshooting](GUIDE.md#troubleshooting) |
 | Read the measured results and their caveats | [The long-task experiment](#one-long-task-experiment) |
 | Report a bug | [Open an issue](https://github.com/Bariscanates404/decisionbook/issues/new/choose) |
-| Report a security problem privately | [Security](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) |
+| Report a security problem privately, or read the latest security review | [Security](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) · [Latest review](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md#latest-security-review) |
 | Contribute, or ask about licensing | [Contributing](https://github.com/Bariscanates404/decisionbook/blob/main/CONTRIBUTING.md) · [Licence](#licence) |
 
 ## Quick start
