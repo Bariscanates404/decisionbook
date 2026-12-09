@@ -71,7 +71,7 @@ test('an earlier session\'s READY plan is the start\'s intake: frozen, files, st
 
 const SCHED = { 'lib/sched/index.js': 'module.exports = createScheduler\n', 'lib/sched/parse.js': 'x\n' };
 const HEARD = [{ id: 'h1.1', at: '2026-11-10T09:00:00.000Z', text: "Callers use:\nconst { createScheduler, replay } = require('./lib/sched')" }];
-const CONTRACT = "contract, the person's words in heard:h1.1: `const { createScheduler, replay } = require('./lib/sched')`: tests and callers import exactly this";
+const CONTRACT = "promise, the person's words in heard:h1.1: `const { createScheduler, replay } = require('./lib/sched')`: tests and callers import exactly this";
 
 test('[I-30] a plan of a test file where a promise is heard carries the contract link and says it first, and once at READY', async () => {
   const io = world({ files: SCHED, heard: HEARD }); // a whole plan with its yes is a person's own call, outside a session
@@ -80,15 +80,15 @@ test('[I-30] a plan of a test file where a promise is heard carries the contract
   const { id } = res.out;
   assert.equal(res.text.split('\n')[0], CONTRACT, 'the write states the contract in its first line');
   assert.equal(res.text.split(CONTRACT).length - 1, 2, 'and the READY reply repeats it once');
-  assert.deepEqual(planRecords(io, id).filter((r) => r.rel === 'contract').map((r) => [r.t, r.to, r.why, r.source]),
+  assert.deepEqual(planRecords(io, id).filter((r) => r.rel === 'promise').map((r) => [r.t, r.to, r.why, r.source]),
     [['link', 'file:lib/sched/index.js', "const { createScheduler, replay } = require('./lib/sched')", 'heard:h1.1']]);
   assert.doesNotMatch((await added(io, id, { t: 'note', text: 'more' })).text, /contract/, 'a later write: written once, said once');
-  const node = await verbs.show(io, { rest: [id, 'contract'] });
-  assert.deepEqual([node.out.contract.length, node.text.includes(CONTRACT)], [1, true]);
+  const node = await verbs.show(io, { rest: [id, 'promise'] });
+  assert.deepEqual([node.out.promise.length, node.text.includes(CONTRACT)], [1, true]);
   const plain = world({ files: SCHED, heard: null });
   const none = await verbs.create(plain, { rest: [JSON.stringify({ title: 'T', why: 'w', success: 's', kind: 'chore', level: 'micro', records: recordsFor('micro', ['test/a.test.js']) })] });
   assert.doesNotMatch(none.text, /contract/, 'no promise heard: no link, no word');
-  assert.equal(planRecords(plain, none.out.id).filter((r) => r.rel === 'contract').length, 0);
+  assert.equal(planRecords(plain, none.out.id).filter((r) => r.rel === 'promise').length, 0);
 });
 
 test('[I-30] two test files that break one promise are asked until a yes; then the second passes and its row says why', async () => {
@@ -97,7 +97,7 @@ test('[I-30] two test files that break one promise are asked until a yes; then t
     tool_input: { file_path: `/fake/${file}`, content: "const createScheduler = require('../../lib/sched')\n" } });
   assert.equal((await handlers.preEdit(write('test/e2e/a.test.js'), io)).verdict, 'ask');
   assert.equal((await handlers.postEdit({ ...write('test/e2e/a.test.js'), hook_event_name: 'PostToolUse' }, io), await handlers.preEdit(write('test/e2e/b.test.js'), io)).verdict, 'allow', 'the same promise, another file: the person said yes to it');
-  assert.equal(lastN(io, 'decisionbook.gate').contractAsked, 1);
+  assert.equal(lastN(io, 'decisionbook.gate').promiseAsked, 1);
 });
 
 test('[I-30] a promised import line inside a sentence or backticks is read; naming require alone promises nothing', async () => {

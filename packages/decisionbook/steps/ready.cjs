@@ -4,14 +4,16 @@
 'use strict';
 // READY: a plan whose rubric holds at its level is recorded as READY; one that misses rows is answered with every missing row and the one
 // add that fills them. The verb and every write (steps/batch) read the rubric and answer through here.
-const { errors: { fail } } = require('@atlasbound/kit');
-const { isTheirs, isLive, isAi } = require('../base/text.cjs');
+const { errors: { fail }, person: { isAiName } } = require('@atlasbound/kit');
+const { isTheirs, isLive } = require('../contracts/line.cjs');
 const { scopeOf } = require('../core/fold.cjs');
-const { unreadyState, readyAgain, readResearch, unreadPlanned, unnamed } = require('../core/ready.cjs');
-const { RUBRIC, RESEARCH_NOTE } = require('../contracts/rubric.cjs');
+const { unreadyState, readyAgain, readResearch, unreadPlanned } = require('../core/ready.cjs');
+const { pinsNew, pinsFramed } = require('../core/pins.cjs');
+const { RUBRIC } = require('../contracts/rubric.cjs');
+const { STEP, WORDS } = require('../contracts/codes.cjs');
 const { nextAdd } = require('../core/text/calls.cjs');
 const { standardsAsked, standardsN } = require('./standards.cjs');
-const { CONTRACT } = require('./promise.cjs');
+const { PROMISE_LINK } = require('./promise.cjs');
 const { phase, flowRow } = require('./phase.cjs');
 const { readyFlow } = require('../core/flow.cjs');
 const store = require('./store.cjs');
@@ -19,33 +21,39 @@ const { openLines, NONE } = require('../core/text/open.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
 const { readForPlan } = require('./relied.cjs');
-const { UNREAD } = require('../contracts/reading.cjs');
 
-/** The plan with its standards asked, its place among the branch's plans and the open items. A judgement that can record READY (`ready`,
- * a write that leaves a draft's every other row met, a READY plan stored again) reads every pin it rests on fresh; a draft's write each
- * pin it newly stands on, once. `bound`: the frames shown, those pins' and each read whose terms no record of the plan names yet. */
-async function planRubric(io, id, asked = false) {
-  const standards = await standardsAsked(io, store.readPlan(io, id));
-  const folded = () => store.readWeb(io, { asked: { [id]: standards } });
-  const first = folded().views.find((v) => v.id === id);
+const RESEARCH = RUBRIC.find((row) => row.id === 'research'); // its floor, and the note below it
+
+/** What planRubric reads of a plan as the files hold it (the `ready` verb; a write hands what it left, steps/held): the plan, and the
+ * web with the standards `asked` of it. */
+const filedReading = (io, id) => ({ plan: () => store.readPlan(io, id), web: (asked) => store.readWeb(io, { asked }) });
+
+/** The plan (`read`: its reading) with its standards asked, its place among the branch's plans and the open items. A judgement that can
+ * record READY reads every pin it rests on fresh, a draft's write each pin it newly stands on, once (ADR I-35); a reading leaves receipts,
+ * so the web is read again. `bound`: the frames shown, those pins' and each whose terms no record names yet. */
+async function planRubric(io, id, read, asked = false) {
+  const standards = { [id]: await standardsAsked(io, read.plan()) };
+  const told = read.web(standards);
+  const first = told.views.find((v) => v.id === id);
   const due = first.receipts.pins.length > 0
     && (asked || (readyAgain(first) && first.unmet.every((row) => row.id === 'contracts' && first.state === 'draft')));
-  const fresh = first.receipts.pins.filter((one) => first.state === 'draft' && one.reading.code === UNREAD).map((one) => one.reading.pin);
-  const relied = due || fresh.length ? await readForPlan(io, id, due ? first.receipts.pins.map((one) => one.reading.pin) : fresh, due) : [];
-  const web = folded();
+  const fresh = pinsNew(first);
+  const reads = due || fresh.length > 0;
+  const relied = reads ? await readForPlan(io, id, due ? first.receipts.pins.map((one) => one.reading.pin) : fresh, due) : [];
+  const web = reads ? store.readWeb(io, { asked: standards }) : told;
   const view = web.views.find((v) => v.id === id);
   researchJudged(io, view);
-  return { web, view, relied, bound: relied.filter((one) => fresh.includes(one.pin) || unnamed(view).some((term) => term.startsWith(`${one.pin}#`))), items: await openItems(io, web),
-    n: { unmet: view.unmet.length, ...standardsN(standards, view.undecided) } };
+  return { web, view, relied, bound: pinsFramed(view, relied, fresh), items: await openItems(io, web),
+    n: { unmet: view.unmet.length, ...standardsN(standards[id], view.undecided) } };
 }
 
 /** The research a plan asks to be READY on (every other row holds), once per judgement: `ready.research` with the records that cite a
  * file read in its sessions, what the level asks, and the planned files here not read. */
 function researchJudged(io, view) {
-  const needs = RUBRIC.find((r) => r.id === 'research').floor[view.level.level] ?? RESEARCH_NOTE[view.level.level];
+  const needs = RESEARCH.floor[view.level.level] ?? RESEARCH.note[view.level.level];
   if (view.state !== 'draft' || needs === undefined || view.unmet.some((u) => u.id !== 'research')) return;
   const met = readResearch(view).length;
-  io.trace.record({ run: io.run, step: 'ready.research', ok: true, n: { met, asked: needs, notRead: unreadPlanned(view).length },
+  io.trace.record({ run: io.run, step: STEP.research, ok: true, n: { met, asked: needs, notRead: unreadPlanned(view).length },
     codes: { [met >= needs ? 'research-met' : 'research-short']: 1 }, ref: { plan: view.id, session: io.session ?? null } });
 }
 
@@ -59,7 +67,7 @@ function missingAnswer(io, { view, n, bound }, before = null) {
 /** Who decided what in a plan made READY, for the person to see before the build: each standing decision as a teammate's words, the
  * person's own, or assumed (the AI's, no one's words). -> [{ as: said | person | assumed, who, key, value }] */
 const decidedBy = (web, view) => web.decisions.filter((d) => d.plan === view.id && isLive(d) && !d.proposed)
-  .map((d) => ({ as: (d.saidBy && 'said') || (isAi(d.by) ? 'assumed' : 'person'), who: d.saidBy ?? d.by, key: d.key, value: d.value }));
+  .map((d) => ({ as: (d.saidBy && 'said') || (isAiName(d.by) ? 'assumed' : 'person'), who: d.saidBy ?? d.by, key: d.key, value: d.value }));
 
 /** The rubric holds: READY is recorded, with the version of each pinned contract it rests on (the fold's own list: every one is
  * verified here). Made again, its work still begins where it did; another READY plan of the branch is parked by it; one a commit
@@ -72,11 +80,11 @@ async function becomeReady(io, { web, view, relied, n }) {
   if (!view.builtAt) flowRow(io, view.id, 'ready', readyFlow(view, io.clock.now()));
   const here = trust.confirmedHere(io, view);
   if (here) trust.keepReady(io, store.readPlan(io, view.id), 'ready-here');
-  const promised = view.links.filter((l) => l.rel === CONTRACT); // the READY reply repeats the plan's contract once
+  const promised = view.links.filter((l) => l.rel === PROMISE_LINK); // the READY reply repeats the plan's promise once
   const read = readResearch(view).length;
-  const short = RESEARCH_NOTE[view.level.level] > read ? { read, needs: RESEARCH_NOTE[view.level.level] } : null;
-  const out = { id: view.id, ready: true, code: 'plan-ready', level: view.level, unmet: [], parked: parked ? parked.id : null, here, promised,
-    researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied };
+  const short = RESEARCH.note[view.level.level] > read ? { read, needs: RESEARCH.note[view.level.level] } : null;
+  const out = { id: view.id, ready: true, code: 'plan-ready', level: view.level, unmet: [], parked: parked ? parked.id : null, here,
+    promised, researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied };
   return { out, code: 'plan-ready', n };
 }
 
@@ -102,8 +110,8 @@ const leftAs = (io, { view, relied }, asked) => (asked ? { ready: true, code: 'p
 
 /** `ready <id>`: READY at the level code decides, else each missing row. */
 async function ready({ rest: [id] }, io) {
-  if (!id) throw fail('plan-args', 'ready <id>');
-  const judged = await planRubric(io, id, true); // a closed plan is never made READY again:
+  if (!id) throw fail('plan-args', WORDS.usage.ready);
+  const judged = await planRubric(io, id, filedReading(io, id), true); // a closed plan is never made READY again:
   if (judged.view.stage === 'closed') return { out: { id, code: 'plan-close-done' }, code: 'plan-close-done', n: judged.n };
   const { made, ...left } = await stateLadder(io, judged, { before: null, asked: true });
   if (made) phase(io, {}, id, 'ready');

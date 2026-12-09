@@ -19,6 +19,8 @@ function protectPolicy(text) {
   const risk = (value.risk ?? RISK_AREAS).map((area) => filled(WORDS.riskArea, { area: area.trim().toLowerCase() }));
   return { protect: value.protect || [], danger: value.danger || [], risk };
 }
+/** How many globs a policy guards with: none means the gate is off. */
+const guardCount = (config) => config.protect.length + config.danger.length;
 
 const applies = (text, from, to) => text !== null && typeof from === 'string' && typeof to === 'string' && text.includes(from);
 const applied = (text, { old_string: from, new_string: to, replace_all: all }) => (!applies(text, from, to) ? null
@@ -47,4 +49,4 @@ function policyChange(seen, now) {
   return gone.length || added.length || !now ? { gone, added, unreadable: !now } : null;
 }
 
-module.exports = { GUARDS, protectPolicy, afterEdit, addsOnly, removed, readyKey, confirmKey, policyChange };
+module.exports = { GUARDS, protectPolicy, guardCount, afterEdit, addsOnly, removed, readyKey, confirmKey, policyChange };

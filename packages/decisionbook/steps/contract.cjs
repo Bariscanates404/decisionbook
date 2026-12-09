@@ -2,17 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// `decisionbook contract ...`, the verbs that look: this repository's pins as a list, a reading shown with its relied terms, every pin
-// checked with an exit code, what moved between a pin and another version of its file, and this clone's offline switch. Each reads
-// through the one reader (steps/relied); none writes a pin, a receipt or the work tree, and a refusal never says back what was typed
-// as an address or what a file holds.
+// `decisionbook contract ...`, the verbs that look (ADR I-34): the pins as a list, a reading with its relied terms, every pin checked with
+// an exit code, what moved between a pin and another version of its file, the offline switch. Each reads through steps/relied; none writes
+// a pin, a receipt or the work tree; a refusal never says back a typed address or a file's words.
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { scopeOf } = require('../core/fold.cjs');
-const store = require('./store.cjs');
 const { VERIFIED, SAID: shown } = require('../contracts/reading.cjs');
 const { pinsHere, pinsAsked, placeAsked, termsSaid, createReader, readingsCounted, isOffline, keepOffline } = require('./relied.cjs');
+const { readerOf, pinsRead } = require('./contract.helpers.cjs');
 
 async function contractList(_args, io) {
   const pins = pinsHere(io).map(({ name, pin, key }) => (pin ? { ...pin, name, key } : { name, key, code: treaty.READ.pinInvalid }));
@@ -20,20 +18,17 @@ async function contractList(_args, io) {
   return { out, code: out.code, n: { pins: pins.length } };
 }
 
-async function contractShow({ rest, flags }, io) {
+async function contractShow(args, io) {
+  const { rest, flags } = args;
   const loose = Boolean(flags.source || flags.local);
   if (loose ? !FORMS.name.test(String(flags.contract)) : !rest.length && !flags.plan) throw fail('plan-args', WORDS.usage.contractShow);
-  const reader = createReader(io, flags.offline ? { offline: true } : {});
-  const read = loose ? [await reader.loose(placeAsked(flags), flags.contract)]
-    : await reader.pins(pinsAsked(io, rest, flags.plan ? scopeOf(store.readPlan(io, flags.plan)) : null));
+  const read = loose ? [await readerOf(io, flags).loose(placeAsked(flags), flags.contract)] : await pinsRead(io, args);
   const readings = read.map((made) => made.shown);
   return { out: { code: 'contract-shown', readings }, code: 'contract-shown', ...readingsCounted(readings) };
 }
 
-async function contractCheck({ rest, flags }, io) {
-  const reader = createReader(io, flags.offline ? { offline: true } : {});
-  const asked = pinsAsked(io, rest, flags.plan ? scopeOf(store.readPlan(io, flags.plan)) : null);
-  const readings = (await reader.pins(asked)).map((read) => read.reading);
+async function contractCheck(args, io) {
+  const readings = (await pinsRead(io, args)).map((read) => read.reading);
   const code = readings.every((one) => one.code === VERIFIED) ? 'contracts-checked' : 'contracts-unverified';
   return { out: { code, readings }, code, ...readingsCounted(readings) };
 }

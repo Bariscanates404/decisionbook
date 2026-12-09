@@ -7,7 +7,8 @@
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS }, canonical: { canonical }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, ruleOf } = require('./codes.cjs');
-const { bound: { jsonOrNull }, orRefused } = require('./shapes.cjs');
+const { bound: { jsonOrNull } } = require('./shapes.cjs');
+const { orRefused } = require('../base/refusal.cjs');
 
 const { LAYOUT, READ } = treaty;
 const PUBLIC_KEY = /^[A-Za-z0-9_-]{43}$/; // an Ed25519 public key as treaty carries it: raw, base64url
@@ -53,39 +54,49 @@ function revisionSigned({ module, contract, name, terms, organisation, time, hea
   const revision = sealed('contract-revision', said, before);
   orRefused(() => treaty.recordFromText(canonical(revision)), unreadAs(READ.invalid));
   const address = treaty.revisionMeaning(revision).address;
-  const proposal = sealed('proposal', { revision: treaty.recordId(revision), replaces: before.map(treaty.recordId)[0] ?? null, deadline: time,
-    affected: [module], approvers: [module] }, [revision, ...before]);
+  const proposal = sealed('proposal', { revision: treaty.recordId(revision), replaces: before.map(treaty.recordId)[0] ?? null,
+    deadline: time, affected: [module], approvers: [module] }, [revision, ...before]);
   const approval = sealed('approval', { proposal: treaty.recordId(proposal), party: module, override: null }, [proposal]);
   const accepted = { proposal: treaty.recordId(proposal), revision: address, approvals: [treaty.recordId(approval)] };
   const acceptance = sealed('acceptance', accepted, [proposal, approval]);
   return { records: [revision, proposal, approval, acceptance], address };
 }
 /** A contract file's text with `records` appended, each its own canonical line. */
-const grownText = (text, records) => [text && !text.endsWith('\n') ? `${text}\n` : text, ...records.map((record) => `${canonical(record)}\n`)].join('');
+const grownText = (text, records) => [text && !text.endsWith('\n') ? `${text}\n` : text,
+  ...records.map((record) => `${canonical(record)}\n`)].join('');
 
-const acceptTyped = (name, flags) => isPlainName(name) && [flags.digest, flags.revision].every((word) => typeof word === 'string')
-  && Boolean(flags.source || flags.local);
+/** The flags of `contract accept`, read once: where the pin's file lies (source | local, path), the digest and revision it must have, the
+ * terms typed, and the parts a new pin is made of; a name or a part missing: plan-args. */
+function acceptAsked(name, flags) {
+  const typed = isPlainName(name) && [flags.digest, flags.revision].every((word) => typeof word === 'string')
+    && Boolean(flags.source || flags.local);
+  if (!typed) throw fail('plan-args', WORDS.usage.contractAccept);
+  return { name, source: flags.source, local: flags.local, path: flags.path, digest: flags.digest, revision: flags.revision,
+    terms: flags.terms ? flagList(flags.terms) : null, parts: { consumer: flags.consumer, paths: flags.paths && flagList(flags.paths),
+      module: flags['provider-module'], contract: flags.contract, repository: flags['provider-repository'] } };
+}
 const PARTS = { consumer: (pin) => pin.consumer.module, paths: (pin) => pin.consumer.paths, module: (pin) => pin.provider.module,
   contract: (pin) => pin.contract, repository: (pin) => pin.provider.repository };
-/** Whose pin `name` is, from the flags: the held pin's own parts (a flag typed that differs from them: contract-pin-taken), or for
- * a new pin every part typed, its provider's repository the source's unless typed. */
-function pinParts(name, held, flags, at) {
-  const typed = { consumer: flags.consumer, paths: flags.paths && flagList(flags.paths), module: flags['provider-module'],
-    contract: flags.contract, repository: flags['provider-repository'] };
-  if (typed.paths && typed.paths.some((glob) => /[\\'"]/.test(glob))) throw Object.assign(fail('contract-paths-invalid', 'paths'), { routes: [filled(WORDS.contract.pathsFix, { paths: typed.paths.map((glob) => glob.replace(/\\/g, '/').replace(/['"]/g, '')) })] }); // cmd.exe keeps quotes
+/** Whose pin the accept `asked` is: the held pin's own parts (a part typed that differs from them: contract-pin-taken), or for a new pin
+ * every part typed, its provider's repository the source's unless typed. */
+function pinParts({ name, parts: typed }, held, at) {
+  if (typed.paths && typed.paths.some((glob) => /[\\'"]/.test(glob))) { // cmd.exe keeps quotes
+    const paths = typed.paths.map((glob) => glob.replace(/\\/g, '/').replace(/['"]/g, ''));
+    throw Object.assign(fail('contract-paths-invalid', 'paths'), { routes: [filled(WORDS.contract.pathsFix, { paths })] });
+  }
   if (!held) return { ...typed, repository: typed.repository ?? (at.host ? `${at.owner}/${at.repo}` : null) };
   const was = Object.fromEntries(Object.keys(PARTS).map((part) => [part, PARTS[part](held)]));
   const same = (part) => typed[part] === undefined || JSON.stringify(typed[part]) === JSON.stringify(was[part]);
   if (!Object.keys(typed).every(same)) throw fail('contract-pin-taken', name);
   return was;
 }
-/** The pin `name` as asked for, before its file is read and with no stamp yet: a new one, or the held one with its source moved to
+/** The pin `asked` (acceptAsked) for, before its file is read and with no stamp yet: a new one, or the held one with its source moved to
  * `at`. `terms`: the ones typed, else null (what the pin relies on there is known once the file is read: steps/owner). */
-function pinAsked(name, held, flags, at) {
-  const { consumer, paths, module, contract, repository } = pinParts(name, held, flags, at);
+function pinAsked(asked, held, at) {
+  const { consumer, paths, module, contract, repository } = pinParts(asked, held, at);
   if (![consumer, paths, module, contract].every(Boolean)) throw fail('plan-args', WORDS.usage.contractAccept);
   return { schema: treaty.SCHEMA.pin, consumer: { module: consumer, paths }, provider: { repository, module }, contract,
-    source: { ...at, digest: flags.digest }, revision: flags.revision, terms: flags.terms ? flagList(flags.terms) : null };
+    source: { ...at, digest: asked.digest }, revision: asked.revision, terms: asked.terms };
 }
 /** What `contract accept` answers for `pin` over what was `held` ({ pin, key }, both null for none), with the terms it relies on now. */
 function acceptedAs(name, held, pin) {
@@ -96,4 +107,4 @@ function acceptedAs(name, held, pin) {
 }
 
 module.exports = { isPlainName, secondOf, unreadFail, anchorOf, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
-  acceptTyped, pinAsked, acceptedAs };
+  acceptAsked, pinAsked, acceptedAs };

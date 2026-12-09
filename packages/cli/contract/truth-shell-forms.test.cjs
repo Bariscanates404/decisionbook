@@ -20,7 +20,7 @@ const UNRECORDED = 'protected files changed in this session and no READY or clos
 
 test('252 write and read forms by hand each name the protected file or say they cannot place it; near misses stay silent', async () => {
   const { repo, env } = tableWorld(TABLE.policy);
-  assert.deepEqual([FORMS.rows.length, FORMS.rows.filter((row) => row.human.verdict === 'allow').length], [252, 102]);
+  assert.deepEqual([FORMS.rows.length, FORMS.rows.filter((row) => row.human.verdict === 'allow').length], [252, 99]); // three scripts the line writes: asked
   await againstHuman(repo, env, FORMS.rows);
 });
 

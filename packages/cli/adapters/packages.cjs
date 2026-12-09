@@ -151,8 +151,8 @@ function packagesOf({ rows, fsAt }, { provides, modules }, { chosen, trace, run 
     manifestOf: (name) => rowOf(name)?.manifest ?? null, readFrom: (name, key) => fsAt(rowOf(name).dir).readText(key) };
 }
 
-/** Loading by directory: a package's entry, its io (the shared io, the answers its manifest `needs`, its own trace words), and one answer
- * by name for the cli itself. */
+/** Loading by directory: a package's entry, its io (the shared io, the answers its manifest `needs`, its own trace words, a handler's
+ * deadline), and one answer by name for the cli itself. */
 function loaderOf(found, { provides }, { shared, tracer }) {
   function load(name) {
     const at = found.where(name);
@@ -170,11 +170,12 @@ function loaderOf(found, { provides }, { shared, tracer }) {
     const value = entryAt(load(by.pkg), by.path);
     return typeof value === 'function' ? value(ioFor(by.pkg), ...args) : value;
   }
-  function ioFor(name) {
+  /** `deadline`: a handler's own, in a hook call (adapters/deadline); null for a verb or an answer, which no host waits for. */
+  function ioFor(name, deadline = null) {
     const { vocabulary } = load(name);
     const needs = found.manifestOf(name)?.needs ?? {};
     const answers = Object.fromEntries(Object.entries(needs).map(([what, none]) => [what, (...args) => answer(what, none, ...args)]));
-    return Object.freeze({ ...shared, ...answers, trace: vocabulary ? tracer.forPackage(name, vocabulary) : tracer });
+    return Object.freeze({ ...shared, ...answers, deadline, trace: vocabulary ? tracer.forPackage(name, vocabulary) : tracer });
   }
   return { load, ioFor, answer: (what, ...args) => answer(what, null, ...args) };
 }

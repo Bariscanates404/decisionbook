@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// `why <file>[:<line>]`: git blame names the commit that last changed the line (with no line, each commit of the file); the closed plan
-// whose `closed` record lists that commit, or whose work rode in it (steps/close), says why, with its decisions in the person's words
-// and what replaced each since. A commit no closed plan lists, a line not committed yet, a file git does not hold: each is said so,
-// never guessed. Reads only.
-const { errors: { fail }, paths: { join } } = require('@atlasbound/kit');
-const { isShown } = require('../base/text.cjs');
+// `why <file>[:<line>]`: git blame names the commit that last changed the line (no line: each commit of the file); the closed plan whose
+// `closed` record lists it, or whose work rode in it (steps/close), says why, with its decisions in the person's words and what replaced
+// each. A commit no closed plan lists, a line not committed, a file git does not hold: each said so, never guessed. Reads only.
+const { errors: { fail }, paths: { join }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { isShown } = require('../contracts/line.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { closeAsShipped } = require('./close.cjs');
 const store = require('./store.cjs');
@@ -44,7 +43,7 @@ async function why({ rest }, io) {
   const text = (await io.git.tracked([file])).includes(file) ? io.fs.readText(file) : null;
   if (text === null) return { out: { file, line, held: false, commits: [] }, code: 'plan-shown', n: { commits: 0 } };
   const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-  if (line !== null && (line < 1 || line > lines)) throw fail('plan-args', `${file} has ${lines} lines: ${WORDS.usage.why}`);
+  if (line !== null && (line < 1 || line > lines)) throw fail('plan-args', filled(WORDS.whyLines, { file, lines, usage: WORDS.usage.why }));
   const web = store.readWeb(io);
   const items = await openItems(io, web);
   const blamed = new Map((await io.git.blame(file, line)).map((c) => [c.sha, c])); // each commit once

@@ -1,0 +1,40 @@
+{
+  "$comment": "The rows DecisionBook keeps in the person's home, the one owner of every name there: `folder` the word of kit's paths.hereKey for this repository's folder; `files` the files kept by name; `perId` the files kept per session or per plan, named <prefix><the first `hashed` hex of the id's sha256><suffix>; `device` this device's signing key, under kit's own store (paths.OWN_STORE), never per repository; `rows` the kind of each row (a session's `t`, a receipt's `t`, a yes row's `kind`); `lockWaitMs` how long the writer of a file written whole waits for another writer's lock before it gives up (lock-held). Every row is written with this version as `v` (steps/here, the one reader and writer); a line that is no row of it (torn, not JSON, another version or none) is never read as a row and is named by `debug decisionbook`, never migrated: no older row is kept.",
+  "schema": "decisionbook-home",
+  "version": 1,
+  "folder": "decisionbook",
+  "files": {
+    "receipts": "relied.jsonl",
+    "offline": "contracts.json",
+    "yes": "yes.jsonl",
+    "asked": "asked.jsonl",
+    "seen": "seen.json",
+    "promises": "promises.jsonl"
+  },
+  "hashed": 16,
+  "perId": {
+    "session": { "prefix": "recall-", "suffix": ".jsonl" },
+    "start": { "prefix": "start-", "suffix": ".json" },
+    "close": { "prefix": "close-", "suffix": ".json" }
+  },
+  "device": { "key": "treaty/key.pem", "said": "treaty/key.json" },
+  "lockWaitMs": 2000,
+  "rows": {
+    "session": {
+      "prompt": "prompt",
+      "read": "read",
+      "opened": "opened",
+      "file": "file",
+      "call": "call",
+      "phase": "phase",
+      "packed": "packed",
+      "forgot": "forgot",
+      "promise": "promise",
+      "turn": "turn",
+      "shown": "whose-shown",
+      "allowed": "whose-allowed"
+    },
+    "receipt": "relied",
+    "yes": { "ready": "ready", "confirm": "confirm" }
+  }
+}

@@ -6,14 +6,14 @@
 // what replaced each since; a commit no plan lists, a line not committed yet and a file git does not hold, each in its own words.
 const { text: { lines: { filled, shortSha } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { why: shown } } = require('../../contracts/codes.cjs');
-const { decisionLine } = require('./records.cjs');
+const { lineAs, DECISION_SHOWN } = require('./records.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
+const { says: { why: { bytes: WHY_BYTES } } } = require('../../contracts/bounds.json');
 
-const WHY_BYTES = 6144;
-const replacedLine = (n) => filled(WORDS.whyReplaced, { plan: n.plan, line: decisionLine(n).slice('- '.length) });
+const replacedLine = (n) => filled(WORDS.whyReplaced, { plan: n.plan, line: lineAs(n, DECISION_SHOWN) });
 const shippedLines = (p) => [filled(WORDS.whyShipped, { id: p.id, state: p.state, title: shown.title(p.title) }), ...p.open,
-  ...p.decisions.flatMap((d) => [decisionLine(d), ...d.then.map(replacedLine)])];
+  ...p.decisions.flatMap((d) => [`- ${lineAs(d, DECISION_SHOWN)}`, ...d.then.map(replacedLine)])];
 
 /** Each commit's line, then the plans that shipped it or the line that none does; lines not committed yet last. */
 function whyText({ file, line, held, commits }) {

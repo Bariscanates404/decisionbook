@@ -75,12 +75,17 @@ const EVENTS = {
   PreCompact: { on: 'trigger', blocks: [], context: false }, // never blocks a compaction; the reply is silence
 };
 const INSTALL_SCHEMA = 'cli-install/2'; // what this cli writes
-const ENUMS = { event: Object.keys(EVENTS), verdict: ['deny', 'ask', 'allow'], by: ['person'], installSchema: ['cli-install/1', INSTALL_SCHEMA] };
+const VERDICTS = ['deny', 'ask', 'allow']; // the host's verdict words, the gravest first: of several decisions the gravest stands
+const ENUMS = { event: Object.keys(EVENTS), verdict: VERDICTS, by: ['person'], installSchema: ['cli-install/1', INSTALL_SCHEMA] };
 // The port's own row, wired whatever module is on: an AI's shell command meets the gate of the verbs only a person runs (steps/person),
 // and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed).
 const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS)].join('|'), timeout: 10 };
-const PORT_READ_MS = 300; // how long the port itself reads a shell command (the seal, a gate that formed no verdict); past it, it asks
-const PORT_SPARE_MS = 2000; // the port's waits end this long before the host's timeout (counted from its start): its answer is out in time
+// THE times of one hook call, in ms, each written once: every wait of the call is counted on its one deadline (adapters/deadline).
+// `spare`: the deadline is this long before the host's timeout of the event, so the answer is out in time; a child a cut handler
+// left is awaited `stopShare` of it past the deadline. `cutSpare`, `cutLeast`: a handler is cut this long before its own row's
+// timeout, never sooner than the least. `read`: how long the port itself reads a shell command (the seal, a gate that formed no
+// verdict); past it, it asks. `handler`: a handler's own deadline (its io.deadline), by which it answers with what it read.
+const PORT_TIMES = { spare: 2000, stopShare: 0.5, cutSpare: 1000, cutLeast: 500, read: 300, handler: 1500 };
 
 const STEPS = ['cli.verb', 'actor', 'hook.in', 'hook.handler', 'hook.out', 'hook.said', 'packages', 'setup', 'update', 'uninstall', 'doctor', 'probes', 'protect', 'status', 'debug.trace', 'debug.doctor', 'debug.shell', 'debug.inject', 'debug.who', 'modules', 'leftovers', 'whoami', 'analytics'];
 const DEBUG_SCHEMA = 'ab-debug/1';
@@ -101,6 +106,6 @@ const CLI_STORE = `${STORE}/cli`; // the cli's own folder of the store: its conf
 const CONFIG_FILE = `${CLI_STORE}/config.json`;
 const SAID_DIR = `${CLI_STORE}/said`; // one record per session of what its context was told (digests, never text)
 
-module.exports = { SHAPES, REFUSE, EVENTS, ENUMS, INSTALL_SCHEMA,
-  PORT_GATE, PORT_READ_MS, PORT_SPARE_MS, STEPS, DEBUG_SCHEMA, CONFIG, CONFIG_FILE, STORE, CLI_STORE, SAID_DIR,
+module.exports = { SHAPES, REFUSE, EVENTS, ENUMS, VERDICTS, INSTALL_SCHEMA,
+  PORT_GATE, PORT_TIMES, STEPS, DEBUG_SCHEMA, CONFIG, CONFIG_FILE, STORE, CLI_STORE, SAID_DIR,
   MODES };

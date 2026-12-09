@@ -2,78 +2,64 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. THE one answer to whose a record is (`by` set here, never from the sender's fields): the sender says whose words a decision holds
-// and quotes them in `said`; ONE check: they stand in a message the person typed here, or where the product read `source` itself; whole
-// sentences are kept. Typed: the person's; a teammate's where the format names them or the person allowed the host's prompt listing them,
-// else the person's own words, never read from the prose. At source: that one's with its address; it replaces or keeps nothing, no yes.
-const { person: { saidAfter }, said: { sentencesOf, quotedAt, wholeOf, voicedBy, isAbout }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { isAi, saidOf, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeeping, foundIn, wholeAt, wordCut, asList,
-  refsNamed, namedInConflict, conflictsIn, otherOf, sameWords } = require('../base/text.cjs');
-const { HEARD } = require('../contracts/rubric.cjs');
-const { WORDS } = require('../contracts/codes.cjs');
+// PURE. THE one answer to whose a record is (`by` set here, never from the sender's fields; where its quoted words stand is core/heard's
+// one check): which records the person signs and how each is taken before its words are judged (the AI's own, the person's act at their
+// terminal), and the lines a person's decision must place (replaced, kept, a conflict's, another's named).
+const { person: { saidAfter, isAiName }, said: { isAbout } } = require('@atlasbound/kit');
+const { saidOf, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeeping, asList, refsNamed, namedInConflict, otherOf,
+   } = require('../contracts/line.cjs');
+const { shortOf } = require('../contracts/codes.cjs');
 const { unstanding } = require('./ready.cjs');
-const { notSaid, refusedRefs, unknownRefs, keptOtherValue } = require('./text/refused.cjs');
-const { unproven, blanket } = require('./text/whose.cjs');
+const { heldAs, withSince, typedWhen, UNASKED } = require('./heard.cjs');
+const { theirWords } = require('./heard.helpers.cjs');
+const { claimed, AI } = require('./whose.helpers.cjs');
+const { refusedRefs, unknownRefs, keptOtherValue } = require('./text/refused.cjs');
+const { blanket } = require('./text/whose.cjs');
 
-const NOT_THEIRS = 'said-not-theirs'; // a record made as the person's whose words they did not type in this session
-const UNASKED = 'conflict-unasked'; // an answer ending a conflict that no question on record showed the person before they typed it
-const UNPROVEN = 'said-unproven'; // someone's words the person did not type, which the product could not read where the record says
-const AI = 'ai'; // the AI's `by`, and why a record is not the person's: an AI's own
 const BLANKET = 'replace-blanket'; // someone else's standing decision replaced on words that do not name it
 const NO_WHOSE = 'decision-whose'; // a decision that does not say whose words it holds
-/** A decision as its sender states whose words it holds: `whose` (the person, a teammate by name, `assumed`: the AI's own) is the one way
- * in, never a `by` or `saidBy` it wrote; an answer takes from its question what it leaves out (key, a why naming it, the proposal as its
- * value). -> the record as judged (`by`: the AI's or claimed as the person's; `saidBy`: the teammate) | null: no `whose` */
-function claimed({ whose, ...sent }, person, view) {
-  if (typeof whose !== 'string' || !whose.trim()) return null;
-  const asked = view.questions.find((q) => q.q === sent.answers);
-  const word = whose.trim().toLowerCase();
-  const other = !WORDS.whose.person.includes(word) && otherOf({ saidBy: whose }, person) ? whose.trim() : undefined;
-  const taken = asked && { key: asked.decides, why: filled(WORDS.answerWhy, asked) };
-  return { ...taken, ...(asked?.proposal && { value: asked.proposal }), ...sent,
-    by: WORDS.whose.assumed.includes(word) ? AI : '', saidBy: WORDS.whose.assumed.includes(word) ? undefined : other };
+const NO_VALUE = 'answer-no-value'; // an answer that leaves its value to a question that proposed nothing
+const DECIDED = ['decision', 'unlink', 'waiver']; // the records whose `by` whoseRecord sets: the person's name, or the AI
+const THEIRS = ['aside', 'later', 'confirm']; // the person's alone: signed with their name here, judged theirs after (core/heard)
+/** A record the person signs (theirs alone, a `compared` link, a decided one not the AI's) where no one is named as the person here:
+ * refused with the one way to give the name. -> [code, detail] | null */
+function unnamedRefused(value, person) {
+  const signs = THEIRS.includes(value?.t) || value?.rel === 'compared' || (DECIDED.includes(value?.t) && !isAiName(value.by));
+  return signs && !person ? ['person-unnamed', shortOf('person-unnamed')] : null;
 }
-
-/** `said` as it is stored: the whole sentences of the person's message here (after `since`) it stands in (at `place`); else null. */
-const theirWords = (heard, said, since = null, found = foundIn(heard, said, since)) => found && wordCut(wholeAt(found), HEARD.said);
-/** The refusal of words that are not theirs (no message of theirs here: said first). -> [code, detail] */
-const unsaid = (code, heard) => [code, notSaid(code, (heard || []).length > 0)];
-
-/** Why `said` is not where the product read the record's source itself (`read`: { text } | { unread: why }), or null where it is. */
-const notRead = (read, said) => (!read && 'no-source') || read.unread || (quotedAt(said, sentencesOf(read.text)).length ? null : 'not-there');
-/** The whole sentences of the source the words stand in, as stored. */
-const sourceWords = (read, said, units = sentencesOf(read.text)) => wordCut(wholeOf(units, quotedAt(said, units)[0]), HEARD.said);
-
-/** Where typed words (`found`) stand: a teammate's by format or the person's Allow (`shown`); else the person's own, the whole sentence.
- * No format names them: only a quote of whole sentences is put to the person (`asks`: whom); a part proves nothing. */
-function typedAs({ record, person, shown = [] }, found, other) {
-  const voiced = other ? found.places.find((place) => voicedBy(found.units, place, other)) : undefined;
-  const whole = wholeAt(found, voiced);
-  const said = wordCut(whole, HEARD.said);
-  const asks = !voiced && sameWords(whole, saidOf(record)) && other;
-  const allowed = asks && shown.find((one) => one.items.some((item) => item.who === other && item.said === said));
-  const theirs = voiced || allowed ? other : undefined;
-  return { by: person, said, saidBy: theirs, source: theirs && WORDS.saidInSession, words: saidOf(record),
-    asks, ...(allowed && { confirmed: filled(WORDS.whoseConfirmed, allowed) }) };
+/** A record as sent, taken as the product signs it by who acts (`person`: who works here, by name) before its words are judged: one
+ * that is the person's alone with their name (no one named here: as claimed, and refused for the name, unnamedRefused); a decided one by
+ * decidedRecord; any other as it is. -> { value, refused? } | { sent, named } */
+function takenRecord(raw, person, view) {
+  const { t, by } = Object(raw);
+  const named = person ?? by;
+  if (THEIRS.includes(t)) return { value: isAiName(by) ? raw : { ...raw, by: named } };
+  return DECIDED.includes(t) ? decidedRecord(raw, named, view) : { value: raw };
 }
-
-/** Words found nowhere the record may stand on: typed before the question that ends a conflict, else not theirs, or not read. */
-const unfound = ({ record, heard, ended }, other, why) => (ended.length && theirWords(heard, saidOf(record)) !== null
-  && refusedRefs(UNASKED, ended))
-  || (other ? [UNPROVEN, unproven(why, { who: other, source: record.source, heard })] : unsaid(NOT_THEIRS, heard));
-
-/** THE one judgement of a record made as a human's in a session: where its quoted words stand (typed here, or read at the record's
- * source). -> { by, said, saidBy?, source?, words?, read?, asks? } | { refused: [code, detail, ask?] } */
-function heldAs(ask) {
-  const { record, heard, since, person, read } = ask;
-  const other = otherOf(record, person);
-  const found = foundIn(heard, saidOf(record), since);
-  const typed = found && typedAs(ask, found, other);
-  const why = other && notRead(read, saidOf(record));
-  const atSource = other && !why && { by: person, said: sourceWords(read, saidOf(record)), saidBy: other, source: record.source,
-    read: true };
-  return (typed?.saidBy && typed) || atSource || typed || { refused: unfound(ask, other, why) };
+/** A decision as its sender states whose words it holds (claimed), a waiver or an unlink as sent: to judge (`sent`, by signedRecord), or
+ * refused, judged as claimed (the person's) so no refusal names an empty `by`: it says no `whose`, or it is an answer that leaves its
+ * value to a question that proposed nothing. */
+function decidedRecord(raw, named, view) {
+  const sent = raw.t === 'decision' ? claimed(raw, named, view) : raw;
+  if (sent === null) return { value: { ...raw, by: named ?? '' }, refused: [NO_WHOSE, shortOf(NO_WHOSE)] };
+  if (typeof sent.by !== 'string') return { value: raw };
+  const lacks = sent.value === undefined && view.questions.some((q) => q.q === sent.answers);
+  return lacks ? { value: { ...sent, by: named ?? '' }, refused: [NO_VALUE, `${sent.answers}: ${shortOf(NO_VALUE)}`] } : { sent, named };
 }
+/** Whether a taken record is judged against the web's decisions (the lines it must place): a decision, or one that keeps any. */
+const namesLines = (sent) => sent.t === 'decision' || asList(sent.keeps).length > 0;
+/** A taken record with whose it is, as stored (whoseRecord over `ask`: the write's evidence, the plan's view, the web's decisions where
+ * it names lines, what the product read at its source), or why it is refused. -> { value, refused?, fresh? } */
+function signedRecord({ sent, named }, ask) {
+  const { refused, fresh, ...signed } = whoseRecord({ ...ask, record: sent, person: named });
+  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused, fresh };
+}
+/** The teammate words of a record call's draft (`records`) that no format names, quoted as whole sentences: what the host's prompt
+ * puts to the person; one they allowed before (`allowed`) is asked no more. -> [{ who, said }] */
+const whoseAsked = (records, { person, heard, allowed }) => records
+  .map((raw) => raw?.t === 'decision' && claimed(raw, person, { questions: [] })).filter(Boolean)
+  .map((record) => heldAs({ record, heard, person, ended: [], allowed })).filter((held) => held.asks && !held.saidBy)
+  .map((held) => ({ who: held.asks, said: held.said }));
 
 /** A person's answer: each ref in its `supersedes` or `keeps` read as a question's (core/ready), and each its question names placed. */
 function refsUnplaced(view, decisions, record) {
@@ -83,18 +69,9 @@ function refsUnplaced(view, decisions, record) {
   return (unknown.length && unknownRefs(unknown, decisions)) || (unplaced.length && refusedRefs('replace-unplaced', unplaced)) || null;
 }
 
-/** `sent` with the conflict lines its record's answer ends (`ended`) and the time its words must come after (`since`: a waiver's after
- * `new`, such an answer's after its replace question). */
-function withSince(sent) {
-  const { record, view, decisions } = sent;
-  const ended = [...new Set(conflictsIn(namedInConflict(record, decisions)).flatMap((conflict) => conflict.refs))];
-  const since = (record.t === 'waiver' && view.at) || (ended.length > 0 && view.questions.find((q) => q.q === record.answers)?.at) || null;
-  return { ...sent, ended, since };
-}
-
 /** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh?, stated? } | { refused }: the AI's own is the AI's
- * and, as an answer read at its source, changes no person's decision (othersOwn); the person's at their terminal as typed, an unlink after
- * their prompt since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, person, read } */
+ * and, as an answer read at its source, changes no person's decision; the person's at their terminal as typed, an unlink after their prompt
+ * since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, allowed, person, read } */
 function whoseRecord(sent) {
   const ask = withSince(sent);
   const typing = ask.actor.who === 'terminal';
@@ -104,13 +81,6 @@ function whoseRecord(sent) {
   if (other.by === AI || read) return othersOwn({ ...other, ...(read && { fresh: false }) }, ask);
   const refused = ask.record.t === 'decision' && decisionRefused(ask, typing, words);
   return refused ? { refused } : { ...other, asks: undefined, ...typedWhen(ask, words) }; // asks: the host's prompt's, never stored
-}
-/** When typed words stand: `fresh`, after `new`; a decision no question asked, on words from before the plan, is `stated`: it locks its
- * key only once the person's yes comes after it (base/text locksKey). */
-function typedWhen({ heard, view, record }, words) {
-  if (words === undefined) return {};
-  const fresh = theirWords(heard, words, view.at) !== null;
-  return { fresh, ...(!fresh && record.t === 'decision' && !record.answers && { stated: true }) };
 }
 /** A person's decision that does not place the lines it must; in a session also each ref of its question, and no blanket answer over
  * someone else's line. -> [code, detail] | null */
@@ -136,7 +106,7 @@ function blanketOver({ record, view, decisions, person, heard }, words) {
  * it), their unlink, else what its words are held as. */
 function takenAs(ask, typing) {
   const { actor, record, view, person } = ask;
-  if (record.proposed || (isAi(record.by) && !record.saidBy)) return { by: AI };
+  if (record.proposed || (isAiName(record.by) && !record.saidBy)) return { by: AI };
   if (typing) return { by: person, saidBy: otherOf(record, person) ?? undefined };
   return record.t === 'unlink' ? { by: saidAfter(actor, view.at) === 'yes' ? person : AI } : heldAs(ask);
 }
@@ -156,10 +126,9 @@ function othersOwn(other, { record, decisions, view }) {
 /** A READY plan's own value said again under its key, naming no line: a keep that would take the line's place, and a merge reads none. */
 const ownValueAgain = (view, record, decisions, own) => view.stage !== 'draft' && !refsNamed(record).length
   && decisions.some((d) => d.ref === own && isLive(d) && personsOwn(d) && d.value === record.value);
-/** The write never makes a conflict, only a merge does: a person's decision of a key this plan holds a person's line of (another value)
- * names its own `<plan>/<key>`; one answering a conflict (this plan's line in one, or one it names, any key, a keep's or not) names every
- * line of it, replaced or the one whose decision it keeps; in a session it answers the replace question naming them all (the person saw
- * the conflict first). -> [code, detail: every ref it must name] | null */
+/** Only a merge makes a conflict, never the write (ADR I-3): a person's decision of a key this plan holds a person's line of (another
+ * value) names its own `<plan>/<key>`; one answering a conflict names every line of it, replaced or kept; in a session it answers the
+ * replace question naming them all (the person saw the conflict first). -> [code, detail: every ref it must name] | null */
 function unplacedLines(view, decisions, record, inSession) {
   const named = asList(record.supersedes);
   const own = `${view.id}/${record.key}`;
@@ -175,12 +144,10 @@ function unplacedLines(view, decisions, record, inSession) {
   const taken = asList(record.keeps).filter((ref) => every.filter((o) => o.ref === ref).length === 1); // a ref of one line of it
   const other = every.find((o) => taken.includes(o.ref) && o.value !== record.value); // a keep of a decision the answer does not take
   if (other) return keptOtherValue(other);
-  if (taken.length > 1 || !needed.every((ref) => named.includes(ref) || taken.includes(ref))) return refusedRefs('decision-unnamed', needed);
+  const unnamed = taken.length > 1 || !needed.every((ref) => named.includes(ref) || taken.includes(ref));
+  if (unnamed) return refusedRefs('decision-unnamed', needed);
   const shown = asList(view.questions.find((q) => q.q === record.answers)?.supersedes); // the replace question it answers
   return inSession && involved.some((d) => d.conflict) && needed.some((ref) => !shown.includes(ref)) ? refusedRefs(UNASKED, needed) : null;
 }
 
-/** Whether an act only the person gives (set aside, put off) is theirs: at their terminal, or on their own words of this session. */
-const saidOwn = ({ actor, record, heard }) => actor.who === 'terminal' || (!isAi(record.by) && theirWords(heard, saidOf(record)) !== null);
-
-module.exports = { whoseRecord, claimed, heldAs, NO_WHOSE, theirWords, unsaid, saidOwn, AI, NOT_THEIRS };
+module.exports = { unnamedRefused, takenRecord, namesLines, signedRecord, whoseAsked, NO_VALUE, AI };

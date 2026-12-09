@@ -28,19 +28,22 @@ function resolved(io, key) {
 /** The person's journaled prompts; null: none handed, that source empty (why, off or not installed: the root's `absent('heard')`). */
 const journalHere = async (io) => (io.heard ? io.heard() : null);
 
-async function saidHere(io, batch) {
-  const web = store.readWeb(io, { batch });
+async function saidHere(io, web) {
   return [...keptRows(io).map((r) => ({ text: r.statement, from: `prompt:${shortId(r.session ?? '')}`, at: r.at })),
     ...web.views.flatMap((v) => [v.why, v.goal].map((text) => ({ text, from: refOf('plan', v.id), at: v.at }))),
     ...web.decisions.flatMap((d) => [d.value, d.why].map((text) => ({ text, from: refOf('decision', d.key), at: d.at }))),
-    ...((await journalHere(io)) || []).map((r) => ({ text: r.text, from: `heard:${r.id}`, at: r.at }))].filter((s) => typeof s.text === 'string');
+    ...((await journalHere(io)) || []).map((r) => ({ text: r.text, from: `heard:${r.id}`, at: r.at }))]
+    .filter((s) => typeof s.text === 'string');
 }
 
-/** Every promise here; one speaks from the repository's root, as a person writes a module in a prompt. `batch`: an add's records held, not
- * yet written. a secret statement of any source is never a promise, so it is never shown, linked or traced. */
-async function promisesHere(io, batch = null) {
-  const found = (await saidHere(io, batch)).flatMap((s) => importsOf(s.text).filter((imp) => !imp.secret).map((imp) => ({ ...imp, ...resolved(io, join('', imp.word)), from: s.from, at: s.at })));
+/** Every promise the plans of `web` and the person's kept words hold; one speaks from the repository's root, as a person writes a
+ * module in a prompt. A secret statement of any source is never a promise, so it is never shown, linked or traced. */
+async function promisesIn(io, web) {
+  const found = (await saidHere(io, web)).flatMap((s) => importsOf(s.text).filter((imp) => !imp.secret)
+    .map((imp) => ({ ...imp, ...resolved(io, join('', imp.word)), from: s.from, at: s.at })));
   return promisesOf(found);
 }
+/** Every promise here, as the files hold the plans. */
+const promisesHere = (io) => promisesIn(io, store.readWeb(io));
 
-module.exports = { resolved, journalHere, promisesHere };
+module.exports = { resolved, journalHere, promisesIn, promisesHere };

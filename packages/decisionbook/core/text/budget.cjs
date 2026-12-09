@@ -3,7 +3,9 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. A text in a byte budget: the lines that fit, then how many were left out and the command that shows them.
-const MORE_ROOM = 60; // kept free for the line that names what was left out
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { WORDS } = require('../../contracts/codes.cjs');
+const { says: { more: MORE_ROOM } } = require('../../contracts/bounds.json');
 
 const bytes = (lines) => Buffer.byteLength(lines.join('\n'));
 
@@ -17,7 +19,7 @@ function boundedLines({ head, list, tail, max, more, count = list.length }) {
     fit.push(line);
   }
   const left = list.length - fit.length;
-  const leftOut = left ? [`+${left} more: ${more}`] : [];
+  const leftOut = left ? [filled(WORDS.leftOut, { left, more })] : [];
   return [...head, ...fit, ...leftOut, ...tail];
 }
 

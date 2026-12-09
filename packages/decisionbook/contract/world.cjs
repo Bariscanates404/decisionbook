@@ -27,7 +27,7 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   begun = 's1', guardedWay = null, research = null, comments = {}, origin = null } = {}) {
   const fs = kit.testing.memoryFs(files);
   // `begun`, the AI session whose start row the home holds from the world's first instant (its SessionStart came before the test); null: none
-  if (begun && home) home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256(begun).slice(0, 16)}.json`), `${JSON.stringify({ head, dirty: [], at: '2026-11-02T06:00:00.000Z' })}\n`);
+  if (begun && home) home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256(begun).slice(0, 16)}.json`), `${JSON.stringify({ v: 1, head, dirty: [], at: '2026-11-02T06:00:00.000Z' })}\n`);
   let tick = 0; // each record a millisecond later, so the order of records across files is real
   const clock = { ...kit.testing.fixedClock(), now: () => `2026-11-02T06:00:00.${String((tick += 1) % 1000).padStart(3, '0')}Z` };
   const tracer = kit.io.createTrace({ fs, clock });
@@ -46,7 +46,8 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   // (a person's unless a test says no) with `above`, its ancestors' command words (null: the walk could not be done).
   // `heard`, the person's journaled prompts the root hands from handoff ({ id, at, text }); null: none handed; `absent`, why an answer
   // is null as the root says it (off by choice when `journalOff`, else not installed)
-  return { fs, home, typed: (word) => fs.readText(word), clock, proc: kit.io.proc, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
+  // `deadline`, a handler's own as the hook port hands it: no port runs here, so it never passes unless a test hands one that did
+  return { fs, home, typed: (word) => fs.readText(word), clock, deadline: { left: () => Infinity, past: () => false }, proc: kit.io.proc, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
     identity: async () => ({ name: PERSON, from: 'git' }), tracker: { read: async (address) => comments[address] ?? null }, terminal: person, above: [], heard: () => heard, guardedWay: () => guardedWay, research: () => research,
     actor(prompts) {
       const walk = () => this.above && { chain: [['-zsh'], ...this.above], leader: 0 }; // under a login shell that leads the terminal

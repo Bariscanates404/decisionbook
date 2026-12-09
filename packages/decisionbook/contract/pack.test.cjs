@@ -13,7 +13,7 @@ const { host: { draftsOf } } = require('@atlasbound/kit');
 const { bookWorld, readyOne, added, starting, writeConfig, textOf, lastN, readOf, sentBy, noForks, planRecords, readFor } = require('./world.cjs');
 
 const { handlers, verbs } = decisionbook;
-const PACK = { budget: 5938 }; // contracts/pack.json; the normal layout alone is 3,327 characters
+const PACK = { budget: 5938 }; // contracts/bounds.json `pack`; the normal layout alone is 3,327 characters
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'test/sched.test.js': 't\n' };
 const TASK = 'Add tenants and quotas to lib/sched/index.js, with tests';
 // the calls line says to plan every file, tests included (a plan otherwise names the source files only), and to send the plan with its

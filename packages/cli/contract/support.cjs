@@ -174,15 +174,23 @@ function makeWorld({ own = false, ...spec } = {}) {
   if (!shared.has(key)) shared.set(key, buildWorld(spec));
   return Object.assign(shared.get(key), { spec: key });
 }
-/** What a shared world's bin says of itself (`what`: who, installed), asked by `ask` with real calls, is one answer a run: under the runner
- * the first test file to ask keeps it in the runner's own folder and the others read it. A world a test changes, and a file run alone, ask. */
-function saidOnce(bin, what, ask) {
+/** What a world's bin says of itself (`what`: who, installed), asked by `ask` with real calls, is asked once a process; a shared world's once
+ * a run: under the runner the first test file to claim it asks and keeps it in the runner's own folder, and the others wait on that file
+ * and read it (an ask of their own would add real calls as the timing falls). A world a test changes, and a file run alone, ask. */
+const answers = new Map();
+const saidOnce = (bin, what, ask) => answers.get(`${what} ${bin}`) ?? answers.set(`${what} ${bin}`, sharedOnce(bin, what, ask)).get(`${what} ${bin}`);
+const AWAIT = "const fs = require('node:fs'); const [, file] = process.argv, done = () => fs.existsSync(file) || !fs.existsSync(`${file}.asking`);\n" // a waiting
+  + "if (!done()) fs.watch(require('node:path').dirname(file), () => done() && process.exit());"; // file's child: it ends once the answer or no claim is there
+function sharedOnce(bin, what, ask) {
   const spec = [...shared.values()].find((world) => world.bin === bin)?.spec;
   if (spec === undefined || !process.env[SPAWNS_VAR]) return ask();
   const file = path.join(path.dirname(process.env[SPAWNS_VAR]), `bin-${what}-${sha256(spec).slice(0, 16)}.json`);
-  if (!fs.existsSync(file)) {
-    fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(ask()));
-    fs.renameSync(`${file}.${process.pid}`, file);
+  for (const until = Date.now() + STUCK_MS; !fs.existsSync(file);) {
+    if (fs.mkdirSync(`${file}.asking`, { recursive: true })) { // this file's claim: an ask that fails frees it for a waiting file
+      try { fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(ask())); } catch (error) { fs.rmdirSync(`${file}.asking`); throw error; }
+      fs.renameSync(`${file}.${process.pid}`, file);
+    } else if (Date.now() < until) spawnSync(process.execPath, ['-e', AWAIT, file], { env: cleanEnv(), timeout: until - Date.now() });
+    else throw new Error(`the ${what} of ${bin}: the test file that claimed it wrote no answer in ${STUCK_MS} ms`);
   }
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
@@ -254,21 +262,17 @@ const STUCK_MS = 120000;
 
 // per bin, the verbs only a person runs there (each row's words, then the flags it needs) and the grave ones with the phrase each is
 // typed with, as that bin's own `debug who` lists them
-const personRows = new Map();
-function whoOf(bin) {
-  if (!personRows.has(bin)) personRows.set(bin, saidOnce(bin, 'who', () => {
-    countSpawn();
-    // debug who lists the verbs of the modules on where it runs: a repository set up with every installed one, as these worlds test them
-    const repo = makeRepo();
-    countSpawn();
-    spawnSync(process.execPath, [bin, ...chosenArgs(bin, ['setup'], false), '--target', repo], { env: cleanEnv(), encoding: 'utf8' });
-    const res = spawnSync(process.execPath, [bin, 'debug', 'who', '--json', '--target', repo], { env: cleanEnv(), encoding: 'utf8' });
-    // a file that is no bin (node-floor runs one module of it) answers nothing, so it has no verb only a person runs
-    const { personOnly = [], grave = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
-    return { rows: personOnly.map((row) => row.split(' ')), grave };
-  }));
-  return personRows.get(bin);
-}
+const whoOf = (bin) => saidOnce(bin, 'who', () => {
+  countSpawn();
+  // debug who lists the verbs of the modules on where it runs: a repository set up with every installed one, as these worlds test them
+  const repo = makeRepo();
+  countSpawn();
+  spawnSync(process.execPath, [bin, ...chosenArgs(bin, ['setup'], false), '--target', repo], { env: cleanEnv(), encoding: 'utf8' });
+  const res = spawnSync(process.execPath, [bin, 'debug', 'who', '--json', '--target', repo], { env: cleanEnv(), encoding: 'utf8' });
+  // a file that is no bin (node-floor runs one module of it) answers nothing, so it has no verb only a person runs
+  const { personOnly = [], grave = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
+  return { rows: personOnly.map((row) => row.split(' ')), grave };
+});
 function personsVerb(bin, args) {
   const fits = (row) => row.every((word, i) => (word.startsWith('--') ? args.includes(word) : args[i] === word));
   return whoOf(bin).rows.some(fits);
@@ -301,16 +305,12 @@ const hostEnv = (env, routed) => (routed ? { ...env, NODE_OPTIONS: '', HOST_CHIL
 // itself lists them (once per bin, like whoOf): a plain setup may leave a module off. What a plain setup wires is its own claim
 // (modules.test.cjs), sent with `plain: true` as a person types it.
 const CHOOSING = /^--(only|without|with)(=|$)/;
-const installedRows = new Map();
-function installedOf(bin) {
-  if (!installedRows.has(bin)) installedRows.set(bin, saidOnce(bin, 'installed', () => {
-    countSpawn();
-    const res = spawnSync(process.execPath, [bin, 'modules', '--json', '--target', makeRepo()], { env: cleanEnv(), encoding: 'utf8' });
-    const { modules = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
-    return modules.filter((m) => m.state !== 'not-installed').map((m) => m.name);
-  }));
-  return installedRows.get(bin);
-}
+const installedOf = (bin) => saidOnce(bin, 'installed', () => {
+  countSpawn();
+  const res = spawnSync(process.execPath, [bin, 'modules', '--json', '--target', makeRepo()], { env: cleanEnv(), encoding: 'utf8' });
+  const { modules = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
+  return modules.filter((m) => m.state !== 'not-installed').map((m) => m.name);
+});
 function chosenArgs(bin, args, plain) {
   if (plain || args[0] !== 'setup' || args.some((word) => CHOOSING.test(word))) return args;
   const there = installedOf(bin);

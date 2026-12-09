@@ -27,7 +27,8 @@ const anyOverlap = (as, bs) => as.some((a) => bs.some((b) => globsOverlap(a, b))
 const filesMeet = (as, bs) => !as.length || !bs.length || anyOverlap(as, bs);
 const keyMeets = (key, as, bs) => key.includes('.') || filesMeet(as, bs);
 
-const tooBroad = (glob) => isWild(glob) && stemOf(glob).split('/').filter(Boolean).length < 2; // fewer than two literal segments before its first wildcard
+// fewer than two literal segments before its first wildcard
+const tooBroad = (glob) => isWild(glob) && stemOf(glob).split('/').filter(Boolean).length < 2;
 const isGlob = (path) => isWild(path) || path.endsWith('/');
 
 const bareWord = (word) => String(word).trim().replace(/^(\.\/)+/, ''); // `./src` names `src`

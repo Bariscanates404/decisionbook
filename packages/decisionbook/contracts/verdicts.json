@@ -1,0 +1,16 @@
+{
+  "$comment": "The verb of every code that answers a write (the pre-edit gate, the shell gate, a promise a test file breaks) or a turn's end (Stop): each code written once, under its verb. `rank`: the verbs, the gravest first; of several answers the gravest stands. `person`: only the person may allow it: it asks, and where the host asks no one it denies, since an ask no one sees would pass unasked.",
+  "rank": ["deny", "ask", "allow"],
+  "write": {
+    "deny": ["plan-none", "plan-draft-here", "plan-lost", "plan-other-task", "plan-unmerged", "plan-conflict", "plan-yes-taken",
+      "ready-contract-term-unnamed", "plan-contract-unread", "plan-not-critical", "plan-outgrown", "shell-host-env"],
+    "person": ["policy-unreadable", "policy-narrowed", "guarded-person", "plan-not-here", "plan-outside", "promise-unkept", "plan-out-of-scope",
+      "shell-unplaced"],
+    "ask": ["whose-unproven"],
+    "allow": ["gate-off", "gate-not-protected", "gate-not-write-tool", "gate-in-scope", "shell-no-write", "shell-allowed"]
+  },
+  "stop": {
+    "deny": ["stop-unrecorded", "stop-unrelayed", "stop-unclosed"],
+    "allow": ["stop-clean", "stop-repeat", "gate-off", "policy-unreadable"]
+  }
+}

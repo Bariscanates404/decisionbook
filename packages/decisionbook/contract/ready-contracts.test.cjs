@@ -71,7 +71,7 @@ test('a write that first plans a file under a pin reads it and shows its frame, 
     terms: [{ id: 'tm-minor-units', kind: 'value', says: TERMS.minor.says, text: TERMS.minor.text }] }]);
   assert.deepEqual(readyRecords(io, id).map((record) => record.relied), [[{ pin: PIN, key, commit: commitOf(1), revision: first.revision }]]);
   const [{ at, terms, ...receipt }] = receipts(io); // per relied term: the revisions where it stands as now, first read here when
-  assert.deepEqual([typeof at, terms['tm-minor-units'].revisions, terms['tm-minor-units'].since < at, receipt], ['string', [first.revision], true, { t: 'relied', revision: first.revision, plan: id, pin: PIN, key, ok: true, code: 'contract-verified', why: null, via: 'git', session: null }]);
+  assert.deepEqual([typeof at, terms['tm-minor-units'].revisions, terms['tm-minor-units'].since < at, receipt], ['string', [first.revision], true, { v: 1, t: 'relied', revision: first.revision, plan: id, pin: PIN, key, ok: true, code: 'contract-verified', why: null, via: 'git', session: null }]);
   assert.deepEqual(stepRows(io, 'ready.contracts').map((r) => [r.n, r.codes]), Array(2).fill([{ pins: 1, verified: 1 }, { 'contract-verified': 1 }]));
   const lines = [`contract ${PIN}: this repository/pricing ct-price @111111111111 read`, `atlasbound decisionbook contract show --plan ${id}`];
   const start = textOf(await handlers.session(starting('s2', 'clear'), io)).split('\n');
@@ -140,7 +140,7 @@ test('[I-36] a READY plan whose pin moved (even to one a draft\'s write read) or
   assert.deepEqual(await gateOn(io), ['allow', 'gate-in-scope']);
   io.fs.writeAtomic(pinFile(PIN), JSON.stringify(moved)); // its owner accepted the new version
   const denied = await handlers.preEdit(editEvent(FILE), io);
-  assert.deepEqual([...ruling(denied), denied.plan, /plan-contract-unread: apps\/booking\/price\.js: .* \(booking\.ct-price\)$/.test(denied.reason)], ['deny', 'plan-contract-unread', id, true], denied.reason);
+  assert.deepEqual([...ruling(denied), denied.plan, /plan-contract-unread: apps\/booking\/price\.js: .* \(booking\.ct-price; the pins that apply are not the ones its READY read: booking\.ct-price\)$/.test(denied.reason)], ['deny', 'plan-contract-unread', id, true], denied.reason);
   const start = textOf(await handlers.session(starting('s2'), io));
   assert.deepEqual([start.startsWith(`Plan ${id} READY, held: a pinned contract is not read here, on `), start.includes(`contract ${PIN}: this repository/pricing ct-price @222222222222 NOT READ\natlasbound decisionbook contract show --plan ${id}`)], [true, true], start);
   assert.match((await verbs.inbox(io, {})).text, /READY, held: a pinned contract is not read here, not closed/);
@@ -153,9 +153,23 @@ test('[I-36] a READY plan whose pin moved (even to one a draft\'s write read) or
     [true, commitOf(2), [commitOf(1), commitOf(2)], ['allow', 'gate-in-scope']]);
   assert.deepEqual(receipts(io).map((r) => [r.plan, r.key, r.ok, Boolean(r.gone)]), [[id, treaty.pinKey(moved), true, false], [id, treaty.pinKey(pin), true, true]], 'the reading that made READY leaves the plan its receipts only; the other key stays as history (gone)');
   io.fs.writeAtomic(pinFile('booking.ct-price-writer'), JSON.stringify({ ...moved, consumer: { module: 'booking', paths: [FILE] }, terms: ['tm-writer'] }));
-  assert.match((await handlers.preEdit(editEvent(FILE), io)).reason, /plan-contract-unread: .* \(booking\.ct-price-writer\)$/, 'only the pin not read is named');
-  assert.deepEqual([(await verbs.ready(io, { rest: [id] })).out.unmet.map((u) => [u.code, u.unnamed]), (await handlers.preEdit(editEvent(FILE), io)).reason.endsWith('(booking.ct-price-writer#tm-writer)'), await gateOn(io), (await added(io, id, { t: 'assumption', text: 'tm-writer: one writer sets the price', why: 'the contract ct-price' })).out.state.relied.map((one) => one.pin), await gateOn(io)],
-    [[['ready-contract-term-unnamed', ['booking.ct-price-writer#tm-writer']]], true, ['deny', 'ready-contract-term-unnamed'], ['booking.ct-price-writer', PIN], ['allow', 'gate-in-scope']], 'read, its term named by no record holds the plan; the write that names it makes it READY on both pins');
+  assert.match((await handlers.preEdit(editEvent(FILE), io)).reason, /plan-contract-unread: .* \(booking\.ct-price-writer; the pins that apply are not the ones its READY read: booking\.ct-price-writer\)$/,
+    'only the pin not read is named, and as one its READY did not read');
+  await verbs.ready(io, { rest: [id] }); // it reads the new pin: a term of it no record names, and pins its READY did not read
+  const both = await handlers.preEdit(editEvent(FILE), io);
+  const heldTwice = 'held: a contract term is not named in it; held: a pinned contract is not read here';
+  assert.deepEqual([both.code, Object.keys(stepRows(io, 'decisionbook.gate').at(-1).codes),
+    textOf(await handlers.session(starting('s3'), io)).startsWith(`Plan ${id} READY, ${heldTwice}, on `),
+    (await verbs.inbox(io, {})).text.includes(`READY, ${heldTwice}, not closed`)],
+  ['ready-contract-term-unnamed', ['ready-contract-term-unnamed', 'plan-contract-unread'], true, true],
+  'two causes hold it: the trace, the session start and the inbox name both, as the denial does');
+  const shell = await handlers.preShell({ ...editEvent(FILE), tool_name: 'Bash', tool_input: { command: `echo x > ${FILE}` }, cwd: ROOT }, io);
+  assert.deepEqual([shell.verdict, Object.keys(stepRows(io, 'decisionbook.shell').at(-1).codes)], ['deny', ['ready-contract-term-unnamed',
+    'plan-contract-unread']], 'and the shell gate\'s trace row names both, as the Edit gate\'s');
+  assert.deepEqual([(await verbs.ready(io, { rest: [id] })).out.unmet.map((u) => [u.code, u.unnamed]), (await handlers.preEdit(editEvent(FILE), io)).reason.split(' ; ').map((cause) => cause.slice(cause.lastIndexOf('('))), await gateOn(io), (await added(io, id, { t: 'assumption', text: 'tm-writer: one writer sets the price', why: 'the contract ct-price' })).out.state.relied.map((one) => one.pin), await gateOn(io)],
+    [[['ready-contract-term-unnamed', ['booking.ct-price-writer#tm-writer']]], ['(booking.ct-price-writer#tm-writer)', '(the pins that apply are not the ones its READY read: booking.ct-price-writer)'],
+      ['deny', 'ready-contract-term-unnamed'], ['booking.ct-price-writer', PIN], ['allow', 'gate-in-scope']],
+    'read, its term named by no record holds the plan, and the denial names the other cause too; the write that names it makes it READY on both pins');
   io.fs.writeAtomic(pinFile('admin.ct-price'), JSON.stringify({ ...pin, consumer: { module: 'admin', paths: ['apps/admin/**'] } }));
   assert.deepEqual(await gateOn(io), ['allow', 'gate-in-scope'], 'a pin of another module holds nothing');
 });

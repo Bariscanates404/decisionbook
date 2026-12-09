@@ -75,7 +75,7 @@ test('[I-8] a later session plans a file the open READY plan does not cover: the
   const io = bookWorld({ begun: null });
   writeConfig(io, { protect: ['src/**'] });
   await smallFix(io, ['src/util.js'], 'Fix util');
-  const later = { head: 'h0', dirty: [], at: '2026-11-03T06:00:00.000Z' }; // a session that began the next day, after that plan's READY
+  const later = { v: 1, head: 'h0', dirty: [], at: '2026-11-03T06:00:00.000Z' }; // a session that began the next day, after that plan's READY
   io.home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256('s2').slice(0, 16)}.json`), `${JSON.stringify(later)}\n`);
   io.session = 's2';
   const create = (plans) => verbs.create(io, { rest: [JSON.stringify({ title: 'Math mul', why: 'mul is missing', kind: 'feature', level: 'micro',

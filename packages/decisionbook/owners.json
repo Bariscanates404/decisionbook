@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 6243,
-    "debug": 65,
-    "tests": 9423
+    "pipeline": 7181,
+    "debug": 68,
+    "tests": 9937
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -13,7 +13,11 @@
     "run/verbs.cjs": "the verb and handler table: every verb and hook handler is one traced step decisionbook.<verb>; the table has no step of its own",
     "steps/write.cjs": "inside the traced steps decisionbook.create and decisionbook.add (run/verbs)",
     "steps/open.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write and steps/batch); a refusal is the row's error code, going on and an aside are codes of the add's row",
-    "steps/batch.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write); n counts the records, the links and the unmet rows, a refusal is the row's error code",
+    "steps/batch.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write); a refusal is the row's error code",
+    "steps/held.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write and steps/batch): what one write holds and reads, no row of its own",
+    "steps/held.helpers.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/held)",
+    "steps/written.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch); n counts the records, the links and the unmet rows; the research.pointer rows are written here",
+    "steps/heard.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch), decisionbook.shell and decisionbook.stop: the session's rows a judgement of the person's words rests on",
     "steps/ready.cjs": "inside decisionbook.ready, and decisionbook.create and decisionbook.add through steps/batch (run/verbs); n counts the unmet rows and the standards",
     "steps/close.cjs": "inside the traced step decisionbook.close (run/verbs); n counts the commits read and the plan's own",
     "steps/closing.cjs": "inside the traced steps that read a close no commit holds: decisionbook.close, decisionbook.gate, decisionbook.stop, decisionbook.prompt, decisionbook.inbox (run/verbs); a held turn is the stop row's code",
@@ -29,6 +33,7 @@
     "steps/stop.cjs": "inside decisionbook.start and decisionbook.stop (run/verbs); n says whether a start was kept and the files changed",
     "steps/host.cjs": "inside the traced handlers that read a host event (decisionbook.gate, decisionbook.trust, decisionbook.recall, decisionbook.shell)",
     "steps/here.cjs": "the person's home rows, inside the traced steps that keep or read them (decisionbook.add, decisionbook.gate, decisionbook.trust, decisionbook.start, decisionbook.stop, decisionbook.recall)",
+    "steps/here.helpers.cjs": "the person's home rows as read, inside the traced steps that keep or read them through steps/here",
     "steps/standards.cjs": "inside decisionbook.ready (run/verbs), whose n says standards, standardsDecided or standardsUnread",
     "steps/promise.cjs": "inside the traced handlers decisionbook.gate and decisionbook.recall (run/verbs), whose n counts the promises, the broken imports and an ask already given",
     "steps/surface.cjs": "inside the traced handlers decisionbook.gate and decisionbook.recall (run/verbs), through steps/promise",
@@ -39,7 +44,11 @@
     "steps/source.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch): what the product read at a record's source decides the record's refusal code",
     "steps/pr.cjs": "inside the traced step decisionbook.pr (run/verbs); n counts the plans described",
     "steps/contract.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the pins read and the ones verified, the codes say how each reading ended",
+    "steps/contract.helpers.cjs": "inside the traced step decisionbook.contract (run/verbs): the reader and the pins read for show and check",
+    "steps/shell.helpers.cjs": "inside the traced step decisionbook.shell (steps/shell): the verdict of a write it cannot place",
     "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/verbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
-    "steps/owner.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term"
+    "steps/owner.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
+    "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/verbs): steps/owner's reads of the key and the trust anchor",
+    "steps/attributes.cjs": "inside the traced step decisionbook.contract (run/verbs): the .gitattributes line kept before steps/owner writes a treaty file"
   }
 }

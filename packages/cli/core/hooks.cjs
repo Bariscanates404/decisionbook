@@ -5,11 +5,10 @@
 // PURE: the hook logic: which handlers an event reaches, the one row that wakes the port, the merged verdict, a lost verdict, the reply in
 // the host's protocol.
 const { text: { secrets: { scrub }, shell: { writtenBy }, lines: { filled } }, host: { SHELL_TOOLS, WRITE_TOOLS }, paths: { hostPath } } = require('@atlasbound/kit');
-const { EVENTS, PORT_GATE } = require('../contracts/shapes.cjs');
+const { EVENTS, PORT_GATE, VERDICTS } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS } = require('../contracts/codes.cjs');
 
 const PLAIN = /^[A-Za-z0-9_|]+$/;
-const RANK = ['deny', 'ask', 'allow'];
 
 function fires(matcher, value) {
   if (!matcher) return true;
@@ -45,7 +44,7 @@ const reached = (manifests, event, payload) => {
 const wakes = (manifests, event, payload) => reached([{ name: 'port', hooks: portRows(manifests) }], event, payload).length > 0;
 
 function merge(decisions) {
-  const verdict = RANK.find((v) => decisions.some((d) => d.verdict === v)) || null;
+  const verdict = VERDICTS.find((v) => decisions.some((d) => d.verdict === v)) || null;
   const reasons = decisions.filter((d) => d.verdict === verdict && d.reason)
     .map((d) => ({ key: d.key, text: d.reason, short: d.short, reason: true, pkg: d.pkg }));
   return { verdict,

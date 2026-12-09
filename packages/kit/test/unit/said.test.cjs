@@ -82,7 +82,7 @@ test('whose a sentence is only what the format says: a chat line and its block, 
   for (const [message, words] of not) assert.equal(whose(words, message, 'Emma'), false, message);
   assert.equal(whose('keep the limit', 'BA: keep the limit', 'Emma (BA)'), true, 'a role as the speaker is the one whose role it is');
   assert.equal(whose('keep the limit', 'the PM: keep the limit', 'the PM'), true, 'a role written as a name');
-  assert.equal(whose('keep the limit', 'Emma Stone: keep the limit', 'Emma'), false, 'a fuller name than the one given is not proven theirs');
+  assert.equal(whose('keep the limit', 'Emma Brook: keep the limit', 'Emma'), false, 'a fuller name than the one given is not proven theirs');
 });
 
 test('words are about a decision when they hold it or share enough of its content words; common words count for nothing', () => {

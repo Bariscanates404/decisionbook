@@ -6,9 +6,9 @@
 // ready call follows a write; `ready` answers the state alone; `close`, what shipped.
 const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { state: shown } } = require('../../contracts/codes.cjs');
-const { DIR } = require('../../contracts/shapes.cjs');
-const { mentions } = require('../../base/text.cjs');
-const { shippedCounts, planContractLine, levelLine, rivalText, whoseOf } = require('./records.cjs');
+const { planFile } = require('../../contracts/shapes.cjs');
+const { mentions } = require('../../base/words.cjs');
+const { shippedCounts, planPromiseLine, levelLine, lineAs, whoseOf } = require('./records.cjs');
 const { readyLines } = require('./ready.cjs');
 
 const RISEN = ['level-raised', 'level-micro-rejected'];
@@ -21,7 +21,7 @@ function hasRisen({ file, state }) {
 }
 
 function recordedLine(o) {
-  const what = o.records > 1 ? `${o.records} records recorded (${o.t})` : `${o.t} recorded`;
+  const what = o.records > 1 ? filled(WORDS.recordedMany, { n: o.records, kinds: o.t }) : filled(WORDS.recordedOne, { kind: o.t });
   return `${o.id}: ${what}`;
 }
 
@@ -31,29 +31,30 @@ function linkedLines(o) {
   return o.linked.length ? [...issues, ...o.linked.map((l) => `built-on ${l.id}: ${l.why}`), WORDS.linked] : issues;
 }
 
-function reusedLine(d) {
-  const scope = d.scope ? ` [${d.scope}]` : '';
-  return d.conflict ? `  ${d.ref} ${rivalText(d.conflict)}` : `  ${d.ref}${scope} = ${d.value}`;
-}
+/** A decision that already stands on a written record's files (records lineAs). */
+const REUSED_DECISION = { head: (d) => d.ref, line: (d) => `${d.ref}${d.scope ? ` [${d.scope}]` : ''} = ${d.value}` };
 /** The decisions that already stand on the files a written record names. */
-const reuseLines = (o) => (o.existing.length ? [WORDS.reuse, ...o.existing.map(reusedLine)] : []);
+const reuseLines = (o) => (o.existing.length ? [WORDS.reuse, ...o.existing.map((d) => `  ${lineAs(d, REUSED_DECISION)}`)] : []);
 
 /** Each decision recorded as a human's, with whose it is, the words stored and what it replaces or keeps: the AI sees in the same turn
  * whose words stand behind it. */
 const theirsLines = (o) => (o.theirs || []).map(({ key, said, replaces = [], keeps = [], stated, ...whose }) => filled(
-  WORDS.recordedTheirs, { whose: whoseOf(whose), key: shown.key(key), said: shown.said(said), replaces: replaces.length ? `, replaces ${shown.replaces(replaces.join(', '))}` : '',
-  keeps: keeps.length ? `, keeps ${shown.keeps(keeps.join(', '))}` : '', stated: stated ? `; ${WORDS.recordedStated}` : '' }));
+  WORDS.recordedTheirs, { whose: whoseOf(whose), key: shown.key(key), said: shown.said(said),
+    replaces: replaces.length ? filled(WORDS.replacesRefs, { refs: shown.replaces(replaces.join(', ')) }) : '',
+    keeps: keeps.length ? filled(WORDS.keepsRefs, { refs: shown.keeps(keeps.join(', ')) }) : '',
+    stated: stated ? `; ${WORDS.recordedStated}` : '' }));
 
-/** The reply of `new`, `add` and `ready`; a contract the write took on comes before what it recorded. */
+/** The reply of `new`, `add` and `ready`; a promise the write took on comes before what it recorded. */
 function writtenText(o) {
   if (o.code === 'plan-close-done') return closedText(o); // `ready` on a closed plan
   const state = o.state || o; // `ready` answers the state alone
   const risen = hasRisen({ file: o.file, state }) ? [levelLine(state.level)] : [];
-  const contracts = (o.contracts || []).map(planContractLine);
-  const started = o.file ? [`${o.id} started: ${o.file}`] : [];
-  const pointers = (o.pointers || []).length ? [filled(WORDS.pointerKept, { tools: shown.pointers([...new Set(o.pointers)].join(', ')) })] : [];
+  const promises = (o.promises || []).map(planPromiseLine);
+  const started = o.file ? [filled(WORDS.planStarted, { id: o.id, file: o.file })] : [];
+  const pointers = (o.pointers || []).length
+    ? [filled(WORDS.pointerKept, { tools: shown.pointers([...new Set(o.pointers)].join(', ')) })] : [];
   const recorded = o.records ? [recordedLine(o), ...pointers, ...theirsLines(o), ...linkedLines(o), ...reuseLines(o)] : [];
-  return [...risen, ...contracts, ...started, ...recorded, ...readyLines(state)].join('\n');
+  return [...risen, ...promises, ...started, ...recorded, ...readyLines(state)].join('\n');
 }
 
 // a word of a printed shell command: as it is where a shell reads it plainly, else in single quotes
@@ -66,7 +67,7 @@ function commitSubject({ title, issues, subject = shown.title(title) }) { // the
 }
 
 /** The one commit a close leaves to make: the plan record alone, the work being committed. */
-const recordCommit = (id) => filled(WORDS.closeCommit, { id, file: `${DIR}/${id}.jsonl` });
+const recordCommit = (id) => filled(WORDS.closeCommit, { id, file: planFile(id) });
 /** The commit of the plan's work not committed yet (`rides`), made before its close. */
 function workCommit(o) {
   const [subject, ...files] = [commitSubject(o), ...o.rides].map(shellWord);
@@ -78,7 +79,8 @@ function closedText(o) {
   if (['plan-close-empty', 'plan-close-done'].includes(o.code)) return `${o.id}: ${shortOf(o.code)}`;
   const unplanned = o.unplanned ? `; ${filled(WORDS.closeUnplanned, { n: o.unplanned })}` : '';
   const other = counted(o.other, WORDS.otherUnit);
-  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit: recordCommit(o.id) }), ...o.open].join('\n');
+  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit: recordCommit(o.id) }), ...o.open]
+    .join('\n');
 }
 
 module.exports = { writtenText, closedText, recordCommit, workCommit };

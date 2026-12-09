@@ -5,7 +5,7 @@
 // THE verb and handler table: every verb and handler is one traced step (kit's traced); a verb's row names its step, the function that
 // does it, and the text of its answer (core/text).
 const { traced, paths: { resolveFrom } } = require('@atlasbound/kit');
-const { isCode, WORDS } = require('../contracts/codes.cjs');
+const { isCode, WORDS, STEP } = require('../contracts/codes.cjs');
 const { create, addRecords } = require('../steps/write.cjs');
 const { ready } = require('../steps/ready.cjs');
 const { close } = require('../steps/close.cjs');
@@ -25,7 +25,7 @@ const contractSaid = require('../core/text/contract.cjs');
 const { bookConfig, readWeb } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
-const { CONFIG, DIR } = require('../contracts/shapes.cjs');
+const { CONFIG, planFile } = require('../contracts/shapes.cjs');
 const { writtenText, closedText } = require('../core/text/state.cjs');
 const { showText, nodeText, foundText } = require('../core/text/show.cjs');
 const { relatedText } = require('../core/text/recall.cjs');
@@ -34,10 +34,12 @@ const { whyText } = require('../core/text/why.cjs');
 const { prText } = require('../core/text/pr.cjs');
 const { protectLine, protectText } = require('../core/text/protect.cjs');
 
-const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, readWeb(io)), []) }, code: 'plan-shown' });
+const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, readWeb(io)), []) },
+  code: 'plan-shown' });
 const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) }, code: 'protect-shown' });
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
+const CONTRACT = 'decisionbook.contract'; // the one step of every contract verb
 // verb: [its step, what does it, the text of its answer, the exit code an answer leaves when it is not 0]
 const VERBS = {
   plan: ['decisionbook.plan', planHelp, (o) => [o.says, ...o.open].join('\n')],
@@ -55,15 +57,15 @@ const VERBS = {
   pr: ['decisionbook.pr', pr, prText],
   protect: ['decisionbook.protect', protect, protectText],
   notice: ['decisionbook.notice', notice, (o) => o.line],
-  contractList: ['decisionbook.contract', contract.contractList, contractSaid.listText],
-  contractShow: ['decisionbook.contract', contract.contractShow, contractSaid.readingsText],
-  contractCheck: ['decisionbook.contract', contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
-  contractDiff: ['decisionbook.contract', contract.contractDiff, contractSaid.diffText],
-  contractOffline: ['decisionbook.contract', contract.contractOffline, contractSaid.offlineText],
-  contractKey: ['decisionbook.contract', owner.contractKey, contractSaid.keyText],
-  contractTrust: ['decisionbook.contract', owner.contractTrust, contractSaid.trustText],
-  contractPublish: ['decisionbook.contract', owner.contractPublish, contractSaid.publishedText],
-  contractAccept: ['decisionbook.contract', owner.contractAccept, contractSaid.acceptedText],
+  contractList: [CONTRACT, contract.contractList, contractSaid.listText],
+  contractShow: [CONTRACT, contract.contractShow, contractSaid.readingsText],
+  contractCheck: [CONTRACT, contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
+  contractDiff: [CONTRACT, contract.contractDiff, contractSaid.diffText],
+  contractOffline: [CONTRACT, contract.contractOffline, contractSaid.offlineText],
+  contractKey: [CONTRACT, owner.contractKey, contractSaid.keyText],
+  contractTrust: [CONTRACT, owner.contractTrust, contractSaid.trustText],
+  contractPublish: [CONTRACT, owner.contractPublish, contractSaid.publishedText],
+  contractAccept: [CONTRACT, owner.contractAccept, contractSaid.acceptedText],
 };
 // handler: [its step, what does it]
 const HANDLERS = {
@@ -76,8 +78,10 @@ const HANDLERS = {
   start: ['decisionbook.start', stop.keepStart],
   stop: ['decisionbook.stop', stop.stopCheck],
 };
-const STEPS = [...new Set([...Object.values(VERBS), ...Object.values(HANDLERS)].map(([step]) => step))].concat('decisionbook.debug', 'plan.phase', 'plan.flow', 'research.read', 'research.pointer', 'ready.research', 'ready.contracts');
-const vocabulary = Object.freeze({ steps: STEPS, isCode }); // what a trace of this package accepts; the composition root binds it
+// what a trace of this package accepts, every step once: the table's rows and the steps that record themselves (STEP); the composition
+// root binds it
+const STEPS = [...new Set([...[...Object.values(VERBS), ...Object.values(HANDLERS)].map(([step]) => step), ...Object.values(STEP)])];
+const vocabulary = Object.freeze({ steps: STEPS, isCode });
 
 // a row names the file it judged and the plan it read or wrote (repo-relative path and id, never a command or a record's text)
 const tracedStep = ({ io, step, fn, ref = null }) => (input) => traced(io, step, async (given, at) => {
@@ -99,9 +103,9 @@ const UNGUARDED = ['gate-off', 'gate-not-protected', 'gate-not-write-tool'];
 
 async function gateRead(io, { file, tool = 'Edit', session = null, mode }) {
   const event = { tool_name: tool, tool_input: { file_path: resolveFrom(io.root, file) }, permission_mode: mode, session_id: session };
-  const { out: said } = await tracedStep({ io, step: 'decisionbook.debug', fn: (given, at) => gate.preEdit(given, at, { dry: true }) })(event);
+  const { out: said } = await tracedStep({ io, step: STEP.debug, fn: (given, at) => gate.preEdit(given, at, { dry: true }) })(event);
   const guarded = !UNGUARDED.includes(said.code);
-  return { read: `${CONFIG}, ${DIR}/*.jsonl`, verdict: said.verdict, code: said.code, reason: said.reason || null, guarded };
+  return { read: `${CONFIG}, ${planFile('*')}`, verdict: said.verdict, code: said.code, reason: said.reason || null, guarded };
 }
 
 module.exports = { vocabulary, verbs, handlers, tracedStep, gateRead };

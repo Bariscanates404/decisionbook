@@ -3,12 +3,13 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // The two verbs that write records, `new` and `add`: each reads its words, refuses what must never reach the store, and
-// hands its batch to the one write (steps/batch).
+// hands its write (steps/held) to the one write of a batch (steps/batch).
 const { errors: { fail }, host: { draftsOf }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { SCHEMA, bound, argOf, refuseSecrets, isPlanLink, plannedPath } = require('../contracts/shapes.cjs');
+const { SCHEMA, bound, argOf, refuseSecrets, isPlanLink, plannedPath, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { planIdOf } = require('../core/id.cjs');
 const { writeBatch } = require('./batch.cjs');
+const { writeNew, writeTo, hold } = require('./held.cjs');
 const { newBesideOpen } = require('./open.cjs');
 const store = require('./store.cjs');
 
@@ -18,19 +19,20 @@ const store = require('./store.cjs');
 async function create({ rest }, io) {
   const { records = [], ...asked } = argOf(rest[0], filled(WORDS.usage.new, { drafts: draftsOf(io.session) }));
   const values = [].concat(records);
-  refuseSecrets([asked, ...values], (i) => (i ? `record ${i} of ${values.length}` : WORDS.thePlan));
+  refuseSecrets([asked, ...values], (i) => (i ? filled(WORDS.recordOf, { n: i, count: values.length }) : WORDS.thePlan));
   const branch = await io.git.branch();
   await newBesideOpen(io, branch, values.filter(isPlanLink).map(plannedPath), values);
   const head = await io.git.head();
   for (;;) { // ends: each turn another process took an id, and `taken` then hands a later one
     const id = planIdOf(String(asked.title || ''), io.clock.now(), store.taken(io));
     const plan = { ...asked, schema: SCHEMA, t: 'plan', id, branch, head };
-    const bad = [...bound.problems('plan', plan), ...(typeof plan.title === 'string' && !/[\p{L}\p{N}]/u.test(plan.title) ? [WORDS.titleEmpty] : [])];
+    const untitled = typeof plan.title === 'string' && !/[\p{L}\p{N}]/u.test(plan.title);
+    const bad = [...bound.problems('plan', plan), ...(untitled ? [WORDS.titleEmpty] : [])];
     const refusedHead = bad.length ? [{ place: WORDS.thePlan, problems: [['record-invalid', bad.join(', ')]] }] : [];
-    const batch = { id, lines: [], fresh: true };
-    store.hold(io, batch, plan);
-    const written = await writeBatch(io, batch, values, refusedHead);
-    if (written) return { out: { ...written.out, code: 'plan-created', file: store.pathOf(id) }, code: 'plan-created', n: written.n };
+    const write = writeNew(id);
+    hold(io, write, plan);
+    const written = await writeBatch(io, write, values, refusedHead);
+    if (written) return { out: { ...written.out, code: 'plan-created', file: planFile(id) }, code: 'plan-created', n: written.n };
   }
 }
 
@@ -40,9 +42,8 @@ async function addRecords({ rest }, io) {
   const usage = filled(WORDS.usage.add, { drafts: draftsOf(io.session) });
   const values = id ? [].concat(argOf(json, usage)) : [];
   if (!values.length) throw fail('plan-args', usage);
-  refuseSecrets(values, (i) => `record ${i + 1} of ${values.length}`);
-  store.readPlan(io, id);
-  return writeBatch(io, { id, lines: [] }, values, []);
+  refuseSecrets(values, (i) => filled(WORDS.recordOf, { n: i + 1, count: values.length }));
+  return writeBatch(io, writeTo(io, id), values, []);
 }
 
 module.exports = { create, addRecords };

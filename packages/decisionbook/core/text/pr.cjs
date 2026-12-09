@@ -6,13 +6,18 @@
 // checks, commits), each value on its line through kit's clip; never a prompt or a chat.
 const { text: { lines: { filled, shortSha } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { pr: shown }, branchWord } = require('../../contracts/codes.cjs');
-const { isReplaced } = require('../../base/text.cjs');
-const { whoseOf, hasWords, rivalText } = require('./records.cjs');
+const { isReplaced } = require('../../contracts/line.cjs');
+const { whoseOf, hasWords, lineAs } = require('./records.cjs');
 
-const whose = (d) => (hasWords(d) ? ` (${whoseOf(d)}: "${shown.said(d.said)}")` : ` (by ${whoseOf(d)})`);
-const decisionMd = (d) => (d.conflict ? [`- **${shown.key(d.key)}** ${rivalText(d.conflict)}`] : [`- **${shown.key(d.key)}**: ${shown.value(d.value)}${
-  whose(d)}${isReplaced(d) ? filled(WORDS.prReplaced, { ref: shown.supersededBy(d.supersededBy) }) : ''}`,
-...(d.proposedThen ? [`  - ${filled(WORDS.proposedThen, { proposal: shown.proposedThen(d.proposedThen) })}`] : [])]);
+const whose = (d) => (hasWords(d) ? ` (${whoseOf(d)}: "${shown.said(d.said)}")` : filled(WORDS.prBy, { who: whoseOf(d) }));
+/** A decision in Markdown (records lineAs): its key in bold, the value, whose words, what replaced it. */
+const PR_DECISION = {
+  head: (d) => `**${shown.key(d.key)}**`,
+  line: (d) => `**${shown.key(d.key)}**: ${shown.value(d.value)}${whose(d)}${isReplaced(d)
+    ? filled(WORDS.prReplaced, { ref: shown.supersededBy(d.supersededBy) }) : ''}`,
+};
+const decisionMd = (d) => [`- ${lineAs(d, PR_DECISION)}`,
+  ...(d.proposedThen && !d.conflict ? [`  - ${filled(WORDS.proposedThen, { proposal: shown.proposedThen(d.proposedThen) })}`] : [])];
 const criterionMd = (c) => `- ${shown.id(c.id)}: ${shown.text(c.text)}${c.command ? ` (\`${shown.command(c.command)}\`)` : ''}`;
 function commitsMd(commits) {
   if (commits === null) return [WORDS.prUnmeasured];

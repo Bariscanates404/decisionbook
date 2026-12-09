@@ -32,7 +32,8 @@ function candidatesOf(tracked) {
 // every word is a path (a shell hands an unquoted `src/*` as its files), a comma list too, read from the folder it was typed in as git does
 const typedIn = (io, word, at = resolveFrom(io.start || io.root, word)) => (at === resolveFrom(io.root, '.') ? '.'
   : repoRel(io.root, at) ?? word);
-const typedWords = (io, rest) => rest.flatMap((word) => word.split(',')).map((word) => word.trim()).filter(Boolean).map((word) => [word, typedIn(io, word)]);
+const typedWords = (io, rest) => rest.flatMap((word) => word.split(',')).map((word) => word.trim()).filter(Boolean)
+  .map((word) => [word, typedIn(io, word)]);
 // files of one folder each named alone: what a shell hands for an unquoted glob
 const shellExpanded = (words, tracked) => words.length > 1 && words.every(([, w]) => tracked.includes(w))
   && new Set(words.map(([, w]) => dirOf(w))).size === 1;
@@ -51,7 +52,8 @@ const GLOBS = { source: (candidates) => candidates.map((c) => c.glob), none: () 
 const protectAnswer = (flags, rest) => ['source', 'none'].find((name) => flags[name]) || (rest.length && 'chosen');
 const coveredAlready = (globs, config) => globs.map((glob) => [glob, config.protect.find((had) => had !== glob && globCovers(had, glob))])
   .filter(([, by]) => by); // a path a glob protected already holds is said, never added again
-const shownAnswer = (config, candidates) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer, current: config.protect.length ? config.protect : null, candidates });
+const shownAnswer = (config, candidates) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer,
+  current: config.protect.length ? config.protect : null, candidates });
 
 // taking protection away is the person's grave act (the verb's row says so, and the cli lets no one else through): `ask` shows what
 // goes and answers whether they typed the phrase that names the act (the cli's one question of it)
@@ -77,7 +79,8 @@ async function protect({ rest, flags, door = 'protect-command', ask = null }, io
   const by = await personSays(config.protect.filter((glob) => !guarded.includes(glob)), { ask, door });
   store.writeConfig(io, { ...config, protect: guarded, answer: { answer, door: by } }); // no time: two teammates write the same bytes
   const said = { held, quote: answer === 'chosen' && shellExpanded(words, tracked) };
-  return { out: { code: 'protect-answered', answer, current: guarded, candidates, ...said }, code: 'protect-answered', n: { protect: guarded.length } };
+  const out = { code: 'protect-answered', answer, current: guarded, candidates, ...said };
+  return { out, code: out.code, n: { protect: guarded.length } };
 }
 
 module.exports = { protect };

@@ -8,18 +8,25 @@ const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { inbox: shown }, branchWord } = require('../../contracts/codes.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
-const { rivalText, parkedText, putOffSaid } = require('./records.cjs');
+const { lineAs, parkedText, putOffSaid } = require('./records.cjs');
+const { heldTitles } = require('./gate.cjs');
+const { says: { inbox: { bytes: INBOX_BYTES } } } = require('../../contracts/bounds.json');
 
-const INBOX_BYTES = 3072;
+/** An open question (records lineAs): its words, what was proposed, who put it off. */
+const QUESTION_WAITING = {
+  head: (r) => `${shown.q(r.q)}:`,
+  line: (r) => `${shown.q(r.q)}: ${shown.text(r.text)}${
+    r.proposal ? filled(WORDS.inboxProposed, { proposal: shown.proposal(r.proposal) }) : ''}${putOffSaid(r.later)}`,
+};
 const WAITING = {
-  question: (r) => `${shown.q(r.q)}: ${r.conflict ? rivalText(r.conflict) : `${shown.text(r.text)}${r.proposal ? filled(WORDS.inboxProposed,
-    { proposal: shown.proposal(r.proposal) }) : ''}${putOffSaid(r.later)}`}`,
+  question: (r) => lineAs(r, QUESTION_WAITING),
   parked: parkedText,
   ready: (r) => filled((r.unsealed && WORDS.inboxUnsealed) || (r.held ? WORDS.inboxHeld : WORDS.inboxReady),
-    { id: r.id, title: shown.title(r.title), held: r.held && WORDS.held[r.heldBy].title }),
+    { id: r.id, title: shown.title(r.title), held: r.held && heldTitles(r.heldBy) }),
   aside: (r) => filled(WORDS.inboxAside, { title: shown.title(r.title), by: shown.by(r.asideBy), said: shown.said(r.said) }),
 };
-const pulledFrom = (r) => (r.by === undefined ? '' : ` on ${shown.branch(branchWord(r.branch))}${r.by ? ` by ${shown.by(r.by)}` : ''}`);
+const pulledFrom = (r) => (r.by === undefined ? '' : filled(WORDS.inboxOn, { branch: shown.branch(branchWord(r.branch)),
+  by: r.by ? filled(WORDS.byWho, { who: shown.by(r.by) }) : '' }));
 /** How many rows wait on each thing, and the open items among them (an unfinished merge, a lost plan) where there are any. */
 function waitCounts(rows) {
   const items = rows.filter((r) => r.line).length;

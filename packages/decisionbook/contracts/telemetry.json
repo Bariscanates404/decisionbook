@@ -1,7 +1,7 @@
 {
   "$comment": "DecisionBook's namespace: plans, answers, gate decisions and a plan's flow from opened to closed as counts, codes and ranges. A new metric, dimension, bucket set or count read raises policy; a new step or code word raises schema.",
   "namespace": "db",
-  "schema": 4, "policy": 2,
+  "schema": 5, "policy": 2,
   "lock": {"1": "18ace5620c4e373d30a949be060004a550afdbe15a96c0fc9f3446574498c127", "2": "d571accbd2f386e96916314d8e0911bb32cc404490aeae6584afea2123a0f225"},
   "says": "DecisionBook: plans, answers and gate decisions",
   "steps": {
@@ -16,7 +16,7 @@
     "decisionbook.contract": "local-only", "ready.contracts": "local-only"
   },
   "codes": [
-    "answer-bound", "aside-not-asked", "ask-no-one", "compared-theirs", "confirm-by-person", "confirm-not-asked", "contract-unpromised",
+    "answer-bound", "aside-not-asked", "ask-no-one", "compared-theirs", "confirm-by-person", "confirm-not-asked", "promise-unkept",
     "conflict-unasked", "decision-no-effect", "decision-teammates", "decision-theirs", "decision-unnamed", "draft-shown", "flow-closed", "flow-ready", "gap-uncited", "gate-in-scope", "gate-not-protected", "gate-not-write-tool", "gate-off",
     "gate-question", "guarded-person", "level-micro-rejected", "level-raised", "level-waived", "link-unsourced", "no-fork-stated",
     "no-fork-unplanned", "no-fork-unsaid", "node-invalid", "phase-created", "phase-first-write", "phase-ready", "plan-args",
@@ -28,7 +28,7 @@
     "question-restates", "question-settled", "read-by-shell", "read-by-tool", "ready-answers", "ready-checks", "ready-danger-undecided",
     "ready-edges", "ready-impact", "ready-no-actor", "ready-no-command", "ready-no-confirm", "ready-no-feature", "ready-no-plan",
     "ready-no-precedent", "ready-no-repro", "ready-no-risk", "ready-no-rollback", "ready-no-success", "ready-open-question",
-    "ready-replace-unasked", "ready-research", "ready-standard-undecided", "ready-tasks", "recall-contract", "recall-given",
+    "ready-replace-unasked", "ready-research", "ready-standard-undecided", "ready-tasks", "recall-promise", "recall-given",
     "recall-none", "recall-unkept", "record-invalid", "record-secret", "record-verb-only", "replace-unplaced", "placed-twice", "keep-other-value", "keep-own-key", "keep-theirs", "research-first",
     "research-met", "research-pointer", "research-short", "research-uncited", "said-not-theirs", "schema-major", "session-draft",
     "session-none", "session-ready", "session-unprotected", "shell-host-env", "shell-allowed", "shell-no-write", "shell-unplaced", "start-kept",

@@ -7,7 +7,6 @@
 // judgement left; neither holds a word of the file.
 const { READ } = require('@atlasbound/treaty');
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { anyOverlap } = require('../base/glob.cjs');
 const { ruleOf, SHOWN } = require('./codes.cjs');
 
 const UNREAD = 'ready-contract-unread'; // a pin that applies to a plan and has no receipt for it in this clone: never tried here
@@ -27,16 +26,4 @@ function readingOf(of, { code, why = null, via = null }) {
 const pinReading = ({ name, pin }, ended) => readingOf(pin ? { pin: name, consumer: { module: pin.consumer.module }, provider: pin.provider,
   contract: pin.contract, source: pin.source, revision: pin.revision } : { pin: name, ...NO_PIN }, ended);
 
-/** The pins a planned path overlaps by consumer path; one that is no pin applies where it cannot be shown not to (paths null). */
-const pinsFor = (pins, planned) => pins.filter((one) => {
-  const paths = one.pin ? one.pin.consumer.paths : one.paths;
-  return paths === null || anyOverlap(planned, paths);
-});
-/** Each pin applying to `planned` as READY reads it (its key's latest receipt for the plan, `got`) -> [{ key, terms, seen, reading }] */
-const pinsKnown = (pins, planned, got) => pinsFor(pins, planned).map((one) => ({ key: one.key, terms: one.pin?.terms ?? [],
-  seen: got[one.key]?.terms, reading: pinReading(one, (!one.pin && { code: READ.pinInvalid }) || got[one.key] || { code: UNREAD }) }));
-
-// a record counts for a term (`seen`: its revisions as now, first read verified here when) after that reading, or before a READY on one
-const seenBefore = (seen, r, ready) => Boolean(seen) && (Date.parse(r.at) > Date.parse(seen.since)
-  || (Date.parse(ready?.at) > Date.parse(r.at) && (ready.relied ?? []).some((one) => seen.revisions.includes(one.revision))));
-module.exports = { readingOf, pinReading, pinsFor, pinsKnown, seenBefore, SAID, UNREAD, VERIFIED: READ.verified };
+module.exports = { readingOf, pinReading, SAID, UNREAD, VERIFIED: READ.verified };

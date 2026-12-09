@@ -4,12 +4,14 @@
 'use strict';
 // `debug decisionbook`: every plan on this branch, its state, the level code chose, what the rubric misses, the files refused. It only
 // looks.
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { STEP, WORDS } = require('../contracts/codes.cjs');
 const { readWeb } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { isTrusted } = require('../steps/trust.cjs');
-const { isTheirs, isAnswered, isShown, conflictsIn, lineIn, isReplaced } = require('../base/text.cjs');
-const { sessionReads, keptRows, keptAt, begunOf, promptedSince, saidByPack } = require('../steps/here.cjs');
+const { isTheirs, isAnswered, isShown, conflictsIn, lineIn, isReplaced } = require('../contracts/line.cjs');
+const { sessionReads, keptRows, keptAt, begunOf, promptedSince, saidByPack, homeUnknown } = require('../steps/here.cjs');
 const { debugText, doctorText, tornLines } = require('../core/text/debug.cjs');
 const { tracedStep } = require('../run/verbs.cjs');
 const { promisesHere, journalHere } = require('../steps/surface.cjs');
@@ -28,7 +30,7 @@ async function plansHere(io, web = readWeb(io)) {
     // for Handoff's note: the person's decisions that stand (none replaced, none in a conflict), and the blocking questions asked of them
     decided: v.decisions.filter((d) => isShown(d) && !isReplaced(d) && isTheirs(d) && !d.conflict)
       .map((d) => ({ key: d.key, value: d.value, ...(d.said ? { said: d.said } : {}) })),
-    open: [...conflictsIn(v.decisions).map((conflict) => `${lineIn(conflict, v.id).key}: a conflict, ask the person which holds`),
+    open: [...conflictsIn(v.decisions).map((conflict) => filled(WORDS.debugConflict, { key: lineIn(conflict, v.id).key })),
       ...v.questions.filter((q) => q.blocking && !isAnswered(v, q)).map((q) => `${q.q}: ${q.text}`)],
   }));
 }
@@ -37,7 +39,7 @@ async function look(_args, io) {
   const web = readWeb(io);
   const branch = await io.git.branch();
   const plans = await plansHere(io, web);
-  // the contract a test is held to
+  // the promise a test is held to
   const promises = (await promisesHere(io)).map(({ file, names, text, from }) => ({ file, names, text, from }));
   // no journal handed is an empty source, said, never an error; why, as the root says it (off by choice or not installed)
   const journal = (await journalHere(io)) !== null ? 'read' : io.absent('heard');
@@ -47,12 +49,13 @@ async function look(_args, io) {
   const session = { session: io.session || null, began: begunOf(io, io.session), read: sessionReads(io, io.session) };
   const open = openLines(await openItems(io, web)); // every plan's, any branch: what the gate and the readers hold on
   const head = { schema: 'ab-debug/1', verb: 'decisionbook', branch, plans, refused: web.refused, open };
-  const out = { ...head, ...session, promises, journal, kept, packed };
+  const home = { unknown: homeUnknown(io) }; // the home lines no reader reads: torn, or not this version's rows
+  const out = { ...head, ...session, promises, journal, kept, home, packed };
   return { out, code: 'plan-shown', n: { promises: promises.length } };
 }
 
 async function decisionbook(io, args) {
-  const { out } = await tracedStep({ io, step: 'decisionbook.debug', fn: look })(args);
+  const { out } = await tracedStep({ io, step: STEP.debug, fn: look })(args);
   return { out, text: `${debugText(out)}\n` };
 }
 

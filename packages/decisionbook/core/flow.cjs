@@ -4,9 +4,9 @@
 'use strict';
 // PURE. A plan's flow as numbers and nothing else of it: what it took until it first became READY, what it took until it was closed,
 // and how many open plans stopped on the way. No id, text, name or path is read into any of them.
-const { secondsBetween, isAnswered, isTime } = require('../base/text.cjs');
-
-const STALE_SECONDS = 7 * 24 * 3600;
+const { isAnswered } = require('../contracts/line.cjs');
+const { secondsBetween, daysBetween, isTime } = require('../base/time.cjs');
+const { ages: { staleDays: STALE_DAYS } } = require('../contracts/bounds.json');
 
 /** A plan as it first becomes READY at `now`: the seconds since it was opened, its research records, its questions, those a person
  * answered, and those routed to someone else. */
@@ -21,7 +21,7 @@ const closedFlow = (view, now) => ({ ...(isTime(view.builtAt) && { seconds: Math
 
 /** The open plans older than seven days, by where they stopped: never READY (`stale_draft`), READY and never closed (`stale_ready`). */
 function staleFlow(views, now) {
-  const stopped = (stage) => views.filter((v) => v.stage === stage && isTime(v.at) && secondsBetween(v.at, now) > STALE_SECONDS).length;
+  const stopped = (stage) => views.filter((v) => v.stage === stage && isTime(v.at) && daysBetween(v.at, now) > STALE_DAYS).length;
   return { stale_draft: stopped('draft'), stale_ready: stopped('ready') };
 }
 

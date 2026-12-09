@@ -5,7 +5,8 @@
 // PURE. Which decision lines hold, read from the records alone: by scope and by what a line names (`supersedes`, `keeps`, `revises`),
 // never by date or order. Person lines that disagree are ONE conflict naming every line of it: shown, never chosen. Four passes over
 // every plan's lines: the line that stands for each key of a plan; what was replaced and what is kept; each line's state; the conflicts.
-const { headsOf, replacedOf, isKeep, isTheirs, personsOwn, decisionRef, lineKey, slotOf, planSlot, sameSlot, STATE, isLive, isKeeping } = require('../base/text.cjs');
+const { headsOf, replacedOf, isKeep, isTheirs, personsOwn, decisionRef, lineKey, slotOf, planSlot, sameSlot, STATE, isLive, isKeeping,
+   } = require('../contracts/line.cjs');
 const { keyMeets } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
 

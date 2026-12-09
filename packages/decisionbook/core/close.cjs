@@ -7,7 +7,8 @@
 // (a changed planned file, or a test) is what the person commits first, and a commit already made is never rewritten.
 const { repo: { fileRole } } = require('@atlasbound/kit');
 const { isBookFile, refValue } = require('../contracts/shapes.cjs');
-const { byTime, mentions } = require('../base/text.cjs');
+const { mentions } = require('../base/words.cjs');
+const { byTime } = require('../base/time.cjs');
 const { globCovers } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
 
@@ -35,8 +36,9 @@ function closedOf(view, commits, head = null) {
   const own = commits.filter(isOwn);
   const touched = new Set(own.flatMap((c) => unkept(c.files))).size;
   const files = [...new Set(own.flatMap(workOf))].sort();
-  return { head, own: own.map((c) => ({ sha: c.sha, subject: c.subject || null })), files, tests: files.filter((f) => fileRole(f).role === 'test'),
-    ...(touched > files.length && { unplanned: touched - files.length }), other: commits.length - own.length };
+  return { head, own: own.map((c) => ({ sha: c.sha, subject: c.subject || null })), files,
+    tests: files.filter((f) => fileRole(f).role === 'test'), ...(touched > files.length && { unplanned: touched - files.length }),
+    other: commits.length - own.length };
 }
 
 function builtOf(web, view, commits) {

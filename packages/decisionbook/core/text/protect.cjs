@@ -24,8 +24,8 @@ function protectText(out) {
   if (out.code === 'protect-answered') {
     if (out.answer === 'none') return WORDS.answeredNone;
     const held = (out.held || []).map(([glob, by]) => filled(WORDS.protectHeld, { glob, by }));
-    return [filled(WORDS.protectedPaths, { globs: out.current.join(', ') }), ...held, ...(out.quote ? [WORDS.protectQuote] : []), WORDS.protectNext]
-      .join('\n');
+    return [filled(WORDS.protectedPaths, { globs: out.current.join(', ') }), ...held, ...(out.quote ? [WORDS.protectQuote] : []),
+      WORDS.protectNext].join('\n');
   }
   const now = filled(WORDS.protectedNow, { globs: (out.current || []).join(', ') || WORDS.noneChosen });
   const folders = out.candidates.length ? out.candidates.map(candidateLine) : [WORDS.protectNoFolder];

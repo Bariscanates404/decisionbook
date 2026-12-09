@@ -5,13 +5,16 @@
 // A close no commit holds yet, and how a session is brought to it: until a commit holds the record the plan is work in progress (edits
 // pass, the next close takes its place). A turn ending on work no close records is held once per state of the tree, each message told the
 // commit that waits; what a turn was told stays in the person's home, as their sentences do until let go.
-const { text: { lines: { filled } }, hash: { sha256 }, paths: { hereKey } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, hash: { sha256 } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { planFile } = require('../contracts/shapes.cjs');
 const { ownOf, sinceHead } = require('../core/close.cjs');
 const { recordCommit } = require('../core/text/state.cjs');
-const { closeName } = require('../base/here.cjs');
-const { worksOn, hereValue, hereKeep, hereRows, sessionNames } = require('./here.cjs');
-const { secondsBetween } = require('../base/text.cjs');
+const { rows: { session: ROW } } = require('../contracts/home.json');
+const { ages: { saidDays: KEPT_DAYS } } = require('../contracts/bounds.json');
+const { fileFor } = require('./here.helpers.cjs');
+const { worksOn, hereValue, hereKeep, hereRows, hereReplace, hereRemove, sessionNames } = require('./here.cjs');
+const { daysBetween } = require('../base/time.cjs');
 const { teammateOf } = require('./teammate.cjs');
 const store = require('./store.cjs');
 
@@ -25,11 +28,11 @@ async function workNow(io, view) {
   return { commits, changed, rides, tree: sha256(JSON.stringify(rides.map((file) => [file, io.fs.readText(file)]))) };
 }
 /** A close as this machine keeps it: the tree it closed on, which a turn's end was `told` of with it. */
-const keepClosed = (io, id, tree) => hereKeep(io, closeName(id), { told: tree });
+const keepClosed = (io, id, tree) => hereKeep(io, fileFor.close(id), { told: tree });
 
 /** Whether no commit holds a closed plan's record yet: git's status names its file and blames the record's line on none. */
-const isUnsealed = async (io, view, changed) => view.stage === 'closed' && changed.includes(store.pathOf(view.id))
-  && !(await store.blameHeld(io, store.pathOf(view.id)))[view.closed.line - 1]?.sha;
+const isUnsealed = async (io, view, changed) => view.stage === 'closed' && changed.includes(planFile(view.id))
+  && !(await store.blameHeld(io, planFile(view.id)))[view.closed.line - 1]?.sha;
 
 /** `web` with the closed plans of `branch` no commit holds yet as READY again. Git is asked only where the branch holds a closed
  * plan and no READY one. */
@@ -67,18 +70,19 @@ async function closeStanding(io, session) {
   const view = await planUnder(io, session);
   if (!view) return NO_PLAN;
   const { rides, tree } = await workNow(io, view);
-  const kept = hereValue(io, closeName(view.id)) ?? {};
+  const kept = hereValue(io, fileFor.close(view.id)) ?? {};
   const fits = view.stage === 'closed' && !rides.length && view.closed.head === await io.git.head();
   return { id: view.id, rides, tree, kept, told: closeTold(view, { fits, rides }) };
 }
 
-const KEPT_S = 30 * 86400; // the person's sentences are kept here 30 days at most
-/** The person's sentences let go: each of a session that named plan `id` (it closed; null: none), every session untouched 30 days. */
+/** The person's sentences let go: each of a session that named plan `id` (it closed; null: none), every session untouched past the
+ * days its sentences are kept (bounds.json `ages`). */
 const letGo = (io, id) => sessionNames(io).forEach((name) => {
   const rows = hereRows(io, name);
-  const key = hereKey(io.root, 'decisionbook', name);
-  if (!rows.length || secondsBetween(rows.at(-1).at, io.clock.now()) > KEPT_S) io.home.remove(key);
-  else if (id && rows.some((row) => row.id === id)) io.home.writeAtomic(key, rows.map(({ said, ...row }) => `${JSON.stringify(row.t === 'prompt' ? row : { ...row, said })}\n`).join(''));
+  if (!rows.length || daysBetween(rows.at(-1).at, io.clock.now()) > KEPT_DAYS) hereRemove(io, name);
+  else if (id && rows.some((row) => row.id === id)) {
+    hereReplace(io, name, rows.map(({ said, ...row }) => (row.t === ROW.prompt ? row : { ...row, said })));
+  }
 });
 
 module.exports = { workNow, isUnsealed, keepClosed, reopened, closeStanding, letGo };

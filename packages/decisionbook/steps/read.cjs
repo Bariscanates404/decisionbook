@@ -3,22 +3,23 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 const { errors: { fail }, paths: { join }, host: { personWords } } = require('@atlasbound/kit');
-const { nodeOf, fieldsAsked, bound, isTaskPrompt, promptAs } = require('../contracts/shapes.cjs');
+const { nodeOf, fieldsAsked, bound, isTaskPrompt, promptAs, planFile } = require('../contracts/shapes.cjs');
 const { guardOf } = require('./host.cjs');
 const { WORDS, SHOWN: { read: shown } } = require('../contracts/codes.cjs');
-const { isAnswered, putOff } = require('../base/text.cjs');
+const { isAnswered, putOff } = require('../contracts/line.cjs');
 const { sessionRead, sessionReads, contextEnds, keepPrompt } = require('./here.cjs');
 const { openFor } = require('./open.cjs');
 const { markTeammates, parkedWaiting } = require('./teammate.cjs');
-const { CONTRACT } = require('./promise.cjs');
-const { linksOf, found } = require('../core/web.cjs');
+const { PROMISE_LINK } = require('./promise.cjs');
+const { linksOf, found, openPlans } = require('../core/web.cjs');
 const { scopeOf, withProposed } = require('../core/fold.cjs');
 const { picked, nodeCounts } = require('../core/nodes.cjs');
 const { bytes } = require('../core/text/budget.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { protectLine } = require('../core/text/protect.cjs');
-const { START_BYTES, startText, startSaid, sharedPart, changedLine, unreadableLine } = require('../core/text/start.cjs');
-const { policyChange } = require('../core/policy.cjs');
+const { says: { start: { bytes: START_BYTES } } } = require('../contracts/bounds.json');
+const { startText, startSaid, sharedPart, changedLine, unreadableLine } = require('../core/text/start.cjs');
+const { policyChange, guardCount } = require('../core/policy.cjs');
 const { staleFlow } = require('../core/flow.cjs');
 const { markTouched, openItems } = require('./touch.cjs');
 const { closeAsShipped } = require('./close.cjs');
@@ -26,13 +27,13 @@ const store = require('./store.cjs');
 const trust = require('./trust.cjs');
 
 const allFields = async (io, v, links) => ({
-  why: v.why, goal: v.goal, plan: scopeOf(v), contract: v.links.filter((l) => l.rel === CONTRACT), steps: v.steps, gaps: v.gaps,
+  why: v.why, goal: v.goal, plan: scopeOf(v), promise: v.links.filter((l) => l.rel === PROMISE_LINK), steps: v.steps, gaps: v.gaps,
     research: v.research, pointers: v.pointers, checks: v.checks, items: v.items,
   decisions: withProposed(v, await markTeammates(io, await markTouched(io, v.decisions))),
     questions: v.questions.map((q) => ({ ...q, answered: isAnswered(v, q), later: putOff(v, q) })), assumptions: v.assumptions,
   // here: whether a receipt of this yes is kept on this machine (a hand-added line, or another machine's, has none)
   confirm: v.confirm && { ...v.confirm, amended: v.amended, here: trust.confirmedHere(io, v) },
-    links: links.filter((l) => l.rel !== CONTRACT), notes: v.notes,
+    links: links.filter((l) => l.rel !== PROMISE_LINK), notes: v.notes,
     resumes: v.resumes, closed: v.closed && await closeAsShipped(io, v) });
 
 // the node a show names: a bare id is a plan, `src\a.js` and `./src/a.js` are the file src/a.js
@@ -49,7 +50,8 @@ async function showNode({ rest, flags = {} }, io) {
   const links = linksOf(web, ref);
   const v = web.views.find((one) => node.type === 'plan' && one.id === node.value);
   if (!v) {
-    const decisions = await markTeammates(io, await markTouched(io, web.decisions.filter((d) => node.type === 'decision' && d.key === node.value)));
+    const named = web.decisions.filter((d) => node.type === 'decision' && d.key === node.value);
+    const decisions = await markTeammates(io, await markTouched(io, named));
     const plans = decisions.map((d) => d.plan);
     sessionRead(io, io.session, plans, 'show'); // a decision's plans were read
     return { out: { node: ref, decisions, links, open: openLines(items, plans) }, code: 'plan-shown', n: { links: links.length } };
@@ -70,10 +72,10 @@ async function showNode({ rest, flags = {} }, io) {
 }
 
 async function findWords({ rest }, io) {
-  if (!rest.length) throw fail('plan-args', 'find <words>');
+  if (!rest.length) throw fail('plan-args', WORDS.usage.find);
   const web = store.readWeb(io);
   const hits = found(web, rest).map(({ view, score, matched }) => ({ id: view.id, title: view.title, state: view.state, plan: scopeOf(view),
-    matched, score, source: store.pathOf(view.id) }));
+    matched, score, source: planFile(view.id) }));
   const open = openLines(await openItems(io, web), hits.map((hit) => hit.id));
   return { out: { hits, refused: web.refused, open }, code: 'plan-shown', n: { hits: hits.length } }; // what it could not read is named
 }
@@ -119,20 +121,21 @@ async function session(event, io) {
   }
   const { config } = policy;
   const room = START_BYTES - bytes([...changed, '']); // each changed line with its newline
-  const guarded = config.protect.length + config.danger.length;
-  const { out: said, n: stale } = store.keepsPlan(io) ? await resume({ room, guarded: guarded > 0 }, io) : { out: { code: 'session-none', text: '' }, n: {} };
+  const guarded = guardCount(config);
+  const none = { out: { code: 'session-none', text: '' }, n: {} };
+  const { out: said, n: stale } = store.keepsPlan(io) ? await resume({ room, guarded: guarded > 0 }, io) : none;
   const code = guarded ? said.code : 'session-unprotected';
   const told = said.text ? [startSaid(said.text, said.whose)] : []; // with nothing guarded and no plan: only what waits, if anything
   const say = [...(guarded ? [] : [{ key: 'decisionbook.protect', text: protectLine(config) }]), ...told];
   const out = { verdict: 'allow', code, ...(changed.length ? { context: changed.join('\n') } : {}), say };
   return { out, code, n: { changed: changed.length, ...stale }, codes: draftShown(said, told.length) };
 }
-const draftShown = ({ code, whose }, told) => (told && code === 'session-draft' && !whose ? { 'draft-shown': 1 } : {}); // said as the work in progress
+// said as the work in progress
+const draftShown = ({ code, whose }, told) => (told && code === 'session-draft' && !whose ? { 'draft-shown': 1 } : {});
 
-// The person's message is kept as its row (its sentences), so a record made as theirs can quote it; what it answers is their AI's
-// to record. /resume-handoff adds DecisionBook's part after the person's handoff; a task prompt on a guarded branch is told to plan
-// first where the branch holds no plan, or its open plan as the work in progress: the message's words decide nothing about that plan.
-// `rule`: the say item of whose words a decision holds, where this message may carry one (the caller says it after its own)
+// The person's message is kept as its row, so a record made as theirs can quote it; what it answers is their AI's to record (ADR I-31).
+// /resume-handoff adds DecisionBook's part; a task prompt on a guarded branch is told to plan first, or its open plan (ADR I-16): the
+// message's words decide nothing of that plan. `rule`: the say item of whose words a decision holds (said after the caller's).
 async function planPrompt(event, io) {
   const text = String(event.prompt || '').trim();
   const as = promptAs(text);
@@ -148,16 +151,15 @@ async function planPrompt(event, io) {
 async function whoseSaid(io, planned) {
   if (!store.keepsPlan(io)) return [];
   const branch = await io.git.branch();
-  const open = store.readWeb(io).views.filter((v) => v.branch === branch && OPEN.includes(v.state));
+  const open = openPlans(store.readWeb(io), branch);
   const awaited = open.some((v) => v.questions.some((q) => !isAnswered(v, q)));
   const may = awaited || planned || open.some((v) => v.state === 'draft');
   return may ? [{ key: awaited ? 'decisionbook.answers' : 'decisionbook.whose', text: WORDS.whoseGuide, short: WORDS.whoseShort }] : [];
 }
-const OPEN = ['draft', 'ready']; // the plans a message of the person may still decide for
 
 async function promptLine(text, io) { // a slash command or a short reply never is
   const { config } = store.readPolicy(io); // a policy that does not read guards everything, so it nudges
-  if ((config && !(config.protect.length + config.danger.length)) || !isTaskPrompt(text)) return null;
+  if ((config && !guardCount(config)) || !isTaskPrompt(text)) return null;
   const branch = await io.git.branch();
   const web = store.readWeb(io);
   const { open, whose } = await openFor(io, { web, items: await openItems(io, web), branch }, text); // a draft said in its one line

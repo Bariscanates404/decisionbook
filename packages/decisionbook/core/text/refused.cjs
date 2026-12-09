@@ -39,7 +39,7 @@ const teammatesLine = (ref, author) => ['decision-teammates',
   `${shown.refs(ref)} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf('decision-teammates')}`];
 
 /** A record's place in its batch; one record of an add stands alone, unless a refused plan record stands beside it. */
-const recordPlace = (i, count, beside) => (count > 1 || beside ? `record ${i + 1} of ${count}` : '');
+const recordPlace = (i, count, beside) => (count > 1 || beside ? filled(WORDS.recordOf, { n: i + 1, count }) : '');
 
 /** Every refused record of a batch, as { code, detail }: the first problem's code is the refusal's, each other code is named before its
  * detail, which says first that nothing was written. `refused`: [{ place, problems: [[code, detail, ask?], ...] }, ...]. */
@@ -54,7 +54,8 @@ function batchRefusal(refused) {
 }
 /** Teammates' words ([{ who, said }]) numbered per teammate: the host's prompt (`tail`), kept when confirmed; '': a refusal's list. */
 const whoseListing = (asks, tail = WORDS.whoseAllow) => `${[...Map.groupBy(new Map(asks.map((a) => [`${a.who}\n${a.said}`, a])).values(),
-  (a) => a.who)].map(([who, list]) => filled(WORDS.whoseListing, { who: shown.by(who), list: list.map((a, i) => `${i + 1}) "${a.said}"`).join(' ') }))
+  (a) => a.who)].map(([who, list]) => filled(WORDS.whoseListing, { who: shown.by(who),
+  list: list.map((a, i) => `${i + 1}) "${a.said}"`).join(' ') }))
   .join(' ; ')}${tail}`;
 const whoseNote = (asks) => filled(WORDS.whoseConfirm, { who: shown.by(asks[0].who) }); // what a Deny leaves
 

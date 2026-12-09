@@ -2,19 +2,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-const { errors: { fail, isFail } } = require('@atlasbound/kit');
+const { errors: { fail } } = require('@atlasbound/kit');
+const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { isTaskPrompt } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { sessionAdd, saidByPack, keepReads } = require('./here.cjs');
+const { rows: { session: ROW } } = require('../contracts/home.json');
 const { eventFile } = require('./host.cjs');
-const { RECALL_BYTES } = require('../core/text/recall.cjs');
+const { says: { recall: { bytes: RECALL_BYTES } }, walk: { seeds: SEEDS } } = require('../contracts/bounds.json');
 const { openLines } = require('../core/text/open.cjs');
-const { SEEDS, namedFiles, workFiles, cardsFor } = require('./area.cjs');
+const { namedFiles, workFiles, cardsFor } = require('./area.cjs');
 const { untouchedOf } = require('../core/recall.cjs');
 const { packFor } = require('./pack.cjs');
 const { planPrompt } = require('./read.cjs');
 const { closeStanding } = require('./closing.cjs');
-const { contractSay, promptContract } = require('./promise.cjs');
+const { promiseSay, promptPromise } = require('./promise.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
@@ -24,7 +26,7 @@ const PACKED = ['prompt-nudge']; // where a task prompt is told to plan, the pla
 const HELD = ['prompt-resume', 'prompt-earlier'];
 
 // a coded failure of the walk keeps today's answer, counted in n (recallUnread), so the nudge and the pack never go; a statement the
-// prompt holds is kept and its contract said in this same answer; the rule of whose words a decision holds comes last, after the
+// prompt holds is kept and its promise said in this same answer; the rule of whose words a decision holds comes last, after the
 // cards or the pack, and takes none of their room
 async function recallPrompt(event, io) {
   const { rule = [], ...said } = await promptSaid(event, io);
@@ -36,21 +38,16 @@ async function recalled(said, event, io) {
   if (HELD.includes(said.code) || !isTaskPrompt(text)) return said;
   const session = event.session_id ?? null;
   if (PACKED.includes(said.code)) return promptPack(said, text, session, io);
-  try {
-    return await promptCards(said, text, session, io);
-  } catch (err) {
-    if (!isFail(err)) throw err;
-    return { ...said, n: { ...said.n, recallUnread: 1 } };
-  }
+  return awaitedOrRefused(() => promptCards(said, text, session, io), () => ({ ...said, n: { ...said.n, recallUnread: 1 } }));
 }
-/** What every prompt is told before any card or pack: a contract its statement made, the plan's line, and as its context (said each
+/** What every prompt is told before any card or pack: a promise its statement made, the plan's line, and as its context (said each
  * time: the person's own ask) the close the session's plan waits for, or the commit its close left. */
 async function promptSaid(event, io) {
-  const contract = await promptContract(event, io);
+  const promise = await promptPromise(event, io);
   const asked = await planPrompt(event, io);
-  const say = [...contract.say, ...(asked.out.say || [])];
+  const say = [...promise.say, ...(asked.out.say || [])];
   const context = [asked.out.context, (await closeStanding(io, event.session_id)).told].filter(Boolean).join('\n');
-  return { ...asked, out: { ...asked.out, ...(say.length && { say }), ...(context && { context }) }, n: { ...asked.n, ...contract.n } };
+  return { ...asked, out: { ...asked.out, ...(say.length && { say }), ...(context && { context }) }, n: { ...asked.n, ...promise.n } };
 }
 
 async function promptCards(said, text, session, io) {
@@ -78,15 +75,15 @@ async function recallFile(event, io) {
   const file = await eventFile(event, io);
   if (!file) return { out: { code: 'recall-none' }, code: 'recall-none' };
   if (!event.session_id) return { out: { code: 'recall-unkept' }, code: 'recall-unkept' };
-  const contract = await contractSay(io, { file });
-  const room = RECALL_BYTES - Buffer.byteLength(contract.say.map((s) => s.text).join(''));
+  const promise = await promiseSay(io, { file });
+  const room = RECALL_BYTES - Buffer.byteLength(promise.say.map((s) => s.text).join(''));
   const { say, n } = await cardsFor(io, store.readWeb(io), { files: [file], branch: await io.git.branch(),
     session: event.session_id, said: saidByPack(io, event.session_id) }, room);
-  sessionAdd(io, event.session_id, { t: 'file', file });
+  sessionAdd(io, event.session_id, { t: ROW.file, file });
   if (event.tool_name === 'Read') keepReads(io, event.session_id, [file], 'Read');
-  const given = [...contract.say, ...(n.cards ? say : [])];
-  const code = (n.cards && 'recall-given') || (contract.say.length && 'recall-contract') || 'recall-none';
-  return { out: { code, file, ...(given.length ? { say: given } : {}) }, code, n: { ...n, ...contract.n } };
+  const given = [...promise.say, ...(n.cards ? say : [])];
+  const code = (n.cards && 'recall-given') || (promise.say.length && 'recall-promise') || 'recall-none';
+  return { out: { code, file, ...(given.length ? { say: given } : {}) }, code, n: { ...n, ...promise.n } };
 }
 
 /** The earlier plans of the area a path or words name, the plans unread and the files no plan touched; with none it is typed wrong (exit 2

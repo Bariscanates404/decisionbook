@@ -273,16 +273,22 @@ record, a guess written before any reading here, names nothing, and the row list
 here ask for term records. A decision, assumption or item of a write (`new` or `add`) that names a term of a pin that applies to
 the plan as that whole write leaves it (a link later in the same write counts) and is NOT verified here for the plan (never read here
 counts as not verified) is refused (`contract-term-unread`, each `<pin>#<term id>`, then the `Tell the person:` sentence where this
-machine could not get the file): nothing is planned on a contract no one could read. A research record may name a term: it says what
+machine could not get the file): nothing is planned on a contract no one could read. The refusal ends with the way on: for an `add`,
+`ready <id>` once the file can be read, then the record; for a `new`, whose plan has no reading yet (a reading is kept per plan), the
+plan without that record, `ready <its id>`, then `add` the record. A research record may name a term: it says what
 the session looked at, not a rule the plan stands on. No note, research record
 or sentence of a session counts as a reading, and neither does `contract show` or `contract check`.
 
 **A READY plan can be held.** It stands only on what its READY read. When a pin it rests on moved (to a version a draft's write
 read before READY, too), a pin newly applies, the plan arrives in a clone that never read its contracts, a reading failed, a file
-among the pins is no pin, or the pins folder does not list, the gate denies with `plan-contract-unread` and names each pin; a
-session's start and `inbox` say it. No yes releases it: `atlasbound decisionbook ready <id>` reads again and, when every pin is
-verified, the plan covers its edits again. A pin that moved to a version that added a term holds it, once read, as
-`ready-contract-term-unnamed` (the gate's reason lists each `<pin>#<term id>`) until a record names that term. Where the reading failed because this machine could not get the file (`contract-unreachable`,
+among the pins is no pin, or the pins folder does not list, the gate denies with `plan-contract-unread` and names each pin: the
+ones not read and verified here and, after "the pins that apply are not the ones its READY read:", the ones its READY did not
+read or that apply no more; a session's start and `inbox` say it. No yes releases it: `atlasbound decisionbook ready <id>` reads
+again and, when every pin is verified, the plan covers its edits again. A pin that moved to a version that added a term holds it,
+once read, as `ready-contract-term-unnamed` (the gate's reason lists each `<pin>#<term id>`) until a record names that term. A plan
+held by more than one cause is told every one in the same denial: the first is the denial's code (a conflict, the person's yes
+taken back, a term not named, the pins), and each other cause follows it after ` ; ` as its own `DecisionBook gate: <code>: ...`
+with what it names, so one round can clear them all; a session's start and `inbox` name the first. Where the reading failed because this machine could not get the file (`contract-unreachable`,
 `contract-host-refused`, or `contract-not-local` for a pin on a host), `ready`'s answer ends with, and its `--json` `next.tell`
 holds, one sentence for the AI to pass on, and the gate's `plan-contract-unread` reason carries it after the pin names (not when
 the pin was never read here):
@@ -331,8 +337,8 @@ for the other two. A session's start and the plan pack say one line for each pin
 - A write of a protected file through a common shell form asks or is denied, naming the file; a read never asks; a write outside the
   protected paths stays silent.
 - A write it cannot place asks `shell-unplaced` (`git stash`, `reset --hard`, `checkout -f`, `clean`, `patch`, `find -exec`, a computed
-  path). A command it cannot read within 1.5 s, or whose cd chain passes 4096 characters, asks `too long to read`. An error makes the
-  cli port ask in its place, never pass.
+  path). A command it cannot read by the deadline the hook port hands the step (1.5 s), or whose cd chain passes 4096 characters, asks
+  `too long to read`. An error makes the cli port ask in its place, never pass.
 - A script the same command writes from a heredoc and later runs is read as what it is, found by where it lands (`python3 f`, `./f`,
   `cd /tmp && python3 f`).
 - Inline code: a name holds every value it may hold where the write stands.

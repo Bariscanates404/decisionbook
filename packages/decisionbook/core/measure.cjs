@@ -6,7 +6,7 @@
 // once by its id. An event id is fixed by plan, kind and gap id, so a repeat is never a second record; only a plan opened at or after
 // `since` yields any (nothing measured back), and none before its first READY.
 const { hash: { sha256 }, text: { lines: { dayOf } } } = require('@atlasbound/kit');
-const { isBefore, isTime, secondsBetween } = require('../base/text.cjs');
+const { isBefore, isTime, secondsBetween } = require('../base/time.cjs');
 
 const SCHEMA = 'measurement/1';
 const SOURCE = 'decisionbook-record/1'; // what a measure is folded from: the plan's own records

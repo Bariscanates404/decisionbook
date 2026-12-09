@@ -16,7 +16,7 @@ const { handlers, verbs } = decisionbook;
 const FILES = { 'lib/x/index.js': 'module.exports = { a, b }\n', 'lib/x/inner.js': 'x\n', 'lib/y.js': 'y\n' };
 const STATEMENT = "const { a, b } = require('./lib/x')";
 const PROMPT = `Please build the widget pipeline, Melbourne quarterly. Callers use: ${STATEMENT} and nothing else, zanzibar.`;
-const CONTRACT = "contract (promised in prompt:s1): `const { a, b } = require('./lib/x')`. A test imports only that: lib/x/index.js gives a, b; "
+const CONTRACT = "promise (made in prompt:s1): `const { a, b } = require('./lib/x')`. A test imports only that: lib/x/index.js gives a, b; "
   + "the other files of lib/x/ are this code's own, never promised";
 const prompted = (prompt, session = 's1') => ({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt });
 const keptRows = (io) => (io.home.readText(STORE) || '').split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -25,12 +25,12 @@ const noJournal = (over = {}) => bookWorld({ files: FILES, heard: null, ...over 
 test('with no prompt journal, a prompt holding an import statement gets the contract in its own answer', async () => {
   const io = noJournal();
   const said = await handlers.prompt(prompted(PROMPT), io);
-  assert.equal(said.say.find((s) => s.key === 'decisionbook.contract').text, CONTRACT, 'the answer to the prompt that made it');
+  assert.equal(said.say.find((s) => s.key === 'decisionbook.promise').text, CONTRACT, 'the answer to the prompt that made it');
   const n = lastN(io, 'decisionbook.prompt');
-  assert.deepEqual([n.kept, n.promises, n.contract], [1, 1, 1], 'the prompt row counts what it kept and said');
+  assert.deepEqual([n.kept, n.promises, n.promise], [1, 1, 1], 'the prompt row counts what it kept and said');
   assert.equal(textOf(await handlers.recall(readOf('test/x.test.js'), io)).split('\n')[0], CONTRACT, 'a later read of a test file');
   const whole = await handlers.preEdit(asMode(testWrite('test/x.test.js', "const a = require('../lib/x')\n"), 'default'), io);
-  assert.deepEqual(ruling(whole), ['ask', 'contract-unpromised']);
+  assert.deepEqual(ruling(whole), ['ask', 'promise-unkept']);
   assert.match(whole.reason, /test\/x\.test\.js:1 `const a = require\('\.\.\/lib\/x'\)` .*\(in prompt:s1\)/);
   await handlers.postEdit({ ...testWrite('test/x.test.js', "const a = require('../lib/x')\n"), hook_event_name: 'PostToolUse' }, io); // the person's yes: it ran
   assert.deepEqual(ruling(await handlers.preEdit(asMode(testWrite('test/x.test.js', "const a = require('../lib/x')\n"), 'default'), io)), ['allow', 'gate-off'], 'after a yes');
@@ -40,7 +40,7 @@ test('the kept row holds the matched statement, the module, the names, the sessi
   const io = noJournal();
   await handlers.prompt(prompted(PROMPT), io);
   const rows = keptRows(io);
-  assert.deepEqual(rows.map((r) => Object.keys(r)), [['statement', 'module', 'names', 'session', 'at']], 'these fields and nothing else');
+  assert.deepEqual(rows.map((r) => Object.keys(r)), [['v', 'statement', 'module', 'names', 'session', 'at']], 'its home version and these fields, nothing else');
   assert.deepEqual(rows.map((r) => [r.statement, r.module, r.names, r.session]), [[STATEMENT, './lib/x', ['a', 'b'], 's1']]);
   assert.ok(Number.isFinite(Date.parse(rows[0].at)));
   const stored = io.home.readText(STORE);
@@ -61,7 +61,7 @@ test('the kept rows are capped by data, the oldest goes; a statement the secret 
   const secret = noJournal();
   const said = await handlers.prompt(prompted("Wire it: const { password = 'hunter2secret' } = require('./lib/x') please."), secret);
   assert.equal(secret.home.readText(STORE), null, 'nothing kept');
-  assert.equal((said.say || []).some((s) => s.key === 'decisionbook.contract'), false, 'nothing said');
+  assert.equal((said.say || []).some((s) => s.key === 'decisionbook.promise'), false, 'nothing said');
   assert.equal(lastN(secret, 'decisionbook.prompt').secret, 1, 'the row counts what it dropped');
 });
 
@@ -90,8 +90,8 @@ test('a promise decided in the same call as the plan link is linked in that call
   const decision = { t: 'decision', key: 'api.x', value: STATEMENT, why: 'the task promised it', whose: 'person' };
   const res = await verbs.create(io, { rest: [JSON.stringify({ title: 'Unit tests for x', why: 'w', success: 's', kind: 'chore', level: 'micro',
     records: [decision, ...recordsFor('micro', ['test/x.test.js'])] })] });
-  assert.deepEqual(planRecords(io, res.out.id).filter((r) => r.rel === 'contract').map((r) => [r.to, r.source]), [['file:lib/x/index.js', 'decision:api.x']]);
-  assert.match(res.text.split('\n')[0], /^contract, the person's words in decision:api\.x: /);
+  assert.deepEqual(planRecords(io, res.out.id).filter((r) => r.rel === 'promise').map((r) => [r.to, r.source]), [['file:lib/x/index.js', 'decision:api.x']]);
+  assert.match(res.text.split('\n')[0], /^promise, the person's words in decision:api\.x: /);
 });
 
 test('the kept statements live in this repository\'s home folder, never in the repository; debug decisionbook says where', async () => {
@@ -117,7 +117,7 @@ async function screened(io, source) {
   const { out } = await decisionbook.debug.decisionbook(io, {});
   assert.deepEqual(out.promises, [], `${source}: not shown`);
   const read = await handlers.recall(readOf('test/x.test.js'), io);
-  assert.equal((read.say || []).some((s) => s.key === 'decisionbook.contract'), false, `${source}: not said on a read`);
+  assert.equal((read.say || []).some((s) => s.key === 'decisionbook.promise'), false, `${source}: not said on a read`);
   assert.doesNotMatch(traceText(io), /hunter2secret/, `${source}: no trace row carries it`);
 }
 
@@ -134,7 +134,7 @@ test('a secret-looking statement from each of the three sources is not shown, sa
   const res = await verbs.create(planned, { rest: [JSON.stringify({ ...asked, records: recordsFor('micro', ['test/x.test.js']) })] });
   // a record an older version (or a teammate's commit) holds: the read screen still keeps it out
   planned.fs.append(`.decisionbook/${res.out.id}.jsonl`, `${JSON.stringify({ ...decision, head: 'h0', at: '2026-11-02T06:00:00.900Z' })}\n`);
-  assert.deepEqual(planRecords(planned, res.out.id).filter((r) => r.rel === 'contract'), [], 'a plan record: not linked');
+  assert.deepEqual(planRecords(planned, res.out.id).filter((r) => r.rel === 'promise'), [], 'a plan record: not linked');
   await screened(planned, 'a plan record an older version wrote');
 });
 
@@ -145,10 +145,10 @@ test('a prompt\'s answer carries only the promise that prompt names; the others 
   const io = bookWorld({ files: three, heard: old });
   const said = await handlers.prompt(prompted(PROMPT), io);
   assert.equal((await decisionbook.debug.decisionbook(io, {})).out.promises.length, 3, 'three promises here');
-  assert.deepEqual(said.say.find((s) => s.key === 'decisionbook.contract').text.split('\n'), [CONTRACT], 'one contract line: this prompt\'s');
-  assert.equal(textOf(await handlers.recall(readOf('test/x.test.js'), io)).split('\n').filter((l) => l.startsWith('contract ')).length, 3, 'a test file\'s read shows all three');
+  assert.deepEqual(said.say.find((s) => s.key === 'decisionbook.promise').text.split('\n'), [CONTRACT], 'one promise line: this prompt\'s');
+  assert.equal(textOf(await handlers.recall(readOf('test/x.test.js'), io)).split('\n').filter((l) => l.startsWith('promise ')).length, 3, 'a test file\'s read shows all three');
   const unresolved = await handlers.prompt(prompted("Callers use const { q } = require('./lib/nowhere') too."), io);
-  assert.equal((unresolved.say || []).some((s) => s.key === 'decisionbook.contract'), false, 'a statement naming no file here repeats no older promise');
+  assert.equal((unresolved.say || []).some((s) => s.key === 'decisionbook.promise'), false, 'a statement naming no file here repeats no older promise');
 });
 
 test('debug decisionbook says why no journal is read, as the root says it: off by choice or not installed', async () => {

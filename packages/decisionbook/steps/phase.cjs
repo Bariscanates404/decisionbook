@@ -5,37 +5,31 @@
 // A plan's phases in the trace (created, READY, the first write allowed under it): one `plan.phase` row each per plan and session, with
 // the seconds, the person's turns and the tool calls DecisionBook saw since the phase before (no session or home: none). And one
 // `plan.flow` row of numbers (core/flow) when it first becomes READY and when it is closed, whoever does it.
-const { isBefore, secondsBetween } = require('../base/text.cjs');
+const { isBefore, secondsBetween } = require('../base/time.cjs');
+const { STEP } = require('../contracts/codes.cjs');
+const { rows: { session: ROW } } = require('../contracts/home.json');
 const { sessionRows, sessionAdd } = require('./here.cjs');
 
-const PHASE = 'phase';
-const CALL = 'call';
-const SHOWN = 'whose-shown'; // the host's prompt put to the person on a record call
-const ALLOWED = 'whose-allowed'; // one the person allowed: the verb of its call ran
-const SEEN = [CALL, 'file']; // a shell command's row, and the row steps/recall keeps of each file read or edited
+const SEEN = [ROW.call, ROW.file]; // a shell command's row, and the row steps/recall keeps of each file read or edited
 
 /** One tool call DecisionBook saw in this session: counted, nothing of it kept. */
-const sawCall = (io, session) => sessionAdd(io, session, { t: CALL });
-/** A verb runs on its call's prompt (no call since: the person allowed it), kept so. -> every prompt allowed in the session */
-const allowedNow = (io, session, rows = sessionRows(io, session)) => [...rows.filter((row) => row.t === ALLOWED), ...rows
-  .slice(rows.findLastIndex((row) => row.t === CALL) + 1).filter((row) => row.t === SHOWN).map((row) => ({ ...row, t: ALLOWED }))
-  .map((row) => (sessionAdd(io, session, row), row))];
+const sawCall = (io, session) => sessionAdd(io, session, { t: ROW.call });
 
 /** `name`: created | ready | first-write. */
 function phase(io, { session_id: session = io.session }, id, name) {
   const rows = sessionRows(io, session);
-  if (!io.home || !session || rows.some((row) => row.t === PHASE && row.id === id && row.phase === name)) return;
-  const from = rows.findLast((row) => row.t === PHASE && row.id === id) || rows[0];
+  if (!io.home || !session || rows.some((row) => row.t === ROW.phase && row.id === id && row.phase === name)) return;
+  const from = rows.findLast((row) => row.t === ROW.phase && row.id === id) || rows[0];
   const since = from ? rows.filter((row) => !isBefore(row.at, from.at)) : [];
   const now = io.clock.now();
   const n = { seconds: from ? secondsBetween(from.at, now) : 0,
-    turns: since.filter((row) => row.t === 'prompt').length, calls: since.filter((row) => SEEN.includes(row.t)).length };
-  sessionAdd(io, session, { t: PHASE, id, phase: name });
-  io.trace.record({ run: io.run, step: 'plan.phase', ok: true, n, codes: { [`phase-${name}`]: 1 }, ref: { plan: id, session } });
+    turns: since.filter((row) => row.t === ROW.prompt).length, calls: since.filter((row) => SEEN.includes(row.t)).length };
+  sessionAdd(io, session, { t: ROW.phase, id, phase: name });
+  io.trace.record({ run: io.run, step: STEP.phase, ok: true, n, codes: { [`phase-${name}`]: 1 }, ref: { plan: id, session } });
 }
 
 /** `name`: ready | closed; `n`: that moment's numbers (core/flow). */
-const flowRow = (io, id, name, n) => io.trace.record({ run: io.run, step: 'plan.flow', ok: true, n, codes: { [`flow-${name}`]: 1 },
+const flowRow = (io, id, name, n) => io.trace.record({ run: io.run, step: STEP.flow, ok: true, n, codes: { [`flow-${name}`]: 1 },
   ref: { plan: id, session: io.session ?? null } });
 
-module.exports = { PHASE, SHOWN, ALLOWED, phase, flowRow, sawCall, allowedNow };
+module.exports = { phase, flowRow, sawCall };

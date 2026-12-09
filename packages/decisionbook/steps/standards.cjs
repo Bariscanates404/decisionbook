@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // pattern rows another package hands for the parts a plan's new files fall in (root's `standards`); null: none hands them
-const { errors: { isFail } } = require('@atlasbound/kit');
+const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { newPathsOf } = require('../core/ready.cjs');
 const { trackedNow } = require('./changed.cjs');
 
@@ -11,12 +11,7 @@ async function standardsAsked(io, view) {
   if (typeof io.standards !== 'function') return null; // no root hands them: unread, never "no two ways"
   const fresh = newPathsOf(view, await trackedNow(io));
   if (!fresh.length) return []; // the add-on is not asked for edits of tracked files
-  try {
-    return await io.standards(fresh);
-  } catch (err) {
-    if (!isFail(err)) throw err;
-    return null; // a patterns store that does not read: unread, never "no two ways"
-  }
+  return awaitedOrRefused(() => io.standards(fresh), () => null); // a patterns store that does not read: unread, never "no two ways"
 }
 
 // what the trace says of it: the keys still asked and those a decision closed, or that they could not be read

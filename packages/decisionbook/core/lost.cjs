@@ -5,7 +5,8 @@
 // PURE. A built plan whose person decision lost a conflict with another plan's line after it was built (the answer took another value;
 // two answers in ONE plan file are its own change, no item): its edits may not match what holds; git says whether it edited (steps/touch).
 // Only a `compared` link naming the holding line clears it, with the agent's why and the person's answer (steps/batch judges them).
-const { isAfter, isTheirs, personsOwn, sameSlot, refsNamed, isLive, isReplaced, isShown, asList, lineRef } = require('../base/text.cjs');
+const { isTheirs, personsOwn, sameSlot, refsNamed, isLive, isReplaced, isShown, asList, lineRef } = require('../contracts/line.cjs');
+const { isAfter } = require('../base/time.cjs');
 const { keyMeets } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
 const { validity } = require('./validity.cjs');
@@ -42,7 +43,8 @@ function contestedUntil(views, d, answer) {
  * since), its value and ref; back at the plan's own value nothing is left. `head`: the READY's (each READY stored again keeps it) */
 function lostAfterBuilt({ views, decisions }) {
   const built = views.filter((v) => v.builtAt); // set aside, closed or parked later, it was built and edited all the same
-  const compared = (v, held) => v.links.some((l) => l.rel === 'compared' && l.to === lineRef(held) && l.why && l.said); // the line, not its key
+  // the line, not its key
+  const compared = (v, held) => v.links.some((l) => l.rel === 'compared' && l.to === lineRef(held) && l.why && l.said);
   return built.flatMap((v) => v.decisions.filter(personsOwn).flatMap((d) => {
     const [answer, ...later] = replacersOf(d, decisions);
     const held = later.at(-1) ?? answer;

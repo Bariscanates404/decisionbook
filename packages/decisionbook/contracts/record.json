@@ -36,7 +36,7 @@
     "changed": { "to": "file", "back": "changed-in", "derived": true },
     "shipped-in": { "to": "commit", "back": "ships", "derived": true },
     "built-on": { "to": "plan", "back": "used-by", "derived": true },
-    "contract": { "to": "file", "back": "contract-of", "derived": true },
+    "promise": { "to": "file", "back": "promise-of", "derived": true },
     "compared": { "to": "decision", "back": "compared-in" }
   },
   "builtOn": { "rel": "built-on", "read": ["card", "show", "related"], "records": ["research", "question", "decision", "assumption", "check", "item", "note"], "use": ["names", "reuses"] },

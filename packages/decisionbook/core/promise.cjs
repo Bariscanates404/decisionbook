@@ -56,6 +56,7 @@ function brokenOf(imports, promises) {
 }
 
 /** The files a promise speaks for: the promised file, every file of its folder, and any test file. */
-const concerns = (promises, file, isTest) => isTest || promises.some((p) => p.file === file || (p.folder && file.startsWith(`${p.folder}/`)));
+const concerns = (promises, file, isTest) => isTest
+  || promises.some((p) => p.file === file || (p.folder && file.startsWith(`${p.folder}/`)));
 
 module.exports = { importsOf, promptKept, promisesOf, brokenOf, concerns };

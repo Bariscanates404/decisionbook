@@ -5,8 +5,9 @@
 // PURE; the plan pack, what planning needs of the area's earlier plans in one text within its budget: the decisions that bind the area
 // (active, the plans as the walk ranked them), the assumptions no person confirmed, how the area is checked, its files, what was not
 // found, the level this task runs at with what READY needs there, the two calls. This module chooses and cuts; core/text/pack writes.
-const PACK = require('../contracts/pack.json');
-const { byTime, isAnswered, isLive } = require('../base/text.cjs');
+const { pack: PACK } = require('../contracts/bounds.json');
+const { isAnswered, isLive } = require('../contracts/line.cjs');
+const { byTime } = require('../base/time.cjs');
 const { foldPlan, scopeOf } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
 const { skeletonOf } = require('./skeleton.cjs');

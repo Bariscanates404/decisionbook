@@ -3,22 +3,20 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // THE one reader and writer of `.decisionbook/`: one file per plan, appended to (only a close no commit holds yet is taken out again),
-// and the config; an unreadable plan is named, never stops the others.
-const { errors: { fail }, text: { lines: { filled } }, paths: { repoRel } } = require('@atlasbound/kit');
-const { SCHEMA, DIR, CONFIG, SHAPES, storedLine, bound, orRefused } = require('../contracts/shapes.cjs');
+// and the config; an unreadable plan is named, never stops the others. What one write holds before its commit is steps/held's.
+const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { SCHEMA, DIR, CONFIG, SHAPES, planFile, planIdAt, storedLine, bound } = require('../contracts/shapes.cjs');
+const { orRefused } = require('../base/refusal.cjs');
 const { WORDS, SHOWN: { store: shown } } = require('../contracts/codes.cjs');
 const { foldPlan, scopeOf, seenView } = require('../core/fold.cjs');
 const { webOf } = require('../core/web.cjs');
 const { bareWord, isGlob } = require('../base/glob.cjs');
 const { FORKS } = require('../contracts/rubric.cjs');
-const { stepPath } = require('../base/text.cjs');
-const { pinsKnown } = require('../contracts/reading.cjs');
-const { readsByPlan, worksOn } = require('./here.cjs');
-const { unreadPins } = require('../core/ready.cjs');
-const { relayLines } = require('../core/text/contract.cjs');
+const { stepPath } = require('../contracts/line.cjs');
+const { pinStanding } = require('../core/pins.cjs');
+const { readsByPlan } = require('./here.cjs');
 const { pinsHere, receiptsHere } = require('./relied.cjs');
 
-const pathOf = (id) => `${DIR}/${id}.jsonl`;
 const MARKER = /^(<{7}|={7}|>{7}|\|{7})( |$)/u; // a line git writes around the sides of a merge it could not finish (diff3's base too)
 const textAt = (io, key) => io.fs.readText(key, { noLink: 'symbolic' }); // a committed link never carries an outside file into a view
 
@@ -27,84 +25,84 @@ const blameHeld = async (io, key) => ((await io.git.author(key)) ? io.git.blame(
 
 const put = (io, id, record, { first = false } = {}) => commit(io, { id, lines: [storedLine(record, io.clock.now())], fresh: first });
 /** A plan's file less one line: a close record no commit holds gives way to the close that takes its place (steps/close). */
-const dropLine = (io, id, line) => io.fs.writeAtomic(pathOf(id),
-  textAt(io, pathOf(id)).split('\n').filter((_, i) => i !== line - 1).join('\n'));
-// a batch ({ id, lines, fresh }) holds its records and is read after the file's text, so each is checked as if the ones before it were
-// written; then one append, or for a `fresh` one (a new: its plan record first) one exclusive create, so a refused new leaves no file.
-// commit -> false where another process made a fresh batch's file while it was judged: nothing is written, the new takes the next id
-const hold = (io, batch, record) => batch.lines.push(storedLine(record, io.clock.now()));
-function commit(io, { id, lines, fresh }) { // a last line left without its end (cut off, or saved so) is ended first, never glued onto
-  const held = fresh ? null : textAt(io, pathOf(id)) ?? '';
-  return fresh ? io.fs.createExclusive(pathOf(id), lines.join('')) : io.fs.append(pathOf(id), `${held && !held.endsWith('\n') ? '\n' : ''}${lines.join('')}`);
+const dropLine = (io, id, line) => io.fs.writeAtomic(planFile(id),
+  textAt(io, planFile(id)).split('\n').filter((_, i) => i !== line - 1).join('\n'));
+/** What ends `text`'s last line before more is written after it: a line left without its end (cut off, or saved so) is ended first,
+ * never glued onto. */
+const lineEnd = (text) => (text && !text.endsWith('\n') ? '\n' : '');
+// a write ({ id, lines, fresh }: steps/held) is one append, or for a `fresh` one (a new: its plan record first) one exclusive create, so a
+// refused new leaves no file. -> false where another process made a fresh write's file while it was judged: nothing is written, the
+// new takes the next id
+function commit(io, { id, lines, fresh }) {
+  if (fresh) return io.fs.createExclusive(planFile(id), lines.join(''));
+  return io.fs.append(planFile(id), `${lineEnd(textAt(io, planFile(id)) ?? '')}${lines.join('')}`);
 }
 
-const batchOf = (batch, id) => (batch && batch.id === id ? batch : { lines: [], fresh: false });
-
-/** A plan's records as written, its plan record first, with the lines refused and the file line of each record; `batch`: the records a
- * write holds, read after the file's. */
-function planRows(io, id, batch = null) {
-  const held = batchOf(batch, id);
-  const text = textAt(io, pathOf(id)) ?? (held.fresh ? '' : null);
-  if (text === null) throw fail('plan-unknown', id);
+/** The records of plan `id` as `text` holds them, its plan record first, with the lines refused and the file line of each record. */
+function rowsIn(id, text) {
   const markers = text.split('\n').flatMap((line, i) => (MARKER.test(line) ? [i + 1] : []));
-  if (markers.length) throw fail('plan-unmerged', filled(WORDS.mergeMarkers, { file: pathOf(id), lines: markers.join(', ') }));
-  const whole = text + held.lines.join('');
-  const { rows, refused } = bound.kept(whole, 'Record');
+  if (markers.length) throw fail('plan-unmerged', filled(WORDS.mergeMarkers, { file: planFile(id), lines: markers.join(', ') }));
+  const { rows, refused } = bound.kept(text, 'Record');
   if (!rows.length || rows[0].t !== 'plan') throw fail('record-invalid', filled(WORDS.notPlanFirst, { id }));
   if (rows[0].id !== id) throw fail('record-invalid', filled(WORDS.planCopy, { id, named: rows[0].id }));
   if (rows[0].schema !== SCHEMA) throw fail('schema-major', `${id}: ${rows[0].schema}`);
-  const lines = whole.split('\n').flatMap((line, i) => (line.trim() && !refused.some((r) => r.line === i + 1) ? [i + 1] : []));
+  const lines = text.split('\n').flatMap((line, i) => (line.trim() && !refused.some((r) => r.line === i + 1) ? [i + 1] : []));
   return { rows, refused: refused.map(({ line, code }) => ({ line, code })), lines };
 }
-const readPlan = (io, id, batch = null, { rows, refused, lines } = planRows(io, id, batch)) => foldPlan(rows, refused, lines);
+/** A plan's records as its file holds them. */
+function planRows(io, id) {
+  const text = textAt(io, planFile(id));
+  if (text === null) throw fail('plan-unknown', id);
+  return rowsIn(id, text);
+}
+function readPlan(io, id) {
+  const { rows, refused, lines } = planRows(io, id);
+  return foldPlan(rows, refused, lines);
+}
 
-/** Every plan file here folded, nothing else read (no home, no session), and the ids that do not read; `batch`: a write's records. */
-function plansOf(io, batch) {
-  const listed = (io.fs.list(DIR) || []).filter((name) => name.endsWith('.jsonl')).map((name) => name.slice(0, -'.jsonl'.length));
-  const ids = batch && batch.fresh && !listed.includes(batch.id) ? [...listed, batch.id] : listed;
+/** The ids of the plan files here, as the folder lists them. */
+const planIds = (io) => (io.fs.list(DIR) || []).map(planIdAt).filter((id) => id !== null);
+/** Each of `ids` as `viewOf` reads it, and the ids that do not read, each with its code. -> { views, refused } */
+function plansRead(ids, viewOf) {
   const views = [];
   const refused = [];
   const unread = (id) => (err) => refused.push({ id, code: err.code, ...(err.code === 'plan-unmerged' && { why: err.detail }) });
-  ids.forEach((id) => orRefused(() => views.push(readPlan(io, id, batch)), unread(id)));
+  ids.forEach((id) => orRefused(() => views.push(viewOf(id)), unread(id)));
   return { views, refused };
 }
+/** Every plan file here folded, nothing else read (no home, no session), and the ids that do not read. */
+const plansOf = (io) => plansRead(planIds(io), (id) => readPlan(io, id));
 
-// what an open plan's research rests on (core/ready): the files read in its sessions and which planned or no-fork files are here (a new
-// one has nothing to read); and what its contracts row reads: each pin here applying to its paths, with its latest receipt for the plan
-function plansReceipts(io, views) {
+/** What was read here for each open plan among the views it is handed, the readers read once: what its research rests on (core/ready:
+ * the files read in its sessions, which planned or no-fork files are here; a new one has nothing to read) and what its contracts row
+ * reads (each pin here applying to its paths, with its latest receipt for the plan). -> (views) => { [id]: receipts } */
+function receiptsBy(io) {
   const readOf = readsByPlan(io);
   const pins = pinsHere(io);
   const reliedOf = pins.length ? receiptsHere(io).of : () => ({});
   const named = (v) => [...scopeOf(v), ...v.items.filter((i) => i.kind === FORKS.NONE && i.file).map((i) => stepPath(i.file))]
     .filter((f) => !isGlob(f));
   const there = (v) => [...new Set(named(v))].filter((file) => io.fs.exists(file) && io.fs.list(file) === null);
-  return Object.fromEntries(views.filter((v) => v.stage !== 'closed').map((v) => [v.id, { read: readOf(v.id), there: there(v),
-    pins: pinsKnown(pins, scopeOf(seenView(v)), reliedOf(v.id)) }]));
+  return (views) => Object.fromEntries(views.filter((v) => v.stage !== 'closed').map((v) => [v.id, { read: readOf(v.id), there: there(v),
+    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)) }]));
 }
 
-/** Every plan (`config`: the policy where the caller read it); a config that does not read is named in `refused` and marks no folder
+/** The web over the plans read (`plans`: { views, refused }); a policy that does not read is named in `refused` and marks no folder
  * danger, so a torn policy never stops a view. */
-function readWeb(io, { config = null, batch = null, asked } = {}) {
+const webOver = (plans, policy, receipts, asked) => ({ ...webOf(plans.views, policy.config ?? {}, asked, receipts),
+  refused: [...(policy.unreadable ? [{ id: CONFIG, code: 'policy-unreadable' }] : []), ...plans.refused] });
+/** Every plan here as the files hold it (`config`: the policy where the caller read it). */
+function readWeb(io, { config = null, asked } = {}) {
   const policy = config ? { config } : readPolicy(io);
-  const { views, refused } = plansOf(io, batch);
-  return { ...webOf(views, policy.config ?? {}, asked, plansReceipts(io, views)),
-    refused: [...(policy.unreadable ? [{ id: CONFIG, code: 'policy-unreadable' }] : []), ...refused] };
+  const plans = plansOf(io);
+  return webOver(plans, policy, receiptsBy(io)(plans.views), asked);
 }
 
-// the failed readings of `views` the session works on that its last message does not name: the host's own, else its transcript's (`from`)
-const textsOf = (row) => (row?.type === 'assistant' && !row.isSidechain ? [].concat(row.message?.content ?? []).filter((b) => b?.type === 'text') : []);
-const lastText = (io, rel) => String((rel && orRefused(() => io.home.readText(rel, { maxBytes: 1 << 20, tail: true, noLink: true }), () => '')) || '')
-  .split('\n').map(bound.jsonOrNull).flatMap(textsOf).at(-1)?.text; // under the person's home only, its last MiB, read where one relays
-function unrelayed(io, event, views, heard = typeof event.last_assistant_message === 'string') {
-  const failed = views.filter((v) => v.stage !== 'closed' && worksOn(io, event.session_id, v)).flatMap(unreadPins).filter((one) => relayLines([one]).length);
-  const said = String((heard ? event.last_assistant_message : failed.length && lastText(io, repoRel(io.env?.userHome(), String(event.transcript_path), true))) || '');
-  const owed = failed.filter((one) => ![one.contract, `${one.source.owner}/${one.source.repo}`].every((name) => said.includes(name)));
-  return { owed, from: failed.length ? { [heard ? 'input' : 'transcript']: 1, owed: owed.length } : {} };
-}
 
 // the plans not read whole: a file that did not read, and one with a line that did not (its line numbers named)
-const unreadPlans = (web) => [...web.refused.filter((r) => r.id !== CONFIG).map((r) => ({ file: pathOf(r.id), code: r.code })),
-  ...web.views.filter((v) => v.refused.length).map((v) => ({ file: `${pathOf(v.id)}:${v.refused.map((r) => r.line).join(',')}`, code: v.refused[0].code }))];
+const unreadPlans = (web) => [...web.refused.filter((r) => r.id !== CONFIG).map((r) => ({ file: planFile(r.id), code: r.code })),
+  ...web.views.filter((v) => v.refused.length)
+    .map((v) => ({ file: `${planFile(v.id)}:${v.refused.map((r) => r.line).join(',')}`, code: v.refused[0].code }))];
 const WORDS_READ = Object.keys(SHAPES.Config);
 
 function bookConfig(io) {
@@ -121,9 +119,10 @@ const readPolicy = (io) => orRefused(() => ({ config: bookConfig(io), text: text
 
 /** The danger zones and the risk areas the policy names (core/level); one that does not read names none (its readers say why). */
 const zonesOf = (io, { danger = [], risk = null } = readPolicy(io).config || {}) => ({ danger, risk });
-const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG, `${JSON.stringify(Object.fromEntries(Object.entries(config).filter(([, v]) => v !== null)))}\n`);
+const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG,
+  `${JSON.stringify(Object.fromEntries(Object.entries(config).filter(([, v]) => v !== null)))}\n`);
 const keepsPlan = (io) => io.fs.list(DIR) !== null;
-const taken = (io) => (id) => io.fs.exists(pathOf(id));
+const taken = (io) => (id) => io.fs.exists(planFile(id));
 
-module.exports = { pathOf, textAt, blameHeld, put, dropLine, hold, commit, planRows, readPlan, readWeb, unreadPlans, bookConfig, readPolicy,
-  zonesOf, writeConfig, keepsPlan, taken, plansOf, unrelayed };
+module.exports = { textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
+  receiptsBy, webOver, readWeb, unreadPlans, bookConfig, readPolicy, zonesOf, writeConfig, keepsPlan, taken };

@@ -8,11 +8,11 @@
 // product, and the host's other settings files, here and the user's own, can switch every hook off: a write tool that changes one, or
 // a shell command that writes one (or names one, where its write cannot be placed), asks the person; where no one is asked it is
 // refused. A name is the same file in any case (a disk that folds case opens `Settings.json` as the host's), and a copy is judged
-// where it lands. Named limit: a path its text never holds.
+// where it lands. Named limit: a path its text never holds; a patch git reads from its standard input is asked, its names unseen.
 const { paths: { resolveFrom, folderAfter, dirOf, nameOf }, host: { WRITE_TOOLS, SHELL_TOOLS }, person: { asksPerson },
   store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
 const { changesOwn } = require('../core/sealed.cjs');
-const { PORT_GATE, PORT_READ_MS } = require('../contracts/shapes.cjs');
+const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { shellRefused } = require('./person.cjs');
 const { userHost } = require('./host.cjs');
@@ -58,8 +58,11 @@ function ownFiles(io) {
     }),
     holds: (host, rooted) => on(host, (disk, key) => (disk.files.some((file) => key === '' || fold(file.key).startsWith(`${fold(key)}/`))
       ? disk.said(`${key || '.'}/`) : null), rooted),
-    named: (command) => disks.flatMap((disk) => disk.files.filter((file) => names(fold(command.replace(/\\/g, '/')), fold(file.key)))
-      .map((file) => disk.said(file.key)))[0] ?? null,
+    named: (command) => {
+      const text = fold(command.replace(/\\/g, '/')); // folded once, whatever the files: a wide line costs one pass, not one a file
+      const said = disks.flatMap((disk) => disk.files.filter((file) => names(text, fold(file.key))).map((file) => disk.said(file.key)));
+      return said[0] ?? null;
+    },
   };
 }
 
@@ -72,9 +75,8 @@ function byWriteTool(io, payload, own) {
   return changes ? { code: 'own-file', file: file.said } : null;
 }
 
-function byShell(io, payload, own) {
-  const until = io.clock.elapsedMs() + PORT_READ_MS;
-  const past = () => io.clock.elapsedMs() > until;
+function byShell(io, payload, own, deadline) {
+  const { past } = deadline.read(); // the port's own read of the command: a share of the call's deadline
   const command = String(payload.tool_input.command);
   // the script a command runs is read with it (`sh x.sh`, `npm run x`): what it writes is judged as if it were typed
   const read = writtenBy(command, past, { lang: SHELL_TOOLS[payload.tool_name], ...scriptReaders(io, payload.cwd || io.root, past) });
@@ -89,15 +91,18 @@ function byShell(io, payload, own) {
     .map((at) => at && at[0] !== null && reached(resolveFrom(at[0], at[1].path), at[1].from)).find(Boolean);
   if (said) return { code: 'own-file', file: said };
   const named = read.unplaced || past() ? own.named(command) : null;
-  return named ? { code: 'own-file', file: named } : null;
+  // a patch git reads from its standard input shows no name (`unseen`): it may write any file under the top, a host settings file too
+  const file = named ?? (read.unseen ? own.holds(io.root, true) : null);
+  return file ? { code: 'own-file', file } : null;
 }
 
-/** The seal's answer on a write or shell tool -> a decision, or null for any other event, tool or file; one coded trace row each. */
-function sealedOf(io, event, payload) {
+/** The seal's answer on a write or shell tool -> a decision, or null for any other event, tool or file; one coded trace row each.
+ * `deadline`: the call's (adapters/deadline), which bounds the read of a shell command. */
+function sealedOf(io, event, payload, deadline) {
   if (event !== PORT_GATE.event) return null;
   const by = (Object.hasOwn(WRITE_TOOLS, payload.tool_name) && byWriteTool) || (Object.hasOwn(SHELL_TOOLS, payload.tool_name) && byShell);
   const disks = namesHeld(io);
-  const found = by ? by(disks, payload, ownFiles(disks)) : null;
+  const found = by ? by(disks, payload, ownFiles(disks), deadline) : null;
   if (!found) return null;
   io.trace.event(io.run, 'cli.verb', { code: found.code, msg: found.file });
   const store = found.code === 'STORE_SEALED';
@@ -106,6 +111,7 @@ function sealedOf(io, event, payload) {
 }
 
 /** The port's own gates, whatever module is on: the verbs only a person runs, then the seal of the product's own files. */
-const portGates = (io, event, payload) => [shellRefused(io, event, payload), sealedOf(io, event, payload)].filter(Boolean);
+const portGates = (io, event, payload, deadline) => [shellRefused(io, event, payload), sealedOf(io, event, payload, deadline)]
+  .filter(Boolean);
 
 module.exports = { portGates };

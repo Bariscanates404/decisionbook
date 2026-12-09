@@ -7,10 +7,9 @@
 // list and the one add that supplies everything missing come with a `new` and with `ready`.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { ready: shown } } = require('../../contracts/codes.cjs');
-const { planContractLine, rivalText } = require('./records.cjs');
+const { planPromiseLine, lineAs } = require('./records.cjs');
 const { readingLines, pinnedLines, respectLines } = require('./contract.cjs');
-
-const STANDARDS_SHOWN = 3;
+const { says: { ready: { standards: STANDARDS_SHOWN } } } = require('../../contracts/bounds.json');
 
 /** One undecided key done two ways, as the question the AI relays: its top two ways with their counts and one file:line
  * each, then the /decide line that answers it. */
@@ -22,7 +21,7 @@ function standardLines(row) {
     part: shown.part(row.part),
     facet: shown.facet(row.facet),
     m: row.m,
-    ways: ways.map((way) => `${shown.way(way.value)} in ${way.n}`).join(', '),
+    ways: ways.map((way) => filled(WORDS.wayIn, { way: shown.way(way.value), n: way.n })).join(', '),
     examples: cited.map((way) => `${shown.file(way.examples[0].file)}:${way.examples[0].line}`).join(', '),
     key: shown.standard(row.key),
     values: ways.map((way) => `"${shown.way(way.value)}"`).join(', '),
@@ -35,14 +34,16 @@ const standardsLines = (rows) => [...rows.slice(0, STANDARDS_SHOWN).flatMap(stan
   ...(rows.length > STANDARDS_SHOWN ? [filled(WORDS.standardsMore, { n: rows.length - STANDARDS_SHOWN })] : [])];
 
 function forksLine(row, level) {
-  const counted = row.forks.join(', ') || 'none';
+  const counted = row.forks.join(', ') || WORDS.nothing;
   const waits = row.waiting && row.waiting.length ? filled(WORDS.forksWait, { qs: row.waiting.join(', ') }) : '';
-  const unread = row.unread && row.unread.length ? filled(WORDS.forksUnread, { asked: row.asked, files: shown.unread(row.unread.join(', ')) }) : '';
+  const unread = row.unread && row.unread.length
+    ? filled(WORDS.forksUnread, { asked: row.asked, files: shown.unread(row.unread.join(', ')) }) : '';
   return `${filled(WORDS.forksCounted, { counted, level: WORDS.levels[level], needs: row.needs })}${waits}${unread}`;
 }
 
 /** Why the person's yes is asked in words: danger paths joined after it, or an answer of theirs keeps a decision. */
-const yesLines = ({ yesFor = [], keptAnswer }) => [...(yesFor.length ? [filled(WORDS.yesAgain, { files: shown.yesFor(yesFor.join(', ')) })] : []),
+const yesLines = ({ yesFor = [], keptAnswer }) => [
+  ...(yesFor.length ? [filled(WORDS.yesAgain, { files: shown.yesFor(yesFor.join(', ')) })] : []),
   ...(keptAnswer ? [WORDS.yesAfterKeep] : [])];
 /** One rubric row a plan does not hold, then what the row counted: the forks, the standards to ask the person, the danger paths
  * that joined after the yes. `known`: the row was said before this write, so its sentence is not said again. */
@@ -51,7 +52,8 @@ function unmetLines(row, level, known) {
   const standards = row.standards ? standardsLines(row.standards) : [];
   const yes = yesLines(row);
   // the planned files not read yet, every one, as one plain list
-  const read = row.notRead ? [filled(WORDS.researchRead, { read: row.read, needs: row.needs, files: row.notRead.join(', ') || 'none' })] : [];
+  const read = row.notRead
+    ? [filled(WORDS.researchRead, { read: row.read, needs: row.needs, files: row.notRead.join(', ') || WORDS.nothing })] : [];
   const guide = !known && row.forks ? [WORDS.askGuide] : []; // what to ask about: the gap list, a guide, never records
   const contracts = [...(row.missing ?? []).flatMap((one) => readingLines(one)), ...(row.unnamed ?? [])]; // pins unread, terms unnamed
   return [known ? `${row.code}:` : `${row.code}: ${row.text}`, ...guide, ...forks, ...read, ...standards, ...yes, ...replacedLines(row),
@@ -60,11 +62,16 @@ function unmetLines(row, level, known) {
 
 /** A person's standing decision this plan places nowhere (core/ready changedOf): a conflict its line is in, or the files of another
  * plan's decision it holds on; one line each. */
-const replacedLines = (row) => (row.changed || []).map((c) => (c.conflict ? `${c.ref}: ${rivalText(c.conflict)}` : filled(WORDS.replaceHeld,
-  { ref: c.ref, value: shown.value(String(c.value)), files: shown.globs((c.files ?? []).join(', ')) })));
+const CHANGED_DECISION = {
+  head: (c) => `${c.ref}:`,
+  line: (c) => filled(WORDS.replaceHeld,
+    { ref: c.ref, value: shown.value(String(c.value)), files: shown.globs((c.files ?? []).join(', ')) }),
+};
+const replacedLines = (row) => (row.changed || []).map((c) => lineAs(c, CHANGED_DECISION));
 
 /** The one add as a draft to write and the call that reads it, above it what its blanks hold if not free text, last what to tell. */
-const fillInLines = (next) => (next ? [`${WORDS.nextAdd}${next.shapes ? `; ${next.shapes}` : ''}:`, next.call, next.tell].filter(Boolean) : []);
+const fillInLines = (next) => (next
+  ? [`${WORDS.nextAdd}${next.shapes ? `; ${next.shapes}` : ''}:`, next.call, next.tell].filter(Boolean) : []);
 
 /** The rows a plan misses, as a reply says them: with no `before`, every row; with it (a write's reply), the rows the write moved
  * in full and the rest by their codes on one line. */
@@ -84,23 +91,25 @@ const madeNotes = (o) => [...(o.researchNote ? [filled(WORDS.researchNote, o.res
 const whoDecidedLines = (decided = []) => (decided.length ? [WORDS.whoDecided, ...decided.map(({ as, ...d }) => filled(WORDS.whoLine[as],
   { who: shown.by(d.who), key: shown.key(d.key), value: shown.value(String(d.value)) }))] : []);
 
-/** A plan's state after a write or a `ready`: READY (frozen, with the contract it took on and, once each, the data frame of every
+/** A plan's state after a write or a `ready`: READY (frozen, with the promise it took on and, once each, the data frame of every
  * pinned contract read for it), not READY (its progress, the rows, the frames of the pins this write first stood on with the call that
  * shows them again, then the fill-in), or the state of a parked, closed or replaced plan, which is only told. */
 function readyLines(o) {
   if (o.open?.length) return [filled(WORDS.lostHeld, o), ...o.open]; // never 'pass in silence' while it stands
   if (o.state && o.state !== 'ready') return [`${o.id} ${o.state}`];
   const level = WORDS.levels[o.level.level];
-  const parked = o.parked ? `; parked: ${o.parked}` : '';
-  const promised = (o.promised || []).map(planContractLine);
+  const parked = o.parked ? filled(WORDS.readyParked, { id: o.parked }) : '';
+  const promised = (o.promised || []).map(planPromiseLine);
   if (!o.ready) {
     const progress = filled(WORDS.progress, o.rows);
-    return [`${o.id} not READY as ${level}${parked}: ${progress}`, ...missingLines(o), ...pinnedLines(o.relied.map((reading) => ({ reading })), o.id, false),
+    return [filled(WORDS.readyNot, { id: o.id, level, parked, progress }), ...missingLines(o),
+      ...pinnedLines(o.relied.map((reading) => ({ reading })), o.id, readingLines),
       ...respectLines(o.relied), ...fillInLines(o.next), ...promised];
   }
   const askedOnce = o.here ? [] : [WORDS.askedOnce];
   const relied = (o.relied ?? []).flatMap((one) => readingLines(one));
-  return [`${o.id} READY as ${level}${parked}. ${WORDS.frozen}`, ...whoDecidedLines(o.decided), ...madeNotes(o), ...askedOnce, ...promised, ...relied];
+  return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...whoDecidedLines(o.decided), ...madeNotes(o),
+    ...askedOnce, ...promised, ...relied];
 }
 
 module.exports = { readyLines };

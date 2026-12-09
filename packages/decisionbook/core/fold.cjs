@@ -3,10 +3,11 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. One plan's records, in file order -> its view; nothing generated is stored, every reader folds the log again, so a view is never
-// stale.
+// stale. A write folds each record it holds onto the view it stands on (foldMore), one record at a time.
 const { shapeOf, isPlanLink, plannedPath } = require('../contracts/shapes.cjs');
 const { isDangerPath } = require('../contracts/rubric.cjs');
-const { isTheirs, sameWords } = require('../base/text.cjs');
+const { isTheirs } = require('../contracts/line.cjs');
+const { sameWords } = require('../base/words.cjs');
 
 const HEADER = ['title', 'why', 'success', 'goal', 'kind', 'level', 'tags'];
 // the records that change what will be done, by kind; written after the person last saw the plan, the yes keeps their kinds, never their
@@ -34,7 +35,7 @@ const APPLY = {
       { gap: r.gap, status: r.status, text: r.text, source: r.source ?? null, run: r.run ?? null, q: r.q ?? null, at: r.at ?? null }];
   },
   // written again under its q, a question takes the place of the one before it; one parked with someone else (`to`) never blocks;
-  // `supersedes`: the standing decisions it asks the person to replace (their answer places each, core/yes); again in the same words,
+  // `supersedes`: the standing decisions it asks the person to replace (their answer places each, core/whose); again in the same words,
   // naming the same ones, it is the question asked then and the person's answer stands; naming others, only words typed after answer it
   question: (v, r, line) => {
     const was = v.questions.find((q) => q.q === r.q && q.text === r.text && `${q.supersedes}` === `${r.supersedes ?? []}`);
@@ -50,7 +51,7 @@ const APPLY = {
   assumption: (v, r) => v.assumptions.push({ text: r.text, why: r.why, q: r.q ?? null, at: r.at ?? null }),
   // a yes holds for the plan it saw: `after` counts the planned paths there were then (core/ready); `amended`: what changed the plan after
   // the person saw it
-  confirm: (v, r) => { // the person's yes: a line stated before it is theirs from now on (base/text locksKey)
+  confirm: (v, r) => { // the person's yes: a line stated before it is theirs from now on (contracts/line locksKey)
     v.confirm = { by: r.by, said: r.said, at: r.at ?? null, after: v.links.filter((l) => l.rel === 'plans').length };
     v.decisions.forEach((d) => delete d.stated);
     v.amended = [...(r.amended ?? [])];
@@ -98,12 +99,15 @@ function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
     checks: [], items: [], receipts: { read: [], there: [], pins: [] }, // what was read here: a plan read alone has none (steps/store)
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
     resumes: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
-  records.forEach((rec, i) => {
-    const apply = APPLY[i ? shapeOf(rec) : 'amend']; // the plan record sets the fields an amend may change later
-    if (apply) apply(view, rec, lines[i]);
-    if (i && view.confirm && planChange(rec)) view.amended.push(planChange(rec)); // a change after the yes itself
-  });
+  APPLY.amend(view, head); // the plan record sets the fields an amend may change later
+  records.slice(1).forEach((rec, i) => foldMore(view, rec, lines[i + 1]));
   return view;
+}
+/** One more record of the plan folded onto its `view`, in place: the step foldPlan takes for each record after the plan record. */
+function foldMore(view, rec, line) {
+  const apply = APPLY[shapeOf(rec)];
+  if (apply) apply(view, rec, line);
+  if (view.confirm && planChange(rec)) view.amended.push(planChange(rec)); // a change after the yes itself
 }
 
 // what the person's yes covers: the paths planned when they said it, and each one their later yes to the gate's ask added (`by`, the
@@ -126,4 +130,4 @@ const withProposed = (view, decisions) => decisions.map((d) => {
   return q && q.proposal && !sameWords(q.proposal, d.value) ? { ...d, proposedThen: q.proposal } : d;
 });
 
-module.exports = { foldPlan, scopeOf, seenLinks, seenView, dangerSince, planChange, withProposed };
+module.exports = { foldPlan, foldMore, scopeOf, seenLinks, seenView, dangerSince, planChange, withProposed };

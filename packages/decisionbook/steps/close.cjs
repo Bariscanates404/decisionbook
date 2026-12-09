@@ -7,7 +7,8 @@
 // HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next.
 const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
-const { isAnswered } = require('../base/text.cjs');
+const { isAnswered } = require('../contracts/line.cjs');
+const { planFile } = require('../contracts/shapes.cjs');
 const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
 const { closedFlow } = require('../core/flow.cjs');
 const { closeElsewhere, closeHeld } = require('../core/text/refused.cjs');
@@ -47,13 +48,14 @@ async function ownLine(io, view) {
  * the plan is still unanswered: then the title may name a part that was left out, and the closer says what shipped. */
 function closeSubject(view, flags) {
   if (!view.ready) throw fail('plan-not-ready', `${view.id}: ${WORDS.closeDraft}`); // a plan never READY shipped nothing
-  const said = typeof flags.subject === 'string' ? flags.subject.split(/[\r\n]/)[0].replace(/\s+/g, ' ').trim() : ''; // one line, plain spaces
+  // one line, plain spaces
+  const said = typeof flags.subject === 'string' ? flags.subject.split(/[\r\n]/)[0].replace(/\s+/g, ' ').trim() : '';
   const open = view.questions.filter((q) => !isAnswered(view, q)).map((q) => q.q);
   if (!said && open.length) throw fail('plan-close-subject', `${view.id}: ${open.join(', ')}: ${shortOf('plan-close-subject')}`);
   return said ? { subject: said } : {};
 }
 async function close({ rest, flags = {} }, io) {
-  if (!rest[0]) throw fail('plan-args', 'close <id> [--subject "<what shipped, one line>"]');
+  if (!rest[0]) throw fail('plan-args', WORDS.usage.close);
   const view = store.readPlan(io, rest[0]);
   const { commits, changed, rides, tree } = await workNow(io, view);
   const unsealed = await isUnsealed(io, view, changed); // a close no commit holds: this one takes its place; one held: nothing changes
@@ -74,7 +76,8 @@ async function close({ rest, flags = {} }, io) {
   letGo(io, view.id);
   flowRow(io, view.id, 'closed', closedFlow(view, io.clock.now()));
   const open = openLines(await openItems(io, store.readWeb(io)), [view.id]); // closing it clears no open item of it
-  return { out: { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open }, code: 'plan-closed', n };
+  const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open };
+  return { out, code: out.code, n };
 }
 
 /** The commits that carry a close's riding work, newest first: the one holding the record's line (the commit the close printed) for the
@@ -82,7 +85,7 @@ async function close({ rest, flags = {} }, io) {
  * file only). None found (that head no longer under HEAD: a rebase, a squash): the record's commit stands for all of the work. */
 async function carriedBy(io, view) {
   const { closed } = view;
-  const line = (await store.blameHeld(io, store.pathOf(view.id)))[closed.line - 1];
+  const line = (await store.blameHeld(io, planFile(view.id)))[closed.line - 1];
   const record = line?.sha ? { ...line, files: await io.git.filesOf(line.sha) } : { files: [] };
   const apart = closed.rides.filter((file) => !record.files.includes(file));
   const since = apart.length && closed.head && await io.git.under(closed.head) ? (await io.git.commits(closed.head)).reverse() : [];

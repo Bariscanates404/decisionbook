@@ -3,18 +3,18 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // The branch's open plan across sessions (core/web openPlan), for the writing verbs: no silent re-plan and no silent drop. A `new`
-// beside a plan an earlier session left open is refused; setting that plan aside is the person's, in their own words; a later
-// session's first write to the draft is counted as going on with it.
+// beside a plan an earlier session left open is refused; setting that plan aside is the person's, in their own words (core/heard
+// ownRefused); a later session's first write to the draft is counted as going on with it.
 const { errors: { fail }, text: { lines: { filled } }, said: { isAbout } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { open: shown } } = require('../contracts/codes.cjs');
 const { openPlan } = require('../core/web.cjs');
-const { foldPlan, scopeOf } = require('../core/fold.cjs');
+const { scopeOf } = require('../core/fold.cjs');
 const { anyOverlap } = require('../base/glob.cjs');
 const { promptAs } = require('../contracts/shapes.cjs');
-const { saidOwn } = require('../core/whose.cjs');
-const { notSaid } = require('../core/text/refused.cjs');
-const { actorOf, promptsOf, startedAt } = require('./here.cjs');
-const { mentions, isBefore, refsNamed } = require('../base/text.cjs');
+const { actorOf, startedAt } = require('./here.cjs');
+const { refsNamed } = require('../contracts/line.cjs');
+const { mentions } = require('../base/words.cjs');
+const { isBefore } = require('../base/time.cjs');
 const { teammateOf } = require('./teammate.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
@@ -56,30 +56,21 @@ async function openFor(io, { web, items, branch }, task = null) {
   return { open: openPlan({ views: working }, branch) || null, whose: views.length < working.length ? 'teammate' : 'mine' };
 }
 
-// a draft an earlier session here left, with no message of this one on it yet
-const leftEarlier = (io, open, task) => open.state === 'draft' && !(task && onDraft(open, task)) && goesOn(io, { id: open.id });
+// a draft an earlier session here left, with no message of this one on it yet: every record its file holds is from before this session
+// began (no start known: it cannot tell, so no)
+function leftEarlier(io, open, task) {
+  const since = open.state === 'draft' && !(task && onDraft(open, task)) && startedAt(io, io.session);
+  return Boolean(since) && store.planRows(io, open.id).rows.every((row) => isBefore(row.at, since));
+}
 /** Whether a person's message is on a draft: it resumes their handoff, names the plan or one of its files, or is about its title. */
 const onDraft = (view, text) => promptAs(text) === 'resume' || mentions(text, view.id) || isAbout(text, view.title)
   || scopeOf(view).some((file) => !file.includes('*') && mentions(text, file.split('/').pop()));
 
-const OWN = { aside: 'aside-not-asked', later: 'later-not-said' }; // the records only the person gives, each with its refusal
-/** An aside, or a question put off (`later`), that no person gave (core/whose): refused, never stored as the AI's. Its words are
- * theirs, of a message of this session; a `later` names a question this plan asks. -> [code, detail] | null */
-function ownRefused(io, view, value) {
-  const code = OWN[value.t];
-  if (!code) return null;
-  if (value.t === 'later' && !view.questions.some((q) => q.q === value.answers)) return ['later-unasked', `${view.id}: ${value.answers}`];
-  const actor = actorOf(io);
-  return saidOwn({ actor, record: value, heard: promptsOf(io) }) ? null : [code, `${view.id}: ${notSaid(code, actor.why !== 'no-prompt-row')}`];
+/** Whether a write is a later session's first on the draft an earlier one left (`filed`: the plan as its file holds it; none: a new):
+ * every record the file holds is from before this session began. No start known: it cannot tell, so no. */
+function goesOn(io, filed) {
+  const since = filed && startedAt(io, io.session);
+  return Boolean(since) && filed.view.stage === 'draft' && filed.rows.every((row) => isBefore(row.at, since));
 }
 
-/** Whether this write is a later session's first on the draft an earlier one left: every record the file holds is from before this
- * session began. No start known: it cannot tell, so no. */
-function goesOn(io, batch) {
-  const since = startedAt(io, io.session);
-  if (!since || batch.fresh) return false;
-  const { rows } = store.planRows(io, batch.id);
-  return foldPlan(rows).stage === 'draft' && rows.every((row) => isBefore(row.at, since));
-}
-
-module.exports = { newBesideOpen, openFor, ownRefused, goesOn };
+module.exports = { newBesideOpen, openFor, goesOn };

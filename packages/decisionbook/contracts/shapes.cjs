@@ -4,21 +4,30 @@
 'use strict';
 // The published data: decisionbook-record/1, its relations, enums and shapes as data in contracts/record.json (any language can read
 // it), and this module, its one door: the validator bound to it, the store's paths, and the reads a verb's words go through.
-const { createValidate, errors: { fail, isFail }, text: { secrets }, host: { RESUME_PROMPT } } = require('@atlasbound/kit');
+const { createValidate, errors: { fail }, text: { secrets, lines: { filled } }, host: { RESUME_PROMPT },
+  person: { isAiName } } = require('@atlasbound/kit');
+const { problemOf } = require('../base/refusal.cjs');
 const { isCode, WORDS, shortOf } = require('./codes.cjs');
 const { LEVELS, FORKS, GAPS } = require('./rubric.cjs');
-const { isAi, asList, isKeep } = require('../base/text.cjs');
+const { asList, isKeep } = require('./line.cjs');
 const RECORD = require('./record.json');
+const { prompt: { task: TASK_MIN } } = require('./bounds.json');
 
 const SCHEMA = 'decisionbook-record/1';
 const DIR = '.decisionbook';
 const isBookFile = (key) => key.startsWith(`${DIR}/`); // a file of the store itself: a plan's records, the policy; never the work
 const CONFIG = `${DIR}/config.json`;
+const PLAN_END = '.jsonl';
+/** A plan's file in the store, by its id (`*`: every plan's); and the id a name in the store's folder holds, null where it is
+ * no plan's file. */
+const planFile = (id) => `${DIR}/${id}${PLAN_END}`;
+const planIdAt = (name) => (name.endsWith(PLAN_END) ? name.slice(0, -PLAN_END.length) : null);
 /** One record as one line of a store's file, stamped with its time. */
-const storedLine = (record, at) => `${JSON.stringify({ ...record, at }, (key, value) => (typeof value === 'string' && secrets.find(value).length ? secrets.scrub(value) : value))}\n`; // one write path, screened
-const NUDGE_MIN = 20; // a prompt shorter than this is a reply, not a task
+// one write path, screened
+const screened = (key, value) => (typeof value === 'string' && secrets.find(value).length ? secrets.scrub(value) : value);
+const storedLine = (record, at) => `${JSON.stringify({ ...record, at }, screened)}\n`;
 /** A task prompt (the nudge's and the recall cards' one reading): neither a slash command nor a short reply. */
-const isTaskPrompt = (text) => text.length >= NUDGE_MIN && !text.startsWith('/');
+const isTaskPrompt = (text) => text.length >= TASK_MIN && !text.startsWith('/');
 /** What a prompt is, as a flag: the person's /resume-handoff (kit's one reading), a task prompt, or other. Its words decide nothing about
  * the branch's open plan: that plan is the work in progress whatever a message says, and only the person's answer sets it aside. */
 const promptAs = (text) => (RESUME_PROMPT.test(text) && 'resume') || (isTaskPrompt(text) && 'task') || 'other';
@@ -31,7 +40,8 @@ const BUILT_ON = Object.freeze(RECORD.builtOn); // the rule of the one link add 
 const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'handoff'];
 // What `show <id> <field>...` may pick; id, title, state, level and branch always come, and a decision always keeps its state, scope and
 // conflicts.
-const FIELDS = ['why', 'goal', 'plan', 'contract', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions', 'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
+const FIELDS = ['why', 'goal', 'plan', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
+  'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
 const VERB_ONLY = ['plan', 'ready', 'closed']; // written by their own verb only: `add` refuses them
 
 const ENUMS = { ...RECORD.enums, schema: [SCHEMA], rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
@@ -53,7 +63,8 @@ const refValue = (ref) => String(ref).slice(String(ref).indexOf(':') + 1);
 const refIs = (type, ref) => String(ref).startsWith(refOf(type, ''));
 const plannedPath = (link) => refValue(link.to); // a `plans` link's file or glob
 const VARIANTS = Object.values(RECORD.variants).flatMap(([, by]) => Object.values(by));
-const REFUSE = { ...Object.fromEntries([...ENUMS.t, 'Record', ...VARIANTS].map((name) => [name, 'record-invalid'])), Cited: 'research-uncited' };
+const REFUSE = { ...Object.fromEntries([...ENUMS.t, 'Record', ...VARIANTS].map((name) => [name, 'record-invalid'])),
+  Cited: 'research-uncited' };
 /** A decision's effects are `kind:value` of a known kind, and one that answers a question names at least one, unless it only keeps. */
 const effectOk = (e) => typeof e === 'string' && /^[^:]+:./.test(e) && FORKS.EFFECTS.includes(e.split(':')[0]);
 const effectHolds = (v, e = v.effect ?? []) => Array.isArray(e) && !(v.answers && !e.length && !isKeep(v)) && e.every(effectOk);
@@ -80,38 +91,32 @@ function argOf(text, usage) {
 function fieldsAsked(words) {
   const asked = words.map((word) => ({ field: word.split('.')[0], pick: word.includes('.') ? word.slice(word.indexOf('.') + 1) : null }));
   const stray = asked.find(({ field }) => !FIELDS.includes(field) && field !== 'steps');
-  if (stray !== undefined) throw fail('plan-args', `${stray.field}: show takes ${FIELDS.join(', ')}, steps, each optionally .<key|order|index>`);
+  if (stray !== undefined) {
+    throw fail('plan-args', filled(WORDS.showTakes, { field: stray.field, fields: FIELDS.join(', ') }));
+  }
   return asked;
 }
 
 // what `add` refuses beyond a type's shape, per type: [holds, code, what it names]; each judges any value, a shape problem is the shape's
 // to name
 const CHECKS = {
-  link: [[(v) => !RELS[v.rel] || nodeOf(v.to).type === RELS[v.rel].to, 'node-invalid', (v) => `${v.rel} points at a ${RELS[v.rel].to}`],
-    [(v) => v.why || (v.source && v.rel !== 'compared'), 'link-unsourced', (v) => `${v.rel} ${v.to}`]], // a comparison says what the code holds
+  link: [[(v) => !RELS[v.rel] || nodeOf(v.to).type === RELS[v.rel].to, 'node-invalid',
+    (v) => filled(WORDS.pointsAt, { rel: v.rel, type: RELS[v.rel].to })],
+    // a comparison says what the code holds
+    [(v) => v.why || (v.source && v.rel !== 'compared'), 'link-unsourced', (v) => `${v.rel} ${v.to}`]],
   // a question for someone else rests on what names them as the one to answer it
   question: [[(v) => !v.to || v.source, 'question-unsourced', (v) => `${v.q} for ${v.to}`]],
-  confirm: [[(v) => !isAi(v.by), 'confirm-by-person', (v) => v.by]],
-  unlink: [[(v) => !isAi(v.by), 'unlink-by-person', (v) => v.by]], // removing a link DecisionBook wrote is the person's
-  aside: [[(v) => !isAi(v.by), 'aside-not-asked', (v) => v.by]], // leaving an open plan for other work is the person's
-  later: [[(v) => !isAi(v.by), 'later-not-said', (v) => v.by]], // putting a question off is the person's
+  confirm: [[(v) => !isAiName(v.by), 'confirm-by-person', (v) => v.by]],
+  unlink: [[(v) => !isAiName(v.by), 'unlink-by-person', (v) => v.by]], // removing a link DecisionBook wrote is the person's
+  aside: [[(v) => !isAiName(v.by), 'aside-not-asked', (v) => v.by]], // leaving an open plan for other work is the person's
+  later: [[(v) => !isAiName(v.by), 'later-not-said', (v) => v.by]], // putting a question off is the person's
   // the refusal says what an effect is and the next step
   decision: [[effectHolds, 'decision-no-effect', (v) => `${v.key}: effect ${asList(v.effect).join(', ') || 'none'}: ${WORDS.effectIs}`],
     // a ref the person's answer both replaces and keeps is placed nowhere
-    [(v) => !asList(v.keeps).some((ref) => asList(v.supersedes).includes(ref)), 'placed-twice', (v) => `${v.key}: ${shortOf('placed-twice')}`]],
+    [(v) => !asList(v.keeps).some((ref) => asList(v.supersedes).includes(ref)), 'placed-twice',
+      (v) => `${v.key}: ${shortOf('placed-twice')}`]],
   research: [[(v) => !v.settles || bound.shape('Cited', v), 'research-uncited', (v) => v.source]],
 };
-/** What `made` makes; where it stops with a coded refusal, what `refused` makes of that refusal (it may throw another). A fault passes. */
-function orRefused(made, refused) {
-  try {
-    return made();
-  } catch (err) {
-    if (!isFail(err)) throw err;
-    return refused(err);
-  }
-}
-/** What `run` refuses, as a problem [code, detail], or null; a coded refusal it throws is that problem. */
-const problemOf = (run) => orRefused(() => run() || null, (err) => [err.code, err.detail]);
 /** every reason `value` is no record `add` takes, in one pass: the fields its shape misses, then each of its type's CHECKS; an
  * unknown type, or one only its verb writes, is refused alone. */
 function recordProblems(value) {
@@ -130,7 +135,8 @@ function shapesTold(values) {
   const told = values.filter((v) => v && typeof v === 'object' && SHAPES[shapeOf(v)] && bound.problems(sentAs(v), v).length).map((v) => {
     const [field] = shapeOf(v) === v.t ? [] : RECORD.variants[v.t]; // a variant (a step item, a run probe) keeps the word that names it
     const { value, optional } = bound.example(sentAs(v), { fixed: { t: v.t, ...(field ? { [field]: v[field] } : {}) } });
-    return `a ${field ? v[field] : v.t} record: ${JSON.stringify(value)}${optional.length ? ` (optional: ${optional.join(', ')})` : ''}`;
+    const fields = optional.length ? filled(WORDS.shapeOptional, { fields: optional.join(', ') }) : '';
+    return filled(WORDS.shapeTold, { kind: field ? v[field] : v.t, shape: JSON.stringify(value), optional: fields });
   });
   return told.length ? { routes: [...new Set(told)] } : {};
 }
@@ -147,6 +153,6 @@ function refuseSecrets(items, place) {
   if (at >= 0) throw fail('record-secret', `${place(at)}: ${secretField(items[at])}`);
 }
 
-module.exports = { SCHEMA, DIR, isBookFile, CONFIG, storedLine, isTaskPrompt, promptAs, asksLeave, RELS, BUILT_ON, SHAPES, shapeOf, bound,
-  isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, orRefused, problemOf, recordProblems, shapesTold,
+module.exports = { SCHEMA, DIR, isBookFile, CONFIG, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave, RELS, BUILT_ON,
+  SHAPES, shapeOf, bound, isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems, shapesTold,
   refuseSecrets };

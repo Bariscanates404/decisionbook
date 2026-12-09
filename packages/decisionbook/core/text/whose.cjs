@@ -13,6 +13,7 @@ const unproven = (why, { who, source, heard }) => [filled(WORDS.unproven[why], {
 
 
 /** Someone else's standing decisions (`lines`) a blanket answer would replace: which, whose, and the way on. */
-const blanket = (lines) => filled(WORDS.blanket, { lines: [...new Set(lines.map((d) => `${shown.ref(d.ref)} (${shown.by(d.saidBy ?? d.by)})`))].join(', ') });
+const blanket = (lines) => filled(WORDS.blanket, {
+  lines: [...new Set(lines.map((d) => `${shown.ref(d.ref)} (${shown.by(d.saidBy ?? d.by)})`))].join(', ') });
 
 module.exports = { unproven, blanket };

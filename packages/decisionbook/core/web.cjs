@@ -7,20 +7,25 @@
 const { text: { lines: { escapedRe } } } = require('@atlasbound/kit');
 const { RELS, BUILT_ON, nodeOf, refOf, refValue, refIs } = require('../contracts/shapes.cjs');
 const { WORDS, SHOWN: { web: shown } } = require('../contracts/codes.cjs');
-const { byTime, mentions, asciiFolded, isLive } = require('../base/text.cjs');
+const { find: { stem: STEM } } = require('../contracts/bounds.json');
+const { isLive } = require('../contracts/line.cjs');
+const { mentions, asciiFolded } = require('../base/words.cjs');
+const { byTime } = require('../base/time.cjs');
 const { globCovers, keyMeets } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
 const { validity } = require('./validity.cjs');
 const { planLevel } = require('./level.cjs');
-const { unmet, levelAt, undecidedOf, changedOf } = require('./ready.cjs');
+const { levelAt, undecidedOf, changedOf } = require('./ready.cjs');
+const { unmet } = require('./rubric.cjs');
 
 // a whole word (`port` is not in report); one of `n` letters or more also finds the words its first `n` begin (`dugmesinin`: `dugmesi`)
-const wordStem = (word, n = 6) => ([...word].length < n ? escapedRe(word) : `${escapedRe([...word].slice(0, n).join(''))}[\\p{L}\\p{N}]*`);
+const wordStem = (word) => ([...word].length < STEM ? escapedRe(word) : `${escapedRe([...word].slice(0, STEM).join(''))}[\\p{L}\\p{N}]*`);
 const wordIn = (word, re = new RegExp(`(?<![\\p{L}\\p{N}])${wordStem(word)}(?![\\p{L}\\p{N}])`, 'u')) => (text) => re.test(text);
 
 // a draft's supersedes binds nothing; of the READY ones the newest of a branch is ready, the rest parked
 function statesOf(views) {
-  const replaced = new Set(views.filter((v) => v.stage !== 'draft').flatMap((v) => v.links.filter((l) => l.rel === 'supersedes')).map((l) => refValue(l.to)));
+  const replaced = new Set(views.filter((v) => v.stage !== 'draft').flatMap((v) => v.links.filter((l) => l.rel === 'supersedes'))
+    .map((l) => refValue(l.to)));
   const stageOf = (v) => (v.stage === 'closed' || !replaced.has(v.id) ? v.stage : 'superseded');
   const active = new Map(views.filter((v) => stageOf(v) === 'ready').sort((a, b) => byTime(a.ready, b.ready)).map((v) => [v.branch, v.id]));
   return (v) => (stageOf(v) === 'ready' && active.get(v.branch) !== v.id ? 'parked' : stageOf(v));
@@ -32,6 +37,8 @@ function statesOf(views) {
 function openPlan({ views }, branch) {
   return views.find((v) => v.state === 'ready' && v.branch === branch) || views.findLast((v) => v.state === 'draft' && v.branch === branch);
 }
+/** The branch's plans a message of the person may still decide for: its drafts and its READY plan, in the store's order. */
+const openPlans = ({ views }, branch) => views.filter((v) => v.branch === branch && ['draft', 'ready'].includes(v.state));
 
 // a built-on link a write stored for a reused key ("decision k ← decision k") stands where the two plans' decisions of k meet, as a
 // write links one now (builtOnOf): an earlier build stored such links between plans of other files
@@ -44,8 +51,10 @@ function linkStands(views, v, link) {
 }
 
 const fromGit = ({ files, own, tests }) => [...files.map((f) => ({ rel: 'changed', to: refOf('file', f) })),
-  ...own.map((c) => ({ rel: 'shipped-in', to: refOf('commit', c.sha) })), ...tests.map((t) => ({ rel: 'tested-by', to: refOf('test', t) }))];
-const decides = (v) => [...new Set(v.decisions.map((d) => d.key))].map((key) => ({ rel: 'decides', to: refOf('decision', key), source: WORDS.decidesSource }));
+  ...own.map((c) => ({ rel: 'shipped-in', to: refOf('commit', c.sha) })),
+  ...tests.map((t) => ({ rel: 'tested-by', to: refOf('test', t) }))];
+const decides = (v) => [...new Set(v.decisions.map((d) => d.key))]
+  .map((key) => ({ rel: 'decides', to: refOf('decision', key), source: WORDS.decidesSource }));
 const derivedOf = (v) => [...decides(v), ...(v.closed ? fromGit(v.closed).map((l) => ({ ...l, source: 'git' })) : [])];
 
 // asked: per plan id, the rows done two ways its new files fall in (null: not read), only where `ready` read them; receipts: per plan id,
@@ -62,11 +71,13 @@ function webOf(views, { danger = [], risk = null } = {}, asked = {}, receipts = 
   const marked = views.map((v) => ({ ...v, state: stateOf(v), level: levelOf(v), undecided: undecidedOf(asked[v.id], decisions),
     receipts: receipts[v.id] || v.receipts, changed: changedOf(v, decisions, holdsOn) }))
     .map((v) => ({ ...v, unmet: unmet(v, v.level.level, danger), decisions: mine.get(v.id) }));
-  const edges = marked.flatMap((v) => [...v.links.filter((l) => linkStands(views, v, l)), ...derivedOf(v)].map((l) => ({ from: refOf('plan', v.id), ...l })));
+  const edges = marked.flatMap((v) => [...v.links.filter((l) => linkStands(views, v, l)), ...derivedOf(v)]
+    .map((l) => ({ from: refOf('plan', v.id), ...l })));
   return { views: marked, decisions, edges };
 }
 
-const reaches = (edge, { type, value }, ref) => edge.to === ref || (type === 'file' && refIs('file', edge.to) && globCovers(refValue(edge.to), value));
+const reaches = (edge, { type, value }, ref) => edge.to === ref
+  || (type === 'file' && refIs('file', edge.to) && globCovers(refValue(edge.to), value));
 
 function linksOf(web, ref) {
   const node = nodeOf(ref);
@@ -75,8 +86,9 @@ function linksOf(web, ref) {
   return [...out, ...back];
 }
 
-const searchFields = (v) => ({ title: v.title, why: v.why, goal: v.goal, tags: v.tags.join(' '), checks: v.checks.map((c) => c.text).join(' '),
-  research: v.research.map((r) => `${r.asked} ${r.answer}`).join(' '), questions: v.questions.map((q) => q.text).join(' '),
+const searchFields = (v) => ({ title: v.title, why: v.why, goal: v.goal, tags: v.tags.join(' '),
+  checks: v.checks.map((c) => c.text).join(' '), research: v.research.map((r) => `${r.asked} ${r.answer}`).join(' '),
+  questions: v.questions.map((q) => q.text).join(' '),
   links: v.links.map((l) => l.to).join(' '), decisions: v.decisions.map((d) => `${d.key} ${d.value} ${d.why}`).join(' ') });
 
 function found(web, words) {
@@ -90,9 +102,10 @@ function found(web, words) {
 }
 
 // what a record uses of an earlier plan: a named active decision or its id, or a reused active key; a paraphrase names nothing
-const decisionNamed = (text, id, keys) => keys.filter((k) => mentions(text, refOf('decision', k)) || mentions(text, `${id}/${k}`)).map((k) => `decision ${k}`)[0];
+const decisionNamed = (text, id, keys) => keys.filter((k) => mentions(text, refOf('decision', k)) || mentions(text, `${id}/${k}`))
+  .map((k) => `decision ${k}`)[0];
 const USES = {
-  names: (r, text, id, { keys }) => decisionNamed(text, id, keys) || (mentions(text, id) ? 'its id' : null),
+  names: (r, text, id, { keys }) => decisionNamed(text, id, keys) || (mentions(text, id) ? WORDS.itsId : null),
   reuses: (r, text, id, { met }) => (met.includes(r.key) ? `decision ${r.key}` : null), // a reused key links where the two decisions meet
 };
 const firstOf = (r) => [r.key, r.gap, r.order, r.q, r.id, r.asked, r.command, r.text].find((v) => v !== undefined) ?? '';
@@ -101,17 +114,20 @@ const labelOf = (r) => shown.label(`${r.t === 'item' ? r.kind : r.t} ${firstOf(r
 // one built-on link per earlier plan read this session and used by a record; never itself, one linked already, or one the person unlinked
 function builtOnOf(web, view, records, read) {
   const slot = (id) => `${BUILT_ON.rel} plan:${id}`;
-  const held = new Set([...view.links.filter((l) => l.rel === BUILT_ON.rel).map((l) => `${l.rel} ${l.to}`), ...view.unlinked, slot(view.id)]);
+  const held = new Set([...view.links.filter((l) => l.rel === BUILT_ON.rel).map((l) => `${l.rel} ${l.to}`), ...view.unlinked,
+    slot(view.id)]);
   const useOf = (r, id, of) => BUILT_ON.use.map((use) => USES[use](r, Object.values(r).flat().join('\n'), id, of)).find(Boolean);
   return records.filter((r) => BUILT_ON.records.includes(r.t)).flatMap((r) => read.flatMap(({ id, door }) => {
     const active = web.decisions.filter((d) => d.plan === id && isLive(d));
     const reach = (d) => [...scopeOf(web.views.find((v) => v.id === id)), ...d.files];
-    const met = active.filter((d) => r.t === 'decision' && keyMeets(d.key, [...scopeOf(view), ...(r.files ?? [])], reach(d))).map((d) => d.key);
+    const met = active.filter((d) => r.t === 'decision' && keyMeets(d.key, [...scopeOf(view), ...(r.files ?? [])], reach(d)))
+      .map((d) => d.key);
     const what = !held.has(slot(id)) && BUILT_ON.read.includes(door) && useOf(r, id, { keys: active.map((d) => d.key), met });
     if (!what) return [];
     held.add(slot(id));
-    return [{ t: 'link', rel: BUILT_ON.rel, to: refOf('plan', id), why: shown.linkWhy(`${labelOf(r)} ← ${what}`), source: `read: ${door}` }];
+    return [{ t: 'link', rel: BUILT_ON.rel, to: refOf('plan', id), why: shown.linkWhy(`${labelOf(r)} ← ${what}`),
+      source: `read: ${door}` }];
   }));
 }
 
-module.exports = { webOf, openPlan, linksOf, found, builtOnOf };
+module.exports = { webOf, openPlan, openPlans, linksOf, found, builtOnOf };

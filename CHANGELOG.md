@@ -2,6 +2,72 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.26.1
+
+Read the first section before you update from 0.26.0: your yes to a plan already READY is asked once more.
+
+### Before you update: what 0.26.1 does not read of 0.26.0
+
+- DecisionBook keeps a few rows in your home folder, outside the repository: your yes to each plan, the messages you typed in a
+  session, the receipts of the contract files read on this machine. 0.26.1 writes each such row with a version and reads only
+  rows of its own version. The rows 0.26.0 wrote are not read and not converted.
+- So a plan you made READY under 0.26.0 is not confirmed on this machine after the update. The next edit inside it asks you
+  once (`plan-not-here`), and where no one can be asked (`bypassPermissions`, `dontAsk`) the gate refuses it until you have said
+  yes again. `atlasbound decisionbook ready <id>` does not clear it; your yes does. An unattended session stops there.
+- A record that quotes words you typed before the update is refused as not yours (`said-not-theirs`): say them again.
+- A pinned contract read under 0.26.0 counts as not read until `atlasbound decisionbook ready <id>` reads it again.
+- `atlasbound debug decisionbook` names each home file with lines it does not read, and how many.
+- To keep a session running unattended across the update, finish or close the plans in flight first, or say yes again after.
+
+### "Promise" for what a module promises to import
+
+- What a person or a plan promises a test may import of a module is called a promise wherever you see it: the codes
+  `contract-unpromised` and `recall-contract` are `promise-unkept` and `recall-promise`; the plan's link is `promise`; the `--json`
+  answers of `new` and `add` hold `promises`, and `show <id> promise` shows a plan's. The signed contract between repositories
+  (the `atlasbound decisionbook contract` verbs, pins and terms) keeps its word.
+- A link an earlier version stored as `contract` stays in its plan file as it is and is no longer shown.
+
+### The gate names every cause that holds a READY plan
+
+- When more than one thing holds a READY plan (a pinned contract not read here, a term no record names), the gate's answer names
+  each, with its own next step, so fixing one does not meet the next as a surprise. The inbox, a session's start and
+  `atlasbound debug trace` name every one too; the inbox's `--json` `heldBy` is the list of their codes (`[]` where nothing holds
+  the plan).
+
+### A refused `new` says the way that works for it
+
+- A record that names a term of a contract not read here cannot ride in the write that makes its plan: a plan not made yet has no
+  reading. A refused `new` now says so and what to do: write the plan without that record, run `ready` with its id, then `add`
+  the record. A refused `add` says what it said before.
+
+### The shell gate: a patch, a script, a chain of wrappers
+
+- Wherever anything is protected, a patch that `git apply` or `git am` applies is asked about, as patches were before, whatever its
+  form (a file, `-`, a heredoc, a pipe), and now also with `--apply` after `--check` or `--stat`. The gate also reads the patch it
+  can see (its file in the repository, the text fed to it) and judges each file it names as a write of that file: a protected
+  file with no READY plan is refused as when it is written directly. AtlasBound's own files and the host's settings files a patch
+  shows are asked about even where nothing is protected, and so is a patch git reads from a pipe (`cat x.patch | git apply`),
+  whose files the command never shows. `git stash pop` is still asked about wherever anything is protected.
+- A script file in the repository that a shell runs is read by one rule in each of these forms: `sh x.sh`, `source x.sh`, `. x.sh`,
+  `sh < x.sh`, `bash -s < x.sh`, and `./x.sh` with no `#!` line or one that names a shell, through `env` too (`#!/usr/bin/env -S
+  bash -e`). Wherever anything is protected, these are asked about: a script whose file the same command line also writes,
+  anywhere in it; a file a program runs (`python3 f.py`) that the same line wrote from a heredoc; a shell fed a text the command
+  does not show (`cat x.sh | sh`, `curl ... | bash`); a line that sets `BASH_ENV` or `ENV`, which name a script a shell runs as it
+  starts; and `git -c`, whose setting git may run. What a program a script starts reads is not read, nor what git runs because
+  of a setting made before the command.
+- A command run through a chain of commands that run one (`sudo`, `nohup`, `env`, `xargs`, `find -exec` and the like) is read
+  through a real chain; a deeper chain, a nest of `find -exec` past any real one, or a line of more than 10,000 commands is asked
+  about at once, well inside the hook's time, instead of leaving the gate with no verdict. A line of very many words is asked about
+  as too long to read.
+
+### Where no one is asked, what only you may allow is refused
+
+- A write the shell gate cannot place (`shell-unplaced`: a patch above, `xargs`, `git stash pop`, a command too long to read) and a
+  file of a danger zone outside the READY plan (`plan-out-of-scope`) are yours to allow. They are still asked about where a person
+  is asked; in a mode that asks no one (`bypassPermissions`, `dontAsk`) they are now refused, as a protected file outside the plan
+  already was, and the gate's answer says why and what to do instead. An unattended session that met such an ask before, and went
+  on, now stops there.
+
 ## 0.26.0
 
 A plan can now rest on what another module promises: a pinned version of its contract, read and verified on your machine

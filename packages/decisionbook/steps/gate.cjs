@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-const { CONFIG, refOf } = require('../contracts/shapes.cjs');
+const { CONFIG, refOf, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
+const { verdictBy } = require('../contracts/verdicts.cjs');
 const { writeTarget, guardOf, guardWay } = require('./host.cjs');
 const { globCovers } = require('../base/glob.cjs');
-const { isAnswered } = require('../base/text.cjs');
-const { gateVerdict, isGuarded, reasonOf } = require('../core/gate.cjs');
-const { bothReasons, takesOutWhy, cameFromWhy } = require('../core/text/gate.cjs');
+const { isAnswered } = require('../contracts/line.cjs');
+const { gateVerdict, causeCounts, isGuarded, reasonOf } = require('../core/gate.cjs');
+const { everyReason, takesOutWhy, cameFromWhy } = require('../core/text/gate.cjs');
 const { GUARDS, protectPolicy, afterEdit, addsOnly, removed } = require('../core/policy.cjs');
-const { contractVerdict } = require('./promise.cjs');
+const { promiseVerdict } = require('./promise.cjs');
 const { phase } = require('./phase.cjs');
 const { worksOn, personOf } = require('./here.cjs');
 const { reopened } = require('./closing.cjs');
@@ -32,17 +33,20 @@ function personOnly(event, io, file, text) {
 // every write meets the promise: one the plan allows is asked once on a test file importing outside it; one the plan refuses names it in
 // the same reason, so the plan's round fixes the import too (said apart, the same import would come back as a second refusal)
 async function promised(event, io, plan) {
-  const said = await contractVerdict(event, io, plan.out.file);
+  const said = await promiseVerdict(event, io, plan.out.file);
   const n = { ...plan.n, ...said.n };
   if (!said.verdict) return { ...plan, n };
-  if (plan.out.verdict === 'allow') return { out: { verdict: said.verdict, code: said.code, file: plan.out.file, reason: said.reason }, code: said.code, n };
-  return { ...plan, out: { ...plan.out, reason: bothReasons(plan.out.reason, said.reason) }, n };
+  if (plan.out.verdict === 'allow') {
+    return { out: { verdict: said.verdict, code: said.code, file: plan.out.file, reason: said.reason }, code: said.code, n };
+  }
+  return { ...plan, out: { ...plan.out, reason: everyReason([plan.out.reason, said.reason]) }, n };
 }
 
 async function untrusted(event, io, { out, web }) {
   const view = web.views.find((v) => v.id === out.plan);
-  if (out.verdict === 'ask' && event.session_id) trust.noteAsked(io, event, { view, file: out.file, code: out.code }); // a host's event; a dry reading (gateRead) writes nothing
-  const author = await io.git.author(store.pathOf(view.id));
+  // a host's event; a dry reading (gateRead) writes nothing
+  if (out.verdict === 'ask' && event.session_id) trust.noteAsked(io, event, { view, file: out.file, code: out.code });
+  const author = await io.git.author(planFile(view.id));
   return { out: { ...out, reason: reasonOf(out, cameFromWhy(author)) }, code: out.code };
 }
 
@@ -57,7 +61,7 @@ async function plansUnder(io, config) {
 /** `dry`: a reading that writes nothing (gateRead, a folder a shell command writes): no file joins the plan, no phase is kept. */
 async function preEdit(event, io, { dry = false } = {}) {
   const file = await writeTarget(event, io);
-  if (!file) return { out: { verdict: 'allow', code: 'gate-not-write-tool', file: null }, code: 'gate-not-write-tool' };
+  if (!file) return { out: verdictBy('write', 'gate-not-write-tool', { file: null }), code: 'gate-not-write-tool' };
   const { config = { protect: [], danger: [] }, text, unreadable } = store.readPolicy(io);
   const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personOnly(event, io, file, text);
   const plans = isGuarded(config, file) ? await plansUnder(io, config) : {};
@@ -66,7 +70,8 @@ async function preEdit(event, io, { dry = false } = {}) {
   const out = gateVerdict({ ...asked, ...plans });
   const said = await promised(event, io, await broughtBy(event, io, { out, web: plans.web, dry }));
   if (!dry) firstWrite(io, event, said, out.plan);
-  return out.code === 'plan-draft-here' ? draftAsks(said, plans.web.views.find((view) => view.id === out.plan)) : said;
+  const traced = { ...said, codes: causeCounts(out) }; // the trace names every cause the verdict answers, as its reason does
+  return out.code === 'plan-draft-here' ? draftAsks(traced, plans.web.views.find((view) => view.id === out.plan)) : traced;
 }
 
 /** What a verdict brings: an untrusted plan's ask noted with who brought it; an ask of a file outside the frozen plan, so a yes adds it. */
@@ -82,17 +87,19 @@ const firstWrite = (io, event, said, plan) => said.out.verdict === 'allow' && pl
 /** A denial under the branch's draft names what to ask the person: counted, and coded where a blocking question waits for them. */
 function draftAsks(said, draft) {
   const asks = draft.questions.filter((q) => q.blocking && !isAnswered(draft, q)).length;
-  return asks ? { ...said, n: { ...said.n, asks }, codes: { 'gate-question': 1 } } : said;
+  return asks ? { ...said, n: { ...said.n, asks }, codes: { ...said.codes, 'gate-question': 1 } } : said;
 }
 
 // the write the gate asked about ran, so the person said yes: a file outside the frozen plan joins it, an unpromised import passes
 async function postEdit(event, io) {
   const file = await writeTarget(event, io);
-  const ask = file && (await contractVerdict(event, io, file, true), trust.answered(io, event, file));
+  if (file) await promiseVerdict(event, io, file, true); // the write ran: an import the promise asked about passed as their yes
+  const ask = file && trust.answered(io, event, file);
   // the host asked a person and they said yes, whoever git names here: a hook refuses nothing, so an unnamed person is said as that
   const by = (await personOf(io)) ?? WORDS.unnamedPerson;
-  if (ask && ask.code === 'plan-outside') store.put(io, ask.id, { t: 'link', rel: 'plans', to: refOf('file', file), by, source: WORDS.joinedOnYes });
-  else if (ask) trust.keepAsked(io, ask);
+  if (ask && ask.code === 'plan-outside') {
+    store.put(io, ask.id, { t: 'link', rel: 'plans', to: refOf('file', file), by, source: WORDS.joinedOnYes });
+  } else if (ask) trust.keepAsked(io, ask);
   return { out: { code: ask ? 'trust-kept' : 'trust-none', ...(ask ? { plan: ask.id } : {}) }, code: ask ? 'trust-kept' : 'trust-none' };
 }
 

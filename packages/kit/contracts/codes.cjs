@@ -30,8 +30,8 @@ const ROWS = [
   ['shell-handed', 'the files are handed to it at run time (xargs, find -exec)'],
   ['shell-writes-unnamed', 'the command writes files its words do not name'],
   ['shell-code-path', 'the code builds the path it writes'],
-  ['shell-too-deep', 'a command string nested deeper than the reader goes'],
-  ['shell-cut-short', 'the reader stopped before the end (time up, a cd too long, code too long)'],
+  ['shell-too-deep', 'a command string, or a command another runs, nested deeper than the reader goes'],
+  ['shell-cut-short', 'the reader stopped early (time up, too many commands, a cd or code too long)'],
   ['shell-unparsed', 'a PowerShell or cmd text it cannot read: an unknown parameter or encoded text'],
   // the product's own store (base/paths OWN_STORE), here and in the person's home: the cli port's seal (write tools) and the shell gate
   // (decisionbook) refuse it alike

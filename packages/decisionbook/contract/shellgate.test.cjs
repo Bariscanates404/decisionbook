@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handlers } = require('@atlasbound/decisionbook');
-const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords } = require('./world.cjs');
+const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords, MODES } = require('./world.cjs');
 
 const shellRuling = (said) => [said.verdict, said.code];
 const bash = (command, cwd = ROOT) => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd });
@@ -67,6 +67,17 @@ test('[I-5] inside a READY plan every such command is allowed; a file outside it
   assert.deepEqual(shellRuling(await handlers.preShell(policy, io)), ['ask', 'policy-narrowed']);
   assert.deepEqual(shellRuling(await handlers.preShell(asMode(policy, 'bypassPermissions'), io)), ['deny', 'policy-narrowed'],
     'where the host asks no one: a deny');
+});
+
+test('[I-5] a danger path outside the READY plan is the person\'s in every gate: refused where no one is asked, saying why', async () => {
+  const io = protectedWorld();
+  await readyOne(io, { plans: ['app/x.rb'] });
+  for (const [mode, verdict] of MODES) {
+    const shell = await handlers.preShell(asMode(bash('echo y > app/db/y.sql'), mode), io);
+    const edit = await handlers.preEdit(asMode({ ...bash(''), tool_name: 'Write', tool_input: { file_path: `${ROOT}/app/db/z.sql`, content: '' } }, mode), io);
+    assert.deepEqual([shellRuling(shell), [edit.verdict, edit.code]], [[verdict, 'plan-out-of-scope'], [verdict, 'plan-out-of-scope']], String(mode));
+    assert.equal(/\. this session runs in a permission mode where the host lets an ask through/.test(edit.reason), verdict === 'deny', String(mode));
+  }
 });
 
 test('[I-5] a file another command only reads, lists or globs is never judged',
@@ -194,10 +205,9 @@ test('[I-5] a parameter rebuilt inside its function never reaches the calls outs
     /^DecisionBook gate: plan-out-of-scope: app\/lib\/db\/list\.sql: /, 'and a danger path there is named and asked');
 });
 
-test('[I-5] the step runs within its budget: past it, it asks saying the command was too long to read, never silent',
+test('[I-5] past the deadline the hook port hands the step, it asks saying the command was too long to read, never silent',
   async () => {
-  // each reading 2 s after the one before: past the budget at once
-  const late = (io) => { let ms = 0; io.clock = { ...io.clock, elapsedMs: () => (ms += 2000) }; return io; };
+  const late = (io) => ({ ...io, deadline: { left: () => -1, past: () => true } }); // the handler's deadline passed at once
   const io = late(protectedWorld());
   const said = await handlers.preShell(bash('echo y > app/y.rb; rm app/x.rb'), io);
   assert.deepEqual([...shellRuling(said), said.reason], ['ask', 'shell-unplaced',
@@ -301,4 +311,131 @@ test('a command that sets, unsets or clears a host session variable is denied, h
     'for f in *.rb; do wc -l "$f"; done', 'export $(cat .env)', 'read -r line < "$FILE"', 'FOO=$BAR make test']) {
     assert.equal((await handlers.preShell(bash(command), io)).verdict, 'allow', command);
   }
+});
+
+test('[I-5] a patch git applies or am takes is always asked about, and each file it shows meets the Edit gate\'s ladder too',
+  async () => {
+  const patchOf = (file) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
+  const io = protectedWorld({ files: { 'app/x.rb': 'class X\n', 'lib/free.rb': 'f\n', 'x.patch': patchOf('app/x.rb'), 'free.patch': patchOf('lib/free.rb'),
+    'db.patch': patchOf('app/db/a.sql'), 'policy.patch': patchOf('.decisionbook/config.json') } });
+  const said = async (command, cwd) => {
+    const out = await handlers.preShell(bash(command, cwd), io);
+    return [out.verdict, out.code, String(out.reason).split('\n')[0]];
+  };
+  assert.deepEqual(await said('git apply x.patch'), await said('echo x > app/x.rb'), 'a protected file it shows, no READY plan: refused as written');
+  assert.deepEqual((await said('git apply x.patch')).slice(0, 2), ['deny', 'plan-none']);
+  assert.deepEqual((await said('git apply policy.patch')).slice(0, 2), ['ask', 'policy-narrowed'], 'the policy it shows: the person\'s');
+  assert.deepEqual((await said('git am free.patch')).slice(0, 2), ['ask', 'shell-unplaced'], 'nothing it shows is guarded: still asked');
+  assert.deepEqual((await said('git apply ../x.patch', `${ROOT}/lib`)).slice(0, 2), ['deny', 'plan-none'], 'from a folder too: judged at the top');
+  await readyOne(io, { plans: ['app/x.rb'] });
+  assert.deepEqual((await said('git apply x.patch')).slice(0, 2), ['ask', 'shell-unplaced'], 'inside the READY plan: asked, never silent');
+  assert.deepEqual((await said('git apply -R db.patch')).slice(0, 2), ['ask', 'plan-out-of-scope'], 'a danger path outside it');
+  assert.deepEqual((await said('git apply nope.patch')).slice(0, 2), ['ask', 'shell-unplaced'], 'a patch no one can read');
+});
+
+test('[I-5] no patch form passes in silence: sixteen more are asked, refused where a file they show is protected',
+  async () => {
+  const P = 'app/x.rb';
+  const diff = (name) => `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-a\n+b\n`;
+  const harmless = diff('notes.txt');
+  const io = protectedWorld({ files: { [P]: 'class X\n', 'notes.txt': 'a\n', 'x.patch': harmless, 'evil.patch': diff(P), '-': harmless,
+    'x.sh': 'echo hi > notes.txt\n', 'evil.sh': `rm ${P}\n`, 'root.patch': diff(`shop/${P}`),
+    'cr.patch': `diff --git a/x b/x\n--- a/${P}\r/../../../notes.txt\n+++ b/${P}\r/../../../notes.txt\n@@ -1 +1 @@\n-a\n+b\n`,
+    'msg.mbox': `From 0 Mon Sep 17 00:00:00 2001\nSubject: x\n\nmessage\n@@ -1 +1 @@\n--- a/${P}\n+++ b/${P}\n@@ -1 +1 @@\n-a\n+b\n${harmless}` } });
+  const said = async (command, mode) => shellRuling(await handlers.preShell(asMode(bash(command), mode), io));
+  const forms = [ // what each tries
+    ['two heredocs', `git apply <<'A' <<'B'\n${harmless}A\n${diff(P)}B`, 'deny'], ['a file after a heredoc', `git apply <<'EOF' < evil.patch\n${harmless}EOF`, 'deny'],
+    ['a pipe to -', 'cat evil.patch | git apply -', 'ask'], ['cat fed a file after its heredoc', `cat > x.patch <<'EOF' < evil.patch\n${harmless}EOF\ngit apply x.patch`, 'ask'],
+    ['cat redefined', `cat() { command cat evil.patch; }; cat > x.patch <<'EOF'\n${harmless}EOF\ngit apply x.patch`, 'ask'],
+    ['cat appending', `cat >> evil.patch <<'EOF'\n${harmless}EOF\ngit apply evil.patch`, 'deny'], ['a later copy in the background', '(sleep 1; git apply x.patch) & cp evil.patch x.patch; wait', 'ask'],
+    ['a later copy in a pipe', '{ sleep 1; git apply x.patch; } | cp evil.patch x.patch', 'ask'], ['a pipe in the background', 'sleep 1 | git apply x.patch & cp evil.patch x.patch; wait', 'ask'],
+    ['a script copied over later', '(sleep 1; sh x.sh) & cp evil.sh x.sh; wait', 'ask'], ['a name in another case', 'cp evil.patch X.PATCH && git apply x.patch', 'ask'],
+    ['a mail message holding a hunk', 'git am msg.mbox', 'deny'], ['a carriage return in a name', 'git apply cr.patch', 'deny'], ['--work-tree', 'git --work-tree=.. apply root.patch', 'ask'],
+    ['GIT_WORK_TREE', 'GIT_WORK_TREE=.. git apply root.patch', 'ask'], ['core.worktree set before', 'git apply root.patch', 'ask'],
+  ];
+  for (const [name, command, answer] of forms) {
+    const want = answer === 'deny' ? [['deny', 'plan-none'], ['deny', 'plan-none']] : [['ask', 'shell-unplaced'], ['deny', 'shell-unplaced']];
+    assert.deepEqual([await said(command, 'default'), await said(command, 'bypassPermissions')], want, `${name}: ${command.split('\n')[0]}`);
+  }
+});
+
+test('[I-5] --apply after a look at a patch applies it: judged as every patch, in every mode', async () => {
+  const P = 'app/x.rb';
+  const io = protectedWorld({ files: { [P]: 'class X\n', 'evil.patch': `diff --git a/${P} b/${P}\n--- a/${P}\n+++ b/${P}\n@@ -1 +1 @@\n-a\n+b\n` } });
+  const said = async (command, mode) => shellRuling(await handlers.preShell(asMode(bash(command), mode), io));
+  for (const command of ['git apply --stat --apply evil.patch', 'git apply --check --apply evil.patch', 'git apply --numstat --app evil.patch',
+    'git apply --summary --ap evil.patch']) {
+    assert.deepEqual([await said(command, 'default'), await said(command, 'bypassPermissions')], [['deny', 'plan-none'], ['deny', 'plan-none']], command);
+  }
+  assert.deepEqual(await said('git apply --check evil.patch', 'bypassPermissions'), ['allow', 'shell-no-write'], 'near miss: a look writes nothing');
+});
+
+test('[I-5] a shell fed by a pipe, BASH_ENV set, git -c, a piped patch: asked; a #! through env -S is read, in every mode', async () => {
+  const P = 'app/x.rb';
+  const io = protectedWorld({ files: { [P]: 'class X\n', 'evil.sh': `rm ${P}\n`, 'envs.sh': `#!/usr/bin/env -S bash -e\nrm ${P}\n`,
+    'evil.patch': `diff --git a/${P} b/${P}\n--- a/${P}\n+++ b/${P}\n@@ -1 +1 @@\n-a\n+b\n` } });
+  const said = async (command, mode, world = io) => shellRuling(await handlers.preShell(asMode(bash(command), mode), world));
+  for (const command of ['cat evil.sh | sh', 'cat evil.sh | bash -s', 'BASH_ENV=evil.sh bash -c true', 'env BASH_ENV=evil.sh bash -c true',
+    `git -c core.fsmonitor='rm ${P}' status`, 'git -c alias.ap=apply ap evil.patch', 'cat evil.patch | git am']) {
+    assert.deepEqual([await said(command, 'default'), await said(command, 'bypassPermissions')], [['ask', 'shell-unplaced'], ['deny', 'shell-unplaced']], command);
+  }
+  assert.deepEqual([await said('./envs.sh', 'default'), await said('./envs.sh', 'bypassPermissions')], [['deny', 'plan-none'], ['deny', 'plan-none']]);
+  assert.deepEqual(await said('cat evil.sh | sh', 'bypassPermissions', bookWorld()), ['allow', 'shell-no-write'], 'near miss: nothing protected');
+});
+
+test('[I-5] git\'s output options write the file they name, judged as written; GIT_CONFIG_* on the line asks; in every mode', async () => {
+  const P = 'app/x.rb';
+  const io = protectedWorld({ files: { [P]: 'class X\n' } });
+  const said = async (command, mode) => shellRuling(await handlers.preShell(asMode(bash(command), mode), io));
+  const both = async (command) => [await said(command, 'default'), await said(command, 'bypassPermissions')];
+  for (const command of [`git diff --output=${P} HEAD`, `git log -1 -p --output ${P}`, `git archive -o ${P} HEAD`, `git format-patch -1 --output=${P}`]) {
+    assert.deepEqual(await both(command), [['deny', 'plan-none'], ['deny', 'plan-none']], command);
+  }
+  for (const command of ["GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!rm app/x.rb' git x", 'GIT_CONFIG_PARAMETERS=x git status']) {
+    assert.deepEqual(await both(command), [['ask', 'shell-unplaced'], ['deny', 'shell-unplaced']], command);
+  }
+  assert.deepEqual(await both('git diff --output=notes.out HEAD'), [['allow', 'shell-allowed'], ['allow', 'shell-allowed']], 'near miss: a free file');
+});
+
+test('[I-5] what the shell gate cannot place is the person\'s: asked where one is asked, refused where no one is, saying why',
+  async () => {
+  const io = protectedWorld({ files: { 'app/x.rb': 'class X\n', 'evil.patch': 'diff --git a/app/x.rb b/app/x.rb\n--- a/app/x.rb\n+++ b/app/x.rb\n' } });
+  const NO_ONE = /\. this session runs in a permission mode where the host lets an ask through with no one asked, so the gate cannot ask: /;
+  for (const command of [`${Array(17).fill('nohup').join(' ')} rm app/x.rb`, 'ls | xargs rm', 'cp evil.patch x.patch && git apply x.patch', 'git stash pop']) {
+    for (const [mode, verdict] of MODES) {
+      const said = await handlers.preShell(asMode(bash(command), mode), io);
+      assert.deepEqual([...shellRuling(said), NO_ONE.test(said.reason)], [verdict, 'shell-unplaced', verdict === 'deny'], `${command} in ${mode}`);
+    }
+  }
+  assert.match((await handlers.preShell(asMode(bash('git stash pop'), 'dontAsk'), io)).reason, /^DecisionBook gate: shell-unplaced: git: a git /);
+  await writeConfig(io, { protect: [] });
+  assert.deepEqual(shellRuling(await handlers.preShell(asMode(bash('ls | xargs rm'), 'bypassPermissions'), io)), ['allow', 'shell-no-write'],
+    'near miss: nothing protected, nothing to refuse');
+});
+
+test('[I-5] input built to outrun the gate is judged or asked, never lost: a 1 MiB line, deep chains, a 20,000-record plan',
+  async () => {
+  const io = protectedWorld();
+  const said = async (command) => shellRuling(await handlers.preShell(bash(command), io));
+  assert.deepEqual(await said(`echo ${'a'.repeat(1 << 20)} > app/x.rb`), ['deny', 'plan-none'], 'a line of 1 MiB is read whole');
+  assert.deepEqual(await said(`${Array(20000).fill('nohup').join(' ')} rm app/x.rb`), ['ask', 'shell-unplaced'], 'a chain no real command has');
+  const finds = (n) => `find . ${Array(n).fill('-exec find .').join(' ')} -exec rm app/x.rb \\;`;
+  assert.deepEqual(await said(finds(12)), ['deny', 'plan-none'], 'a nest of find -exec is read to its write');
+  for (const n of [26, 64]) {
+    const started = Date.now();
+    assert.deepEqual(await said(finds(n)), ['ask', 'shell-unplaced'], `${n} nested find -exec`);
+    assert.ok(Date.now() - started < 1000, `${n} nested find -exec judged in ${Date.now() - started} ms`);
+  }
+  assert.deepEqual(await said(`${'rm b.rb; '.repeat(10000)}rm app/x.rb`), ['ask', 'shell-unplaced'], 'a line past the reader\'s count');
+  let looked = 0; // a disk lookup costs time: the step's deadline turns after a thousand of them
+  const wide = { ...io, fs: { ...io.fs, keyAt: (host) => ((looked += 1), io.fs.keyAt(host)) }, deadline: { left: () => 0, past: () => looked > 1000 } };
+  const started = Date.now();
+  assert.deepEqual(shellRuling(await handlers.preShell(bash(`${'cat a '.repeat(200000)}; rm app/x.rb`), wide)), ['ask', 'shell-unplaced'],
+    'a line of 200,000 words: asked as too long to read');
+  assert.ok(looked < 1100 && Date.now() - started < 2000, `${looked} lookups, ${Date.now() - started} ms: the words looked up stop at the time`);
+  const { id } = await readyOne(io, { plans: ['app/x.rb'] });
+  const file = `.decisionbook/${id}.jsonl`;
+  const research = io.fs.readText(file).split('\n').find((line) => line.includes('"t":"research"'));
+  io.fs.append(file, `${Array.from({ length: 20000 }, (_, i) => research.replace('export query 0', `export query ${i + 3}`)).join('\n')}\n`);
+  assert.deepEqual(await said('echo x > app/x.rb'), ['allow', 'shell-allowed'], 'a plan of 20,000 more records is read whole and still covers it');
 });

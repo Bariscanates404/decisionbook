@@ -458,7 +458,7 @@ matches a secret pattern. A gap is one of `existing-data`, `invalid-input`, `con
 | `changed` | file | `changed-in` | written by the product only |
 | `shipped-in` | commit | `ships` | written by the product only |
 | `built-on` | plan | `used-by` | written by the product only, when a record uses an earlier plan the session read |
-| `contract` | file | `contract-of` | written by the product only |
+| `promise` | file | `promise-of` | written by the product only |
 
 **`.decisionbook/config.json`:** `protect` (globs), `danger` (globs), `risk` (names) and `answer` (`answer`, `door`, `at`), each
 optional.

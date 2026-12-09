@@ -9,7 +9,8 @@ const item = (kind, more = {}) => ({ t: 'item', kind, text: '', ...more });
 // one's), `said` those exact words, copied
 const theirs = (more) => ({ t: 'decision', key: '', value: '', why: '', whose: '', said: '', ...more });
 // a person's answer to question `q`: its effect is required; to one that names standing decisions, it places each in one of the two lists
-const answerTo = (q, check = '') => theirs({ answers: q.q, ...(q.supersedes.length && { supersedes: [], keeps: [] }), effect: [`check:${check}`] });
+const answerTo = (q, check = '') => theirs({ answers: q.q, ...(q.supersedes.length && { supersedes: [], keeps: [] }),
+  effect: [`check:${check}`] });
 const ai = (records) => ({ ai: records, person: [] });
 const person = (records) => ({ ai: [], person: records });
 // the paths a plan will hold, its own and the named ones; none yet: one blank to fill, so its link and its step are handed together

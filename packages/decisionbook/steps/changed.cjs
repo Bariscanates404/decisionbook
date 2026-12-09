@@ -4,12 +4,13 @@
 'use strict';
 const { hash: { sha256 } } = require('@atlasbound/kit');
 const { isGuarded } = require('../core/gate.cjs');
+const { guardCount } = require('../core/policy.cjs');
 const store = require('./store.cjs');
 
 function guardedPolicy(io) {
   const { config, unreadable } = store.readPolicy(io);
   if (unreadable) return { off: 'policy-unreadable' };
-  return config.protect.length + config.danger.length ? { config } : { off: 'gate-off' };
+  return guardCount(config) ? { config } : { off: 'gate-off' };
 }
 
 async function changedNow(io, config) {

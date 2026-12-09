@@ -9,19 +9,24 @@ const { WORDS, SHOWN: { pack: shown } } = require('../../contracts/codes.cjs');
 const { RUBRIC } = require('../../contracts/rubric.cjs');
 const { RAISERS } = require('../level.cjs');
 const { draftedCall, addCall, showCall, shapesLine, replaceLine } = require('./calls.cjs');
-const { whoseOf, agedOf, rivalText } = require('./records.cjs');
+const { whoseOf, agedOf, lineAs } = require('./records.cjs');
 
-const RAISED_BY = `${RAISERS.slice(0, -1).join(', ')} or ${RAISERS.at(-1)}`;
+const RAISED_BY = `${RAISERS.slice(0, -1).join(', ')}${WORDS.orWord}${RAISERS.at(-1)}`;
 
-const sourceLine = ({ id, at, picked }) => filled(WORDS.packSource, { id, day: dayOf(at), picked: shown.picked(picked), call: showCall(id, 'decisions') });
+/** A decision in the pack (records lineAs), its day said where its plan's line does not say it. */
+const PACK_DECISION = {
+  head: (d) => shown.key(d.key),
+  line: (d) => `${shown.key(d.key)} = ${shown.value(d.value)} (${whoseOf(d)}${agedOf(d, dayOf(d.from.at))})`,
+};
+const sourceLine = ({ id, at, picked }) => filled(WORDS.packSource, { id, day: dayOf(at), picked: shown.picked(picked),
+  call: showCall(id, 'decisions') });
 /** The decisions shown, each plan's under the line of its id, day, why the walk picked it and the call that shows it whole; where the rest
  * are when some were cut (`more`: the work's first file); how a person replaces one. */
 function decidedLines(decisions, more) {
   const rest = more ? [filled(WORDS.packMore, { file: shown.more(more) })] : [];
   if (!decisions.length) return rest;
   const rows = decisions.flatMap((d, i) => [...(d.from.id === decisions[i - 1]?.from.id ? [] : [sourceLine(d.from)]),
-    d.conflict ? `- ${shown.key(d.key)} ${rivalText(d.conflict)}` : `- ${shown.key(d.key)} = ${shown.value(d.value)} (${whoseOf(d)}${agedOf(d,
-      dayOf(d.from.at))})`]);
+    `- ${lineAs(d, PACK_DECISION)}`]);
   return [WORDS.packDecided, ...rows, ...rest, `${replaceLine(WORDS.packRef)} ${WORDS.packRefAt}`];
 }
 
@@ -67,8 +72,9 @@ function levelLines(judged, first, session) {
   delete head.t;
   const records = fill.ai.filter((r) => r.t !== 'amend');
   const shapes = shapesLine([{ t: 'plan', ...head }, ...fill.ai, ...fill.person]);
-  return [filled(WORDS.packLevel, slots), ...smallLine, filled(WORDS.packCalls, { first: first ? `${first}; then ` : '' }), WORDS.packStated, ...[shapes].filter(Boolean),
-    draftedCall('new', { ...head, records }, session), addCall('<id>', fill.person, session)];
+  return [filled(WORDS.packLevel, slots), ...smallLine, filled(WORDS.packCalls, { first: first ? filled(WORDS.packThen, { first }) : '' }),
+    WORDS.packStated, ...[shapes].filter(Boolean), draftedCall('new', { ...head, records }, session),
+    addCall('<id>', fill.person, session)];
 }
 
 module.exports = { areaLines, levelLines };

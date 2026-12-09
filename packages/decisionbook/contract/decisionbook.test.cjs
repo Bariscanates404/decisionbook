@@ -27,6 +27,25 @@ test('[I-1] a plan is one append-only file of plain JSON lines; no verb rewrites
   assert.ok(second !== id && second.startsWith('2026-11-02-report-export-is-slow-'), 'a second plan of the same title on the same day gets its own file');
 });
 
+test('[I-1] a close record no commit holds yet gives way to the close that takes its place; one a commit holds stays', async () => {
+  const io = world({ files: { 'src/report/export.js': 'a\n' } });
+  const { id } = await readyOne(io);
+  const before = io.fs.readText(logFile(id));
+  const commit = (sha) => ({ sha, subject: `export, ${sha}`, body: '', files: ['src/report/export.js'], after: 'h0' });
+  const closes = () => planRecords(io, id).filter((record) => record.t === 'closed').map((record) => record.own.map((own) => own.sha));
+  [io.state.commits, io.state.head, io.state.changed] = [[commit('c1')], 'c1', []];
+  await verbs.close(io, { rest: [id] });
+  const once = io.fs.readText(logFile(id));
+  [io.state.commits, io.state.head, io.state.changed] = [[commit('c2'), commit('c1')], 'c2', [logFile(id)]]; // more work; the close is in no commit
+  await verbs.close(io, { rest: [id] });
+  const twice = io.fs.readText(logFile(id));
+  assert.deepEqual([closes(), once.startsWith(before), twice.startsWith(before), twice.includes(once.slice(before.length))], [[['c2', 'c1']], true, true, false],
+    'one close record, the later one: the first left the file, and every line before it stays byte for byte');
+  io.state.changed = []; // a commit holds the plan's file now
+  const again = await verbs.close(io, { rest: [id] });
+  assert.deepEqual([again.out.code, io.fs.readText(logFile(id))], ['plan-close-done', twice], 'a close a commit holds is never taken out');
+});
+
 test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code decides, with no number',
   async () => {
   const io = world();

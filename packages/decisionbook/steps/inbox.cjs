@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// `inbox`: what waits for the person, read from the plans the repository holds and written nowhere: the open items (steps/touch), each
-// conflict once, a draft's open questions, the questions parked with someone on the team (steps/teammate parkedWaiting: whoever asked,
-// so the one who talks to that person brings the answer), a READY plan not closed (or closed with its record in no commit yet), a plan
-// set aside; on this branch, then those pulled from other branches, each with who committed it.
-const { isAnswered, putOff, conflictsIn, lineIn } = require('../base/text.cjs');
+// `inbox`: what waits for the person, read from the repository's plans, written nowhere: the open items (steps/touch), each conflict once,
+// a draft's open questions, questions parked with a teammate (the one who talks to them brings the answer), a READY plan not closed (or its
+// close in no commit yet), a plan set aside; this branch first, then other branches', each with who committed it.
+const { isAnswered, putOff, conflictsIn, lineIn } = require('../contracts/line.cjs');
+const { planFile } = require('../contracts/shapes.cjs');
 const { openLines } = require('../core/text/open.cjs');
-const { planHeldBy } = require('../core/gate.cjs');
+const { heldCauses } = require('../core/gate.cjs');
 const { parkedWaiting } = require('./teammate.cjs');
 const { reopened } = require('./closing.cjs');
 const store = require('./store.cjs');
@@ -20,13 +20,14 @@ const WAITS = ['merge', 'unread', 'lost', 'question', 'parked', 'ready', 'aside'
 function waitingOf(v) {
   const row = { id: v.id, branch: v.branch, title: v.title };
   if (v.state === 'draft') {
-    return v.questions.filter((q) => !q.to && !isAnswered(v, q)).map((q) => ({ ...row, waits: 'question', q: q.q, text: q.text, proposal: q.proposal,
-      later: putOff(v, q) }));
+    return v.questions.filter((q) => !q.to && !isAnswered(v, q))
+      .map((q) => ({ ...row, waits: 'question', q: q.q, text: q.text, proposal: q.proposal, later: putOff(v, q) }));
   }
-  // parked: an older READY of its branch; held: it covers no edit, and by what (core/gate planHeldBy: the gate's code)
+  // parked: an older READY of its branch; held: it covers no edit, and by what (core/gate heldCauses: every cause, by the gate's codes)
   // `unsealed`: closed with no commit holding the record yet (steps/closing reopened): it waits for its one commit
   if (['ready', 'parked'].includes(v.state)) {
-    return [{ ...row, waits: 'ready', held: Boolean(planHeldBy(v)), heldBy: planHeldBy(v), unsealed: v.stage === 'closed' }];
+    const heldBy = heldCauses(v).map((cause) => cause.code);
+    return [{ ...row, waits: 'ready', held: heldBy.length > 0, heldBy, unsealed: v.stage === 'closed' }];
   }
   return v.state === 'aside' ? [{ ...row, waits: 'aside', said: v.aside.said, asideBy: v.aside.by }] : [];
 }
@@ -63,7 +64,7 @@ async function inbox(_args, io) {
   const rows = WAITS.flatMap((waits) => all.filter((r) => r.waits === waits));
   const others = rows.filter((r) => r.branch !== branch);
   const ids = [...new Set(others.map((r) => r.id))];
-  const by = new Map(await Promise.all(ids.map(async (id) => [id, await io.git.author(store.pathOf(id))]))); // null: no commit holds it
+  const by = new Map(await Promise.all(ids.map(async (id) => [id, await io.git.author(planFile(id))]))); // null: no commit holds it
   const pulled = others.map((r) => ({ ...r, by: by.get(r.id) }));
   const out = { branch, here: rows.filter((r) => r.branch === branch), pulled, refused: web.refused };
   return { out, code: 'plan-shown', n: { here: out.here.length, pulled: out.pulled.length } };

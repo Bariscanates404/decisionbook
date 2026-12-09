@@ -2,27 +2,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PreToolUse on a shell command: each file it writes meets the Edit gate's ladder, the gravest verdict stands; unplaced or unread in
-// BUDGET_MS asks. A folder written is every file under it; a glob is the folder before its first wildcard. Not a sandbox: Stop sees git.
+// PreToolUse on a shell command: each file it writes meets the Edit gate's ladder, the gravest verdict stands; unplaced, or unread by
+// the handler's deadline (io.deadline, the hook port's), is the person's: asked, refused where no one is asked. A folder written is
+// every file under it; a glob is the folder before its first wildcard. Not a sandbox: Stop sees git.
 const { text: { shell: { writtenBy, setBy, readBy } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
   scripts: { scriptReaders }, person: { asksPerson } } = require('@atlasbound/kit');
 const { CONFIG, bound } = require('../contracts/shapes.cjs');
-const { claimed, heldAs } = require('../core/whose.cjs');
+const { verdictBy, gravestOf } = require('../contracts/verdicts.cjs');
+const { whoseAsked } = require('../core/whose.cjs');
 const { whoseListing, whoseNote } = require('../core/text/refused.cjs');
 const { unplacedReason, unplacedOf, shellReason, gateReason } = require('../core/text/gate.cjs');
 const { guardOf } = require('./host.cjs');
 const { anyOverlap, folderOf, isGlob } = require('../base/glob.cjs');
-const { isGuarded } = require('../core/gate.cjs');
+const { isGuarded, causeCounts } = require('../core/gate.cjs');
 const { preEdit } = require('./gate.cjs');
+const { unplacedOut } = require('./shell.helpers.cjs');
 const { guardedPolicy } = require('./changed.cjs');
-const { sawCall, SHOWN, ALLOWED } = require('./phase.cjs');
-const { keepReads, personOf, sessionRows, sessionAdd } = require('./here.cjs');
+const { sawCall } = require('./phase.cjs');
+const { keepReads, personOf, sessionRows, promptsIn } = require('./here.cjs');
+const { keepShown, standsDenied, allowedIn } = require('./heard.cjs');
 
-const RANK = ['deny', 'ask', 'allow'];
 const FOLDER = /(?:^|\/)\.{0,2}$/; // spelled as a folder: `.`, `..` or a final `/`
 const ANY = ['**', '**/**']; // a file under a folder at one depth and at more: a plan glob that covers both covers every file under it
-// the step's time, well inside the hook's 10 s (package.json), so a slow command is asked, never passed by the host's kill
-const BUDGET_MS = 1500;
 
 function globReaches(io, key, own) {
   const { config, off } = guardedPolicy(io);
@@ -32,7 +33,8 @@ function globReaches(io, key, own) {
 // a guarded key counts as there: a deleted file comes back; a `maybe` word that is no file names something else (a branch)
 const fileThere = (io, key, { config } = guardedPolicy(io)) => key !== null
   && (io.fs.exists(key) || Boolean(config && isGuarded(config, key)));
-const holdsRoot = (io, host) => io.fs.keyAt(resolveFrom(host, ANY[0])) === ANY[0] || `${io.root}/`.startsWith(`${host.replace(/\/+$/, '')}/`);
+const holdsRoot = (io, host) => io.fs.keyAt(resolveFrom(host, ANY[0])) === ANY[0]
+  || `${io.root}/`.startsWith(`${host.replace(/\/+$/, '')}/`);
 const rootedKey = (io, host) => io.fs.keyAt(host) ?? (holdsRoot(io, host) ? '' : null);
 const isFolder = (io, key, spelled) => key === '' || (key !== null && (FOLDER.test(spelled) || io.fs.list(key) !== null));
 
@@ -52,12 +54,12 @@ function landingOf(io, dir, { path, from = [], maybe }) {
   return from.length ? { more: from.map((source) => ({ path: nameOf(source), cd: [host] })) } : folderAt(io, key, host);
 }
 
-function folderOut({ folder, hosts }, said) {
-  if (!hosts.length) return { verdict: 'allow', code: 'gate-not-protected', file: folder };
+function folderOut({ folder, hosts }, said, mode) {
+  if (!hosts.length) return verdictBy('write', 'gate-not-protected', { file: folder });
   const denied = said.find(({ out }) => out.verdict === 'deny');
   if (denied) return denied.out;
   if (said.every(({ out }) => out.code === 'gate-in-scope')) return said[0].out;
-  return { verdict: 'ask', code: 'shell-unplaced', file: folder, reason: unplacedReason(folder) };
+  return unplacedOut(mode, { file: folder }, (noOne) => unplacedReason(folder, undefined, noOne));
 }
 
 async function judgedAt(io, event, place, seen) {
@@ -66,7 +68,7 @@ async function judgedAt(io, event, place, seen) {
     const write = { tool_name: 'Write', tool_input: { file_path: host, content: '' }, permission_mode: event.permission_mode };
     said.push(await preEdit({ ...write, session_id: event.session_id }, io, { dry: place.dry }));
   }
-  const outs = place.folder ? [folderOut(place, said)] : said.map(({ out }) => out).filter((out) => out.file);
+  const outs = place.folder ? [folderOut(place, said, event.permission_mode)] : said.map(({ out }) => out).filter((out) => out.file);
   return { outs, n: Object.assign({}, ...said.map(({ n }) => n)) };
 }
 
@@ -91,9 +93,9 @@ async function judgedAll(io, event, read, past) {
 }
 
 function gravest(judged) {
-  const worst = RANK.map((verdict) => judged.find((out) => out.verdict === verdict)).find(Boolean);
-  if (!worst) return { verdict: 'allow', code: 'shell-no-write' };
-  if (worst.verdict === 'allow') return { verdict: 'allow', code: 'shell-allowed' };
+  const worst = gravestOf(judged);
+  if (!worst) return verdictBy('write', 'shell-no-write');
+  if (worst.verdict === 'allow') return verdictBy('write', 'shell-allowed');
   return worst.file ? { ...worst, reason: shellReason(worst.reason, worst.file) } : worst;
 }
 
@@ -108,12 +110,20 @@ function fileAt(io, dir, word) {
     return null;
   }
 }
-const filesNamed = (io, read, cwd, past) => read.map(({ word, cd }) => [folderAfter(cd, cwd, past), word])
-  .filter(([dir]) => dir !== null).map(([dir, word]) => fileAt(io, dir, word)).filter(Boolean);
+// each word looked up while the time lasts: past it, the rest is no receipt (a read receipt is no verdict; the writes ask as unread)
+function filesNamed(io, read, cwd, past) {
+  const files = [];
+  for (const { word, cd } of read) {
+    if (past()) break;
+    const dir = folderAfter(cd, cwd, past);
+    const key = dir === null ? null : fileAt(io, dir, word);
+    if (key) files.push(key);
+  }
+  return files;
+}
 
 async function preShell(event, io) {
-  const until = io.clock.elapsedMs() + BUDGET_MS;
-  const past = () => io.clock.elapsedMs() > until;
+  const { past } = io.deadline; // by then the step answers with what it read: a slow command is asked, never passed by the host's kill
   const command = String((event.tool_input || {}).command ?? '');
   const cwd = event.cwd || io.root;
   const lang = SHELL_TOOLS[event.tool_name];
@@ -122,21 +132,24 @@ async function preShell(event, io) {
   const read = writtenBy(command, past, { lang, ...scriptReaders(io, cwd, past) });
   // the host's variables say which session and project a verb acts for: a command that sets one would act as another
   const posed = setBy(read, io.hostEnv ?? []).join(', ');
-  return posed ? { out: { verdict: 'deny', code: 'shell-host-env', reason: gateReason({ code: 'shell-host-env', file: posed }) },
-    code: 'shell-host-env', n: { writes: read.writes.length } } : laddered(event, io, read, { past, shown: await whoseShown(io, event, cwd) });
+  if (!posed) return laddered(event, io, read, { past, shown: await whoseShown(io, event, cwd) });
+  const out = verdictBy('write', 'shell-host-env', { reason: gateReason({ code: 'shell-host-env', file: posed }) });
+  return { out, code: out.code, n: { writes: read.writes.length } };
 }
 
 async function laddered(event, io, read, { past, shown }) {
   const { judged, told, folders, unread } = await judgedAll(io, event, read, past);
   const asking = (read.unplaced || unread) && guardedPolicy(io).off !== 'gate-off';
-  const asks = [...(asking ? [{ verdict: 'ask', code: 'shell-unplaced', reason: unplacedOf(read, unread) }] : []), ...(shown ? [shown] : [])];
+  const unplaced = asking ? [unplacedOut(event.permission_mode, {}, (noOne) => unplacedOf(read, unread, noOne))] : [];
+  const asks = [...unplaced, ...(shown ? [shown] : [])];
   const out = gravest([...judged, ...asks]);
   const n = { writes: read.writes.length, judged: judged.length, unplaced: Number(read.unplaced), ...(folders ? { folders } : {}),
     ...(unread ? { unread: 1 } : {}) };
-  return { out, code: out.code, n: { ...n, ...told } };
+  return { out, code: out.code, n: { ...n, ...told }, codes: causeCounts(out) }; // every cause of a held plan, as the Edit gate's
 }
 
-const ADD = /(?:^|[;&|])\s*atlasbound\s+decisionbook\s+(?:add\s+\S+|new)\s+--file\s+(\S+)/u; // a record call (commands/decisionbook): its draft's records where a person is asked
+// a record call (commands/decisionbook): its draft's records where a person is asked
+const ADD = /(?:^|[;&|])\s*atlasbound\s+decisionbook\s+(?:add\s+\S+|new)\s+--file\s+(\S+)/u;
 function sentDraft(io, event, cwd) {
   const given = asksPerson(event.permission_mode) && ADD.exec(String(event.tool_input?.command))?.[1];
   const key = given ? io.fs.keyAt(resolveFrom(cwd, given)) : null;
@@ -148,14 +161,11 @@ function sentDraft(io, event, cwd) {
 async function whoseShown(io, event, cwd) {
   const person = await personOf(io);
   const rows = sessionRows(io, event.session_id);
-  const [heard, shown] = ['prompt', ALLOWED].map((t) => rows.filter((row) => row.t === t));
-  const items = sentDraft(io, event, cwd).map((raw) => raw?.t === 'decision' && claimed(raw, person, { questions: [] })).filter(Boolean)
-    .map((record) => heldAs({ record, heard, person, ended: [], shown })).filter((held) => held.asks && !held.saidBy) // allowed: no more
-    .map((held) => ({ who: held.asks, said: held.said }));
+  const items = whoseAsked(sentDraft(io, event, cwd), { person, heard: promptsIn(rows), allowed: allowedIn(rows) });
   const listing = items.length && whoseListing(items);
-  const last = rows.findLastIndex((row) => row.t === SHOWN && row.listing === listing); // shown, never allowed: denied
-  return listing && (last < 0 || rows.slice(last).some((row) => row.t === 'prompt')) ? (sessionAdd(io, event.session_id, { t: SHOWN, items, listing }),
-  { verdict: 'ask', code: 'whose-unproven', reason: listing, context: whoseNote(items) }) : null; // the AI reads it on a Deny too
+  if (!listing || standsDenied(rows, listing)) return null;
+  keepShown(io, event.session_id, { items, listing });
+  return verdictBy('write', 'whose-unproven', { reason: listing, context: whoseNote(items) }); // the AI reads it on a Deny too
 }
 
 module.exports = { preShell };

@@ -5,7 +5,7 @@
 // How many commits touched a decision's files since it was decided, one git read per head; unmeasurable stays absent, never 0. And THE
 // open items of the repository's plans, read once per verb and said by every reader in one text (core/text/open).
 const { anyOverlap } = require('../base/glob.cjs');
-const { conflictsIn } = require('../base/text.cjs');
+const { conflictsIn } = require('../contracts/line.cjs');
 const { lostAfterBuilt } = require('../core/lost.cjs');
 const { unreadPlans } = require('./store.cjs');
 const { teammateOf, markTeammates } = require('./teammate.cjs');

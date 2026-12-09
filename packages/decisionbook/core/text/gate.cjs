@@ -6,14 +6,14 @@
 // file the frozen plan took in; the same for a shell command's writes and for the stop check.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { gate: shown } } = require('../../contracts/codes.cjs');
-const { isAnswered, putOff, conflictsIn } = require('../../base/text.cjs');
+const { isAnswered, putOff, conflictsIn } = require('../../contracts/line.cjs');
 const { rivalText, putOffSaid } = require('./records.cjs');
+const { instead } = require('./gate.helpers.cjs');
 
-/** `why`: what holds in this case; `noOne`: the host asks nobody here, so the reason says what to do instead. */
+/** `why`: what holds in this case; `noOne`: the host asks nobody here (gate.helpers `instead`). */
 function gateReason({ code, file, why = '', noOne = false }) {
   const inCase = why ? ` (${why})` : '';
-  const instead = noOne ? `. ${shortOf('ask-no-one')}` : '';
-  return `${WORDS.gatePrefix} ${code}: ${file}: ${shortOf(code)}${inCase}${instead}`;
+  return `${WORDS.gatePrefix} ${code}: ${file}: ${shortOf(code)}${inCase}${instead(noOne)}`;
 }
 
 /** How an open plan is left for other work: only on the person's answer, recorded on it as theirs (one record, in the sentence). */
@@ -55,25 +55,29 @@ const cameFromWhy = (author) => (author ? `${WORDS.cameWith} ${shown.author(auth
 
 /** A shell command whose writes cannot be placed; `what`: the folder it writes, or why it was not read, or ''; `said`: its own words
  * where the code's do not fit (git's merge family). */
-function unplacedReason(what, said = shortOf('shell-unplaced')) {
+function unplacedReason(what, said = shortOf('shell-unplaced'), noOne = false) {
   const about = what ? `${what}: ` : '';
-  return `${WORDS.gatePrefix} shell-unplaced: ${about}${said}`;
+  return `${WORDS.gatePrefix} shell-unplaced: ${about}${said}${instead(noOne)}`;
 }
-/** A shell read's ask: too long to read, a command's own words for files it never names (`shellUnnamed`), or a write not placed. */
-function unplacedOf(read, unread) {
-  if (unread) return unplacedReason(WORDS.shellUnread);
+/** A shell read's ask (`noOne`: gate.helpers `instead`): too long to read, a command's own words for files it never names
+ * (`shellUnnamed`), or a write not placed. */
+function unplacedOf(read, unread, noOne = false) {
+  if (unread) return unplacedReason(WORDS.shellUnread, undefined, noOne);
   const own = read.why.find((w) => w.code === 'shell-writes-unnamed' && Object.hasOwn(WORDS.shellUnnamed, w.word));
-  return own ? unplacedReason(own.word, WORDS.shellUnnamed[own.word]) : unplacedReason('');
+  return own ? unplacedReason(own.word, WORDS.shellUnnamed[own.word], noOne) : unplacedReason('', undefined, noOne);
 }
 
 /** The gate's reason for the file a shell command writes, then that the command writes it and what lets it pass. */
 const shellReason = (reason, file) => [reason, `${WORDS.shellWrites} ${file}; ${WORDS.shellNext}`].join('\n');
 
-/** The plan's reason and the promise's, for a write both refuse, so one round fixes both. */
-const bothReasons = (plan, promise) => `${plan} ; ${promise}`;
+/** Every reason one write is refused for, in one reply, so one round fixes them all: each cause that holds its plan, then the promise's. */
+const everyReason = (reasons) => reasons.join(' ; ');
 
 /** The Stop check's block: its code, the files (or the plan) it names, the code's sentence. */
 const stopReason = (code, named) => `${WORDS.stopPrefix} ${code}: ${shown.files(named.join(', '))}: ${shortOf(code)}`;
 
-module.exports = { gateReason, conflictWhy, otherTaskWhy, outsideWhy, outgrownWhy, elsewhereWhy,
-  draftWhy, asideWay, takesOutWhy, cameFromWhy, unplacedReason, unplacedOf, shellReason, bothReasons, stopReason };
+/** The titles of the causes that hold a READY plan (core/gate heldCauses), in their order: what a session's start and the inbox say. */
+const heldTitles = (codes) => codes.map((code) => WORDS.held[code].title).join('; ');
+
+module.exports = { gateReason, heldTitles, conflictWhy, otherTaskWhy, outsideWhy, outgrownWhy, elsewhereWhy,
+  draftWhy, asideWay, takesOutWhy, cameFromWhy, unplacedReason, unplacedOf, shellReason, everyReason, stopReason };
