@@ -35,10 +35,14 @@ const RUBRIC = Object.freeze([
   { id: 'risk', code: 'ready-no-risk', floor: critical() },
   { id: 'rollback', code: 'ready-no-rollback', floor: critical() },
   { id: 'contracts', code: 'ready-contract-unread', floor: all() }, // every pinned contract its paths rely on, read and verified here
+  { id: 'method', code: 'method-unknown', floor: all() }, // the development method it runs resolves to one here, one the policy allows
   { id: 'confirm', code: 'ready-no-confirm', floor: all() }, // the person's yes to this plan, recorded
 ]);
-/** The rows `level` asks. */
-const levelRows = (level) => RUBRIC.filter((row) => row.floor[level] !== undefined);
+/** The rows `level` asks, each row a method's `raise` ({ <row>: { <level>: n } }) names at its floor there or the raise, whichever is
+ * more: a method raises a floor, or adds a row at a level, never lowers one. */
+const levelRows = (level, raise = {}) => RUBRIC.filter((row) => row.floor[level] !== undefined || raise[row.id]?.[level] !== undefined)
+  .map((row) => (raise[row.id]?.[level] === undefined ? row
+    : { ...row, floor: { ...row.floor, [level]: Math.max(row.floor[level] ?? 0, raise[row.id][level]) } }));
 
 // The level ratchet's data: a path rule names what a directory IS, at any depth. A database schema or migration is critical and never
 // waived.

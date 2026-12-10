@@ -72,7 +72,7 @@ async function writtenState(io, write, { before, held, linked, linkedN, promises
   pointers.forEach((tool) => io.trace.record({ run: io.run, step: STEP.pointer, ok: true, n: {}, codes: { 'research-pointer': 1 },
     ref: { plan: write.id, tool } }));
   if (held.some((record) => record.t === 'confirm')) trust.keepConfirm(io, heldPlan(io, write).view);
-  const { out: state, n: stateN } = await stateAfter(io, write, before);
+  const { out: state, n: stateN, codes: stateCodes = {} } = await stateAfter(io, write, before); // READY's own codes too
   const existing = [...new Map(held.flatMap((record) => record.existing).map((d) => [d.ref, d])).values()];
   const types = [...new Set(held.map((record) => record.t))].join(', ');
   const theirs = held.flatMap(({ record }) => theirsOf(record));
@@ -87,7 +87,8 @@ async function writtenState(io, write, { before, held, linked, linkedN, promises
   const steps = { 'answer-bound': bound, 'plan-ready': Number(state.ready === true && held.length > 0),
     'plan-continued': Number(wentOn), 'plan-set-aside': count((r) => r.t === 'aside'),
     'no-fork-stated': count((r) => r.t === 'item' && r.kind === FORKS.NONE), 'question-asked': count((r) => r.t === 'question') };
-  return { out, code: 'plan-recorded', n, codes: Object.fromEntries(Object.entries(steps).filter(([, count]) => count)) };
+  return { out, code: 'plan-recorded', n,
+    codes: { ...stateCodes, ...Object.fromEntries(Object.entries(steps).filter(([, count]) => count)) } };
 }
 
 module.exports = { unmetBefore, linksBrought, writtenState };

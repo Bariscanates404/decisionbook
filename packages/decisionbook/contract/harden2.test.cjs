@@ -13,7 +13,7 @@ const path = require('node:path');
 const os = require('node:os');
 const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf, planRecords, MODES, LABELS } = require('./world.cjs');
+const { BOUND, bookWorld, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf, planRecords, MODES, LABELS } = require('./world.cjs');
 
 const { handlers } = decisionbook;
 const CONFIG = '.decisionbook/config.json';
@@ -68,7 +68,7 @@ test('a READY plan that came with a commit lowers no deny: its one ask comes fir
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/util/fmt.js'), io)), ['allow', 'gate-in-scope'], 'it is the plan\'s now');
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/a.js'), io)), ['allow', 'gate-in-scope']);
   // a commit readies it again with a plan of nothing
-  io.fs.append(file, `${wire({ t: 'ready', scope: [], level: 'normal', at: '2026-11-02T07:00:00.000Z' })}\n`);
+  io.fs.append(file, `${wire({ t: 'ready', scope: [], level: 'normal', ...BOUND, at: '2026-11-02T07:00:00.000Z' })}\n`);
   for (const [mode, verdict] of MODES) {
     assert.deepEqual(ruling(await handlers.preEdit(asMode(editEvent('src/a.js'), mode), io)), [verdict, 'plan-not-here'], `a plan of nothing in ${mode}`);
   }
@@ -116,7 +116,7 @@ test('a policy word the gate does not read asks on every write and names that wo
   writeConfig(io, { protected: ['src/**'], danger: [] });
   const said = await handlers.preEdit(editEvent('src/a.js'), io);
   assert.deepEqual(ruling(said), ['ask', 'policy-unreadable'], 'an unknown policy word asks, never a quiet allow');
-  assert.match(said.reason, /cannot be read, so every write asks the person until it is repaired \(policy-word-unknown: protected: the policy's words are protect, danger, risk, answer\)/);
+  assert.match(said.reason, /cannot be read, so every write asks the person until it is repaired \(policy-word-unknown: protected: the policy's words are protect, danger, risk, answer, method\)/);
   assert.match(textOf(await handlers.session({ hook_event_name: 'SessionStart', session_id: 's1' }, io)), /\(policy-word-unknown: protected: /m);
   writeConfig(io, { protect: ['src/**'], danger: [], answer: { answer: 'chosen', door: 'protect-command', at: '2026-11-09T00:00:00.000Z' } });
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/a.js'), io)), ['deny', 'plan-none'], 'the three words the policy holds stay readable');

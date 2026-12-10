@@ -1,7 +1,7 @@
 {
   "$comment": "The cli's namespace: its own steps and the host's hook calls as counts, codes and time ranges. setup, update and uninstall ask a person inside the step, so their time is not measured. A new metric, dimension, bucket set or count read raises policy; a new step or code word raises schema.",
   "namespace": "cli",
-  "schema": 2, "policy": 1,
+  "schema": 3, "policy": 1,
   "lock": {"1": "53c99aa6c56dc91675b730d4a5f4cd9723644c3e2bbd5688e017fdc18e6c5f44"},
   "says": "the command line and its hooks",
   "steps": {
@@ -22,7 +22,7 @@
     "root-unsafe", "run-interrupted", "schema-major", "server-empty-fine", "settings-committed", "setup-run-failed", "state-tracked", "store-absent",
     "store-foreign", "target-is-product", "target-missing", "verb-module-off", "verb-unknown"
   ],
-  "event": {"steps": ["hook.in", "hook.handler", "hook.out"], "words": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "PreCompact"]},
+  "event": {"steps": ["hook.in", "hook.handler", "hook.out"], "words": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "PreCompact", "PostModelSwitch", "PostToolUseFailure", "SubagentStart", "SubagentStop"]},
   "metrics": {
     "hook_incomplete": {"computed": "hook-incomplete"},
     "health": {"computed": "health"},

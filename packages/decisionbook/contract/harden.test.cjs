@@ -11,7 +11,7 @@ const path = require('node:path');
 const os = require('node:os');
 const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, added, begin, editEvent, asMode, writeConfig, wire, textOf } = require('./world.cjs');
+const { BOUND, bookWorld, readyOne, added, begin, editEvent, asMode, writeConfig, wire, textOf } = require('./world.cjs');
 
 const { handlers, verbs } = decisionbook;
 const CONFIG = '.decisionbook/config.json';
@@ -123,7 +123,7 @@ test('a plan made READY here passes at once; a commit that readies it again with
   const { id } = await readyOne(io, { plans: ['src/report/**'] });
   assert.equal((await handlers.preEdit(editEvent('src/report/a.js'), io)).code, 'gate-in-scope');
   io.fs.append(`.decisionbook/${id}.jsonl`, `${wire({ t: 'link', rel: 'plans', to: 'file:src/**', why: 'w', at: '2026-11-02T07:00:00.000Z' })}\n${wire({ t: 'ready',
-    scope: ['src/report/**', 'src/**'], level: 'normal', at: '2026-11-02T07:00:00.001Z' })}\n`);
+    scope: ['src/report/**', 'src/**'], level: 'normal', ...BOUND, at: '2026-11-02T07:00:00.001Z' })}\n`);
   const widened = await handlers.preEdit(editEvent('src/billing/pay.js'), io);
   assert.deepEqual([widened.verdict, widened.code], ['ask', 'plan-not-here'], 'the committed ready record is another plan');
 });

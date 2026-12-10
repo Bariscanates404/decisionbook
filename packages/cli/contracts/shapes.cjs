@@ -32,7 +32,9 @@ const SHAPES = {
   NextDecl: { step: 'int', verb: 'str', what: 'str' }, // step: its place in setup's list, in the order a person runs them
   GateDecl: { name: 'str', ask: 'str?' },
   HookDecl: { event: 'event', matcher: 'str?', handler: 'str', timeout: 'int' },
-  CommandDecl: { src: 'str', dest: 'str', with: 'word?', without: 'word?' }, // with/without: placed only while that package is / is not wired
+  // kind: what the host does with the file: a command and a skill the person types as /name, an agent the session hands work (no /name);
+  // with/without: placed only while that package is / is not wired
+  CommandDecl: { src: 'str', dest: 'str', kind: 'placeKind', with: 'word?', without: 'word?' },
   // the MCP servers a package declares, each its name, the words of this bin that start it and its tools; free: tools that only read
   McpDecl: { servers: 'McpServer[]', free: 'str[]?' },
   McpServer: { name: 'word', args: 'str[]', tools: 'str[]' },
@@ -63,7 +65,8 @@ const REFUSE = { Manifest: 'manifest-invalid', HookDecl: 'manifest-invalid', Com
   ModuleRow: 'manifest-invalid' };
 
 // One row per host event a package may attach to. `on`: the payload field a matcher reads. `blocks`: the verdicts the host is told (only
-// the pre-edit gate blocks a write, only a Stop decision blocks completion). `context`: whether the event carries additionalContext.
+// the pre-edit gate blocks a write, only a Stop or a SubagentStop decision blocks completion). `context`: whether the event carries
+// additionalContext.
 // `person`: its payload carries the person's words, or (Stop) what the AI's last message showed them, which their reply then takes or
 // sets aside: only the host's own call of it is heard (adapters/hook) and no shell command may name it (steps/person).
 const EVENTS = {
@@ -73,10 +76,15 @@ const EVENTS = {
   PostToolUse: { on: 'tool_name', blocks: [], context: true },
   Stop: { on: null, blocks: ['deny'], context: false, person: true },
   PreCompact: { on: 'trigger', blocks: [], context: false }, // never blocks a compaction; the reply is silence
+  PostModelSwitch: { on: null, blocks: [], context: false }, // the model a session switched to (the host's own switches too)
+  PostToolUseFailure: { on: 'tool_name', blocks: [], context: false }, // a tool that failed: a shell command's exit other than 0
+  SubagentStart: { on: 'agent_type', blocks: [], context: true }, // a subagent begins: what it is handed before its first prompt
+  SubagentStop: { on: 'agent_type', blocks: ['deny'], context: false }, // a subagent ended: its last message, read; a deny keeps it working (a stop gate)
 };
 const INSTALL_SCHEMA = 'cli-install/2'; // what this cli writes
 const VERDICTS = ['deny', 'ask', 'allow']; // the host's verdict words, the gravest first: of several decisions the gravest stands
-const ENUMS = { event: Object.keys(EVENTS), verdict: VERDICTS, by: ['person'], installSchema: ['cli-install/1', INSTALL_SCHEMA] };
+const ENUMS = { event: Object.keys(EVENTS), verdict: VERDICTS, by: ['person'], installSchema: ['cli-install/1', INSTALL_SCHEMA],
+  placeKind: ['command', 'skill', 'agent'] };
 // The port's own row, wired whatever module is on: an AI's shell command meets the gate of the verbs only a person runs (steps/person),
 // and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed).
 const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS)].join('|'), timeout: 10 };

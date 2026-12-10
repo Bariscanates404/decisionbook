@@ -17,6 +17,7 @@ const { validity } = require('./validity.cjs');
 const { planLevel } = require('./level.cjs');
 const { levelAt, undecidedOf, changedOf } = require('./ready.cjs');
 const { unmet } = require('./rubric.cjs');
+const { methodOf } = require('./method.cjs');
 
 // a whole word (`port` is not in report); one of `n` letters or more also finds the words its first `n` begin (`dugmesinin`: `dugmesi`)
 const wordStem = (word) => ([...word].length < STEM ? escapedRe(word) : `${escapedRe([...word].slice(0, STEM).join(''))}[\\p{L}\\p{N}]*`);
@@ -58,8 +59,9 @@ const decides = (v) => [...new Set(v.decisions.map((d) => d.key))]
 const derivedOf = (v) => [...decides(v), ...(v.closed ? fromGit(v.closed).map((l) => ({ ...l, source: 'git' })) : [])];
 
 // asked: per plan id, the rows done two ways its new files fall in (null: not read), only where `ready` read them; receipts: per plan id,
-// the files read in its sessions and the files it names that are here (steps/store); risk: the policy's own risk areas, or null
-function webOf(views, { danger = [], risk = null } = {}, asked = {}, receipts = {}) {
+// the files read in its sessions and the files it names that are here, and the methods here (steps/store); risk: the policy's own risk
+// areas, or null; method: the policy's method section, or null
+function webOf(views, { danger = [], risk = null, method = null } = {}, asked = {}, receipts = {}) {
   const decisions = validity(views);
   const mine = new Map(views.map((v) => [v.id, []]));
   decisions.forEach((d) => mine.get(d.plan).push(d));
@@ -68,8 +70,10 @@ function webOf(views, { danger = [], risk = null } = {}, asked = {}, receipts = 
   // the files a decision governs (its own, else its plan's) once its plan stands
   const holdsOn = (d) => (!built.has(d.plan) ? [] : (d.files.length ? d.files : scopeOf(views.find((v) => v.id === d.plan))));
   const levelOf = (v, judged = planLevel(v, danger, risk)) => ({ ...judged, level: levelAt(v, judged.level, danger, risk) });
+  // the method each open plan runs, picked over its decisions as the web reads them (core/method); a plan read alone runs none here
+  const runs = (v) => (v.receipts.methods ? methodOf(v.receipts.methods, method, { ...v, decisions: mine.get(v.id) }) : null);
   const marked = views.map((v) => ({ ...v, state: stateOf(v), level: levelOf(v), undecided: undecidedOf(asked[v.id], decisions),
-    receipts: receipts[v.id] || v.receipts, changed: changedOf(v, decisions, holdsOn) }))
+    receipts: receipts[v.id] || v.receipts, changed: changedOf(v, decisions, holdsOn) })).map((v) => ({ ...v, method: runs(v) }))
     .map((v) => ({ ...v, unmet: unmet(v, v.level.level, danger), decisions: mine.get(v.id) }));
   const edges = marked.flatMap((v) => [...v.links.filter((l) => linkStands(views, v, l)), ...derivedOf(v)]
     .map((l) => ({ from: refOf('plan', v.id), ...l })));

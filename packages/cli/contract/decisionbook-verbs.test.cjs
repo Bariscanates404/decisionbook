@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp } = require('./support.cjs');
+const { makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp, economyPolicy } = require('./support.cjs');
 
 test('the short word db stands for the first word decisionbook, and a word the table does not hold is no verb', () => {
   const world = makeWorld();
@@ -24,6 +24,7 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
   const world = makeWorld();
   const repo = makeRepo({ 'src/report/export.rb': 'x\n' });
   const ab = (...args) => run(world.bin, [...args, '--target', repo], { env: typedYes().env }); // a person typing the verbs at their terminal
+  economyPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const made = ab('decisionbook', 'new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'bug',
     level: 'micro' }));
   assert.equal(made.code, 0, made.err);
@@ -35,7 +36,7 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
       whose: 'person' }]) {
     assert.equal(ab('decisionbook', 'add', id, JSON.stringify(record)).code, 0);
   }
-  assert.match(ab('decisionbook', 'ready', id).out, /not READY as small fix: 5 of 6 rows met\n {2}ready-no-confirm: the one rule of the yes/,
+  assert.match(ab('decisionbook', 'ready', id).out, /not READY as small fix: 6 of 7 rows met\n {2}ready-no-confirm: the one rule of the yes/,
     'the person\'s yes comes before READY');
   for (const record of [{ t: 'confirm', by: 'developer', said: 'yes' }]) {
     assert.equal(ab('decisionbook', 'add', id, JSON.stringify(record)).code, 0);
@@ -136,7 +137,7 @@ test('[I-5] through the real bin, normal work is READY with no gap item named; a
   const ab = (...args) => run(world.bin, [...args, '--target', repo], { env: typedYes().env }); // a person typing the verbs at their terminal
   const made = ab('decisionbook', 'new', POLL_TASK);
   const id = made.out.split(' ')[0];
-  assert.match(made.out, new RegExp(`^${id} not READY as normal work: 8 of 13 rows met$`, 'm'));
+  assert.match(made.out, new RegExp(`^${id} not READY as normal work: 9 of 14 rows met$`, 'm'));
   assert.doesNotMatch(made.out, /ready-gaps|ready-steps|gaps not closed/, 'no row of the form asks for a gap or a step');
   assert.equal(ab('decisionbook', 'add', id, JSON.stringify(plan)).code, 0);
   const ready = ab('decisionbook', 'ready', id).out;
@@ -200,7 +201,7 @@ test('a question a person settled is refused until it names that decision; the p
   const naming = { ...asked, supersedes: JSON.parse(/"supersedes":(\[.*?\])/.exec(refused.err)[1]) };
   const made = ai(['decisionbook', 'new'], JSON.stringify({ ...head, title: 'Error class', records: [...records, naming] }));
   assert.equal(made.code, 0, made.err); const id = made.out.split(' ')[0];
-  assert.match(made.out, new RegExp(`^${id} not READY as small fix: 4 of 6 rows met$`, 'm'));
+  assert.match(made.out, new RegExp(`^${id} not READY as small fix: 5 of 7 rows met$`, 'm'));
   assert.deepEqual(made.out.split('\n').filter((line) => /^ {2}ready-/.test(line)).map((line) => line.trim().split(':')[0]),
     ['ready-open-question', 'ready-no-confirm'], 'the plan waits for the person and for nothing else');
   assert.match(ai(['decisionbook', 'show', 'decision:errortype']).out, /= a plain Error with a code \(small; by Ada\) active/, 'a question binds nothing');

@@ -5,7 +5,7 @@
 // The hook steps. None blocks, none asks, none calls a model: a start says the branch's note once, a prompt keeps the head of the
 // message and measures the context, an edit is counted, a compaction rebuilds the note from facts.
 const { errors: { isFail }, paths, host: { personWords } } = require('@atlasbound/kit');
-const { stepResult: result, CONTEXT, BOUNDS, bound } = require('../contracts/shapes.cjs');
+const { stepResult: result, CONTEXT, BOUNDS } = require('../contracts/shapes.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
 const { promptKind, withMessage } = require('../core/reply.cjs');
 const context = require('../core/context.cjs');
@@ -48,7 +48,7 @@ function transcriptOf(event, io) {
 /** ONE notice per session, once the context passes the notice point: -> the session's new measure and what to say. */
 function contextMeasured(event, io, before) {
   const env = { max: io.env.get(CONTEXT.env.max), no1m: io.env.get(CONTEXT.env.no1m) };
-  const seen = context.contextOf(transcriptOf(event, io), { env, rules: CONTEXT }, bound.jsonOrNull);
+  const seen = context.contextOf(transcriptOf(event, io), { env, rules: CONTEXT });
   const code = context.noticeCode(seen, before, CONTEXT);
   const at = io.clock.now();
   const noticed = code === 'context-notice' ? at : before && before.noticed;

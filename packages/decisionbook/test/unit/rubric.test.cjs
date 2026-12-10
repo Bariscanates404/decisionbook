@@ -19,5 +19,9 @@ test('a level asks exactly the rows with a floor at it, in the rubric\'s order',
   for (const level of LEVELS) {
     assert.deepEqual(levelRows(level).map((row) => row.id), RUBRIC.filter((row) => Object.hasOwn(row.floor, level)).map((row) => row.id));
   }
-  assert.deepEqual(levelRows('micro').map((row) => row.id), ['plan', 'questions', 'replaces', 'danger', 'contracts', 'confirm']);
+  assert.deepEqual(levelRows('micro').map((row) => row.id), ['plan', 'questions', 'replaces', 'danger', 'contracts', 'method', 'confirm']);
+  // a method raises a floor or adds a row at a level, never lowers one
+  const raised = levelRows('normal', { edges: { normal: 2 }, answers: { normal: 4 }, checks: { normal: 1 } });
+  assert.deepEqual(raised.filter((row) => ['edges', 'answers', 'checks'].includes(row.id)).map((row) => [row.id, row.floor.normal]),
+    [['checks', 1], ['edges', 2], ['answers', 4]]);
 });

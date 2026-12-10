@@ -78,8 +78,8 @@ async function planPromises(io, view, web) {
 async function promptPromise(event, io) {
   const typed = { session: event.session_id ?? null, at: io.clock.now() };
   const { rows, held, n: kept } = promptKept(keptRows(io), String(event.prompt || ''), typed);
+  const named = held.map((imp) => resolved(io, join('', imp.word))?.file).filter(Boolean); // read before anything is kept
   if (kept.kept) keepRows(io, rows);
-  const named = held.map((imp) => resolved(io, join('', imp.word))?.file).filter(Boolean);
   const said = named.length ? await promiseSay(io, { named }) : { say: [], n: {} };
   return { say: said.say, n: Object.fromEntries(Object.entries({ ...kept, ...said.n }).filter(([, v]) => v)) };
 }

@@ -139,8 +139,10 @@ function closestVerb(word, firsts) {
   return best ? best[0] : null;
 }
 
-/** The slash commands `placed` (core/host placedCommands), each place once: its `/name` and its package. */
-const slashOf = (placed) => [...new Map(placed.map((c) => [c.dest, c])).values()]
-  .map((c) => ({ pkg: c.pkg, name: `/${c.dest.split('/').pop().replace(/\.md$/, '')}` }));
+// what a person types for a placed file, by its kind (shapes placeKind): a command its file's name, a skill its folder's; an agent none
+const TYPED = { command: (dest) => dest.split('/').at(-1).replace(/\.md$/, ''), skill: (dest) => dest.split('/').at(-2) };
+/** The slash commands `placed` (core/host placedCommands), each place once: its `/name` and its package; an agent file is none. */
+const slashOf = (placed) => [...new Map(placed.filter((c) => TYPED[c.kind]).map((c) => [c.dest, c])).values()]
+  .map((c) => ({ pkg: c.pkg, name: `/${TYPED[c.kind](c.dest)}` }));
 
 module.exports = { overview, everyCommand, groupHelp, usageLine, wrap, closestVerb, slashOf, aloneFlags };

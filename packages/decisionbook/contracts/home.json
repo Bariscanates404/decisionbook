@@ -15,7 +15,10 @@
   "perId": {
     "session": { "prefix": "recall-", "suffix": ".jsonl" },
     "start": { "prefix": "start-", "suffix": ".json" },
-    "close": { "prefix": "close-", "suffix": ".json" }
+    "close": { "prefix": "close-", "suffix": ".json" },
+    "task": { "prefix": "task-", "suffix": ".json" },
+    "proof": { "prefix": "proof-", "suffix": ".jsonl" },
+    "usage": { "prefix": "usage-", "suffix": ".json" }
   },
   "device": { "key": "treaty/key.pem", "said": "treaty/key.json" },
   "lockWaitMs": 2000,
@@ -32,7 +35,11 @@
       "promise": "promise",
       "turn": "turn",
       "shown": "whose-shown",
-      "allowed": "whose-allowed"
+      "allowed": "whose-allowed",
+      "model": "model",
+      "check": "check",
+      "skill": "skill",
+      "tested": "tested"
     },
     "receipt": "relied",
     "yes": { "ready": "ready", "confirm": "confirm" }

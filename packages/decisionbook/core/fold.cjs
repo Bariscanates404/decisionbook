@@ -65,6 +65,10 @@ const APPLY = {
     v.waiver = { reason: r.reason, by: r.by, at: r.at ?? null };
   },
   note: (v, r) => v.notes.push({ text: r.text, by: r.by ?? null, at: r.at ?? null }),
+  shape: (v, r) => v.shapes.push({ text: r.text, why: r.why, source: r.source ?? null }),
+  review: (v, r) => v.reviews.push({ step: r.step, place: r.place, by: r.by, verdict: r.verdict, family: r.family ?? null,
+    effort: r.effort ?? null, tree: r.tree ?? null, skill: r.skill ?? null, important: r.important ?? 0, minor: r.minor ?? 0,
+    at: r.at ?? null }),
   // an older plan's note that a later session went on with it: history, the gate reads nothing of it (READY is the freeze)
   resume: (v, r) => v.resumes.push({ why: r.why, at: r.at ?? null }),
   // the person set it aside for other work: kept as history, it is no one's open plan (a later READY of it brings it back)
@@ -98,7 +102,7 @@ function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
     level: null, tags: [], research: [], pointers: [], questions: [], decisions: [], assumptions: [], confirm: null, amended: [],
     checks: [], items: [], receipts: { read: [], there: [], pins: [] }, // what was read here: a plan read alone has none (steps/store)
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
-    resumes: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
+    resumes: [], shapes: [], reviews: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
   APPLY.amend(view, head); // the plan record sets the fields an amend may change later
   records.slice(1).forEach((rec, i) => foldMore(view, rec, lines[i + 1]));
   return view;

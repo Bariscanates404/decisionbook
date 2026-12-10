@@ -67,13 +67,13 @@ test('a valid new that is not READY keeps one plan, and the one add its reply na
     return { first, missing: missing.map((r) => r.kind || r.t), second };
   };
   const small = await started('micro');
-  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 5, asked: 6 }, ['confirm']], 'the small form lacks the person\'s yes only');
+  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 6, asked: 7 }, ['confirm']], 'the small form lacks the person\'s yes only');
   assert.equal(small.second.out.state.ready, true, small.second.text);
   const normal = await started('normal');
   assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm']);
   assert.deepEqual(normal.missing, ['check', 'confirm'], 'the missing rows in rubric order, the person\'s yes last; the answers are asked, never a blank');
   assert.deepEqual(normal.second.out.state.unmet.map((u) => u.code), ['ready-answers'], 'the add filled every row it named');
-  assert.match(normal.second.text, /not READY as normal work: 12 of 13 rows met\n {2}still missing, as said before: ready-answers\n$/,
+  assert.match(normal.second.text, /not READY as normal work: 13 of 14 rows met\n {2}still missing, as said before: ready-answers\n$/,
     'a reply to an add says what changed, the row left by its code, and no fill-in again');
 });
 

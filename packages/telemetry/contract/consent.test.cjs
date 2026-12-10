@@ -99,7 +99,7 @@ test('[I-3] transitions: off m closes m alone; a bare on lists and opens what is
   const io = telemetryWorld();
   const said = [];
   await telemetry.optIn(io, { rest: [], ask: async (info) => said.push(info) > 0 });
-  assert.match(said[0], /For: cli \(the command line and its hooks\), db \(DecisionBook: plans, answers and gate decisions\), handoff \(Handoff: notes\)/);
+  assert.match(said[0], /For: cli \(the command line and its hooks\), db \(DecisionBook: plans, answers, gate decisions; per method and review step: time, tokens, cost, results, bug-hunt finds\), handoff \(Handoff: notes\)/);
   assert.match(said[0], /This build has no address to send to/);
   assert.deepEqual(await codesByNs(io), { cli: 'telemetry-on', db: 'telemetry-on', handoff: 'telemetry-on' });
   await telemetry.optOut(io, { rest: ['decisionbook'] });

@@ -21,6 +21,12 @@ const { openLines, NONE } = require('../core/text/open.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
 const { readForPlan } = require('./relied.cjs');
+const { keepTask } = require('./carry.cjs');
+const { sessionModel } = require('./model.cjs');
+const { skillsLoaded } = require('./skill.cjs');
+const { spentOf } = require('./usage.cjs');
+const { methodCodes } = require('../core/method.cjs');
+const { whenLines } = require('../core/review.cjs');
 
 const RESEARCH = RUBRIC.find((row) => row.id === 'research'); // its floor, and the note below it
 
@@ -60,7 +66,7 @@ function researchJudged(io, view) {
 /** Not READY. `before` (the rows a write found unmet, as they were said; none: a `new` or the `ready` verb): the reply says only
  * what the write changed; with none it says every row and the one add of everything the plan still lacks. `relied`: the pins `bound`. */
 function missingAnswer(io, { view, n, bound }, before = null) {
-  const said = before ? { before } : { next: nextAdd(view, store.zonesOf(io).danger, io.session) };
+  const said = before ? { before } : { next: nextAdd(view, store.zonesOf(io).danger, io.session), planOn: view.method };
   return { out: { ...unreadyState(view), ...said, relied: bound }, code: 'plan-not-ready', n };
 }
 
@@ -70,23 +76,37 @@ const decidedBy = (web, view) => web.decisions.filter((d) => d.plan === view.id 
   .map((d) => ({ as: (d.saidBy && 'said') || (isAiName(d.by) ? 'assumed' : 'person'), who: d.saidBy ?? d.by, key: d.key, value: d.value }));
 
 /** The rubric holds: READY is recorded, with the version of each pinned contract it rests on (the fold's own list: every one is
- * verified here). Made again, its work still begins where it did; another READY plan of the branch is parked by it; one a commit
- * brought (not confirmed on this machine) is asked once at the gate. */
+ * verified here) and the development method it runs (its id and the digest of what it does: core/method). Made again, its work still
+ * begins where it did; another READY plan of the branch is parked by it; one a commit brought (not confirmed on this machine) is asked
+ * once at the gate. */
 async function becomeReady(io, { web, view, relied, n }) {
   const parked = web.views.find((v) => v.state === 'ready' && v.branch === view.branch && v.id !== view.id);
   const head = view.ready ? view.ready.head : await io.git.head();
+  const planned = sessionModel(io, io.session); // the model the plan was made on, as the session's rows and transcript say
   const rests = view.receipts.pins.map(({ key, reading: { pin, source, revision } }) => ({ pin, key, commit: source.commit, revision }));
-  store.put(io, view.id, { t: 'ready', head, scope: scopeOf(view), level: view.level.level, ...(rests.length && { relied: rests }) });
-  if (!view.builtAt) flowRow(io, view.id, 'ready', readyFlow(view, io.clock.now()));
+  store.put(io, view.id, { t: 'ready', head, scope: scopeOf(view), level: view.level.level, ...(rests.length && { relied: rests }),
+    method: view.method.id, methodDigest: view.method.digest, planModel: planned.family });
+  if (!view.builtAt) {
+    flowRow(io, view.id, { name: 'ready', n: { ...readyFlow(view, io.clock.now()), ...spentOf(io, view.id, ['plan'], 'plan_') },
+      codes: methodCodes(view) });
+  }
+  await keepTask(io, view); // what crosses /clear beside the plan, where its method carries the task
   const here = trust.confirmedHere(io, view);
   if (here) trust.keepReady(io, store.readPlan(io, view.id), 'ready-here');
   const promised = view.links.filter((l) => l.rel === PROMISE_LINK); // the READY reply repeats the plan's promise once
   const read = readResearch(view).length;
   const short = RESEARCH.note[view.level.level] > read ? { read, needs: RESEARCH.note[view.level.level] } : null;
   const out = { id: view.id, ready: true, code: 'plan-ready', level: view.level, unmet: [], parked: parked ? parked.id : null, here,
-    promised, researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied };
-  return { out, code: 'plan-ready', n };
+    promised, researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied, method: view.method,
+    whens: whenLines(view) };
+  return { out, code: 'plan-ready', n, codes: { [`model-plan-${planned.family}`]: 1, ...planSkillCode(io, view) } };
 }
+// the skill the plan's method plans with, loaded in the session that made it READY or not: traced, never gated (a plan may be planned
+// in one session and made READY in another)
+const planSkillCode = (io, view) => {
+  const skill = view.method.method.plan.skill;
+  return skill ? { [skillsLoaded(io, io.session).includes(skill.name) ? 'skill-plan-loaded' : 'skill-plan-unloaded']: 1 } : {};
+};
 
 /** A plan whose decision lost a conflict after it edited is told with that item, nothing stored as READY again. -> the answer | null */
 function lostAnswer({ view, items, n }) {
@@ -105,7 +125,8 @@ async function stateLadder(io, judged, { before, asked }) {
   if (readyAgain(view) || (asked && view.state !== 'ready')) return { ...await becomeReady(io, judged), made: true };
   return { out: { ...unreadyState(view), ...leftAs(io, judged, asked) }, code: 'plan-ready', n };
 }
-const leftAs = (io, { view, relied }, asked) => (asked ? { ready: true, code: 'plan-ready', here: trust.confirmedHere(io, view), relied }
+const leftAs = (io, { view, relied }, asked) => (asked ? { ready: true, code: 'plan-ready', here: trust.confirmedHere(io, view), relied,
+  method: view.method, whens: whenLines(view) }
   : { ready: view.state === 'ready', state: view.state, here: true });
 
 /** `ready <id>`: READY at the level code decides, else each missing row. */

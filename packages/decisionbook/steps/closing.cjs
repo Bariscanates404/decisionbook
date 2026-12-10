@@ -5,10 +5,9 @@
 // A close no commit holds yet, and how a session is brought to it: until a commit holds the record the plan is work in progress (edits
 // pass, the next close takes its place). A turn ending on work no close records is held once per state of the tree, each message told the
 // commit that waits; what a turn was told stays in the person's home, as their sentences do until let go.
-const { text: { lines: { filled } }, hash: { sha256 } } = require('@atlasbound/kit');
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
-const { ownOf, sinceHead } = require('../core/close.cjs');
 const { recordCommit } = require('../core/text/state.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { ages: { saidDays: KEPT_DAYS } } = require('../contracts/bounds.json');
@@ -17,16 +16,8 @@ const { worksOn, hereValue, hereKeep, hereRows, hereReplace, hereRemove, session
 const { daysBetween } = require('../base/time.cjs');
 const { teammateOf } = require('./teammate.cjs');
 const store = require('./store.cjs');
+const { workNow } = require('./tree.cjs');
 
-/** git's word on a plan's work now: HEAD's line since the plan's head, the files changed and not committed, those of them that are
- * the plan's work (`rides`), and these as the tree holds them in one digest: the state a turn's end was told of. */
-async function workNow(io, view) {
-  const commits = (await io.git.commits(sinceHead(view), { firstParent: true })) ?? [];
-  const changed = (await io.git.statusZ()).map((row) => row.key).filter(Boolean);
-  const { ofWork, unkept } = ownOf(view); // the plan's work not committed yet: its planned files and tests, the store's never
-  const rides = unkept(changed).filter(ofWork).sort();
-  return { commits, changed, rides, tree: sha256(JSON.stringify(rides.map((file) => [file, io.fs.readText(file)]))) };
-}
 /** A close as this machine keeps it: the tree it closed on, which a turn's end was `told` of with it. */
 const keepClosed = (io, id, tree) => hereKeep(io, fileFor.close(id), { told: tree });
 
@@ -72,7 +63,7 @@ async function closeStanding(io, session) {
   const { rides, tree } = await workNow(io, view);
   const kept = hereValue(io, fileFor.close(view.id)) ?? {};
   const fits = view.stage === 'closed' && !rides.length && view.closed.head === await io.git.head();
-  return { id: view.id, rides, tree, kept, told: closeTold(view, { fits, rides }) };
+  return { id: view.id, view, rides, tree, kept, told: closeTold(view, { fits, rides }) };
 }
 
 /** The person's sentences let go: each of a session that named plan `id` (it closed; null: none), every session untouched past the
@@ -85,4 +76,4 @@ const letGo = (io, id) => sessionNames(io).forEach((name) => {
   }
 });
 
-module.exports = { workNow, isUnsealed, keepClosed, reopened, closeStanding, letGo };
+module.exports = { isUnsealed, keepClosed, reopened, closeStanding, letGo };

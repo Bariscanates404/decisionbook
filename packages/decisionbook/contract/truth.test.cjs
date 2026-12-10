@@ -13,9 +13,11 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, bookWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
+const { PERSON, ECONOMY, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
+// the close's own truth: every world here names economy, the method whose close asks no proof and no review (contract/proof, review)
+const econWorld = (over = {}) => anyWorld({ method: 'economy', ...over });
 
-const closeReady = async (io, { rest: [id], ...flags }) => verbs.close(io, { rest: [id], ...flags }, io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ t: 'ready', head: planRecords(io, id)[0].head, scope: [], level: 'normal', at: '2026-11-02T07:00:00.000Z' })}\n`)); // READY first: a draft closes nothing
+const closeReady = async (io, { rest: [id], ...flags }) => verbs.close(io, { rest: [id], ...flags }, io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ t: 'ready', head: planRecords(io, id)[0].head, scope: [], level: 'normal', ...ECONOMY, at: '2026-11-02T07:00:00.000Z' })}\n`)); // READY first: a draft closes nothing
 const timeless = (record) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'at')); // a record as written, less its time
 const gateSays = async (io, file) => {
   const said = await handlers.preEdit(editEvent(file), io);
@@ -53,18 +55,18 @@ function nearMiss({ drop, add = [], early }) {
 test('[I-2] a plan one record short is not READY: the missing row is named and the gate stays shut',
   async () => {
   for (const miss of NEAR_MISSES) {
-    const io = bookWorld();
+    const io = econWorld();
     writeConfig(io, { protect: ['src/**'] });
     const id = await begin(io);
     for (const record of nearMiss(miss)) await added(io, id, record);
     const res = await verbs.ready(io, { rest: [id] });
     assert.deepEqual(res.out.unmet.map(({ code }) => code), [miss.row], miss.row);
-    assert.match(res.text, new RegExp(`not READY as normal work: 12 of 13 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
+    assert.match(res.text, new RegExp(`not READY as normal work: 13 of 14 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
     assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'ready'), [], `${miss.row}: nothing READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['deny', 'plan-draft-here', id], `${miss.row}: the gate stays shut, naming this session's draft (the world's session began first)`);
     for (const record of miss.fix) await added(io, id, record);
     const fixed = await verbs.ready(io, { rest: [id] });
-    assert.deepEqual([fixed.out.ready, timeless(planRecords(io, id).at(-1))], [true, { t: 'ready', head: 'h0', scope: PLANS, level: 'normal' }],
+    assert.deepEqual([fixed.out.ready, timeless(planRecords(io, id).at(-1))], [true, { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...ECONOMY, planModel: 'unread' }],
       `${miss.row}: closed, READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['allow', 'gate-in-scope', id], `${miss.row}: the gate opens for its plan`);
   }
@@ -72,7 +74,7 @@ test('[I-2] a plan one record short is not READY: the missing row is named and t
 
 test('[I-2] the light form: a plan without its task, one gap or one file\'s step is READY at the yes, and the gate opens', async () => {
   for (const [what, drop] of NOT_ASKED) {
-    const io = bookWorld();
+    const io = econWorld();
     writeConfig(io, { protect: ['src/**'] });
     const id = await begin(io);
     const records = nearMiss({ drop });
@@ -80,7 +82,7 @@ test('[I-2] the light form: a plan without its task, one gap or one file\'s step
     let last = null;
     for (const record of records) last = await added(io, id, record);
     assert.deepEqual([last.out.state.ready, last.out.state.unmet], [true, []], `${what}: no row asks for it`);
-    assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'ready', head: 'h0', scope: PLANS, level: 'normal' }, `${what}: READY on disk`);
+    assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...ECONOMY, planModel: 'unread' }, `${what}: READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['allow', 'gate-in-scope', id], `${what}: the gate opens for its plan`);
   }
 });
@@ -108,7 +110,7 @@ const TEAM = [
   { id: 'dev-port', title: 'Dev server port', n: 8, plans: ['config/port.ts'] },
   { id: 'held-retry', title: 'Faster billing retry', n: 9, branch: 'feat/retry', plans: ['src/billing/retry.ts'] }, // the work's own draft: never a card
 ];
-const teamWorld = () => bookWorld({ branch: 'feat/retry', files: { 'src/billing/retry.ts': 'export const retry = 1;\n',
+const teamWorld = () => econWorld({ branch: 'feat/retry', files: { 'src/billing/retry.ts': 'export const retry = 1;\n',
   ...Object.fromEntries(TEAM.map((i) => [`.decisionbook/${i.id}.jsonl`, teamLog(i)])) } });
 const cardRanks = (res) => res.out.cards.map((c) => [c.id, c.rank]);
 
@@ -135,7 +137,7 @@ test('[I-6] decisionbook find returns every plan holding a word, the ones holdin
 
 test('decisionbook find holds a whole word or a declared tag, never a word inside another word',
   async () => {
-  const io = bookWorld({ files: Object.fromEntries([
+  const io = econWorld({ files: Object.fromEntries([
     { id: 'dev-port', title: 'Dev server port', n: 1, plans: ['config/port.ts'] }, // the word, and a word of its path
     { id: 'tunnel', title: 'Local tunnel', n: 2, plans: ['cmd/tunnel/main.go'], tags: ['port'] }, // a declared tag
     { id: 'export-rows', title: 'Reporting export rows', n: 3, plans: ['app/reports/export.rb'] }, // inside report and export
@@ -159,7 +161,7 @@ const commitsOf = (id) => [
 ].map((c) => ({ ...c, after: 'h0' }));
 
 test('[I-7] close records exactly the commits of the work, their files and their tests, and counts the rest unattributed', async () => {
-  const io = bookWorld();
+  const io = econWorld();
   const id = await begin(io);
   const COMMITS = commitsOf(id);
   io.state.commits = COMMITS;
@@ -177,7 +179,7 @@ test('close credits a commit by the whole issue token, never by a number that on
     { sha: 'c6', subject: 'login copy, fixes #142', files: ['app/login.rb'] },
     { sha: 'c7', subject: 'release 1.42 of the csv gem', files: ['Gemfile.lock'] },
       { sha: 'c8', subject: 'the header row stays, see #42.', files: ['lib/header.rb'] }].map((c) => ({ ...c, body: '', after: 'h0' }));
-  const io = bookWorld({ commits });
+  const io = econWorld({ commits });
   const id = await begin(io);
   await added(io, id, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:42', why: 'the ticket' });
@@ -187,7 +189,7 @@ test('close credits a commit by the whole issue token, never by a number that on
 });
 
 test('a plan\'s own record file is never a file outside the plan, in a commit or in the work tree', async () => {
-  const io = bookWorld();
+  const io = econWorld();
   const id = await begin(io);
   const record = `.decisionbook/${id}.jsonl`;
   io.state.commits = [{ sha: 'c1', subject: 'stream the rows', body: '', files: ['src/report/export.ts', record], after: 'h0' },
@@ -200,7 +202,7 @@ test('a plan\'s own record file is never a file outside the plan, in a commit or
 });
 
 test('the commit\'s subject is what shipped as the closer words it; a plan with a question still unanswered asks for it', async () => {
-  const io = bookWorld();
+  const io = econWorld();
   const id = await begin(io, { title: 'Feed format v1: sorted lines, count trailer' });
   await added(io, id, [{ t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the feed' }, { t: 'link', rel: 'for', to: 'issue:7', why: 'the ticket' }, { t: 'research', tool: 'read', asked: 'the feed', answer: 'one writer', source: 'src/report/export.ts:1' }, { t: 'question', q: 'Q9', text: 'Is the count trailer part of v1?', decides: 'feed.trailer', whyNotCode: 'a product rule', to: 'Olivia', source: 'the issue: "Olivia decides the trailer"' }]);
   io.state.changed = ['src/report/export.ts'];
@@ -215,7 +217,7 @@ test('the commit\'s subject is what shipped as the closer words it; a plan with 
   assert.equal(planRecords(io, id).at(-1).subject, 'Feed format v1: sorted lines', 'kept as what shipped');
   // a long line of the closer's is kept whole; with the work committed it is the record's, and no commit is rewritten for it
   const long = 'Feed format v1: lines sorted by restaurant id, schemaVersion on every line, compact JSON; the count trailer waits for the PM';
-  const committed = bookWorld();
+  const committed = econWorld();
   const kept = await begin(committed, { title: 'Feed format v1: sorted lines, count trailer' });
   await added(committed, kept, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the feed' });
   committed.state.commits = [{ sha: 'c1', subject: 'feed', body: '', files: ['src/report/export.ts'], after: 'h0' }];
@@ -225,7 +227,7 @@ test('the commit\'s subject is what shipped as the closer words it; a plan with 
 });
 
 test('close before the commit writes nothing and prints the work\'s commit', async () => {
-  const io = bookWorld();
+  const io = econWorld();
   const id = await begin(io);
   await added(io, id, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:42', why: 'the ticket' });
@@ -235,7 +237,7 @@ test('close before the commit writes nothing and prints the work\'s commit', asy
     + 'not committed yet, so nothing was written: the person commits it, then you close: git add src/report/export.ts test/report/export.test.ts, '
     + 'then git commit -m \'Report export is slow (#42)\'', 'the work and its test; the note beside it and the plan\'s own file are not the work');
   assert.equal(planRecords(io, id).length, before, 'nothing is written');
-  const named = bookWorld();
+  const named = econWorld();
   const titled = await begin(named, { title: 'Report export is slow (#42)' });
   await added(named, titled, [{ t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' }, { t: 'link', rel: 'for', to: 'issue:#42', why: 'the ticket' }]);
   named.state.changed = ['src/report/export.ts'];
@@ -247,7 +249,7 @@ test('close before the commit writes nothing and prints the work\'s commit', asy
   assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'c1', own: [{ sha: 'c1', subject: 'Report export is slow (#42)' }],
     files: ['src/report/export.ts', 'test/report/export.test.ts'], tests: ['test/report/export.test.ts'], other: 0, by: 'Amy' });
   // near miss: with no changed file of the plan there is nothing to record, whatever else the tree holds
-  const other = bookWorld({ changed: ['notes/todo.txt'] });
+  const other = econWorld({ changed: ['notes/todo.txt'] });
   const idle = await begin(other);
   await added(other, idle, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   assert.equal((await closeReady(other, { rest: [idle] })).out.code, 'plan-close-empty');
@@ -269,13 +271,16 @@ function realRepo() {
     return git('rev-parse', 'HEAD');
   };
   git('init', '-q', '-b', 'main');
-  return { root, git, commit, io: { ...bookWorld(), fs: kit.io.createFs(root), root,
+  nodeFs.mkdirSync(path.join(root, '.decisionbook'));
+  nodeFs.writeFileSync(path.join(root, '.decisionbook', 'config.json'), JSON.stringify({ method: { default: 'economy' } }));
+  nodeFs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '.decisionbook/config.json\n'); // the policy is no work of a plan
+  return { root, git, commit, io: { ...econWorld(), fs: kit.io.createFs(root), root,
     git: kit.io.createGit({ proc: kit.io.proc, root, env: { PATH: process.env.PATH } }) } };
 }
 /** A plan of `branch` made READY at `head`, planning `plan`, as its file holds it; written after the last commit, so no commit carries it. */
 function writePlan(root, { id, title, head, plan, day, branch = 'feat/export' }) {
   const rows = [{ schema: 'decisionbook-record/1', t: 'plan', id, title, branch, head }, { t: 'link', rel: 'plans', to: `file:${plan}`, why: 'code' },
-    { t: 'ready', head, scope: [plan], level: 'normal' }];
+    { t: 'ready', head, scope: [plan], level: 'normal', ...ECONOMY }];
   nodeFs.mkdirSync(path.join(root, '.decisionbook'), { recursive: true });
   nodeFs.writeFileSync(path.join(root, `.decisionbook/${id}.jsonl`), rows.map((r) => `${JSON.stringify({ ...r, at: onDay(day) })}\n`).join(''));
 }
@@ -452,7 +457,7 @@ test('the person\'s hand commit of work files only, then close: own names it; a 
 });
 
 test('a session is brought to close: its turn is held once per tree, each message is told the commit, the plan stays open', async () => {
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+  const io = econWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'economy' });
   writeConfig(io, { protect: ['src/**'] });
   const { id } = await readyOne(io);
   io.session = 's1';
@@ -496,7 +501,7 @@ test('a session is brought to close: its turn is held once per tree, each messag
   io.state.changed = [];
   assert.deepEqual([ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), await told('thanks'), await stop()], [['deny', 'plan-none'], '', ['allow', 'stop-clean']]);
   // near miss: a session no person prompted since the plan began closes as the AI
-  const alone = bookWorld({ commits: [{ sha: 'c1', subject: 'export', body: '', files: ['src/report/export.js'], after: 'h0' }] });
+  const alone = econWorld({ commits: [{ sha: 'c1', subject: 'export', body: '', files: ['src/report/export.js'], after: 'h0' }], method: 'economy' });
   const lone = (await readyOne(alone)).id;
   alone.session = 's1';
   await verbs.close(alone, { rest: [lone] });
@@ -589,7 +594,7 @@ test('close credits no line another branch holds: a branch synced to main after 
 
 test('a plan made on a detached HEAD closes on a detached HEAD only; on a branch it is refused with the detached route',
   async () => {
-  const io = bookWorld({ branch: null });
+  const io = econWorld({ branch: null });
   const id = await begin(io);
   io.state.commits = commitsOf(id);
   io.state.branch = 'main';
@@ -817,7 +822,7 @@ test('ready on a READY plan stores nothing again: ready then close credits the w
 // after READY below critical work it is denied
 test('[I-5] the gate reads the READY plan: inside passes, a file outside is asked, a danger path outside asks naming the file',
   async () => {
-  const io = bookWorld();
+  const io = econWorld();
   writeConfig(io, { protect: ['src/**', 'app/**'] });
   const id = await begin(io);
   for (const record of recordsFor('normal', ['src/report/**'])) await added(io, id, record);
@@ -842,7 +847,7 @@ test('[I-5] the gate reads the READY plan: inside passes, a file outside is aske
 
 // a file of the parked plan is a file outside the newer one: asked under the newer plan, which names itself; a danger path there asks
 test('[I-8] a newer READY plan parks the older: the older opens nothing, its file is asked under the newer one', async () => {
-  const io = bookWorld();
+  const io = econWorld();
   writeConfig(io, { protect: ['src/**'] });
   const old = await begin(io, { title: 'Report export' });
   for (const record of recordsFor('normal', ['src/report/**'], '.old')) await added(io, old, record);
@@ -871,7 +876,7 @@ async function twoPlans(io, branch, [a, b], { extra = [], draft = false } = {}) 
 
 test('a READY plan another one superseded stays shut when its successor closes; a parked plan opens again',
   async () => {
-  const io = bookWorld();
+  const io = econWorld({ method: 'economy' });
   writeConfig(io, { protect: ['src/**'] });
   const [old, next] = await twoPlans(io, 'feat/export', ['report', 'filters'], { extra: ['supersedes'] });
   const committed = (id) => { io.state.commits = [{ after: io.state.head, sha: `c-${id}`, subject: 'work', body: `DecisionBook: ${id}`, files: [] }]; }; // a close needs its commit

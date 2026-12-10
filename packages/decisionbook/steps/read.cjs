@@ -19,6 +19,8 @@ const { openLines } = require('../core/text/open.cjs');
 const { protectLine } = require('../core/text/protect.cjs');
 const { says: { start: { bytes: START_BYTES } } } = require('../contracts/bounds.json');
 const { startText, startSaid, sharedPart, changedLine, unreadableLine } = require('../core/text/start.cjs');
+const { carriedLines } = require('./carry.cjs');
+const { slashLoad } = require('./skill.cjs');
 const { policyChange, guardCount } = require('../core/policy.cjs');
 const { staleFlow } = require('../core/flow.cjs');
 const { markTouched, openItems } = require('./touch.cjs');
@@ -90,7 +92,8 @@ async function resume(args, io) {
   if (view && view.state === 'ready') await markTeammates(io, await markTouched(io, view.decisions)); // whose each settled line is
   const code = view ? `session-${view.state}` : 'session-none';
   const idle = args.guarded === false ? [] : [WORDS.none]; // nothing guarded: no plan is asked for, what waits is still said
-  const text = startText(view, branch, { max: args.room, whose, items, parked: await parkedWaiting(io, web.views), idle });
+  const text = startText(view, branch, { max: args.room, whose, items, parked: await parkedWaiting(io, web.views), idle,
+    carried: carriedLines(io, view) }); // what the plan's method carries across /clear, in its own room (steps/carry)
   const out = { branch, id: view ? view.id : null, code, text, refused: web.refused, ...(whose !== 'mine' && { whose }) };
   return { out, code, n: staleFlow(web.views, io.clock.now()) };
 }
@@ -140,6 +143,7 @@ async function planPrompt(event, io) {
   const text = String(event.prompt || '').trim();
   const as = promptAs(text);
   await keepPrompt(io, event.session_id, { as, text: personWords(text, io.fs.list) });
+  slashLoad(io, event.session_id, text); // a skill the person loaded by its slash command
   const context = as === 'resume' ? sharedPart((await resume({ task: text }, io)).out.text) : null;
   if (context) return { out: { code: 'prompt-resume', context }, code: 'prompt-resume' };
   const { draft, ...out } = (await promptLine(text, io)) || { code: 'prompt-passed' };

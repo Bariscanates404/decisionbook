@@ -12,10 +12,10 @@ const { bookWorld: world, added, readyOne, starting, lastN, theirAnswer, stepRow
 const later = (io, at) => Object.assign(io.clock, { now: () => at });
 
 test('the first READY and the close each write one flow row of numbers: seconds, counts, no word of the plan', async () => {
-  const io = world();
+  const io = world({ method: 'economy' });
   const { id } = await readyOne(io);
   const [ready] = stepRows(io, 'plan.flow');
-  assert.deepEqual([Object.keys(ready.codes), Object.keys(ready.n).sort()], [['flow-ready'], ['answered', 'questions', 'research', 'routed', 'seconds']]);
+  assert.deepEqual([Object.keys(ready.codes), Object.keys(ready.n).sort()], [['flow-ready', 'method-economy', 'bughunt-asked', 'bughunt-by-default'], ['answered', 'questions', 'research', 'routed', 'seconds']]);
   assert.ok(ready.n.research >= 3 && ready.n.questions >= ready.n.answered && ready.n.routed === 0, JSON.stringify(ready.n));
   await added(io, id, [{ t: 'question', q: 'Q8', text: 'which page size?', decides: 'report.page', whyNotCode: 'a product rule', blocking: false },
     theirAnswer('Q8', 'report.page', '50 rows', 'Fifty rows a page.')]);
@@ -26,13 +26,13 @@ test('the first READY and the close each write one flow row of numbers: seconds,
   later(io, '2026-11-02T08:00:00.000Z');
   assert.equal((await verbs.close(io, { rest: [id] })).out.code, 'plan-closed');
   const closed = stepRows(io, 'plan.flow').at(-1);
-  assert.deepEqual([Object.keys(closed.codes), closed.n.resumes], [['flow-closed'], 0]);
+  assert.deepEqual([Object.keys(closed.codes), closed.n.resumes], [['flow-closed', 'method-economy', 'bughunt-asked', 'bughunt-by-default'], 0]);
   assert.ok(closed.n.seconds > 7000 && closed.n.total >= closed.n.seconds && closed.n.total < 7300, JSON.stringify(closed.n));
   assert.deepEqual(stepRows(io, 'plan.flow').flatMap((row) => Object.values(row.n).map((value) => typeof value)).filter((type) => type !== 'number'), []);
 });
 
 test('a session start counts the open plans older than seven days by where they stopped; a closed one is none', async () => {
-  const io = world();
+  const io = world({ method: 'economy' });
   const { id } = await readyOne(io);
   const stale = async () => {
     await handlers.session(starting('s9'), io);

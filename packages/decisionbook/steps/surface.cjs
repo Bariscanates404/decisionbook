@@ -11,11 +11,15 @@ const { importsOf, promisesOf } = require('../core/promise.cjs');
 const store = require('./store.cjs');
 const { keptRows } = require('./here.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
+const { orRefused } = require('../base/refusal.cjs');
 
 const STEM = /\.[^.]*$/;
 
-/** A module word's file here: the file, a file of its stem beside it, or a folder's entry file (the folder is then the module's). */
-function resolved(io, key) {
+/** A module word's file here: the file, a file of its stem beside it, or a folder's entry file (the folder is then the module's). The
+ * word is a guess at a file, never the person's own path: where the disk refuses to say what it holds (a folder this user cannot
+ * open, a link loop, a name it does not take), no file is here. */
+const resolved = (io, key) => orRefused(() => moduleFile(io, key), () => null);
+function moduleFile(io, key) {
   if (!key) return null;
   const listed = io.fs.list(key);
   if (!listed && io.fs.exists(key)) return { file: key, folder: null };

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-const { CONFIG, refOf, planFile } = require('../contracts/shapes.cjs');
+const { CONFIG, METHODS_DIR, refOf, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { writeTarget, guardOf, guardWay } = require('./host.cjs');
@@ -18,10 +18,26 @@ const { reopened } = require('./closing.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
+const { sessionModel } = require('./model.cjs');
+const { skillsLoaded } = require('./skill.cjs');
+const { testsFirstTold, writeOrder } = require('./tests.cjs');
 
-// person-only: a policy write taking a glob or a risk area out, any write of an existing file of a declared guarded folder, a new one not
-// adds-only
+// a reading made at most once a judgement, where a rung asks for it
+const readOnce = (read) => {
+  let value;
+  return () => {
+    value ??= read();
+    return value;
+  };
+};
+// the trace code of the model an edit inside a READY plan ran on: its family, or unread
+const modelCode = (out, asked, family = out.code === 'gate-in-scope' && asked.session().model.family) => (!family ? {}
+  : { [family === 'unread' ? 'model-unread' : `model-build-${family}`]: 1 });
+
+// person-only: a policy write taking a glob, a risk area or the method section out, any write of an existing file of a declared guarded
+// folder, a new one not adds-only; a repository's development methods are written by the person's own verb alone, never a session's write
 function personOnly(event, io, file, text) {
+  if (file.startsWith(`${METHODS_DIR}/`)) return { code: 'method-sealed' };
   const input = event.tool_input || {};
   const { dir, lowering, why } = guardOf(io) || {};
   const held = dir && globCovers(`${dir}/**`, file) && (io.fs.exists(file) || !addsOnly(afterEdit(null, event.tool_name, input), lowering));
@@ -66,12 +82,15 @@ async function preEdit(event, io, { dry = false } = {}) {
   const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personOnly(event, io, file, text);
   const plans = isGuarded(config, file) ? await plansUnder(io, config) : {};
   const asked = { ...config, file, mode: event.permission_mode, person, trusted: (view) => trust.isTrusted(io, view),
-    ours: (view) => worksOn(io, event.session_id, view) };
+    ours: (view) => worksOn(io, event.session_id, view),
+    session: readOnce(() => ({ model: sessionModel(io, event.session_id, event), skills: skillsLoaded(io, event.session_id) })) };
   const out = gateVerdict({ ...asked, ...plans });
   const said = await promised(event, io, await broughtBy(event, io, { out, web: plans.web, dry }));
   if (!dry) firstWrite(io, event, said, out.plan);
-  const traced = { ...said, codes: causeCounts(out) }; // the trace names every cause the verdict answers, as its reason does
-  return out.code === 'plan-draft-here' ? draftAsks(traced, plans.web.views.find((view) => view.id === out.plan)) : traced;
+  // the trace names every cause the verdict answers, as its reason does, and the model an edit inside a READY plan ran on
+  const traced = { ...said, codes: { ...causeCounts(out), ...modelCode(out, asked) } };
+  if (out.code === 'plan-draft-here') return draftAsks(traced, plans.web.views.find((view) => view.id === out.plan));
+  return testsFirstTold(io, event, traced, dry ? null : plans.web); // an edit a method asks tests first for hears so
 }
 
 /** What a verdict brings: an untrusted plan's ask noted with who brought it; an ask of a file outside the frozen plan, so a yes adds it. */
@@ -93,6 +112,7 @@ function draftAsks(said, draft) {
 // the write the gate asked about ran, so the person said yes: a file outside the frozen plan joins it, an unpromised import passes
 async function postEdit(event, io) {
   const file = await writeTarget(event, io);
+  const order = await writeOrder(io, event, file); // a covered write, in the order tests and code came
   if (file) await promiseVerdict(event, io, file, true); // the write ran: an import the promise asked about passed as their yes
   const ask = file && trust.answered(io, event, file);
   // the host asked a person and they said yes, whoever git names here: a hook refuses nothing, so an unnamed person is said as that
@@ -100,7 +120,8 @@ async function postEdit(event, io) {
   if (ask && ask.code === 'plan-outside') {
     store.put(io, ask.id, { t: 'link', rel: 'plans', to: refOf('file', file), by, source: WORDS.joinedOnYes });
   } else if (ask) trust.keepAsked(io, ask);
-  return { out: { code: ask ? 'trust-kept' : 'trust-none', ...(ask ? { plan: ask.id } : {}) }, code: ask ? 'trust-kept' : 'trust-none' };
+  return { out: { code: ask ? 'trust-kept' : 'trust-none', ...(ask ? { plan: ask.id } : {}) }, code: ask ? 'trust-kept' : 'trust-none',
+    codes: order };
 }
 
 module.exports = { preEdit, postEdit };

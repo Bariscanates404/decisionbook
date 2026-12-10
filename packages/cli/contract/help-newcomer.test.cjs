@@ -10,9 +10,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, run, runAll, tmp, writeFiles } = require('./support.cjs');
+const { makeWorld, makeRepo, run, tmp, writeFiles } = require('./support.cjs');
 
-const OPEN = new Set([undefined, 'telemetry', 'handoff', 'decisionbook']);
 const helpWorld = () => makeWorld({ product: '9.8.7', real: ['handoff'] });
 
 const wide = (text) => text.split('\n').filter((line) => line.length > 100 && !line.startsWith('  $ ')); // an example is one command, kept whole
@@ -39,24 +38,16 @@ test('atlasbound --help: USAGE and first steps on top, the person\'s own named, 
   assert.deepEqual([...wide(said), ...wide(all)], [], 'no line past 100 columns');
 });
 
-test('every command of the open package explains itself: usage, when, an example, what it changes, who, flags and exit codes', async () => {
-  const every = JSON.parse(run(helpWorld().bin, ['help', '--json']).out).filter((row) => OPEN.has(row.pkg));
-  assert.deepEqual(every.filter((row) => !row.help).map((row) => row.words.join(' ')), [], 'every row has its help');
-  const wordless = (row) => row.noWords || !(row.run || row.call) || row.help.usage !== undefined;
-  assert.deepEqual(every.filter((row) => !wordless(row)).map((row) => row.words.join(' ')), [], 'a row that takes words says them as data');
-  const table = every.filter((row) => row.words[0] !== 'help'); // `help --help` is the whole help
-  const repo = makeRepo();
-  const answers = await runAll(helpWorld().bin, table.map((row) => ({ args: [...row.words, '--help'], cwd: repo })));
-  table.forEach((row, i) => {
-    const out = answers[i].out;
-    assert.match(out, new RegExp(`^USAGE\\n {2}atlasbound ${row.words.join(' ')}\\b.*\\[flags\\]`, 'm'), row.words.join(' '));
-    for (const part of ['\nWHEN\n', '\nEXAMPLE\n  $ atlasbound ', '\nCHANGES\n', '\nWHO\n', '\nFLAGS\n', '--target <dir>', '\nEXIT\n']) {
-      assert.ok(out.includes(part), `${row.words.join(' ')} --help says ${part}`);
-    }
-    if (row.by === 'person') assert.match(out.replace(/\s+/g, ' '), /WHO .*only you, at your own terminal/, row.words.join(' '));
-    (row.flags || []).forEach((flag) => assert.match(out, new RegExp(`^ {2}${flag}\\b`, 'm'), `${row.words.join(' ')} names ${flag}`));
-    assert.deepEqual(wide(out), [], `${row.words.join(' ')} --help within 100 columns`);
-  });
+test('a command\'s --help through the real bin says its usage, when, an example, what it changes, who, its flags and exit codes', () => {
+  // every command of the open package is judged in-process (test/unit/table.test.cjs); through the bin, a person's own with flags
+  const out = run(helpWorld().bin, ['protect', '--help'], { cwd: makeRepo() }).out;
+  assert.match(out, /^USAGE\n {2}atlasbound protect\b.*\[flags\]/m);
+  for (const part of ['\nWHEN\n', '\nEXAMPLE\n  $ atlasbound ', '\nCHANGES\n', '\nWHO\n', '\nFLAGS\n', '--target <dir>', '\nEXIT\n']) {
+    assert.ok(out.includes(part), `protect --help says ${part}`);
+  }
+  assert.match(out.replace(/\s+/g, ' '), /WHO .*only you, at your own terminal/);
+  ['--source', '--none'].forEach((flag) => assert.match(out, new RegExp(`^ {2}${flag}\\b`, 'm'), `protect names ${flag}`));
+  assert.deepEqual(wide(out), [], 'protect --help within 100 columns');
 });
 
 test('atlasbound version is --version and -V; a mistyped command exits 2 with the nearest one and where every one is listed', () => {

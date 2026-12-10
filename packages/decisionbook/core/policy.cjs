@@ -4,20 +4,22 @@
 'use strict';
 // PURE. What only the person may say yes to: a policy change that takes a glob or a risk area out or leaves none readable; a READY plan
 // opens the gate only when this machine holds its key, so a commit that changes or re-readies the plan is asked again.
-const { hash: { sha256 }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { hash: { sha256 }, canonical: { canonical }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { bound } = require('../contracts/shapes.cjs');
 const { RISK_AREAS } = require('../contracts/rubric.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 
 const FIELDS = ['protect', 'danger', 'guarded']; // guarded: a declared folder's files that hold a protection; the config holds none
-const GUARDS = ['protect', 'danger', 'risk']; // what the policy file holds that an edit takes out only with the person's yes
+// what the policy file holds that an edit takes out only with the person's yes; the method section changes by the person alone, in any way
+const GUARDS = ['protect', 'danger', 'risk', 'method'];
 
 /** What a policy text guards: its globs, and the risk areas in force under it (its own list, else the built-in one), each said as one. */
 function protectPolicy(text) {
   const value = text === null ? {} : bound.jsonOrNull(text);
   if (!value || bound.refusal('Config', value)) return null;
   const risk = (value.risk ?? RISK_AREAS).map((area) => filled(WORDS.riskArea, { area: area.trim().toLowerCase() }));
-  return { protect: value.protect || [], danger: value.danger || [], risk };
+  return { protect: value.protect || [], danger: value.danger || [], risk,
+    method: [filled(WORDS.methodPolicy, { section: canonical(value.method ?? null) })] }; // any change of it is a section taken out
 }
 /** How many globs a policy guards with: none means the gate is off. */
 const guardCount = (config) => config.protect.length + config.danger.length;

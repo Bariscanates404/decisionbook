@@ -25,6 +25,7 @@ test('io/fs: absent is null (file and directory), writeAtomic leaves no tmp file
     assert.throws(() => fs.readText('a'), (e) => isFail(e, 'io-read-failed') && /not a regular file/.test(e.message));
     assert.throws(() => fs.readText('a/c.jsonl', { maxBytes: 9 }), (e) => isFail(e, 'io-read-too-large'), 'over the bound: refused');
     assert.equal(fs.readText('a/c.jsonl', { maxBytes: 8, tail: true }), '{"x":2}\n', 'tail gives the last bytes');
+    assert.equal(fs.readText('a/c.jsonl', { maxBytes: 8, head: true }), '{"x":1}\n', 'head gives the first bytes');
     assert.equal(fs.readText('a/b.txt', { maxBytes: 9, tail: true }), 'one\n', 'a file within the bound: whole');
   } finally {
     nodeFs.rmSync(root, { recursive: true, force: true });

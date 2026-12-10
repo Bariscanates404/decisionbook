@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, run, tmp, git, setupRepo, fire, portRow, replyJson, hookDecisionOf, protect, writeFiles } = require('./support.cjs');
+const { makeWorld, makeRepo, run, tmp, git, setupRepo, fire, portRow, replyJson, hookDecisionOf, protect, writeFiles, READY_METHOD } = require('./support.cjs');
 // a Stop block also tells the person it is a check, not a crash (the host shows it as a hook error)
 const HELD = 'atlasbound: a deliberate check, not a crash: the session was held from finishing and the AI was told what to do first';
 
@@ -20,7 +20,7 @@ const SHELL_WRITES = (repo) => [[`cat > ${FILE} <<'EOF'\nclass X\nEOF`, repo], [
 /** A READY plan of `branch` planning FILE, as a team commits it (made on another machine: this machine holds no yes for it). */
 const readyPlan = (id, branch, at = new Date().toISOString()) => [{ schema: 'decisionbook-record/1', t: 'plan', id, title: 'Poll options', why: 'the validator',
   branch },
-  { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the validator' }, { t: 'ready', scope: [FILE], level: 'normal' }].map((r) => `${JSON.stringify({ at,
+  { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the validator' }, { t: 'ready', ...READY_METHOD, scope: [FILE], level: 'normal' }].map((r) => `${JSON.stringify({ at,
     ...r })}\n`).join('');
 
 test('through the real bin a shell write of a protected file is denied with no plan and allowed inside one; Stop blocks once', () => {

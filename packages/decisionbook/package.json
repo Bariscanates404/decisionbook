@@ -56,30 +56,67 @@
       },
       { "event": "PreToolUse", "matcher": "Bash|PowerShell", "handler": "preShell", "timeout": 10 },
       { "event": "SessionStart", "matcher": null, "handler": "start", "timeout": 10 },
-      { "event": "Stop", "matcher": null, "handler": "stop", "timeout": 10 }
+      { "event": "Stop", "matcher": null, "handler": "stop", "timeout": 10 },
+      { "event": "PostModelSwitch", "matcher": null, "handler": "model", "timeout": 10 },
+      { "event": "PostToolUse", "matcher": "Bash|PowerShell", "handler": "check", "timeout": 10 },
+      { "event": "PostToolUseFailure", "matcher": "Bash|PowerShell", "handler": "check", "timeout": 10 },
+      { "event": "PostToolUse", "matcher": "^Skill$", "handler": "skill", "timeout": 10 },
+      { "event": "SubagentStart", "matcher": "^decisionbook-(review|bug-hunt|bug-hunt-lens)$", "handler": "reviewStart", "timeout": 10 },
+      { "event": "SubagentStop", "matcher": "^decisionbook-(review|bug-hunt|bug-hunt-lens)$", "handler": "reviewStop", "timeout": 10 },
+      { "event": "PostToolUse", "matcher": "^mcp__.*(playwright|chrome|browser).*$", "handler": "browser", "timeout": 10 }
     ],
     "commands": [
       {
         "src": "commands/decisionbook.md",
-        "dest": ".claude/commands/decisionbook.md"
+        "dest": ".claude/commands/decisionbook.md",
+        "kind": "command"
       },
       {
         "src": "commands/decide.md",
-        "dest": ".claude/commands/decide.md"
+        "dest": ".claude/commands/decide.md",
+        "kind": "command"
       },
       {
         "src": "commands/resume-handoff.md",
         "dest": ".claude/commands/resume-handoff.md",
+        "kind": "command",
         "with": "handoff"
       },
       {
         "src": "commands/resume-handoff-alone.md",
         "dest": ".claude/commands/resume-handoff.md",
+        "kind": "command",
         "without": "handoff"
       },
       {
         "src": "commands/analytics.md",
-        "dest": ".claude/commands/analytics.md"
+        "dest": ".claude/commands/analytics.md",
+        "kind": "command"
+      },
+      {
+        "src": "commands/review-agent.md",
+        "dest": ".claude/agents/decisionbook-review.md",
+        "kind": "agent"
+      },
+      {
+        "src": "commands/bug-hunt-agent.md",
+        "dest": ".claude/agents/decisionbook-bug-hunt.md",
+        "kind": "agent"
+      },
+      {
+        "src": "commands/bug-hunt-lens-agent.md",
+        "dest": ".claude/agents/decisionbook-bug-hunt-lens.md",
+        "kind": "agent"
+      },
+      {
+        "src": "commands/bug-hunt-skill.md",
+        "dest": ".claude/skills/decisionbook-hunt/SKILL.md",
+        "kind": "skill"
+      },
+      {
+        "src": "commands/browser-proof-skill.md",
+        "dest": ".claude/skills/decisionbook-browser-proof/SKILL.md",
+        "kind": "skill"
       }
     ],
     "verbs": [
@@ -120,6 +157,24 @@
       { "words": ["decisionbook", "pr"], "call": "verbs.pr", "looks": true, "flags": ["--branch"],
         "what": "[<id> | --branch]: a pull request description in Markdown from the plan records (goal, the person's decisions in their words, what their questions proposed, checks, commits); printed, nothing sent",
         "help": {"usage": "[<id> | --branch]", "line": "write a pull request description from a plan's records, never from a chat", "when": "when you open a pull request for the work", "example": "atlasbound decisionbook pr --branch", "changes": "nothing", "flags": {"--branch": "every plan of this branch but one set aside or replaced (the default)"}} },
+      { "words": ["decisionbook", "method"], "call": "verbs.method", "looks": true,
+        "what": "[show <id>]: the development methods here (built-in and this repository's own, every file refused with why), or one as it resolves",
+        "help": {"usage": "[show <id>]", "line": "list the development methods a plan can run, or show one", "when": "to see which methods this repository offers and how each works", "example": "atlasbound decisionbook method show standard", "changes": "nothing"} },
+      { "words": ["decisionbook", "method", "check"], "call": "verbs.methodCheck", "looks": true,
+        "what": "<file>: judge a development method file before it is used, as method add would: each refusal with its code, or the method as it resolves and where each skill it names was found; writes and binds nothing",
+        "help": {"usage": "<file>", "line": "check your team's own development method file before you add it", "when": "before atlasbound decisionbook method add, or on each file of .decisionbook/methods/ in your CI", "example": "atlasbound decisionbook method check team-method.json", "changes": "nothing"} },
+      { "words": ["decisionbook", "method", "add"], "call": "verbs.methodAdd", "by": "person", "flags": ["--file"], "values": ["--file"],
+        "what": "--file <path>: add a development method of this repository: the file is judged by the one validator, then written to .decisionbook/methods/<id>.json (only you, in your own terminal)",
+        "help": {"usage": "--file <path>", "line": "add your team's own development method to this repository", "when": "when your team wants plans here to run its own method", "example": "atlasbound decisionbook method add --file team-method.json", "changes": ".decisionbook/methods/<id>.json: commit it, so your team runs the same", "flags": {"--file <path>": "the method file, decisionbook-method/1"}} },
+      { "words": ["decisionbook", "bug-hunt"], "call": "verbs.bugHunt", "by": "person",
+        "what": "[off | asked | critical | always]: the repository's bug-hunt switch, laid over whatever method a plan runs; with no word it shows the switch and what each method here runs (only you, in your own terminal)",
+        "help": {"usage": "[off | asked | critical | always]", "line": "turn the bug hunt on or off for this repository, whatever method a plan runs", "when": "when your team wants a bug hunt on its plans, on critical plans only, only where someone asks, or none", "example": "atlasbound decisionbook bug-hunt critical", "changes": ".decisionbook/config.json (method.bugHunt): commit it, so your team runs the same"} },
+      { "words": ["decisionbook", "seams"], "call": "verbs.seams", "looks": true,
+        "what": "<id>: the seams a plan's work touches (a contract it rests on, a module's exports, a stored or serialised value, a queue or worker, a dispatch key, stored data evaluated later), computed from its changed lines (before any work, its planned files), and the bug-hunt lenses each makes mandatory",
+        "help": {"usage": "<id>", "line": "show where a plan's work meets code it does not own, and what the bug hunt checks there", "when": "before you write the plan's code, and before its bug hunt", "example": "atlasbound decisionbook seams 2026-12-10-export-totals", "changes": "nothing"} },
+      { "words": ["decisionbook", "review"], "call": "verbs.review", "looks": true,
+        "what": "<id>: the review steps a plan's development method names, each owed or done on the work as it is now (an agent's rounds too), and the pack its review agent is handed",
+        "help": {"usage": "<id>", "line": "see what review a plan still owes before it can be closed", "when": "before close, or when close says a review is owed", "example": "atlasbound decisionbook review <id>", "changes": "nothing"} },
       { "words": ["decisionbook", "close"], "call": "verbs.close", "flags": ["--subject"], "values": ["--subject"],
         "what": "<id> [--subject <one line>]: record what shipped: its own commits, files and tests; the one commit it prints takes the plan's title as its subject, or the line given where less or other than the title shipped",
         "help": {"usage": "<id> [--subject \"<what shipped>\"]", "flags": {"--subject": "what shipped, in one line: the commit's subject in place of the plan's title"}, "line": "record what shipped for a plan: its commits, files and tests", "ai": true, "when": "when the work of a plan is done", "example": "atlasbound decisionbook close <id>", "changes": "the plan file in .decisionbook/"} },

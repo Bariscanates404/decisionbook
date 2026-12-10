@@ -17,7 +17,7 @@ const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '
 const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false'];
 const FILTER_KEY = /^filter\.(.*)\.[^.]+$/;
 const LIST_CONFIG = ['config', '--name-only', '-z', '--list']; // this verb fires nothing (measured verb by verb)
-const LOG = ['log', '--no-merges', '-z', '--name-only', `--format=${RS}%H${US}%s${US}%b${US}`];
+const LOG = ['log', '--no-merges', '-z', '--numstat', `--format=${RS}%H${US}%s${US}%b${US}`];
 const MAPPED = /^(.*)<([^<>]*)>$/; // check-mailmap's answer: a name (none: the mail was asked alone and no entry names one), then the mail
 const fieldsOf = (text) => text.split(NUL).filter(Boolean);
 
@@ -39,7 +39,7 @@ function rowKey(disk) {
 const lsFilesOf = (text) => [...new Map(fieldsOf(text).map((field) => {
   const mode = field.slice(0, field.indexOf(' '));
   const disk = field.slice(field.indexOf('\t') + 1);
-  return [disk, { ...rowKey(disk), disk, mode, link: mode === LINK_MODE }];
+  return [disk, { ...rowKey(disk), disk, mode, link: mode === LINK_MODE, sha: field.split(' ')[1] }]; // sha: a submodule's is its commit
 })).values()];
 
 function porcelainOf(text) {
@@ -54,9 +54,22 @@ function porcelainOf(text) {
 }
 
 const rangeOf = (base, firstParent) => [...LOG, ...(firstParent ? ['--first-parent'] : []), base ? `${base}..HEAD` : 'HEAD'];
+// a commit's numstat fields (-z): `added<TAB>removed<TAB>path`, or for a rename `added<TAB>removed<TAB>`, then its old and new path as
+// fields of their own; a binary file counts `-` (no lines). -> { files (the new path of a rename), lines: file -> [added, removed], a
+// binary file none }: each file's own, so a reader counts the files it means
+function numstatOf(fields) {
+  const out = { files: [], lines: {} };
+  for (let i = 0; i < fields.length; i += 1) {
+    const [added, removed, ...path] = fields[i].replace(/^\n/, '').split('\t');
+    const file = path.join('\t') || fields[(i += 2)];
+    out.files.push(file);
+    if (added !== '-') out.lines[file] = [Number(added), Number(removed)];
+  }
+  return out;
+}
 const commitsOf = (text) => text.split(RS).filter(Boolean).map((chunk) => {
   const [sha, subject, body, rest = ''] = chunk.split(US);
-  return { sha, subject, body: body.trim(), files: rest.split(NUL).map((name) => name.replace(/^\n/, '')).filter(Boolean) };
+  return { sha, subject, body: body.trim(), ...numstatOf(rest.split(NUL).filter((field) => field.replace(/^\n/, ''))) };
 });
 
 // blame --porcelain: a header per line names its commit, a commit's first header is followed by its author, their mail in `<>` and its
@@ -94,11 +107,16 @@ const looseOf = (text) => quads(text.split(NUL)).filter(([, , p]) => !p || p.sta
 const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || res.killedBy || res.code, res.signal].filter(Boolean).join(' '));
 
 // createGit ({ proc, root, env }) rows: lsFiles { key, refused?, disk, mode, link }; statusZ { xy, key, refused?, disk, from? }; commits {
-// sha, subject, body, files }; shared { sha, ref }; tracked git's paths; unignored { key, by }; head, branch, origin, author one line or
-// null; blame { sha, subject, author, mail } per line of a tracked file as the work tree holds it (`line`: that line only), none before a
-// first commit; me, who this clone commits as, { name, mail } read as blame names an author (`author.*` before `user.*`, through the
-// mailmap), each null where git holds none; filesOf, the files one commit changed; under, whether a commit is HEAD or under it;
-// fileAt, a file's bytes as a commit holds it, from this clone's own objects (no read fetches): { bytes } | { missing: commit | file }.
+// sha, subject, body, files, added, removed } (the lines it added and removed, a binary file none); shared { sha, ref }; tracked git's
+// paths; unignored { key, by }; head, branch, origin, author one line or null; blame { sha, subject, author, mail } per line of a tracked
+// file as the work tree holds it (`line`: that line only), none before a first commit; me, who this clone commits as, { name, mail } read
+// as blame names an author (`author.*` before `user.*`, through the mailmap), each null where git holds none; filesOf, the files one commit
+// changed; under, whether a commit is HEAD or under it; fileAt, a file's bytes as a commit holds it, from this clone's own objects (no read
+// fetches): { bytes } | { missing: commit | file }.
+// the lines `keys` changed since `base`, committed or not (`diff -U0`), as git prints them; no external diff or text converter runs
+const changedLinesOf = (git, resolves) => async (base, keys) => (keys.length && (await resolves(base))
+  ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', ...keys]) : '');
+
 function createGit({ proc, root, env = {} }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
   let closed = null; // once per port: the config a run reads does not change under it
@@ -133,7 +151,7 @@ function createGit({ proc, root, env = {} }) {
     head,
     resolves,
     branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
-    filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])),
+    filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])), changedLines: changedLinesOf(git, resolves),
     fileAt: async (commit, path) => {
       if (!(await resolves(commit))) return { missing: 'commit' };
       const held = await line(['rev-parse', '--verify', '-q', `${commit}:${path}`]);

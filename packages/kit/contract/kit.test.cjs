@@ -307,7 +307,8 @@ test('[I-9] one absent rule: no commit yet is an empty history, and a base this 
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'one');
   const head = await g.head();
-  assert.deepEqual((await g.commits(null)).map((c) => [c.sha, c.files]), [[head, ['a.txt']]], 'near miss: a real history is read');
+  assert.deepEqual((await g.commits(null)).map((c) => [c.sha, c.files, c.lines]), [[head, ['a.txt'], { 'a.txt': [1, 0] }]],
+    'near miss: a real history is read, with the lines each commit added and removed');
   assert.deepEqual(await g.commits(head), [], 'measured: nothing after HEAD');
   assert.equal(await g.commits(unknown), null, 'a base this clone does not hold is unknown, never a measured empty list');
   assert.equal(await g.shared(unknown, 'trunk'), null);
@@ -324,6 +325,20 @@ test('[I-9] one absent rule: no commit yet is an empty history, and a base this 
   const notRepo = createGit({ proc, root: os.tmpdir(), env: { PATH: process.env.PATH, GIT_CEILING_DIRECTORIES: path.dirname(os.tmpdir()) } });
   await assert.rejects(notRepo.commits(null), coded('git-failed'));
   await assert.rejects(notRepo.shared(null, 'trunk'), coded('git-failed'));
+}));
+
+test('[I-9] a commit\'s lines: each file it added and removed lines in, a rename by its new path, a binary file no lines', async () => inTmp(async (dir) => {
+  const g = repo(dir);
+  nodeFs.writeFileSync(path.join(dir, 'a.txt'), '1\n2\n3\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'one');
+  const one = await g.head();
+  git(dir, 'mv', 'a.txt', 'b c.txt');
+  nodeFs.writeFileSync(path.join(dir, 'b c.txt'), '1\n2\n4\n5\n');
+  nodeFs.writeFileSync(path.join(dir, 'pic.bin'), Buffer.from([0, 1, 2, 0]));
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'two');
+  assert.deepEqual((await g.commits(one)).map((c) => [c.files, c.lines]), [[['b c.txt', 'pic.bin'], { 'b c.txt': [2, 1] }]]);
 }));
 
 test('[I-9] tracked reads a key as a literal path: a bracket name matches itself only', async () => inTmp(async (dir) => {

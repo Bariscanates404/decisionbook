@@ -21,7 +21,7 @@ module.exports = {
   createValidate,
   codes: require('./contracts/codes.cjs'),
   trace: require('./contracts/trace.cjs'),
-  host: require('./contracts/host.cjs'),
+  host: { ...require('./contracts/host.cjs'), ...require('./contracts/transcript.cjs') },
   traced,
   lock: require('./run/lock.cjs'),
   child: require('./run/child.cjs'),

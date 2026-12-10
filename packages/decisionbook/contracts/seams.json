@@ -1,0 +1,67 @@
+{
+ "$comment": "The seams a plan's work can touch, as data core/seam reads (patterns of many languages' common forms, erring wide: a seam fired costs a lens run, a seam missed a bug): each seam names the bug-hunt lenses it makes mandatory and what fires it, a changed line (`line`) or a changed file's name (`file`); a test file fires none; a file a person sees marks the work user-visible.",
+ "base": [
+  "runtime",
+  "edges",
+  "gates",
+  "neighbours",
+  "mutation"
+ ],
+ "test": "(^|/)(test|tests|__tests__|spec|specs|testdata|fixtures)/|\\.(test|spec)\\.[cm]?[jt]sx?$|_test\\.[a-z]+$|(^|/)test_[^/]+\\.py$",
+ "ui": "\\.(html?|css|scss|sass|less|jsx|tsx|vue|astro|hbs|ejs|erb|njk|twig|cshtml|razor)$|(^|/)(templates|views|pages|components|public|static)/",
+ "shown": 3,
+ "seams": [
+  {
+   "seam": "contract",
+   "lenses": [
+    "causal-contract",
+    "blast-radius"
+   ],
+   "file": "(^|/)\\.treaty/"
+  },
+  {
+   "seam": "exports",
+   "lenses": [
+    "blast-radius",
+    "consistency",
+    "causal-contract"
+   ],
+   "line": "^\\s*(export[\\s{*]|module\\.exports|exports\\.[A-Za-z_$]|pub(\\(crate\\))?\\s|public\\s)|^(def|class|func|fn)\\s+[A-Za-z]",
+   "file": "(^|/)(index\\.[cm]?[jt]sx?|__init__\\.py|mod\\.rs|lib\\.rs|package\\.json|Cargo\\.toml|go\\.mod|pyproject\\.toml)$"
+  },
+  {
+   "seam": "stored",
+   "lenses": [
+    "cross-process",
+    "data-flow",
+    "causal-contract"
+   ],
+   "line": "JSON\\.(stringify|parse)|[Ss]eriali[sz]|[Dd]eseriali[sz]|[Mm]arshal|pickle|yaml\\.|toJSON|fromJSON|localStorage|sessionStorage|indexedDB|writeFile|readFile|appendFile|createWriteStream|createReadStream|\\b(INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|SELECT\\s.+\\sFROM|DELETE\\s+FROM|CREATE\\s+TABLE|ALTER\\s+TABLE)\\b|\\.(save|insert|update|upsert|find|findOne|query|persist|store)\\(",
+   "file": "(^|/)(migrations?|schemas?)/|\\.(sql|proto|avsc|graphql)$"
+  },
+  {
+   "seam": "queue",
+   "lenses": [
+    "cross-process",
+    "data-flow"
+   ],
+   "line": "[Qq]ueue|enqueue|dequeue|[Ww]orker|\\bjobs?\\b|\\bcron\\b|[Ss]chedul|setInterval|setTimeout|setImmediate|\\bspawn\\(|\\bfork\\(|child_process|[Tt]hread|postMessage|\\bpublish\\(|\\bsubscribe\\(|\\.emit\\(|webhook|[Cc]onsumer|[Pp]roducer"
+  },
+  {
+   "seam": "dispatch",
+   "lenses": [
+    "dispatch-table",
+    "blast-radius"
+   ],
+   "line": "\\bcase\\s+[^:]+:|\\bswitch\\s*\\(|\\bmatch\\s*[({]|register[A-Za-z]*\\(|handlers?\\s*\\[|\\.on\\(\\s*['\"`]|addEventListener\\(\\s*['\"`]|\\b(type|kind|op|action|event|command|mode)\\s*===?\\s*['\"`]|^\\s*['\"`][\\w.:/-]+['\"`]\\s*:\\s*(async\\s+)?(function\\b|\\(|[A-Za-z_$][\\w$]*\\s*=>)|^\\s*\\[\\s*['\"`][\\w.:/-]+['\"`]\\s*\\]\\s*:"
+  },
+  {
+   "seam": "evaluated",
+   "lenses": [
+    "parameter-scope",
+    "dispatch-table"
+   ],
+   "line": "\\beval\\(|new\\s+Function\\(|[Tt]emplate|[Ee]xpression|[Ff]ormula|[Ii]nterpolat|\\bcompile\\(|vm\\.run"
+  }
+ ]
+}

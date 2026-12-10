@@ -2,6 +2,92 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.27.0
+
+Read the first section before you update from 0.26.1: a plan made READY with 0.26.1 is held until `ready` binds its method.
+
+### Before you update: what 0.27.0 asks of a plan made READY with 0.26.1
+
+- A READY plan now names the development method it runs. A plan made READY with 0.26.1 names none, so it covers no edit until
+  `atlasbound decisionbook ready <id>` binds the method it runs now, with no new yes.
+- Where your policy names no method, plans run **standard**: close then waits until the plan's checks ran green on the work it ships
+  and the review agent passed it. To keep the 0.26.1 close, name economy: `{ "method": { "default": "economy" } }` in
+  `.decisionbook/config.json` (you, in your own terminal or a commit). Both built-ins also wait for a browser proof where the work
+  touches a file a person sees; a session with no browser tool says so and the close goes on. A method of your own that extends economy
+  with `"done": { "proof": "none", "browser": "off" }` keeps the 0.26.1 close there too.
+- Telemetry asks again: the counts now include, per method, a run's minutes, tokens, a cost estimate at list price, the lines its
+  commits changed and whether it was done, and per review step each run's result, findings, minutes, tokens and cost estimate, with a
+  bug hunt's finds by kind and by the lens that found them (a company's own method as `custom`, never its name).
+
+### Development methods
+
+One format for how a plan is planned, built, proven and reviewed: the built-ins economy and standard, and your team's own in
+`.decisionbook/methods/` (written by you, never by an AI session). The READY answer names the method and the next step (`/clear`,
+`/model`, `/effort`, build). See the DecisionBook README, "Development methods".
+
+### What crosses `/clear`
+
+The next session starts with the plan, the task as you wrote it and the shapes it names (a CSV header, a command line), in one frame of
+data; a shape is only written where it stands word for word in your message.
+
+### Done, proven and reviewed
+
+An edit inside a READY plan on a model below its method's builder is refused. Where the method asks, a check command's end is kept with
+the work it ran on, and close waits for every check green on the work it ships and for the review agent's pass there, on the model and
+effort its step names or above. A review that asks for a fix is said once at the turn's end; after the rounds its step allows, you
+decide it in your own words. `atlasbound decisionbook review <id>` shows each review step as it stands. A method may name a skill for
+its plan, its build and each review step: a required build skill holds the first edit until the session loaded it, and a required
+review skill makes a pass whose agent did not load it no pass.
+
+### Review steps: when they run, the bug hunt and its switch, a browser proof, and a check of your method file
+
+A review step now says when it runs: always, on a critical plan only, or only where your own words ask for it by its id. One setting in
+`.decisionbook/config.json`, `method.bugHunt` (`off`, `asked`, `critical`, `always`; `atlasbound decisionbook bug-hunt` shows and, in your own
+terminal, sets it), adds the bug hunt to whatever method a plan runs or takes it away: `always` means every plan above a small fix,
+`critical` a critical plan; not set, a plan above a small fix runs one where you ask for it. A small fix (`micro`) runs no review step,
+the bug hunt included, whatever the setting.
+Where it runs, the session loads the placed skill `decisionbook-hunt` before its first edit (the edit waits until it did) and maps the
+seams the planned change touches (`atlasbound decisionbook seams <id>`); after the build the hunt's agent runs independent lenses, one more
+for each seam the changed lines touch (contracts, exports, stored and serialised values, queues and workers, dispatch keys), a refuter that
+must disprove each candidate with a command, and a blind final pass. A finding counts only with a run that shows it, or as blocked with what
+is missing; the agent's answer is checked before it may stop, and you decide each finding. Each finding has a class (product-bug,
+product-question, test-note, infra, code-hygiene, retraction); a product finding names where its input comes from (the code that passes
+it, or the command line or HTTP entry that takes it) and, at a file a person sees, its screenshot or that the session has no browser
+tool; a claim on data the code never writes is a test note, never a product bug. A method's `done.browser` (`off`, `when-ui`,
+`required`) makes close wait for a screenshot a browser tool took on the work it ships, through the placed skill
+`decisionbook-browser-proof` and whichever browser tool the session has; both built-ins are `when-ui` (where the work touches a file a
+person sees), and your own method keeps its own value. Each hunt is counted (findings by kind and by the lens that found them,
+reproduced, dropped, false alarms caught, precision, the product findings refused for an input no code passes, minutes, tokens, a cost
+estimate), with no cap on any of them.
+`atlasbound decisionbook method check <file>` checks a method file before you add it: each refusal with its code, and nothing written.
+
+### Fixed since 0.26.1
+
+- A message holding code no longer stops DecisionBook in that repository. In 0.26.0 and 0.26.1 a prompt with a `require` or `import`
+  line naming a package, a node builtin or a file at the repository's root (`const test = require('node:test')`,
+  `import React from 'react'`), or a module name longer than a file name can be, failed the prompt step (`path-empty`,
+  `io-read-failed`), and from then on every `atlasbound decisionbook new` in that repository was refused, in your own terminal too.
+  The same holds for a name in a folder you cannot read.
+  A repository stuck that way works again as soon as 0.27.0 is installed: nothing to clean, reset or run again; what was kept of
+  your messages is read as it is.
+
+### Close, checks and reviews: what holds
+
+- Close, the turn's end and `atlasbound decisionbook review` work where the work holds a submodule, a nested repository or worktree, or
+  a link to a folder: such an entry counts by the commit git holds of it and is never read as a file.
+- A new file that is not the plan's work (git does not track it, the plan does not plan it and it is no test: a `.DS_Store`, a log,
+  the browser proof's own screenshot) leaves green checks, a passed review and a browser proof standing. A close refused after the
+  work changed names the files that changed it.
+- A READY plan whose method no longer resolves (a typo in the policy, a method file that no longer validates, a bug hunt switched on
+  where its skill is not placed) cannot close, as it covers no edit; the refusal says why, and `ready` binds the method once one resolves.
+- A bug hunt's answer that says FIX is never kept as a pass, and neither is one whose finding's line cannot be read: it is sent back
+  once, then kept as a fix. A line's tag is read behind a list mark, in bold or in backticks; a `|` inside a field is written `\|`,
+  and a file name may hold a space.
+- A check command the host moved to the background before it ended, or that you stopped, is not counted as green.
+- A review pass that does not count says its cause (the step's skill not loaded). Where the agent's transcript cannot be read on this
+  machine, the refusal says so and your own words settle the step (your decision of key `review.person`).
+- The placed skill `decisionbook-browser-proof` no longer asks for a record the plan refuses: the screenshot is the proof.
+
 ## 0.26.1
 
 Read the first section before you update from 0.26.0: your yes to a plan already READY is asked once more.

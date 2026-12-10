@@ -26,13 +26,18 @@ function foldMeasured(handle, step, row) {
   foldDecision(handle, step, row, codes);
 }
 
-// A named metric of an `ok` row: its count added (a counter) or put in its bucket (a histogram), from its step's rows that say its code.
+// The word of `dimension` a row names by its code `<dimension>-<word>` (the first of the closed `words` it says), else other.
+const wordBy = (row, dimension, words) => words.find((word) => word !== 'other' && Boolean(row.codes?.[`${dimension}-${word}`])) ?? 'other';
+
+// A named metric of an `ok` row: its count added (a counter) or put in its bucket (a histogram), from its step's rows that say its code,
+// split by the word its dimension names where it has one.
 function foldNamed(handle, space, row) {
   const key = `${row.pkg}:${row.step}`;
   const said = (from) => from.step === key && (!from.code || Boolean(row.codes?.[from.code]));
   for (const [name, spec] of Object.entries(space.metrics).filter(([, one]) => one.from && said(one.from))) {
     const value = row.n[spec.from.n];
-    if (Number.isFinite(value)) handle[spec.type === 'counter' ? 'increment' : 'observe'](name, {}, value);
+    const dims = spec.from.by ? { [spec.from.by]: wordBy(row, spec.from.by, spec.dims[spec.from.by]) } : {};
+    if (Number.isFinite(value)) handle[spec.type === 'counter' ? 'increment' : 'observe'](name, dims, value);
   }
 }
 

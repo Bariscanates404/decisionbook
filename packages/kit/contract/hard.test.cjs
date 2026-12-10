@@ -244,14 +244,14 @@ const SAME = [
 ];
 const ANSWERS = [
   ['absent is null', (fs) => fs.readText('nope'), null],
-  ['an absent directory lists null', (fs) => fs.list('nope'), null],
+  ['an absent directory lists null; a name longer than a disk holds is on no disk, so it is absent too', (fs) => { fs.writeAtomic('d/f', 'x'); const long = 'n'.repeat(300); return [fs.list('nope'), fs.list(long), fs.readText(long), fs.exists(`d/${long}`), fs.mtimeMs(long)]; }, [null, null, null, false, null]],
   ['an emptied directory lists empty', (fs) => { fs.writeAtomic('d/f', 'x'); fs.remove('d/f'); return fs.list('d'); }, []],
   ['removing what is not there makes no folder', (fs) => { fs.remove('a/b/never.txt'); return [fs.exists('a/b'), fs.list('a')]; }, [false, null]],
   ['a folder whose last file was removed stays, and so do the folders above it', (fs) => { fs.append('top/a/b', 'x'); fs.remove('top/a/b');
     return [fs.list('top'), fs.list('top/a'), fs.exists('top/a'), fs.exists('top'), fs.readText('top/a/b')]; }, [['a'], [], true, true, null]],
   ['a made folder is there and empty, its parents too, and making it again changes nothing', (fs) => { fs.makeDir('a/b'); fs.makeDir('a/b');
     return [fs.exists('a/b'), fs.list('a/b'), fs.list('a')]; }, [true, [], ['b']]],
-  ['a list is sorted and one level', (fs) => { fs.writeAtomic('d/b', 'x'); fs.writeAtomic('d/a/c', 'x'); return fs.list('d'); }, ['a', 'b']],
+  ['a list is sorted and one level; the root lists by the empty key, the folder dirOf names for a file of the root', (fs) => { fs.writeAtomic('d/b', 'x'); fs.writeAtomic('d/a/c', 'x'); fs.writeAtomic('e', 'x'); return [fs.list('d'), fs.list(''), fs.list(kit.paths.dirOf('e'))]; }, [['a', 'b'], ['d', 'e'], ['d', 'e']]],
   ['createExclusive says who created it', (fs) => [fs.createExclusive('x', '1'), fs.createExclusive('x', '2'), fs.readText('x')], [true, false, '1']],
   ['rename says whether it moved', (fs) => { fs.writeAtomic('from', 'x'); return [fs.rename('from', 'to'), fs.rename('from', 'to'), fs.readText('to')]; }, [true, false, 'x']],
   ['the real spelling of a plain file is itself, of an absent one null', (fs) => { fs.writeAtomic('d/f', 'x'); return [fs.real('d/f'), fs.real('d/none')]; }, ['d/f', null]],

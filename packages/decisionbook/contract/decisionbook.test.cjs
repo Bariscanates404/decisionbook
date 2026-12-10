@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { bookWorld: world, begin, added, logFile, planRecords, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, tracedSteps, wire,
-  textOf } = require('./world.cjs');
+  textOf, BOUND } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const levelSaid = async (io, id) => (await verbs.show(io, { rest: [id, 'plan'] })).out.level;
@@ -28,7 +28,7 @@ test('[I-1] a plan is one append-only file of plain JSON lines; no verb rewrites
 });
 
 test('[I-1] a close record no commit holds yet gives way to the close that takes its place; one a commit holds stays', async () => {
-  const io = world({ files: { 'src/report/export.js': 'a\n' } });
+  const io = world({ files: { 'src/report/export.js': 'a\n' }, method: 'economy' });
   const { id } = await readyOne(io);
   const before = io.fs.readText(logFile(id));
   const commit = (sha) => ({ sha, subject: `export, ${sha}`, body: '', files: ['src/report/export.js'], after: 'h0' });
@@ -55,7 +55,7 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   const res = await verbs.ready(io, { rest: [small] });
   assert.deepEqual([res.out.ready, res.out.code, res.out.level.level, 'score' in res.out], [true, 'plan-ready', 'micro', false]);
   const { at, ...last } = planRecords(io, small).at(-1);
-  assert.deepEqual(last, { t: 'ready', head: 'h0', scope: ['src/report/export.js'], level: 'micro' });
+  assert.deepEqual(last, { t: 'ready', head: 'h0', scope: ['src/report/export.js'], level: 'micro', ...BOUND, planModel: 'unread' });
   assert.match(at, /^2026-11-02T06:00:00\.\d{3}Z$/);
   const normal = await begin(io, { title: 'Normal one' });
   assert.deepEqual(await unmetOf(io, normal), ['ready-no-plan', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm'],
@@ -64,7 +64,7 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   for (const record of recordsFor('normal', ['src/report/export.js'], '.critical')) await added(io, critical, record);
   await leavesOthers(io, critical); // the small fix's decisions on the same file
   assert.deepEqual(await unmetOf(io, critical), ['ready-research', 'ready-edges', 'ready-answers', 'ready-no-risk', 'ready-no-rollback']);
-  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 16 of 21 rows met\n {2}ready-research: research is your own reading/);
+  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 17 of 22 rows met\n {2}ready-research: research is your own reading/);
   for (const t of ['ready', 'closed', 'plan']) await assert.rejects(added(io, small, { t, head: 'h9', scope: [] }), { code: 'record-verb-only' });
 });
 
@@ -226,7 +226,7 @@ test('[I-6] resume is computed at read and bounded, and a stored text never star
 });
 
 test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a planned file; the rest is a number', async () => {
-  const io = world();
+  const io = world({ method: 'economy' });
   const { id } = await readyOne(io);
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:#42', source: 'the tracker' });
   io.state.commits = [
@@ -249,7 +249,7 @@ test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a
 });
 
 test('close with no own commit says nothing to record yet and records nothing; after its commit it closes as before', async () => {
-  const io = world();
+  const io = world({ method: 'economy' });
   const { id } = await readyOne(io);
   const records = () => io.fs.readText(logFile(id));
   const [before, early] = [records(), await verbs.close(io, { rest: [id] })];
@@ -291,10 +291,10 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   assert.deepEqual(shown.notes.map((n) => n.text), ['after the tear']);
   io.fs.writeAtomic('.decisionbook/old.jsonl', `${wire({ schema: 'decisionbook-record/2', t: 'plan', id: 'old', title: 'x' })}\n`);
   await assert.rejects(verbs.show(io, { rest: ['old'] }), { code: 'schema-major' });
-  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Probe', 'Record', 'Relied', 'Step', 'amend', 'aside', 'assumption',
+  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Hunt', 'HuntDrop', 'HuntFinding', 'HuntLens', 'MethodPath', 'MethodPolicy', 'Probe', 'Record', 'Relied', 'Step', 'amend', 'aside', 'assumption',
     'check', 'closed', 'confirm', 'decision',
     // + Probe and Step (record.json variants); + Gap; + resume; + unlink; + aside; + later (a reader of /1 names its line, keeps the rest)
-    'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'unlink', 'waiver']); // + pointer (research rests on files read)
+    'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'review', 'shape', 'unlink', 'waiver']); // + pointer; + shape; + review (the product's)
   // a gap item
   assert.deepEqual(decisionbook.SHAPES.Gap, { t: 't', kind: 'itemKind', gap: 'gap', status: 'gapStatus', text: 'str', source: 'ref?', run: 'str?', q: 'word?' });
   // + settles, optional (a reader of /1 ignores it)

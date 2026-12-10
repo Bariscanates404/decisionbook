@@ -10,16 +10,22 @@ const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { isAnswered } = require('../contracts/line.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
 const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
-const { closedFlow } = require('../core/flow.cjs');
+const { closedFlow, linesFlow, reviewsFlow } = require('../core/flow.cjs');
 const { closeElsewhere, closeHeld } = require('../core/text/refused.cjs');
 const { workCommit } = require('../core/text/state.cjs');
+const { methodMovedWhy } = require('../core/text/method.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { AI } = require('../core/whose.cjs');
 const { personOf, promptedSince } = require('./here.cjs');
-const { workNow, isUnsealed, keepClosed, letGo } = require('./closing.cjs');
+const { isUnsealed, keepClosed, letGo } = require('./closing.cjs');
+const { workNow, proofTree, movedSince } = require('./tree.cjs');
 const { closedToTheAi } = require('./teammate.cjs');
 const { flowRow } = require('./phase.cjs');
 const store = require('./store.cjs');
+const { proofOwed } = require('./check.cjs');
+const { reviewsOwed, skipCodes } = require('../core/review.cjs');
+const { spentOf, PHASES } = require('./usage.cjs');
+const { methodCodes } = require('../core/method.cjs');
 const { openItems } = require('./touch.cjs');
 
 /** Who a close is signed by: the person by name, at their terminal or in a session they prompted since the plan began (no one named
@@ -54,6 +60,20 @@ function closeSubject(view, flags) {
   if (!said && open.length) throw fail('plan-close-subject', `${view.id}: ${open.join(', ')}: ${shortOf('plan-close-subject')}`);
   return said ? { subject: said } : {};
 }
+/** Done as plan `id`'s method asks, or refused with what is owed: a method that does not resolve asks nothing, so nothing could be
+ * proven (held as its edits are, until ready binds one that does); each command it must see green ran green on the tree it ships
+ * (steps/check); each review step it names passed on that tree. -> { judged: the plan with its method, browser: its proof's codes } */
+async function doneOrRefused(io, id) {
+  const judged = store.readWeb(io).views.find((v) => v.id === id);
+  if (judged.method?.refusal) throw fail('plan-method-moved', `${id}: ${methodMovedWhy(judged)}`);
+  const { owed, said, codes: browser, moved } = await proofOwed(io, judged);
+  if (owed.length) throw fail('close-unproven', `${id}: ${said}${moved}`);
+  const proof = await proofTree(io, judged);
+  const unreviewed = reviewsOwed(judged, proof.tree);
+  if (unreviewed.length) throw fail('close-unreviewed', `${id}: ${unreviewed.join(' ; ')}${movedSince(io, id, proof)}`);
+  return { judged, browser };
+}
+
 async function close({ rest, flags = {} }, io) {
   if (!rest[0]) throw fail('plan-args', WORDS.usage.close);
   const view = store.readPlan(io, rest[0]);
@@ -65,6 +85,7 @@ async function close({ rest, flags = {} }, io) {
   const head = await ownLine(io, view);
   const work = { title: view.title, issues: issuesOf(view), rides, ...subject }; // not committed yet: its commit comes first
   if (rides.length) throw fail('plan-close-uncommitted', `${view.id}: ${shortOf('plan-close-uncommitted')}: ${workCommit(work)}`);
+  const { judged, browser } = await doneOrRefused(io, view.id);
   const closed = closedOf(view, commits, head);
   const by = await closerOf(io, view);
   if (unsealed) store.dropLine(io, view.id, view.closed.line);
@@ -74,7 +95,11 @@ async function close({ rest, flags = {} }, io) {
   store.put(io, view.id, { t: 'closed', ...closed, by, ...subject });
   keepClosed(io, view.id, tree);
   letGo(io, view.id);
-  flowRow(io, view.id, 'closed', closedFlow(view, io.clock.now()));
+  // what the run spent (tokens, a cost at list price), the lines its own commits changed, and that it is done (its method's proof and
+  // review held), its review runs (passes, findings, cost), with the method it ran and each review step it did not run, by why
+  const lines = linesFlow(commits.filter((c) => closed.own.some((own) => own.sha === c.sha)));
+  flowRow(io, view.id, { name: 'closed', n: { ...closedFlow(view, io.clock.now()), ...lines, ...spentOf(io, view.id, PHASES), done: 1,
+    ...reviewsFlow(judged), ...spentOf(io, view.id, ['review'], 'review_') }, codes: { ...methodCodes(judged), ...skipCodes(judged), ...browser } });
   const open = openLines(await openItems(io, store.readWeb(io)), [view.id]); // closing it clears no open item of it
   const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open };
   return { out, code: out.code, n };

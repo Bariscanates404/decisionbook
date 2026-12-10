@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. A plan's flow as numbers and nothing else of it: what it took until it first became READY, what it took until it was closed,
-// and how many open plans stopped on the way. No id, text, name or path is read into any of them.
+// PURE. A plan's flow as numbers and nothing else of it: what it took until it first became READY, what it took until it was closed
+// (its review runs too), and how many open plans stopped on the way. No id, text, name or path is read into any of them.
 const { isAnswered } = require('../contracts/line.cjs');
+const { isBookFile } = require('../contracts/shapes.cjs');
 const { secondsBetween, daysBetween, isTime } = require('../base/time.cjs');
 const { ages: { staleDays: STALE_DAYS } } = require('../contracts/bounds.json');
 
@@ -19,10 +20,23 @@ const readyFlow = (view, now) => ({ ...(isTime(view.at) && { seconds: Math.max(0
 const closedFlow = (view, now) => ({ ...(isTime(view.builtAt) && { seconds: Math.max(0, secondsBetween(view.builtAt, now)) }),
   ...(isTime(view.at) && { total: Math.max(0, secondsBetween(view.at, now)) }), resumes: view.resumes.length });
 
+/** The lines a plan's own commits (`own`, each with git's lines per file: file -> [added, removed]) added and removed in the work's
+ * files, the store's own records (the plan's file, the policy) never counted, as close names the work's files; a commit read without
+ * its counts: none, never a guess. */
+function linesFlow(own) {
+  if (!own.length || !own.every((c) => c.lines && typeof c.lines === 'object')) return {};
+  const work = own.flatMap((c) => Object.entries(c.lines).filter(([file]) => !isBookFile(file)).map(([, counts]) => counts));
+  return { added: work.reduce((n, [added]) => n + added, 0), removed: work.reduce((n, [, removed]) => n + removed, 0) };
+}
+
+/** The review runs of a plan as numbers (its `review` records): how many ran, how many passed, and the findings they named. */
+const reviewsFlow = (view) => ({ reviews: view.reviews.length, review_passes: view.reviews.filter((r) => r.verdict === 'pass').length,
+  findings_important: view.reviews.reduce((n, r) => n + r.important, 0), findings_minor: view.reviews.reduce((n, r) => n + r.minor, 0) });
+
 /** The open plans older than seven days, by where they stopped: never READY (`stale_draft`), READY and never closed (`stale_ready`). */
 function staleFlow(views, now) {
   const stopped = (stage) => views.filter((v) => v.stage === stage && isTime(v.at) && daysBetween(v.at, now) > STALE_DAYS).length;
   return { stale_draft: stopped('draft'), stale_ready: stopped('ready') };
 }
 
-module.exports = { readyFlow, closedFlow, staleFlow };
+module.exports = { readyFlow, closedFlow, linesFlow, reviewsFlow, staleFlow };

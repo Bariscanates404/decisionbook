@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, run, tmp, git, setupRepo, fire, portRow, hookContextOf, writeFiles } = require('./support.cjs');
+const { makeWorld, run, tmp, git, setupRepo, fire, portRow, hookContextOf, writeFiles, READY_METHOD } = require('./support.cjs');
 
 const WORLD = makeWorld();
 const LOGIN = 'app/controllers/login_controller.rb';
@@ -73,7 +73,7 @@ test('[I-19] through the real bin on a detached HEAD, a parked earlier plan of a
   git(repo, 'checkout', '-q', '--detach'); // a detached HEAD: no branch, so every plan made there and the work have branch null
   const detached = (id, title, day, later) => [{ schema: 'decisionbook-record/1', t: 'plan', id, title, why: 'an earlier task', branch: null }, { t: 'link',
     rel: 'plans', to: `file:${VALIDATOR}`, why: 'the validator' },
-    ...later, { t: 'ready', scope: [VALIDATOR], level: 'normal' }].map((record) => stamped({ ...record, at: `2026-10-0${day}T09:00:00.000Z` })).join('');
+    ...later, { t: 'ready', ...READY_METHOD, scope: [VALIDATOR], level: 'normal' }].map((record) => stamped({ ...record, at: `2026-10-0${day}T09:00:00.000Z` })).join('');
   writeFiles(repo, { '.decisionbook/PLAN-20261001-poll-options.jsonl': detached('PLAN-20261001-poll-options', 'Poll options', 1, [{ t: 'decision',
     key: 'poll.options', value: 'at most 10', why: 'the product', by: 'developer', files: [VALIDATOR] }]),
     '.decisionbook/PLAN-20261002-poll-limit.jsonl': detached('PLAN-20261002-poll-limit', 'Poll limit', 2, []) });
@@ -95,7 +95,7 @@ test('[I-19] through the real bin each item handed says its source, day, why pic
     '.decisionbook/PLAN-20261006-lockout.jsonl': fromBranch('PLAN-20261006-lockout', 'Lockout', [{ t: 'link', rel: 'plans', to: `file:${SESSIONS}`,
       why: 'the code' }, { t: 'decision', key: 'auth.lockout', value: '5 tries', why: 'abuse', by: 'ai', files: [SESSIONS] },
     { t: 'decision', key: 'auth.lockout-asked', value: 'keep it', why: 'asked again', by: 'Amy', said: 'keep five tries', files: [SESSIONS],
-      keeps: ['PLAN-20261006-lockout/auth.lockout'], at: '2026-10-07T09:00:00.000Z' }, { t: 'ready', scope: [SESSIONS], level: 'normal' }]) });
+      keeps: ['PLAN-20261006-lockout/auth.lockout'], at: '2026-10-07T09:00:00.000Z' }, { t: 'ready', ...READY_METHOD, scope: [SESSIONS], level: 'normal' }]) });
   [LOGIN, JOB].forEach((file) => fs.appendFileSync(path.join(repo, file), '# changed\n')); // the branch's work; no plan touched either
   const related = run(WORLD.bin, ['decisionbook', 'related', LOGIN, '--target', repo]);
   assert.equal(related.code, 0, related.err);
@@ -122,7 +122,7 @@ test('[I-19] through the real bin each item handed says its source, day, why pic
   '.decisionbook/PLAN-20261010-login.jsonl': [{ schema: 'decisionbook-record/1', t: 'plan', id: 'PLAN-20261010-login', title: 'Login forgets users',
     why: 'the product', branch }, { t: 'link', rel: 'plans', to: `file:${LOGIN}`, why: 'the code' }, { t: 'decision', key: 'auth.forget-after',
     value: '1 day', why: 'the product', by: 'developer', said: 'forget them after one day' }, { t: 'decision', key: 'auth.cookie', value: 'httpOnly',
-    why: 'safety', by: 'ai' }, { t: 'ready', scope: [LOGIN], level: 'normal' }].map((r) => stamped({ ...r, at: '2026-10-10T09:00:00.000Z' })).join('') });
+    why: 'safety', by: 'ai' }, { t: 'ready', ...READY_METHOD, scope: [LOGIN], level: 'normal' }].map((r) => stamped({ ...r, at: '2026-10-10T09:00:00.000Z' })).join('') });
   const start = fire(ready, portRow(ready, 'SessionStart', 'startup'), { session_id: 's1', transcript_path: '/t.jsonl', cwd: ready,
     hook_event_name: 'SessionStart', source: 'startup' }, { HOME: tmp('recall3-home-') });
   const said = hookContextOf(start);

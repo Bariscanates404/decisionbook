@@ -8,9 +8,10 @@
 const { errors: { fail, isFail }, paths: { resolveFrom }, host: { draftsOf }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS: { drafts: W } } = require('../contracts/codes.cjs');
 
-/** The draft `--file` names, from the acting session's own folder, as { key, text }; null where the flag is not given. */
+/** The draft `--file` names, from the acting session's own folder, as { key, text }; null where the flag is not given, or where the
+ * verb takes no JSON (its row names no `stdin`: its `--file` is a file the person names, which the verb itself reads). */
 function draftGiven(io, row, { flags, rest }, cwd) {
-  if (flags.file === undefined) return null;
+  if (flags.file === undefined || row.stdin === undefined) return null;
   if (row.stdin !== rest.length) throw fail('draft-refused', filled(W.both, { words: row.words.join(' ') }));
   const given = String(flags.file);
   const key = io.fs.keyAt(resolveFrom(cwd, given));

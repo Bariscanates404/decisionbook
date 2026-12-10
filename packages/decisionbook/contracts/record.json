@@ -20,7 +20,10 @@
     "variants": "a record read by another shape than its type's: `type: [field, { value: shape }]`",
     "builtOn": "the rule of the one link DecisionBook writes by itself, as data. add writes `built-on <earlier plan>` (why: what was used, one line; source: the read) in the same append as a record of this plan that uses an earlier one this host session read (read: a recall card given, decisionbook show of it or of one of its decisions, decisionbook related) and the person did not unlink. records: the types whose content can come from another plan (a link is one already; the person's confirm and waiver, a resume and an amend are not content). use: names, a value of the record names its id or decision:<key> of an active decision it holds; reuses, a decision of a key it holds active. Reading alone links nothing, a paraphrase links nothing, and a link changes no decision",
     "unlink": "the person removes a link DecisionBook wrote (rel: one of unlinks: a built-on link, or the issue link of a new plan), with why; by is never the AI; a later use never writes it again (written before any link, it keeps that one from being written). The right issue is linked with a `for` link after it",
-    "Config": "`.decisionbook/config.json`: protect, the globs an AI edit needs a READY plan for; danger, where a planned file makes the work critical and the gate guards it; risk, the repository's own risk areas (folder or file names that make work critical unless the person waives it), in place of the built-in list (an empty list: none); answer, the person's answer to setup's protect question, with its door and time"
+    "Config": "`.decisionbook/config.json`: protect, the globs an AI edit needs a READY plan for; danger, where a planned file makes the work critical and the gate guards it; risk, the repository's own risk areas (folder or file names that make work critical unless the person waives it), in place of the built-in list (an empty list: none); answer, the person's answer to setup's protect question, with its door and time; method, which development method a plan runs (default, the first paths rule whose glob covers a planned path, allow: the only ones a plan may run, lock: no plan picks its own), changed by the person alone",
+    "shape": "a line of the task the code must hold word for word (a CSV header, a command line, a signature, an error text): text, as the person wrote it, standing whole (white space aside) in a message they typed in this session or in what the product read itself at source (an issue or a comment); why, what it fixes. It crosses /clear with the plan where its development method carries shapes",
+    "review": "written by the product alone, never sent: a review step's answer (step, its id; place, its place in the method's list; by: agent), its verdict (pass or fix), the counts of its findings and decisions, the model family and the effort level its own transcript names (a pass counts only at or above the step's model and effort; one not read is never held), whether it loaded the skill its step names (loaded or not-loaded) and the tree it reviewed; a close waits for a pass on the tree it ships where the plan's method names the step",
+    "readyMethod": "a ready record names the development method the plan was made READY on (method: its id) and what that method did then (methodDigest: the digest of its blocks) and the family of the model the session that made it READY ran on (planModel; unread where none was read); a READY plan whose method now resolves to another, or to what it no longer does, is held until ready binds it again"
   },
   "rels": {
     "plans": { "to": "file", "back": "planned-in" },
@@ -41,7 +44,7 @@
   },
   "builtOn": { "rel": "built-on", "read": ["card", "show", "related"], "records": ["research", "question", "decision", "assumption", "check", "item", "note"], "use": ["names", "reuses"] },
   "enums": {
-    "t": ["plan", "amend", "research", "pointer", "question", "decision", "assumption", "confirm", "check", "item", "link", "waiver", "note", "resume", "aside", "later", "unlink", "ready", "closed"],
+    "t": ["plan", "amend", "research", "pointer", "question", "decision", "assumption", "confirm", "check", "item", "link", "waiver", "note", "resume", "aside", "later", "unlink", "ready", "closed", "shape", "review"],
     "kind": ["bug", "feature", "chore", "refactor"],
     "how": ["unit", "component", "e2e", "manual"],
     "itemKind": ["actor", "feature", "edge", "impact", "consumer", "precedent", "repro", "risk", "rollback", "task", "non-goal", "no-fork", "step", "gap"],
@@ -68,15 +71,23 @@
     "link": { "t": "t", "rel": "rel", "to": "str", "why": "str?", "source": "str?", "by": "str?", "said": "str?" },
     "waiver": { "t": "t", "reason": "str", "by": "str", "said": "str?" },
     "note": { "t": "t", "text": "str", "by": "str?" },
+    "shape": { "t": "t", "text": "str", "why": "str", "source": "str?" },
+    "review": { "t": "t", "step": "word", "place": "int", "by": "word", "verdict": "word", "family": "str?", "effort": "word?", "tree": "str?", "important": "int?", "minor": "int?", "kept": "int?", "broken": "int?", "skill": "word?", "hunt": "Hunt?" },
     "resume": { "t": "t", "why": "str" },
     "aside": { "t": "t", "by": "str", "said": "str" },
     "later": { "t": "t", "answers": "word", "by": "str", "said": "str" },
     "unlink": { "t": "t", "rel": "unlinks", "to": "str", "why": "str", "by": "str" },
-    "ready": { "t": "t", "head": "str?", "scope": "str[]", "level": "level?", "relied": "Relied[]?" },
+    "ready": { "t": "t", "head": "str?", "scope": "str[]", "level": "level?", "relied": "Relied[]?", "method": "str?", "methodDigest": "str?", "planModel": "str?" },
     "Relied": { "pin": "name", "key": "address", "commit": "commit", "revision": "address" },
     "closed": { "t": "t", "head": "str?", "own": "Commit[]", "files": "str[]", "tests": "str[]", "unplanned": "int?", "other": "int", "rides": "str[]?", "by": "str?", "subject": "str?" },
     "Commit": { "sha": "str", "subject": "str?" },
-    "Config": { "protect": "str[]?", "danger": "str[]?", "risk": "str[]?", "answer": "Answer?" },
+    "Config": { "protect": "str[]?", "danger": "str[]?", "risk": "str[]?", "answer": "Answer?", "method": "MethodPolicy?" },
+    "Hunt": { "findings": "HuntFinding[]", "dropped": "HuntDrop[]", "lenses": "HuntLens[]", "killed": "int", "survived": "int", "equivalent": "int", "unverified": "int", "unreachable": "int", "independent": "int" },
+    "HuntFinding": { "sev": "word", "class": "word", "kind": "word", "at": "str", "by": "word", "verified": "word" },
+    "HuntDrop": { "kind": "word", "at": "str", "by": "word", "why": "word", "dropper": "word" },
+    "HuntLens": { "role": "word", "how": "word", "n": "int" },
+    "MethodPolicy": { "default": "str?", "paths": "MethodPath[]?", "allow": "str[]?", "lock": "bool?", "bugHunt": "str?" },
+    "MethodPath": { "glob": "str", "method": "str" },
     "Answer": { "answer": "word", "door": "word", "at": "str?" }
   }
 }

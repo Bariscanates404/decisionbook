@@ -268,8 +268,9 @@ from its packed package with no model. Release 0.25.6 was run on macOS from its 
 install, an upgrade from 0.25.5, `doctor`, the modules on and off, and a plan and a handoff through the hooks `setup` wrote.
 Release 0.26.0 was run on macOS from its packed package with no model: a clean install, an upgrade from 0.25.6,
 `doctor`, a plan with a question and its answer, a handoff, and a plan that rests on a pinned contract, through the hooks
-`setup` wrote. This release, 0.26.1, was run on macOS from its packed package with no model the same way, with an upgrade
-from 0.26.0. CHANGELOG.md lists each change.
+`setup` wrote. Release 0.26.1 was run on macOS from its packed package with no model the same way, with an upgrade from
+0.26.0. This release, 0.27.0, was run on macOS from its packed package with no model the same way, with an upgrade from
+0.26.1. CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
   which comes with Git for Windows; without it these commands fail, and nothing is gated.
@@ -327,7 +328,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.26.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.27.0`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

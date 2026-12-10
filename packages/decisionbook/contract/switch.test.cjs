@@ -132,20 +132,24 @@ test('[I-17] protect: candidates are tracked files by kit\'s roles and a root en
   assert.deepEqual(JSON.parse(io.fs.readText('.decisionbook/config.json')).protect, [], 'a refusal writes nothing');
 });
 
-test('[I-18] the manifest declares the eight hooks and the four commands, and the texts research first',
+test('[I-18] the manifest declares its hooks and the four commands, and the texts research first',
   async () => {
   const { atlasbound: manifest } = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'));
   assert.deepEqual(manifest.hooks.map((h) => [h.event, h.handler]), [['SessionStart', 'session'], ['UserPromptSubmit', 'prompt'], ['PreToolUse', 'preEdit'],
     ['PostToolUse', 'postEdit'], ['PostToolUse', 'recall'],
-    ['PreToolUse', 'preShell'], ['SessionStart', 'start'], ['Stop', 'stop']]);
-  assert.deepEqual(manifest.hooks.slice(5).map((h) => h.matcher), ['Bash|PowerShell', null, null],
+    ['PreToolUse', 'preShell'], ['SessionStart', 'start'], ['Stop', 'stop'], ['PostModelSwitch', 'model'], ['PostToolUse', 'check'],
+    ['PostToolUseFailure', 'check'], ['PostToolUse', 'skill'], ['SubagentStart', 'reviewStart'], ['SubagentStop', 'reviewStop'], ['PostToolUse', 'browser']]);
+  assert.deepEqual(manifest.hooks.slice(5).map((h) => h.matcher), ['Bash|PowerShell', null, null, null, 'Bash|PowerShell', 'Bash|PowerShell', '^Skill$', '^decisionbook-(review|bug-hunt|bug-hunt-lens)$', '^decisionbook-(review|bug-hunt|bug-hunt-lens)$',
+    '^mcp__.*(playwright|chrome|browser).*$'],
     'the shell tools only, so the port is not spawned on every tool call');
   assert.ok(manifest.hooks.every((h) => typeof handlers[h.handler] === 'function'));
   [2, 3].forEach((i) => assert.deepEqual(manifest.hooks[i].matcher.split('|').sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Write']));
   assert.deepEqual(manifest.hooks[4].matcher.split('|').sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Read', 'Write'],
     'a read is a first touch, the gate never sees one');
   assert.deepEqual(manifest.commands.map((c) => c.dest), ['.claude/commands/decisionbook.md', '.claude/commands/decide.md', '.claude/commands/resume-handoff.md',
-    '.claude/commands/resume-handoff.md', '.claude/commands/analytics.md']);
+    '.claude/commands/resume-handoff.md', '.claude/commands/analytics.md', '.claude/agents/decisionbook-review.md',
+    '.claude/agents/decisionbook-bug-hunt.md', '.claude/agents/decisionbook-bug-hunt-lens.md', '.claude/skills/decisionbook-hunt/SKILL.md',
+    '.claude/skills/decisionbook-browser-proof/SKILL.md']); // the hunt's lens worker and its two skills: the hunt used, not only named
   assert.deepEqual(manifest.commands.slice(2, 4).map((c) => [c.src, c.with, c.without]),
     [['commands/resume-handoff.md', 'handoff', undefined], ['commands/resume-handoff-alone.md', undefined, 'handoff']], '/resume-handoff: one file beside Handoff, one without it');
   const texts = manifest.commands.map((c) => fs.readFileSync(path.join(PKG, c.src), 'utf8'));

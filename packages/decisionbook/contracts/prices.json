@@ -1,0 +1,31 @@
+{
+  "$comment": "The list prices a run's cost is estimated with: US dollars per million tokens of the Claude API's own (first-party) price list, as read on the date below, per model id as a transcript names it. in: input; out: output; cache_read: cache hits and refreshes; cache_write_5m and cache_write_1h: writes kept five minutes and one hour. fast: the rates of a fast turn (the cache multipliers stack on them). over: the rates of a turn whose prompt (input, cache reads and cache writes) is over `prompt` tokens. geo: the multiplier of a turn run in one place (inference_geo). A model not here, or a fast turn of a model with no fast rates, is not measured: never a zero. An estimate at list price, never a bill: a subscription pays no per-token price and an organization's own rates are not known here. Kept per release.",
+  "read": "2026-12-09",
+  "geo": { "us": 1.1 },
+  "models": {
+    "claude-fable-5-2": { "in": 8, "out": 40, "cache_read": 0.2, "cache_write_5m": 10, "cache_write_1h": 16,
+      "fast": { "in": 16, "out": 80, "cache_read": 0.4, "cache_write_5m": 20, "cache_write_1h": 32 } },
+    "claude-mythos-5-2": { "in": 8, "out": 40, "cache_read": 0.2, "cache_write_5m": 10, "cache_write_1h": 16,
+      "fast": { "in": 16, "out": 80, "cache_read": 0.4, "cache_write_5m": 20, "cache_write_1h": 32 } },
+    "claude-fable-5-1": { "in": 10, "out": 50, "cache_read": 0.25, "cache_write_5m": 12.5, "cache_write_1h": 20 },
+    "claude-mythos-5-1": { "in": 10, "out": 50, "cache_read": 0.25, "cache_write_5m": 12.5, "cache_write_1h": 20 },
+    "claude-fable-5": { "in": 10, "out": 50, "cache_read": 1, "cache_write_5m": 12.5, "cache_write_1h": 20 },
+    "claude-mythos-5": { "in": 10, "out": 50, "cache_read": 1, "cache_write_5m": 12.5, "cache_write_1h": 20 },
+    "claude-opus-5-5": { "in": 4, "out": 20, "cache_read": 0.2, "cache_write_5m": 5, "cache_write_1h": 8,
+      "fast": { "in": 8, "out": 40, "cache_read": 0.4, "cache_write_5m": 10, "cache_write_1h": 16 } },
+    "claude-opus-5": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10,
+      "fast": { "in": 10, "out": 50, "cache_read": 1, "cache_write_5m": 12.5, "cache_write_1h": 20 } },
+    "claude-opus-4-8": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10 },
+    "claude-opus-4-7": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10 },
+    "claude-opus-4-6": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10 },
+    "claude-opus-4-5": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10 },
+    "claude-opus-4-5-20251101": { "in": 5, "out": 25, "cache_read": 0.5, "cache_write_5m": 6.25, "cache_write_1h": 10 },
+    "claude-sonnet-5-5": { "in": 2, "out": 10, "cache_read": 0.1, "cache_write_5m": 2.5, "cache_write_1h": 4 },
+    "claude-sonnet-5": { "in": 2, "out": 10, "cache_read": 0.2, "cache_write_5m": 2.5, "cache_write_1h": 4 },
+    "claude-sonnet-4-6": { "in": 3, "out": 15, "cache_read": 0.3, "cache_write_5m": 3.75, "cache_write_1h": 6 },
+    "claude-haiku-5-5": { "in": 0.1, "out": 0.5, "cache_read": 0.01, "cache_write_5m": 0.125, "cache_write_1h": 0.2,
+      "over": { "prompt": 100000, "in": 0.5, "out": 2.5, "cache_read": 0.05, "cache_write_5m": 0.625, "cache_write_1h": 1 } },
+    "claude-haiku-4-5": { "in": 1, "out": 5, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2 },
+    "claude-haiku-4-5-20251001": { "in": 1, "out": 5, "cache_read": 0.1, "cache_write_5m": 1.25, "cache_write_1h": 2 }
+  }
+}

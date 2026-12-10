@@ -22,6 +22,8 @@ const { sessionEvidence, actedBy } = require('./heard.cjs');
 const { hold, heldPlan, heldWeb } = require('./held.cjs');
 const { teammateOf, standingLinesOf, teammatesLineRefused } = require('./teammate.cjs');
 const { sourceRead, citedLine } = require('./source.cjs');
+const { shapeQuoted } = require('../core/carry.cjs');
+const { SHOWN } = require('../contracts/codes.cjs');
 const { unmetBefore, linksBrought, writtenState } = require('./written.cjs');
 const store = require('./store.cjs');
 
@@ -99,6 +101,11 @@ async function storedForm(io, value, { tracked, yes, view, evidence: { person, h
 /** A record's shape problems; none for an answer already refused for the value it lacks: that is named once, by what to add. */
 const shapeProblems = (value, refused) => (refused && refused[0] === NO_VALUE ? [] : recordProblems(value));
 
+// a shape stands word for word in a message the person typed in this session, or in what the product itself read at its source
+const shapeRefused = async (io, value, evidence) => (value.t !== 'shape' || typeof value.text !== 'string' || shapeQuoted(value.text,
+  evidence.heard, typeof value.source === 'string' ? await sourceRead(io, value.source) : null) ? null
+  : ['shape-unquoted', SHOWN.refused.text(value.text)]);
+
 /** One record against the plan as the write leaves it so far -> { problems } | { record, existing }: every reason it is refused, in one
  * pass (its shape and checks, what the plan refuses of it, a yes no person gave, a cited line not here); one that holds comes back as
  * stored, with the decisions already on the files it names (a key in a conflict as that conflict). */
@@ -115,6 +122,7 @@ async function judgeRecord(io, write, sent, { tracked, evidence, stand }) {
     !shaped.length && ownActRefused(view, value, evidence),
     !shaped.length && await comparedRefused(io, write, value, evidence),
     await teammatesLineRefused(io, write.filed, value),
+    await shapeRefused(io, value, evidence),
     yes && yes.refused,
     problemOf(() => uncited(io, value))].filter(Boolean);
   if (problems.length) return { problems };

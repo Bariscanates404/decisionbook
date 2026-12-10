@@ -21,8 +21,8 @@
       { "event": "Stop", "matcher": null, "handler": "stop", "timeout": 10 }
     ],
     "commands": [
-      { "src": "commands/handoff.md", "dest": ".claude/commands/handoff.md" },
-      { "src": "commands/resume-handoff.md", "dest": ".claude/commands/resume-handoff.md", "without": "decisionbook" }
+      { "src": "commands/handoff.md", "dest": ".claude/commands/handoff.md", "kind": "command" },
+      { "src": "commands/resume-handoff.md", "dest": ".claude/commands/resume-handoff.md", "kind": "command", "without": "decisionbook" }
     ],
     "verbs": [
       { "words": ["handoff"], "call": "handoff", "flags": ["--session"], "values": ["--session"], "noWords": true,

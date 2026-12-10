@@ -33,6 +33,17 @@ const { inboxText } = require('../core/text/inbox.cjs');
 const { whyText } = require('../core/text/why.cjs');
 const { prText } = require('../core/text/pr.cjs');
 const { protectLine, protectText } = require('../core/text/protect.cjs');
+const { methodList, methodAdd } = require('../steps/method.cjs');
+const { modelSwitched } = require('../steps/model.cjs');
+const { commandEnded, browserUsed } = require('../steps/check.cjs');
+const { reviewStarts, reviewShow } = require('../steps/review.cjs');
+const { agentEnds } = require('../steps/hunt.cjs');
+const { reviewShowText } = require('../core/text/review.cjs');
+const { skillUsed } = require('../steps/skill.cjs');
+const { methodText, methodCheckText, bugHuntText } = require('../core/text/method.cjs');
+const { bugHunt, methodCheckHunt } = require('../steps/bughunt.cjs');
+const { seamsShow } = require('../steps/seam.cjs');
+const { seamsText } = require('../core/text/seam.cjs');
 
 const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, readWeb(io)), []) },
   code: 'plan-shown' });
@@ -57,6 +68,12 @@ const VERBS = {
   pr: ['decisionbook.pr', pr, prText],
   protect: ['decisionbook.protect', protect, protectText],
   notice: ['decisionbook.notice', notice, (o) => o.line],
+  method: ['decisionbook.method', methodList, methodText],
+  methodAdd: ['decisionbook.method', methodAdd, methodText],
+  methodCheck: ['decisionbook.method', methodCheckHunt, methodCheckText, (o) => Number(o.refused.length > 0)],
+  bugHunt: ['decisionbook.method', bugHunt, bugHuntText],
+  seams: ['decisionbook.review', seamsShow, seamsText],
+  review: ['decisionbook.review', reviewShow, reviewShowText],
   contractList: [CONTRACT, contract.contractList, contractSaid.listText],
   contractShow: [CONTRACT, contract.contractShow, contractSaid.readingsText],
   contractCheck: [CONTRACT, contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
@@ -77,6 +94,12 @@ const HANDLERS = {
   preShell: ['decisionbook.shell', shell.preShell],
   start: ['decisionbook.start', stop.keepStart],
   stop: ['decisionbook.stop', stop.stopCheck],
+  model: ['decisionbook.model', modelSwitched],
+  check: ['decisionbook.check', commandEnded],
+  browser: ['decisionbook.check', browserUsed],
+  skill: ['decisionbook.skill', skillUsed],
+  reviewStart: ['decisionbook.review', reviewStarts],
+  reviewStop: ['decisionbook.review', agentEnds],
 };
 // what a trace of this package accepts, every step once: the table's rows and the steps that record themselves (STEP); the composition
 // root binds it

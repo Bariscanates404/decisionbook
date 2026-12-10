@@ -290,6 +290,7 @@ test('every reader of a lost plan says its one open item, the inbox counts it, a
   await added(io, a, { t: 'decision', key: 'metin', value: OLD, why: 'their answer', whose: 'person', said: 'Eski karar kalsın.',
     effect: [`file:${FILE}`], supersedes: [`${a}/metin`, `${b}/${KEY}`] });
   const item = (await verbs.show(io, { rest: [b] })).text.split('\n').find((line) => line.startsWith(`open: ${b} was built and edited`));
+  await added(io, b, { t: 'decision', key: 'done.browser', value: 'none', why: 'no browser tool in this world', whose: 'assumed' }); // a page
   const says = { close: await verbs.close(io, { rest: [b] }), pr: await verbs.pr(io, { rest: [b] }), find: await verbs.find(io, { rest: ['update'] }),
     related: await verbs.related(io, { rest: [FILE] }), node: await verbs.show(io, { rest: [`decision:${KEY}`] }),
     why: await verbs.why(io, { rest: [FILE] }), debug: await debug.decisionbook(io, {}) };

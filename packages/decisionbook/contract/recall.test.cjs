@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { errors: { fail } } = require('@atlasbound/kit');
-const { bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
+const { BOUND, bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
 
 /** One plan's file as a team commits it: its plan record, plans, links, decisions (by Amy) and, when READY or closed, its ready or closed record; `head`:
  * the
@@ -19,7 +19,7 @@ function planText({ id, title, branch = 'main', day = 1, plans = [], decisions =
   const rows = [{ schema: 'decisionbook-record/1', t: 'plan', id, title, why, branch, head },
     ...plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the code' })),
     ...links.map(([rel, to]) => ({ t: 'link', rel, to, why: 'fixture' })), ...decisions.map((d) => ({ t: 'decision', why: 'a rule', by: 'Amy', ...d })),
-    ...(ready ? [{ t: 'ready', scope: plans, level: 'normal', head }] : []), ...(closed ? [{ t: 'closed', own: [], files: plans, tests: [], other: 0,
+    ...(ready ? [{ t: 'ready', scope: plans, level: 'normal', head, ...BOUND }] : []), ...(closed ? [{ t: 'closed', own: [], files: plans, tests: [], other: 0,
       ...closed }] : [])];
   return rows.map((r) => `${JSON.stringify({ ...r, at: onDay(day) })}\n`).join('');
 }

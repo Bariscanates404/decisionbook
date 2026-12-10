@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, git, run } = require('./support.cjs');
+const { makeWorld, makeRepo, git, run, READY_METHOD } = require('./support.cjs');
 
 const plannedOn = (day) => `2026-11-${String(day).padStart(2, '0')}T09:00:00.000Z`;
 const stampedPlan = (id, title, branch, day) => ({ title, why: 'totals are off by a cent', success: 'totals match the ledger', kind: 'bug',
@@ -36,12 +36,12 @@ function plannedRepo() {
       { t: 'decision', key: 'export.rounding', value: 'half-even', why: 'audit', by: 'Amy', answers: 'Q1', said: SAID, effect: ['check:AC-1'] },
       { ...ASKED, q: 'Q2', text: 'Show the cent column?', decides: 'export.cents', proposal: 'yes' },
       { t: 'decision', key: 'export.cents', value: 'yes', why: 'clarity', by: 'Amy', answers: 'Q2', said: 'yes', effect: ['check:AC-1'] },
-      { t: 'ready', scope: ['src/export.rb'], level: 'micro' },
+      { t: 'ready', ...READY_METHOD, scope: ['src/export.rb'], level: 'micro' },
       { t: 'closed', head: sha, own: [{ sha, subject: 'round half-even' }], files: ['src/export.rb'], tests: [], other: 0 }],
     [REFUNDS]: [stampedPlan(REFUNDS, 'Refund rounding', branch, 12), { t: 'link', rel: 'plans', to: 'file:src/export.rb', why: 'the rounding' },
       { t: 'decision', key: 'export.rounding', value: 'half-up for refunds, half-even elsewhere', why: 'refunds', by: 'Amy',
         said: 'refunds round half-up', supersedes: [`${ROUNDING}/export.rounding`] },
-      { t: 'ready', scope: ['src/export.rb'], level: 'micro' }],
+      { t: 'ready', ...READY_METHOD, scope: ['src/export.rb'], level: 'micro' }],
     [FORMAT]: [stampedPlan(FORMAT, 'Export format', branch, 13), { ...ASKED, text: 'CSV or JSON?', decides: 'export.format', proposal: 'CSV with a header row' },
       { ...ASKED, q: 'Q2', text: 'Which delimiter does the bank read?', decides: 'export.delimiter', to: 'Lee', source: 'the bank call' }],
     [OLD]: [stampedPlan(OLD, 'Old export', branch, 7), { t: 'aside', by: 'Amy', said: 'later, after the release' }],

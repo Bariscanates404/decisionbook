@@ -28,8 +28,9 @@ function phase(io, { session_id: session = io.session }, id, name) {
   io.trace.record({ run: io.run, step: STEP.phase, ok: true, n, codes: { [`phase-${name}`]: 1 }, ref: { plan: id, session } });
 }
 
-/** `name`: ready | closed; `n`: that moment's numbers (core/flow). */
-const flowRow = (io, id, name, n) => io.trace.record({ run: io.run, step: STEP.flow, ok: true, n, codes: { [`flow-${name}`]: 1 },
+/** `name`: ready | closed; `n`: that moment's numbers (core/flow); `codes`: what else the row names (the method it ran). */
+const flowRow = (io, id, { name, n, codes = {} }) => io.trace.record({ run: io.run, step: STEP.flow, ok: true, n,
+  codes: { [`flow-${name}`]: 1, ...codes },
   ref: { plan: id, session: io.session ?? null } });
 
 module.exports = { phase, flowRow, sawCall };

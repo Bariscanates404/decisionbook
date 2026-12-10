@@ -17,6 +17,7 @@ const SCHEMA = 'decisionbook-record/1';
 const DIR = '.decisionbook';
 const isBookFile = (key) => key.startsWith(`${DIR}/`); // a file of the store itself: a plan's records, the policy; never the work
 const CONFIG = `${DIR}/config.json`;
+const METHODS_DIR = `${DIR}/methods`; // a repository's own development methods (core/method), one file each, the person's alone
 const PLAN_END = '.jsonl';
 /** A plan's file in the store, by its id (`*`: every plan's); and the id a name in the store's folder holds, null where it is
  * no plan's file. */
@@ -42,7 +43,7 @@ const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'hand
 // conflicts.
 const FIELDS = ['why', 'goal', 'plan', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
   'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
-const VERB_ONLY = ['plan', 'ready', 'closed']; // written by their own verb only: `add` refuses them
+const VERB_ONLY = ['plan', 'ready', 'closed', 'review']; // written by their own verb or the product only: `add` refuses them
 
 const ENUMS = { ...RECORD.enums, schema: [SCHEMA], rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
 // a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the
@@ -153,6 +154,6 @@ function refuseSecrets(items, place) {
   if (at >= 0) throw fail('record-secret', `${place(at)}: ${secretField(items[at])}`);
 }
 
-module.exports = { SCHEMA, DIR, isBookFile, CONFIG, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave, RELS, BUILT_ON,
-  SHAPES, shapeOf, bound, isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems, shapesTold,
-  refuseSecrets };
+module.exports = { SCHEMA, DIR, isBookFile, CONFIG, METHODS_DIR, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave,
+  RELS, BUILT_ON, SHAPES, shapeOf, bound, isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems,
+  shapesTold, refuseSecrets };

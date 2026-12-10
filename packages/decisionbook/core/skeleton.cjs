@@ -8,12 +8,13 @@
 const { levelRows } = require('../contracts/rubric.cjs');
 const { ROWS, unmet } = require('./rubric.cjs');
 const { times, ai } = require('../base/fill.cjs');
+const { raiseOf } = require('./method.cjs');
 
 /** The records `rows` (rubric ids) still need on `view` at `level`: { ai, person, rows } (rows: the ids that asked for any). `files`: the
  * paths to plan when the view plans none yet. */
 function skeletonOf(view, level, { rows = null, files = [], danger = [] } = {}) {
   const wanted = rows && [...rows, ...rows.map((id) => ROWS[id].with).filter(Boolean)];
-  const asked = levelRows(level).filter((row) => !wanted || wanted.includes(row.id));
+  const asked = levelRows(level, raiseOf(view)).filter((row) => !wanted || wanted.includes(row.id));
   const checksRow = asked.find((row) => row.id === 'checks');
   // the command row alone adds one check that carries it
   const commandOnly = !checksRow && asked.some((row) => row.id === 'command') ? 1 : 0;

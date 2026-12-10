@@ -22,6 +22,7 @@ async function editorWorld(task) {
   const abe = (await verbs.create(io, { rest: [wire({ ...head('Jupiter preset and hours'), records: [plansLink(),
     { t: 'decision', key: 'inputs', value: INPUTS, why: 'Jupiter too', whose: 'person', said: 'Evet, Jüpiter de olsun.' },
     { t: 'decision', key: 'hours', value: 'hours beside days', why: 'hours', whose: 'person', said: 'saat de gösterilsin' },
+    { t: 'decision', key: 'done.browser', value: 'none', why: 'no browser tool in this world', whose: 'assumed' }, // a lesson page
     { t: 'confirm', by: 'Abe', said: 'Evet.' }] })] })).out.id;
   io.state.commits = [{ after: 'h0', sha: 'c1', subject: 'Jupiter preset', body: `DecisionBook: ${abe}`, files: [LESSON] }];
   io.state.head = 'c1';

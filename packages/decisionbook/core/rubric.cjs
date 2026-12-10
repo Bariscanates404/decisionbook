@@ -14,6 +14,7 @@ const { times, item, theirs, answerTo, ai, person, planPaths } = require('../bas
 const { scopeOf, dangerSince } = require('./fold.cjs');
 const { pinsUnread, termsUnnamed } = require('./pins.cjs');
 const { forksOf, noFork, readResearch, unreadPlanned, yesTakenBack, answersKeep } = require('./ready.cjs');
+const { raiseOf } = require('./method.cjs');
 
 const ROWS = {
   success: {
@@ -122,6 +123,10 @@ const ROWS = {
     holds: (v) => ofKind(v, 'rollback').length > 0,
     fill: (v) => ai(ofKind(v, 'rollback').length ? [] : [item('rollback')]),
   },
+  method: {
+    holds: (v) => !v.method?.refusal, // a plan read alone runs no method here (core/web)
+    says: (v) => ({ code: v.method.refusal[0], text: `${shortOf(v.method.refusal[0])}: ${v.method.refusal[1]}` }),
+  },
   confirm: {
     // the yes holds for the plan it saw and what the frozen plan grew by since, but a danger path, and no keep answer newer than it
     holds: (v, n, danger) => Boolean(v.confirm) && !yesTakenBack(v)
@@ -134,7 +139,7 @@ const ROWS = {
 };
 
 /** The rows `view` does not hold at `level`, each with its code, its sentence and what it says. */
-const unmet = (view, level, danger) => levelRows(level).filter((row) => !ROWS[row.id].holds(view, row.floor[level], danger))
+const unmet = (view, level, danger) => levelRows(level, raiseOf(view)).filter((row) => !ROWS[row.id].holds(view, row.floor[level], danger))
   .map((row) => ({ id: row.id, code: row.code, text: shortOf(row.code), ...ROWS[row.id].says?.(view, row.floor[level], danger) }));
 
 module.exports = { ROWS, unmet };

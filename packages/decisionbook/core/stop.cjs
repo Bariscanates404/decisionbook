@@ -41,4 +41,18 @@ function unclosedVerdict(id, n = {}) {
   return { out, code: out.code, n };
 }
 
-module.exports = { stopVerdict, unclosedVerdict };
+/** The block of a turn ending on work of plan `id` whose method asks proof, and `owed`, the commands not yet green on this tree. */
+function unprovenVerdict(id, owed, n = {}) {
+  const out = verdictBy('stop', 'stop-unproven', { plan: id, reason: stopReason('stop-unproven', owed) });
+  return { out, code: out.code, n };
+}
+
+/** The block of a turn ending on work of plan `id` whose review step at `place` asked for a fix (`fixed`: its fixes and rounds): fix
+ * its IMPORTANT findings and run the review again; its rounds spent, stop and ask the person. */
+function reviewFixVerdict(id, { place, fixes, rounds }, n = {}) {
+  const code = fixes < rounds ? 'stop-review-fix' : 'stop-review-person';
+  const out = verdictBy('stop', code, { plan: id, reason: stopReason(code, [`${id} review ${place} (${fixes} of ${rounds} rounds)`]) });
+  return { out, code, n };
+}
+
+module.exports = { stopVerdict, unclosedVerdict, unprovenVerdict, reviewFixVerdict };

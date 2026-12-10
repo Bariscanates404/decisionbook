@@ -27,12 +27,14 @@ function coreMetrics({ steps, timed, codes, events }) {
     decision: { type: 'counter', dims: { step: steps, verdict: VERDICTS, code: codes } },
   };
 }
-// A metric a descriptor names: computed by telemetry itself, or a count of an `ok` row of one step.
+// A metric a descriptor names: computed by telemetry itself, or a count of an `ok` row of one step, split where it names `by` by one
+// dimension of the namespace (its closed words and `other`: the row's code `<dimension>-<word>`, none of them: other).
 const COMPUTED = { 'hook-incomplete': (events) => ({ type: 'counter', dims: { event: events ?? ['other'] } }),
   health: () => ({ type: 'counter', dims: { kind: HEALTH } }) };
-const namedMetric = (one, stepOf, events) => (one.computed ? { ...COMPUTED[one.computed](events), computed: one.computed }
-  : { type: one.buckets ? 'histogram' : 'counter', dims: {}, ...(one.buckets ? { edges: one.buckets } : {}),
-    from: { step: stepOf(one.step), n: one.n, code: one.code ?? null } });
+const namedMetric = (one, { stepOf, events, by }) => (one.computed ? { ...COMPUTED[one.computed](events), computed: one.computed }
+  : { type: one.buckets ? 'histogram' : 'counter', dims: one.by ? { [one.by]: closed(by[one.by].map(wireWord)) } : {},
+    ...(one.buckets ? { edges: one.buckets } : {}), from: { step: stepOf(one.step), n: one.n, code: one.code ?? null,
+      ...(one.by && { by: one.by }) } });
 
 /** The step table of a namespace: `<pkg>:<step>` -> its wire word (the step alone in a namespace of one package, `<pkg>-<step>` in one of
  * several) and how it is measured; null when two steps would leave as one word. */
@@ -65,7 +67,7 @@ function spaceOf(group, shared) {
     codes: closed([...shared, ...group.flatMap((one) => one.codes)].map(wireWord)), events });
   const stepOf = (pkg) => (step) => `${pkg}:${step}`;
   group.forEach((one) => Object.entries(one.metrics).forEach(([name, spec]) => {
-    metrics[name] = namedMetric(spec, stepOf(one.pkg), events);
+    metrics[name] = namedMetric(spec, { stepOf: stepOf(one.pkg), events, by: one.by ?? {} });
   }));
   const event = group.find((one) => one.event)?.event ?? null;
   return { ns: first.namespace, packages: group.map((one) => one.pkg).sort(), schema: first.schema, policy: first.policy, lock: first.lock,

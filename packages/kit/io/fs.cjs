@@ -11,7 +11,7 @@ const { isUtf8 } = require('node:buffer');
 const { under, dirOf, repoRel, join, parentDir, nameOf, resolveFrom } = require('../base/paths.cjs');
 const { fail, isFail } = require('../base/errors.cjs');
 
-const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']); // the last: a name longer than a disk holds is on no disk
 const READ_REFUSALS = ['path-link', 'io-read-too-large', 'io-read-failed', 'io-read-not-utf8'];
 const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW, O_WRONLY, O_APPEND, O_CREAT } = fs.constants;
 const READ = O_RDONLY | O_NONBLOCK;
@@ -45,15 +45,23 @@ function replace(impl, file, text, mode) {
   }
 }
 
-/** `tail`: a file over maxBytes gives its last maxBytes bytes (its first line may be cut), never a refusal. */
-function readBounded(impl, file, { key, noLink, maxBytes, wholeUtf8, tail }) {
+// where the read of a file of `size` bytes, over maxBytes, begins: its last maxBytes with `tail`, its first with `head`; neither: refused
+function cutAt({ key, maxBytes, tail, head }, size) {
+  if (!tail && !head) throw fail('io-read-too-large', `${key}: ${size} bytes`);
+  return tail ? size - maxBytes : 0;
+}
+
+/** A file over maxBytes is refused, but with `tail` it gives its last maxBytes bytes (its first line may be cut) and with `head` its first
+ * (its last line may be cut). */
+function readBounded(impl, file, opts) {
+  const { key, noLink, maxBytes, wholeUtf8 } = opts;
   const fd = impl.openSync(file, noLink ? READ | O_NOFOLLOW : READ);
   try {
     const st = impl.fstatSync(fd);
     if (!st.isFile()) throw fail('io-read-failed', `${key}: not a regular file`);
-    if (st.size > maxBytes && !tail) throw fail('io-read-too-large', `${key}: ${st.size} bytes`);
-    const bytes = st.size > maxBytes ? Buffer.alloc(maxBytes) : impl.readFileSync(fd);
-    if (st.size > maxBytes) impl.readSync(fd, bytes, 0, maxBytes, st.size - maxBytes);
+    const from = st.size > maxBytes ? cutAt(opts, st.size) : null;
+    const bytes = from === null ? impl.readFileSync(fd) : Buffer.alloc(maxBytes);
+    if (from !== null) impl.readSync(fd, bytes, 0, maxBytes, from);
     if (wholeUtf8 && !isUtf8(bytes)) throw fail('io-read-not-utf8', key);
     return bytes.toString('utf8');
   } finally {
@@ -102,12 +110,12 @@ function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
 
 function diskFs(root, impl, modes) {
   const at = (key) => under(root, key);
+  const folderAt = (dir) => (dir === '' ? root : at(dir)); // '' is the root's own key, a folder's only: what dirOf gives a file of the root
   const tighten = (key, mode) => { // each folder of the key under the root, then the key itself
     const parts = key.split('/');
     if (modes.tight) parts.forEach((_, i) => impl.chmodSync(at(parts.slice(0, i + 1).join('/')), i < parts.length - 1 ? modes.dir : mode));
   };
-  function orNull(op, key, noLink = false) {
-    const file = at(key); // a refused key (path-*) stays its own code, outside the try
+  function orNull(op, key, noLink = false, file = at(key)) { // a refused key (path-*) stays its own code, outside the try
     try {
       return op(file);
     } catch (err) {
@@ -129,7 +137,7 @@ function diskFs(root, impl, modes) {
     const file = at(key);
     try {
       refuseLinks(file, key);
-      if (make) impl.mkdirSync(dirOf(key) ? at(dirOf(key)) : root, { recursive: true, mode: modes.dir });
+      if (make) impl.mkdirSync(folderAt(dirOf(key)), { recursive: true, mode: modes.dir });
       return op(file);
     } catch (err) {
       if (err.code === 'ELOOP') throw fail('path-link', key);
@@ -137,14 +145,14 @@ function diskFs(root, impl, modes) {
     }
   }
   return {
-    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, tail = false } = {}) => orNull((p) => {
+    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, tail = false, head = false } = {}) => orNull((p) => {
       if (noLink) refuseLinks(p, key, noLink === 'symbolic');
-      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, tail });
+      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, tail, head });
     }, key, noLink),
     real: (key) => orNull((p) => realKey(impl, root, p), key),
     keyAt: (hostPath) => keyAt(impl, root, hostPath),
     placeAt: (hostPath, known) => placeAt(impl, root, hostPath, known),
-    list: (key) => orNull((p) => impl.readdirSync(p).sort(), key),
+    list: (dir) => orNull((p) => impl.readdirSync(p).sort(), dir, false, folderAt(dir)),
     exists: (key) => orNull((p) => Boolean(impl.statSync(p)), key) === true,
     mtimeMs: (key) => orNull((p) => impl.statSync(p).mtimeMs, key), // an order to look in, never a verdict on the bytes
     modeOf: (key) => orNull((p) => impl.statSync(p).mode & 0o777, key), // doctor names a store wider than PRIVATE

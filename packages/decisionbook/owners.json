@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 7181,
+    "pipeline": 9038,
     "debug": 68,
-    "tests": 9937
+    "tests": 11318
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -49,6 +49,19 @@
     "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/verbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
     "steps/owner.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
     "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/verbs): steps/owner's reads of the key and the trust anchor",
-    "steps/attributes.cjs": "inside the traced step decisionbook.contract (run/verbs): the .gitattributes line kept before steps/owner writes a treaty file"
+    "steps/attributes.cjs": "inside the traced step decisionbook.contract (run/verbs): the .gitattributes line kept before steps/owner writes a treaty file",
+    "steps/method.cjs": "inside the traced step decisionbook.method (run/verbs), and every reader of a plan's method",
+    "steps/carry.cjs": "inside decisionbook.ready, decisionbook.create and decisionbook.add (a READY made, steps/ready) and decisionbook.session (a start's frame, steps/read)",
+    "steps/model.cjs": "inside decisionbook.model (a switch), decisionbook.start (a start's model), decisionbook.gate and decisionbook.shell (the build floor) and decisionbook.ready (the plan's model)",
+    "steps/check.cjs": "inside decisionbook.check (a shell command's end), decisionbook.stop (what is owed) and decisionbook.close (the refusal)",
+    "steps/review.cjs": "inside decisionbook.review (SubagentStart and SubagentStop of the review agent, and the review verb)",
+    "steps/skill.cjs": "inside decisionbook.skill (the Skill tool's end), decisionbook.prompt (a slash command) and decisionbook.gate (the build skill's hold)",
+    "steps/tests.cjs": "inside decisionbook.gate (the first covered edit) and decisionbook.trust (the order of the writes)",
+    "steps/usage.cjs": "inside decisionbook.stop (a turn's tokens), decisionbook.review (a review's), decisionbook.ready and decisionbook.close (the flow rows)",
+    "steps/bughunt.cjs": "inside the traced step decisionbook.method (run/verbs): the bug-hunt verb and method check",
+    "steps/hunt.cjs": "inside decisionbook.review (SubagentStop of the bug hunt's agent)",
+    "steps/seam.cjs": "inside decisionbook.review (the seams verb, the bug hunt's pack and its stop gate)",
+    "steps/tree.cjs": "inside the traced steps that read a plan's work: decisionbook.close, decisionbook.stop, decisionbook.check, decisionbook.review, decisionbook.gate (run/verbs); no row of its own",
+    "steps/tree.helpers.cjs": "inside the traced steps that read a plan's work, through steps/tree"
   }
 }

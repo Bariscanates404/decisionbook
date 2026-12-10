@@ -373,7 +373,7 @@ test('a third file keeps a small fix READY; a danger path joining says in one re
   const danger = await verbs.add(io, { rest: [made.id, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:db/migrate/1.rb', why: 'a column' }])] });
   const lines = danger.text.split('\n');
   assert.equal(lines[0], 'level: critical work (proposed small fix: the level runs higher than proposed: code decides, going up is free: a schema path (db/migrate/1.rb))');
-  assert.equal(lines[2], `${made.id} not READY as critical work: 12 of 21 rows met`);
+  assert.equal(lines[2], `${made.id} not READY as critical work: 13 of 22 rows met`);
   assert.ok(lines.includes('  the yes on record came before these danger paths joined the plan: db/migrate/1.rb: show the person and ask; their yes is needed again'), danger.text);
   assert.deepEqual(danger.out.state.unmet.at(-1).yesFor, ['db/migrate/1.rb']);
   assert.equal(sentBy(danger.text, `add ${made.id}`), null, 'a reply to an add says the rows; the one add of them comes with `ready`');

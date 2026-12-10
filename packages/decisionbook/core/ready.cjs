@@ -16,6 +16,7 @@ const { isAfter } = require('../base/time.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
 const { pinsMoved } = require('./pins.cjs');
+const { methodMoved, raiseOf } = require('./method.cjs');
 
 function lands(v, effect) {
   const kind = effect.split(':')[0];
@@ -130,7 +131,7 @@ function changedOf(v, decisions, holdsOn) {
  * rows its level asks it holds. */
 function unreadyState(view) {
   const was = view.ready ? view.ready.level : null;
-  const asked = levelRows(view.level.level).length;
+  const asked = levelRows(view.level.level, raiseOf(view)).length;
   return { id: view.id, ready: false, code: 'plan-not-ready', level: view.level, unmet: view.unmet, parked: null, was,
     rows: { met: asked - view.unmet.length, asked } };
 }
@@ -139,7 +140,7 @@ function unreadyState(view) {
 // (a danger path joined it and the person said yes again: the scope and level that yes covers are the new READY), or it grew to a
 // higher level and holds that level's rows now, or the pins it rests on are other ones
 const readyAgain = (v) => v.state === 'draft'
-  || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level || pinsMoved(v).length > 0));
+  || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level || pinsMoved(v).length > 0 || methodMoved(v)));
 
 module.exports = { forksOf, noFork, yesTakenBack, oneAnswer, allAnswered, answersKeep, unreadyState, levelAt, unstanding, questionRefused,
   noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned };

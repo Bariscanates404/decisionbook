@@ -332,6 +332,159 @@ for the other two. A session's start and the plan pack say one line for each pin
   session, nothing is stored and nothing is sent; `atlasbound analytics` prints it, and what it could not measure it says is not
   measured, never a zero.
 
+## Development methods
+
+A plan runs one development method: which model plans and which builds, what crosses `/clear`, how done is proven and which review
+steps run. `atlasbound decisionbook method` lists the methods here, `method show <id>` gives one whole, and `method check <file>` checks
+a file before you add it (each refusal with its code; it writes nothing). The rules:
+
+1. **One format.** Every method is one JSON file of `decisionbook-method/1`. The built-ins use it too: one reader, one validator.
+2. **A closed list.** A method holds only its blocks (plan, build, session, carry, ready, tests, done, review), each field one of its
+   values. Any other key is refused by its name, never ignored. No code of yours runs inside the product: a `done.also` command is run
+   by the session, under the gate and the host's own prompt.
+3. **Your team's own file.** It lives in `.decisionbook/methods/<id>.json`, committed. Only a person writes there, in their own
+   terminal (`atlasbound decisionbook method add --file <path>`) or in a commit. An AI session's write there is refused.
+4. **One level of `extends`.** A method extends a built-in or one method of the same folder; each block it names replaces that block
+   whole. No method builds or reviews below Sonnet: yours may raise the floor (`build.floor`), never lower it.
+5. **Who picks.** The person's own words for this plan (their decision of key `plan.method`), else the first `paths` rule of the policy
+   that meets a planned path, else the policy's `default`, else standard. `lock: true` turns the person's pick off; `allow` names the
+   methods a plan may run.
+6. **Bound at READY.** READY records the method with the fingerprint of what it does. A changed file, default or lock holds the plan
+   until `atlasbound decisionbook ready <id>` binds it again.
+7. **Gate or text.** Code holds, every time: an edit inside a READY plan on a model below the floor (Haiku) is refused; a required
+   build skill holds the first edit until the session loaded it, and a required skill found nowhere holds READY; close waits until the
+   checks ran green on the work it ships and each review step it runs passed there, on the model and effort its step names, with the
+   skill it requires loaded. Told at the moment and traced, never gated: the model and effort to switch to, `/clear`, the failing test
+   first, the plan's skill.
+8. **Measured per method.** Only after your yes to telemetry, and as numbers: a built-in by its id, your own as `custom` with the words
+   of its blocks, never its name or any text; per method each run's minutes, tokens, a cost estimate at list price, lines changed,
+   whether it was done, its review runs and findings; per review step each run's result, findings, round, minutes, tokens and cost.
+
+The built-ins, as the files the package ships. **economy**:
+
+```json
+{"schema":"decisionbook-method/1","id":"economy","title":"Economy",
+ "about":"Opus plans to READY; /clear; Sonnet builds from the plan, the task text and the shapes it names.",
+ "plan":{"model":"opus","effort":"high"},
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet"},
+ "session":{"clear":"after-ready"},
+ "carry":["task","shapes"],
+ "tests":{"mode":"none"},
+ "done":{"proof":"none","browser":"when-ui"},
+ "review":[]}
+```
+
+**standard**, the method a plan runs where the policy names none:
+
+```json
+{"schema":"decisionbook-method/1","id":"standard","title":"Standard","extends":"economy",
+ "about":"Economy, and done only when the plan's checks ran green on this tree, then the diff is reviewed against the decisions.",
+ "done":{"proof":"checks","browser":"when-ui"},
+ "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2}]}
+```
+
+The review steps a method may name, each run by an agent setup places: `decisions-diff` (`decisionbook-review`: the work held against
+the person's decisions) and `bug-hunt` (`decisionbook-bug-hunt`: bugs hunted in the changed code by running it and by arguing what
+breaks it, each finding an input and the wrong output or crash it gives, with the command that showed it; it writes nothing in the
+repository). A step's `when`: `always` (the default), `critical` (only on a critical plan), or `asked` (only where the person's own words
+ask for the step by its id, kept as their decision of key `review.ask`). A step that does not run is said at READY and by
+`atlasbound decisionbook review <id>`, and counted with why. A review that asks for a fix is said once at the turn's end; after the rounds its step
+allows, the person decides it in their own words. No method caps what a plan or a review step spends.
+
+### The bug hunt, and the switch that turns it on
+
+A bug hunt is a review step that looks for bugs in the work by running it. It costs more than a review: it runs a model, and with its
+lenses several. Turn it on where it pays. One setting in `.decisionbook/config.json` decides it for every plan, whatever method the plan
+runs, without editing a method file:
+
+```json
+{ "method": { "bugHunt": "critical" } }
+```
+
+`off` (no plan runs one), `asked` (a plan runs it only where you ask for it by its id: your decision of key `review.ask` naming
+`bug-hunt`), `critical` (a critical plan runs it), `always` (every plan above a small fix). Not set: a method that names its own `bug-hunt`
+step keeps it as written; any other plan has one that runs where you ask, so it costs nothing until you do. `atlasbound decisionbook
+bug-hunt` shows the setting and, in your own terminal, `atlasbound decisionbook bug-hunt <off|asked|critical|always>` sets it (an AI
+session's change of the policy is refused, as for the rest of it). Like a changed default, a changed setting holds a READY plan until
+`atlasbound decisionbook ready <id>` binds it again. `method check` says what the setting makes of a method.
+
+Where the hunt runs on a plan, it is used, not only named:
+
+- **Before the first edit** the session loads the skill `decisionbook-hunt` (setup places it): its first part maps the seams the planned
+  change touches and holds the plan against them before any code is written. The first edit inside the plan is refused until the session
+  loaded it, through the Skill tool or your `/decisionbook-hunt`; naming it in a text loads nothing.
+- **A seam** is where the work meets what it does not own: a contract term the plan rests on, a module's exports, a value stored or
+  serialised and read back, work handed to a queue, a worker or a later time, a dispatch key, stored data evaluated later.
+  `atlasbound decisionbook seams <id>` computes them from the work's changed lines (before any work, from the planned files), each with
+  the lenses it makes mandatory in the hunt.
+- **After the build** the agent `decisionbook-bug-hunt` runs the hunt. It reads the plan's decisions and the changed code, runs the plan's
+  checks, and starts independent lenses at once (a read-only `decisionbook-bug-hunt-lens` each): five on every hunt (what the code really
+  does, inputs at the edges, every check from both sides, the code around the change, small mutations of the changed lines the tests should
+  notice) and one for each seam that fired. A refuter then tries to disprove every candidate with a command; a final pass reads the work
+  again knowing nothing of the others, and re-tests every reason a candidate was dropped for. A finding counts only with a run that shows
+  it (the command and what it printed, checked against a run with a valid input) or, where something is missing, as blocked with what is
+  missing; one a person would see is reproduced in a real browser with a screenshot where the session has a browser tool. The agent changes
+  nothing in the repository.
+- **Its answer is checked before it may stop**: every finding verified, a lens line for every mandatory lens, every candidate ended as a
+  finding or a dropped row with its reason, the verdict matching the findings, the work tree untouched. Each finding is of one class:
+  `product-bug`, `product-question`, `test-note`, `infra`, `code-hygiene` or `retraction`. A product finding names where its input comes
+  from: the code that passes such a value (`from:<file:line>`) or the entry that takes it (`cli:<command>`, `http:<method> <path>`); a
+  claim on data the code never writes is a test note or code hygiene, never a product bug. A product finding at a file a person sees names
+  its browser screenshot, or `browser-none` where the session has no browser tool. A first answer that does not hold is sent back with
+  what to fix; the next one is kept as it reads (a product finding with no reachable input is then kept as a minor test note), and an
+  answer that says FIX is never kept as a pass. Close
+  waits until the hunt passed on the work it ships, run on the step's model and effort, with the skill loaded in the agent's own
+  transcript.
+- **You decide each finding.** The session shows you each one with its proof; you choose what is fixed and the hunt runs again, or your
+  own words settle the step.
+
+A method may name its team's own skill on a `bug-hunt` step: it replaces the product's skill there, and it is always required.
+
+### A browser proof before close
+
+`done.browser` in a method: `off` (the default), `when-ui` (where the work touches a file a person sees: a page, a style, a component, a
+template) or `required`. Where it applies, close waits until a browser tool took a screenshot on the work it ships: the session loads the
+skill `decisionbook-browser-proof` (setup places it), drives whichever browser tool it has (a Playwright MCP, Claude in Chrome, another),
+finds elements as a person does (role, label, visible text, a test id) and proves the path; a browser call that leaves no screenshot proves
+nothing. With no browser tool in the session it says so as a decision of key `done.browser` with the value `none`: under `when-ui` the close
+then goes on with the other proofs and the trace says so; under `required` only your own words do. Both built-ins are `when-ui`; READY says
+it where the plan's own files hold one a person sees, and `method check` says what a file of yours asks. Your team's method keeps its own
+value: a `done` block of its own without `browser` is `off`, and one that names no `done` block takes the one it extends.
+
+### What a bug hunt measures (with your yes to telemetry, numbers only)
+
+Per hunt, by review step: candidates, findings reproduced and blocked, candidates dropped as not reproduced, refuted or duplicate, false
+alarms caught before you saw them, rows without a verified run, precision (reproduced over reproduced, not reproduced and refuted), beside
+it the product findings refused for an input no code passes (kept as test notes, counted in neither side of precision), findings
+by kind (wrong result, crash, security, data loss, a decision contradicted, a test gap), mutants killed, survived and equivalent, the seams
+that fired, the lenses run and whether they ran as separate agents, browser reproductions, and the step's minutes, tokens and cost
+estimate; as counted words, which lens found each kept finding and each dropped one, and each finding a person would see that was proven
+without a browser because the session had none. Per close: whether its browser proof stood or no browser tool was said.
+
+A step, the build and the plan may name your team's own skill (`skill`: its name and `required`). The product never runs, copies or
+ships it: the session, or the step's agent, is told to load it at that step, and the transcript shows whether it did.
+
+Your team picks in `.decisionbook/config.json`:
+
+```json
+{ "method": { "default": "standard", "paths": [{ "glob": "src/payments/**", "method": "acme-payments" }], "allow": ["standard", "acme-payments"], "lock": false } }
+```
+
+A company's own method: standard, with the failing test first, the team's own TDD skill, and a bug hunt with its own skill on critical
+plans:
+
+```json
+{"schema":"decisionbook-method/1","id":"acme-payments","title":"Acme payments","extends":"standard",
+ "about":"Payments: tests first, the team's own TDD skill, a bug hunt on critical plans.",
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet","skill":{"name":"acme-tdd-flow","required":true}},
+ "tests":{"mode":"written"},
+ "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2},
+           {"step":"bug-hunt","by":"agent","model":"opus","effort":"high","when":"critical",
+            "skill":{"name":"acme-bug-hunt","required":true}}]}
+```
+
+A lock in the policy holds the person's own pick; it cannot hold a person who edits the policy in a commit, which the history shows.
+
 ## What the shell gate does
 
 - A write of a protected file through a common shell form asks or is denied, naming the file; a read never asks; a write outside the

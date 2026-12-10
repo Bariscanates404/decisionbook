@@ -17,6 +17,8 @@ const { gateReason, everyReason, draftWhy, outsideWhy, outgrownWhy, elsewhereWhy
 const { lostLine, unreadLines } = require('./text/open.cjs');
 const { pinsHeldWhy } = require('./text/contract.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
+const { methodMoved, modelBelow, skillUnloaded, huntSkillOf, huntSkillUnloaded } = require('./method.cjs');
+const { methodMovedWhy, modelBelowWhy, skillUnloadedWhy, huntUnloadedWhy } = require('./text/method.cjs');
 
 /** Nothing in the product's own store is a file of the person's, whatever a glob covers: the port seals it (STORE_SEALED), and a draft
  * a session hands a verb there is where a plan starts from. */
@@ -71,25 +73,36 @@ function underPlans(asked) {
 
 /** What holds a READY plan, one cause per code, in this order: until the person answers, a conflict or their yes taken back; until a
  * record names it, a term a pin read here relies on; until `ready` reads again, a pin not verified here for it or pins other than its
- * READY read (one moved, one newly applies, one applies no more, another clone). `why`: what the cause names in this plan. */
+ * READY read (one moved, one newly applies, one applies no more, another clone), and a method other than the one READY bound.
+ * `why`: what the cause names in this plan. */
 const HELD = ladder('write', [
   { code: 'plan-conflict', holds: (v) => v.decisions.some((d) => d.conflict), why: conflictWhy },
   { code: 'plan-yes-taken', holds: yesTakenBack },
   { code: 'ready-contract-term-unnamed', holds: (v) => termsUnnamed(v).length > 0, why: (v) => termsUnnamed(v).join(', ') },
   { code: 'plan-contract-unread', holds: (v) => pinsUnread(v).length > 0 || pinsMoved(v).length > 0,
     why: (v) => pinsHeldWhy(pinsUnread(v), pinsMoved(v)) },
+  { code: 'plan-method-moved', holds: methodMoved, why: methodMovedWhy },
 ]);
 /** Every cause that holds a READY plan, in the ladder's order, with what it names in it (none: []): what the gate answers, and what
  * its trace, a session's start and the inbox name. -> [{ code, why }] */
 const heldCauses = (v) => HELD.filter((cause) => cause.holds(v)).map((cause) => ({ code: cause.code, why: cause.why?.(v) }));
 
 // The rungs under the session's own READY plan that nothing holds: a danger path inside it needs the critical level; a plan grown past
-// its level covers no edit; a plan no yes on this machine opened is asked about once; then inside, a danger path outside, any other
-// outside. A danger path that joined the plan after the person's yes (`unseen`) is not inside it until they say yes again.
+// its level covers no edit; a plan no yes on this machine opened is asked about once; a session on a model below its method's build
+// floor edits nothing inside it, nor before it loaded a required build skill, nor, where the plan's bug hunt runs, its skill (`session`:
+// its model and loads, read once where asked);
+// then inside, a danger path outside, any other outside.
+// A danger path that joined the plan after the person's yes (`unseen`) is not inside it until they say yes again.
 const UNDER = ladder('write', [
   { code: 'plan-not-critical', holds: (at) => at.inside && at.hard && at.active.ready.level !== 'critical' },
   { code: 'plan-outgrown', holds: (at) => outgrown(at.active, at.unseen), why: (at) => outgrownWhy(at.active) },
   { code: 'plan-not-here', holds: (at) => !at.trusted(at.active) },
+  { code: 'method-model-below', holds: (at) => at.inside && modelBelow(at.active, at.session().model),
+    why: (at) => modelBelowWhy(at.active, at.session().model) },
+  { code: 'method-skill-unloaded', holds: (at) => at.inside && skillUnloaded(at.active, at.session().skills),
+    why: (at) => skillUnloadedWhy(at.active) },
+  { code: 'bughunt-skill-unloaded', holds: (at) => at.inside && huntSkillUnloaded(at.active, at.session().skills),
+    why: (at) => huntUnloadedWhy(at.active, huntSkillOf(at.active)) },
   { code: 'gate-in-scope', holds: (at) => at.inside },
   { code: 'plan-out-of-scope', holds: (at) => at.hard },
   { code: 'plan-outside', holds: () => true, why: (at) => outsideWhy(at.active, levelWith(at.active, at.file, at.danger, at.risk)) },

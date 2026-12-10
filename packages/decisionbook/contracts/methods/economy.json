@@ -1,0 +1,9 @@
+{"schema":"decisionbook-method/1","id":"economy","title":"Economy",
+ "about":"Opus plans to READY; /clear; Sonnet builds from the plan, the task text and the shapes it names.",
+ "plan":{"model":"opus","effort":"high"},
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet"},
+ "session":{"clear":"after-ready"},
+ "carry":["task","shapes"],
+ "tests":{"mode":"none"},
+ "done":{"proof":"none","browser":"when-ui"},
+ "review":[]}

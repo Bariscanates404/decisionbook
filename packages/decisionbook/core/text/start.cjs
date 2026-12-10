@@ -69,7 +69,7 @@ const ONE_LINE = { teammate: { words: WORDS.draftTheirs, key: 'decisionbook.draf
 /** `open`: the branch's open plan; `whose` it is to the session; `items`: the open items (steps/touch); `parked`: questions waiting with
  * someone on the team (steps/teammate), said whatever the plan. What leads (text/open leadLines) stands first and asks for no plan; then
  * those questions and the lost plans, each in a share of the room; under the plan, each pin that applies in one line and its call. */
-function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NONE, parked = [], idle } = {}) {
+function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NONE, parked = [], idle, carried = [] } = {}) {
   const merging = leadLines(items);
   const waiting = parkedLines(parked);
   const after = [
@@ -78,12 +78,18 @@ function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NO
       more: jsonCall('inbox') })];
   const around = (lines) => [...merging, ...lines, ...after].join('\n');
   if (!open) return around(merging.length ? [] : idle); // `idle`: what a branch with no plan is told (steps/read)
+  return around(planPart(open, branch, { whose, max, around: [...merging, ...after], carried }));
+}
+// the open plan's part: one line where the session is told it in one; else the draft, or the READY plan in the room the rest leaves, then
+// each pin it rests on (and whether it is read here), then what its method carries across /clear (`carried`: core/carry), in that
+// frame's own room
+function planPart(open, branch, { whose, max, around, carried }) {
   const slots = { id: open.id, branch: shown.branch(branchWord(branch)), title: shown.title(open.title),
     files: shown.openFiles(scopeOf(open).join(', ')) };
-  if (ONE_LINE[whose]) return around([filled(ONE_LINE[whose].words, slots)]);
-  const pinned = pinnedLines(open.receipts.pins, open.id); // which pinned contracts the plan rests on, and whether each is read here
-  return around([...(open.state === 'draft' ? draftLines(open, branch)
-    : readyPlanLines(open, branch, max - bytes([...merging, ...after, ...pinned, '']))), ...pinned]);
+  if (ONE_LINE[whose]) return [filled(ONE_LINE[whose].words, slots)];
+  const pinned = pinnedLines(open.receipts.pins, open.id);
+  return [...(open.state === 'draft' ? draftLines(open, branch) : readyPlanLines(open, branch, max - bytes([...around, ...pinned, '']))),
+    ...pinned, ...carried];
 }
 
 /** The start's text as the one thing said of the branch's open plan in a context (the cli's rule by key: the same text again says

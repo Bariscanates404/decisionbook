@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git } = require('./support.cjs');
+const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git, economyPolicy } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
 const OTHER = 'app/y.rb';
@@ -66,6 +66,7 @@ test('each message while READY work is in the tree, or its close is not committe
     hook_event_name: event, ...payload }, env);
   const told = (prompt) => hookContextOf(said('UserPromptSubmit', { prompt })); // fire() fails on a hook that formed no verdict
   assert.equal(said('SessionStart', { source: 'startup' }).code, 0);
+  economyPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
     level: 'micro' })).out.split(' ')[0];
   assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN)).code, 0);

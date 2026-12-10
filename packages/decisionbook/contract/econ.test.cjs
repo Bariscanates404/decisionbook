@@ -32,15 +32,18 @@ test('without the person yes the same call leaves a draft and names the missing 
   const res = await econStart(io, { records: records.slice(0, -1) });
   const { id } = res.out;
   assert.deepEqual([res.out.state.ready, res.out.state.unmet.map((u) => u.code)], [false, ['ready-no-confirm']]);
-  assert.deepEqual(res.out.state.rows, { met: 12, asked: 13 }, 'its progress: the rows met of the rows its level asks');
-  assert.match(res.text, /not READY as normal work: 12 of 13 rows met\n {2}ready-no-confirm: /);
+  assert.deepEqual(res.out.state.rows, { met: 13, asked: 14 }, 'its progress: the rows met of the rows its level asks');
+  assert.match(res.text, /not READY as normal work: 13 of 14 rows met\n {2}ready-no-confirm: /);
   const yes = await added(io, id, records.at(-1));
   assert.deepEqual([yes.out.state.ready, planRecords(io, id).at(-1).t], [true, 'ready'], 'the second and last call: the yes makes it READY');
   // normal work with fewer than 3 research records on files read in its sessions gets one note at READY, never a refusal
   const note = decisionbook.codes.WORDS.researchNote.replace('{read}', '0').replace('{needs}', '3');
-  const { frozen, whoDecided } = decisionbook.codes.WORDS;
+  const { frozen, whoDecided, readyMethod, methodBy, readyNext, readyCarries } = decisionbook.codes.WORDS;
+  const method = readyMethod.replace('{id}', 'standard').replace('{by}', methodBy.product).replace('{about}', 'Economy, and done only when '
+    + 'the plan\'s checks ran green on this tree, then the diff is reviewed against the decisions.');
   const decided = [1, 2, 3].map((n) => `  you (${PERSON}) decided: report.export.rule${n} = v${n}`).join('\n');
-  assert.equal(yes.text, `${id}: confirm recorded\n${id} READY as normal work. ${frozen}\n${whoDecided}\n${decided}\n${note}\n`,
+  assert.equal(yes.text, `${id}: confirm recorded\n${id} READY as normal work. ${frozen}\n${method}\n${readyNext['after-ready'].replace('{model}', 'sonnet')
+    .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\n${whoDecided}\n${decided}\n${note}\n`,
     'READY says the freeze, and who decided what for the person to see');
   const again = await added(io, id, { t: 'note', text: 'more' });
   assert.deepEqual([again.out.state.ready, planRecords(io, id).filter((r) => r.t === 'ready').length], [true, 1], 'a later write tells READY, stores no second one');

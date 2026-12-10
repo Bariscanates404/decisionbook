@@ -5,6 +5,7 @@
 // PURE. The READY / not READY reply. READY says the freeze. Not READY says its progress (rows met of rows asked) and only what the
 // write changed: a row said before is named by its code with what it counts now, one that did not move by its code alone; the whole
 // list and the one add that supplies everything missing come with a `new` and with `ready`.
+const { readyMethodLines, planStartLines } = require('./method.cjs');
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { ready: shown } } = require('../../contracts/codes.cjs');
 const { planPromiseLine, lineAs } = require('./records.cjs');
@@ -104,12 +105,12 @@ function readyLines(o) {
     const progress = filled(WORDS.progress, o.rows);
     return [filled(WORDS.readyNot, { id: o.id, level, parked, progress }), ...missingLines(o),
       ...pinnedLines(o.relied.map((reading) => ({ reading })), o.id, readingLines),
-      ...respectLines(o.relied), ...fillInLines(o.next), ...promised];
+      ...respectLines(o.relied), ...planStartLines(o.planOn), ...fillInLines(o.next), ...promised];
   }
   const askedOnce = o.here ? [] : [WORDS.askedOnce];
   const relied = (o.relied ?? []).flatMap((one) => readingLines(one));
-  return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...whoDecidedLines(o.decided), ...madeNotes(o),
-    ...askedOnce, ...promised, ...relied];
+  return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...readyMethodLines(o.method, o.whens),
+    ...whoDecidedLines(o.decided), ...madeNotes(o), ...askedOnce, ...promised, ...relied];
 }
 
 module.exports = { readyLines };

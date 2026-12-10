@@ -16,6 +16,8 @@ const { stepPath } = require('../contracts/line.cjs');
 const { pinStanding } = require('../core/pins.cjs');
 const { readsByPlan } = require('./here.cjs');
 const { pinsHere, receiptsHere } = require('./relied.cjs');
+const { methodsHere } = require('./method.cjs');
+const METHOD = require('../contracts/method.json');
 
 const MARKER = /^(<{7}|={7}|>{7}|\|{7})( |$)/u; // a line git writes around the sides of a merge it could not finish (diff3's base too)
 const textAt = (io, key) => io.fs.readText(key, { noLink: 'symbolic' }); // a committed link never carries an outside file into a view
@@ -75,7 +77,8 @@ const plansOf = (io) => plansRead(planIds(io), (id) => readPlan(io, id));
 
 /** What was read here for each open plan among the views it is handed, the readers read once: what its research rests on (core/ready:
  * the files read in its sessions, which planned or no-fork files are here; a new one has nothing to read) and what its contracts row
- * reads (each pin here applying to its paths, with its latest receipt for the plan). -> (views) => { [id]: receipts } */
+ * reads (each pin here applying to its paths, with its latest receipt for the plan); the methods here, its method is picked from
+ * (core/web). -> (views) => { [id]: receipts } */
 function receiptsBy(io) {
   const readOf = readsByPlan(io);
   const pins = pinsHere(io);
@@ -83,8 +86,9 @@ function receiptsBy(io) {
   const named = (v) => [...scopeOf(v), ...v.items.filter((i) => i.kind === FORKS.NONE && i.file).map((i) => stepPath(i.file))]
     .filter((f) => !isGlob(f));
   const there = (v) => [...new Set(named(v))].filter((file) => io.fs.exists(file) && io.fs.list(file) === null);
+  const methods = methodsHere(io);
   return (views) => Object.fromEntries(views.filter((v) => v.stage !== 'closed').map((v) => [v.id, { read: readOf(v.id), there: there(v),
-    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)) }]));
+    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)), methods }]));
 }
 
 /** The web over the plans read (`plans`: { views, refused }); a policy that does not read is named in `refused` and marks no folder
@@ -105,13 +109,27 @@ const unreadPlans = (web) => [...web.refused.filter((r) => r.id !== CONFIG).map(
     .map((v) => ({ file: `${planFile(v.id)}:${v.refused.map((r) => r.line).join(',')}`, code: v.refused[0].code }))];
 const WORDS_READ = Object.keys(SHAPES.Config);
 
+// the first word the policy holds that it does not read, where it stands: its top, its method section, a method path rule
+const strayWord = (said) => [[said, 'Config', ''], [said.method, 'MethodPolicy', 'method.'],
+  ...(said.method?.paths ?? []).map((one) => [one, 'MethodPath', 'method.paths.'])]
+  .map(([value, shape, at]) => [Object.keys(value ?? {}).find((word) => !Object.hasOwn(SHAPES[shape], word)), at]).find(([word]) => word);
+
+// the policy's bug-hunt switch (contracts/method bugHunt) is one of its words, or none; any other is refused by its name
+const huntWordRead = (hunt) => {
+  if (hunt !== undefined && !METHOD.bugHunt.words.includes(hunt)) {
+    throw fail('policy-word-unknown', filled(WORDS.policyWords, { stray: shown.stray(`method.bugHunt ${hunt}`), words: METHOD.bugHunt.words.join(', ') }));
+  }
+};
+
 function bookConfig(io) {
   const text = textAt(io, CONFIG);
   const said = bound.shape('Config', text === null ? {} : bound.json(text, 'policy-unreadable'));
-  const stray = Object.keys(said).find((word) => !WORDS_READ.includes(word));
-  if (stray) throw fail('policy-word-unknown', filled(WORDS.policyWords, { stray: shown.stray(stray), words: WORDS_READ.join(', ') }));
+  const [stray, at] = strayWord(said) ?? [];
+  if (stray) throw fail('policy-word-unknown', filled(WORDS.policyWords, { stray: shown.stray(`${at}${stray}`), words: WORDS_READ.join(', ') }));
+  huntWordRead(said.method?.bugHunt);
   const risk = said.risk ? said.risk.map((area) => area.trim().toLowerCase()).filter(Boolean) : null; // none named: the built-in list
-  return { protect: (said.protect || []).map(bareWord), danger: (said.danger || []).map(bareWord), risk, answer: said.answer || null };
+  return { protect: (said.protect || []).map(bareWord), danger: (said.danger || []).map(bareWord), risk, answer: said.answer || null,
+    method: said.method ?? null };
 }
 
 // an unreadable policy is never read as none, so a hostile, broken or misspelt file never switches the gate off; its code and why are told
@@ -124,5 +142,11 @@ const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG,
 const keepsPlan = (io) => io.fs.list(DIR) !== null;
 const taken = (io) => (id) => io.fs.exists(planFile(id));
 
-module.exports = { textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
+/** The READY plan of the branch HEAD is on, as the web reads it; none: undefined. */
+async function branchReady(io) {
+  const branch = await io.git.branch();
+  return readWeb(io).views.find((v) => v.state === 'ready' && v.branch === branch);
+}
+
+module.exports = { branchReady, textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
   receiptsBy, webOver, readWeb, unreadPlans, bookConfig, readPolicy, zonesOf, writeConfig, keepsPlan, taken };

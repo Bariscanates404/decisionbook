@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, testWrite, readOf, asMode, ruling, textOf, lastN, recordsFor, planRecords } = require('./world.cjs');
+const { bookWorld, testWrite, readOf, asMode, ruling, textOf, lastN, recordsFor, planRecords, begin, added } = require('./world.cjs');
 const CAP = { kept: 20 }; // black box: the published cap (contracts/promise.json)
 // the store is in this repository's home folder, the one the public entry names (homeStores), never in the repository
 const STORE = `${decisionbook.homeStores({ root: '/fake' })[0]}/promises.jsonl`;
@@ -110,6 +110,55 @@ test('the kept statements live in this repository\'s home folder, never in the r
   assert.match((await decisionbook.debug.decisionbook(homeless, {})).text, /^statements kept from prompts: none, no home folder here$/m);
 });
 
+// a statement whose module sits at the repository's root, or is a package or a node builtin: the folder beside it is the root itself
+const ROOTED = { ...FILES, 'calc.js': 'module.exports = { add }\n', 'src/shipping.js': 's\n' };
+const LIVE = [ // the person's messages of the live 0.27.0 test, as typed, and what each holds: [what, message, statements kept]
+  ['a node builtin', "Just say ok, do nothing else. Later we add this line:\nconst test = require('node:test');", 1],
+  ['two files of the root', "Just say ok, do nothing else. Later we add these lines:\nconst a = require('./a'); const b = require('./b');", 2],
+  ['a test file\'s header', "Write the test:\nconst test = require('node:test'); const assert = require('node:assert');\nconst { shippingCost } = require('../src/shipping');", 3],
+  ['a package and a scoped one', "Use this:\nimport React from 'react'\nimport { render } from '@testing-library/react'", 2],
+];
+const PLAN = { title: 'Free shipping from 50', why: 'w', success: 's', kind: 'feature', level: 'micro' };
+/** What the live test saw refused from then on, in that repository: a file's read and a new plan. */
+async function goesOn(io, what) {
+  assert.equal((await handlers.recall(readOf('src/shipping.js', 's2'), io)).code, 'recall-none', `${what}: a later read`);
+  assert.match((await verbs.create(io, { rest: [JSON.stringify(PLAN)] })).out.id, /free-shipping-from-50/, `${what}: a new plan starts`);
+}
+for (const [what, prompt, statements] of LIVE) {
+  test(`a prompt holding ${what} is answered and kept, and the repository goes on: a read, a new plan`, async () => {
+    for (const heard of [null, [{ id: 'h1.1', at: '2026-11-10T09:00:00.000Z', text: prompt }]]) {
+      const io = bookWorld({ files: ROOTED, heard });
+      const said = await handlers.prompt(prompted(prompt), io);
+      assert.equal((said.say || []).some((s) => s.key === 'decisionbook.promise'), false, 'it promises no file of this repository: none said');
+      assert.equal(lastN(io, 'decisionbook.prompt').kept, statements, 'each statement is kept');
+      await goesOn(io, what);
+    }
+  });
+}
+
+test('a statement naming a file of the repository\'s root is its promise: by the file, by its stem, with no ./', async () => {
+  for (const word of ['./calc', './calc.js', 'calc']) {
+    const io = bookWorld({ files: ROOTED, heard: null });
+    const said = await handlers.prompt(prompted(`Callers use const { add } = require('${word}') only.`), io);
+    assert.match(said.say.find((s) => s.key === 'decisionbook.promise').text, /^promise \(made in prompt:s1\): .* A test imports only that: calc\.js gives add$/, word);
+    const whole = await handlers.preEdit(asMode(testWrite('calc.test.js', "const add = require('./calc')\n"), 'default'), io);
+    assert.deepEqual(ruling(whole), ['ask', 'promise-unkept'], `${word}: a test of the root binding it whole is asked`);
+    assert.match(whole.reason, /calc\.test\.js:1 `const add = require\('\.\/calc'\)` binds calc\.js whole/);
+  }
+});
+
+test('what an older version left of such a prompt is read, and the repository goes on: its kept row, the journal, a decision', async () => {
+  const kept = bookWorld({ files: ROOTED, heard: null }); // the row of the live repository, as 0.26.1 wrote it
+  kept.home.writeAtomic(STORE, `${JSON.stringify({ v: 1, statement: "const test = require('node:test')", module: 'node:test', names: ['test'],
+    session: 'probe-live-bis-d', at: '2026-12-10T08:12:16.863Z' })}\n`);
+  await goesOn(kept, 'the kept row');
+  assert.equal((await decisionbook.debug.decisionbook(kept, {})).out.kept.rows, 1, 'the row stays: a statement that promises no file here');
+  await goesOn(bookWorld({ files: ROOTED, heard: [{ id: 'h0.1', at: '2026-12-10T08:12:16.411Z', text: LIVE[0][1] }] }), 'the journaled message');
+  const planned = bookWorld({ files: ROOTED, heard: null });
+  await added(planned, await begin(planned), { t: 'decision', key: 'api.root', value: LIVE[1][1].split('\n')[1], why: 'the task said it', whose: 'person' });
+  await goesOn(planned, 'a plan\'s decision');
+});
+
 const SECRET = "const { password = 'hunter2secret' } = require('./lib/x')";
 const traceText = (io) => io.fs.readText('.atlasbound/trace/r1.ndjson') || '';
 /** One reader screens every source: no promise, no contract on a test file's read, no word of it in any trace row. */
@@ -178,4 +227,30 @@ test('new and add refuse a record holding a secret, naming the field and its pla
   assert.equal((io.fs.list('.decisionbook') || []).length, 1, 'new with a secret starts no plan');
   assert.doesNotMatch(traceText(io), /sk-ant-api03/, 'no trace row carries it');
   assert.equal(await add([{ t: 'decision', key: 'api.key', value: 'kept in the STAGING_KEY variable', why: 'w', whose: 'person' }]), null, 'a name of where it lives is fine');
+});
+
+// a disk that refuses to say what a name holds (a folder this user cannot open, a link loop, a name it does not take), as kit's port
+// refuses it: every read of `locked` or `loop`, or of a name holding a NUL
+const { errors: { fail: refusal } } = require('@atlasbound/kit');
+function refusingDisk(io) {
+  const { fs } = io;
+  const guard = (read) => (key, ...more) => {
+    if (/^(locked|loop)(\/|$)|\0/u.test(key)) throw refusal('io-read-failed', `${key}: EACCES`);
+    return read(key, ...more);
+  };
+  return Object.assign(io, { fs: { ...fs, list: guard(fs.list), exists: guard(fs.exists), readText: guard(fs.readText) } });
+}
+const REFUSED = ["import data from 'locked'", "const x = require('./locked/x')", "const y = require('loop/a/b')", "const z = require('./a\0b')"];
+
+test('a module word the disk refuses to read names no file here: the prompt is answered, kept, and the repository goes on', async () => {
+  for (const statement of REFUSED) {
+    const io = refusingDisk(bookWorld({ files: ROOTED, heard: null }));
+    const said = await handlers.prompt(prompted(`Just say ok. Later we add:\n${statement}`), io);
+    assert.equal((said.say || []).some((s) => s.key === 'decisionbook.promise'), false, statement);
+    assert.equal(lastN(io, 'decisionbook.prompt').kept, 1, statement);
+    await goesOn(io, statement);
+  }
+  const left = refusingDisk(bookWorld({ files: ROOTED, heard: [{ id: 'h0.1', at: '2026-12-10T08:12:16.411Z', text: REFUSED[1] }] }));
+  left.home.writeAtomic(STORE, `${JSON.stringify({ v: 1, statement: REFUSED[1], module: './locked/x', names: ['x'], session: 'old', at: '2026-12-10T08:12:16.863Z' })}\n`);
+  await goesOn(left, 'what an older version kept of such a statement, in its store and in the journal');
 });

@@ -7,7 +7,7 @@
 // every file under it; a glob is the folder before its first wildcard. Not a sandbox: Stop sees git.
 const { text: { shell: { writtenBy, setBy, readBy } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
   scripts: { scriptReaders }, person: { asksPerson } } = require('@atlasbound/kit');
-const { CONFIG, bound } = require('../contracts/shapes.cjs');
+const { CONFIG, METHODS_DIR, bound } = require('../contracts/shapes.cjs');
 const { verdictBy, gravestOf } = require('../contracts/verdicts.cjs');
 const { whoseAsked } = require('../core/whose.cjs');
 const { whoseListing, whoseNote } = require('../core/text/refused.cjs');
@@ -38,12 +38,14 @@ const holdsRoot = (io, host) => io.fs.keyAt(resolveFrom(host, ANY[0])) === ANY[0
 const rootedKey = (io, host) => io.fs.keyAt(host) ?? (holdsRoot(io, host) ? '' : null);
 const isFolder = (io, key, spelled) => key === '' || (key !== null && (FOLDER.test(spelled) || io.fs.list(key) !== null));
 
-// a written folder's hosts: a file under it at both depths and the person-only files (policy, a declared guarded folder) under it
+// a written folder's hosts: a file under it at both depths and the person-only files (policy, methods, a declared guarded folder) under it;
+// the repository's methods, where there are any, are sealed whether or not anything is protected
 function folderAt(io, key, host) {
-  const own = [CONFIG, ...(guardOf(io) ? [`${guardOf(io).dir}/**`] : [])];
-  const under = own.filter((file) => key === '' || file.startsWith(`${key}/`)).map((file) => resolveFrom(io.root, file));
-  const hosts = [...ANY.map((rest) => resolveFrom(key === '' ? io.root : host, rest)), ...under];
-  return { folder: `${key || '.'}/`, hosts: globReaches(io, key, own) ? hosts : [] };
+  const methods = io.fs.list(METHODS_DIR) === null ? [] : [`${METHODS_DIR}/**`];
+  const own = [CONFIG, ...methods, ...(guardOf(io) ? [`${guardOf(io).dir}/**`] : [])];
+  const underOf = (files) => files.filter((file) => key === '' || file.startsWith(`${key}/`)).map((file) => resolveFrom(io.root, file));
+  const hosts = [...ANY.map((rest) => resolveFrom(key === '' ? io.root : host, rest)), ...underOf(own)];
+  return { folder: `${key || '.'}/`, hosts: globReaches(io, key, own) ? hosts : underOf(methods) };
 }
 
 function landingOf(io, dir, { path, from = [], maybe }) {

@@ -1,0 +1,4 @@
+{"schema":"decisionbook-method/1","id":"standard","title":"Standard","extends":"economy",
+ "about":"Economy, and done only when the plan's checks ran green on this tree, then the diff is reviewed against the decisions.",
+ "done":{"proof":"checks","browser":"when-ui"},
+ "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2}]}

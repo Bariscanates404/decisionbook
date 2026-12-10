@@ -100,6 +100,8 @@ function lostAsk(event, payload, lost, past) {
 
 // The host shows a Stop block to the person as "Stop hook error": this line says it is the product's check doing its work.
 const STOP_HELD = WORDS.hooks.stopHeld;
+// the events whose deny the host takes as `decision: block` (the turn, or the subagent, goes on working with the reason)
+const STOPS = ['Stop', 'SubagentStop'];
 
 /** Allow is never passed on (it would skip the host's permission prompt); the one door into the agent's context, so no secret shape leaves
  * it. `plain`: lines for the person that are no verdict and no failure (a row of a module that is off). */
@@ -108,10 +110,10 @@ function replyOf(event, merged, notes, plain) {
   const text = scrub(merged.texts.join('\n'));
   const reason = rule && rule.blocks.includes(merged.verdict) ? scrub(merged.reasons.join(' ; ')) : null;
   const hookSpecificOutput = { hookEventName: event, permissionDecision: merged.verdict, permissionDecisionReason: reason };
-  const decision = reason === null ? {} : event === 'Stop' ? { decision: 'block', reason } : { hookSpecificOutput };
+  const decision = reason === null ? {} : STOPS.includes(event) ? { decision: 'block', reason } : { hookSpecificOutput };
   const specific = rule && rule.context && text
     ? { hookSpecificOutput: { hookEventName: event, ...decision.hookSpecificOutput, additionalContext: text } } : {};
-  const held = [STOP_HELD].filter(() => decision.decision === 'block'); // only a Stop blocks so
+  const held = [STOP_HELD].filter(() => decision.decision === 'block'); // only a Stop or a SubagentStop blocks so
   const system = [...held, ...plain, ...notes.slice(0, 1).map(() => filled(WORDS.hooks.noVerdict, { by: notes.join(', ') }))];
   return { ...decision, ...specific, ...(system.length ? { systemMessage: system.join('\n') } : {}) };
 }

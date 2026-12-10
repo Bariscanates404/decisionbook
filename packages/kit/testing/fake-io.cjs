@@ -44,9 +44,9 @@ function memoryFs(files = {}) {
     placeAt: async (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(ROOT, resolveFrom(ROOT, hostPath)) : null),
     exists: (key) => store.has(at(key)) || isDir(key),
     mtimeMs: (key) => (store.has(at(key)) ? changed.get(key) ?? 0 : null),
-    list: (key) => {
-      const names = inside(at(key)).map((k) => k.slice(key.length + 1).split('/')[0]);
-      return isDir(key) ? [...new Set(names)].sort() : null;
+    list: (dir) => { // '' is the root, as io/fs lists it: every key is inside it
+      const names = (dir === '' ? [...store.keys(), ...emptied] : inside(at(dir)).map((k) => k.slice(dir.length + 1))).map((k) => k.split('/')[0]);
+      return dir === '' || isDir(dir) ? [...new Set(names)].sort() : null;
     },
     writeAtomic: (key, text) => {
       put(at(key), text);
