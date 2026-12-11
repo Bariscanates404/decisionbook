@@ -440,12 +440,12 @@ const editOf = (repo, file) => ({ session_id: 's1', cwd: repo, hook_event_name: 
 const fileJson = (repo, key) => JSON.parse(fs.readFileSync(path.join(repo, key), 'utf8'));
 
 // the method a READY record binds where no policy names one (`decisionbook method show standard`); a fixture's READY plan carries it
-// a fixture about a close itself names the method that asks its close no proof and no review (economy), before its plan is made
-const economyPolicy = (repo) => { const file = path.join(repo, '.decisionbook', 'config.json');
+// a fixture about a close itself names the method that asks its close no proof and no review (standard) for every level, before its plan is made
+const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook', 'config.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}), method: { default: 'economy' } })); };
-// standard as READY binds it: with the bug-hunt switch's default laid over it (decisionbook contract/world.cjs BOUND)
-const READY_METHOD = { method: 'standard', methodDigest: '02584e5fab0afd30407657557dfc9ce4db5eec31b8b85be2780b0ec8c221a76a' };
-module.exports = { READY_METHOD, economyPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
+  fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}), method: { default: 'standard' } })); };
+// what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
+const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
+module.exports = { READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
   makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

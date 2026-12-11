@@ -92,6 +92,18 @@ test('[I-4] exists: a file or a directory, nothing read to answer; the fake says
   assert.deepEqual([fake.exists('in/a.txt'), fake.exists('in'), fake.exists('none')], [true, true, false]);
 }));
 
+test('[I-4] readBytes: a file\'s bytes as the disk holds them, null where none is, never through a link; the fake says the same', () => inTmp((dir) => {
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00, 0xc3]); // no UTF-8 text: a decode would change them
+  nodeFs.writeFileSync(path.join(dir, 'shot.png'), bytes);
+  nodeFs.symlinkSync(path.join(dir, 'shot.png'), path.join(dir, 'link.png'));
+  const fs = createFs(dir);
+  assert.ok(fs.readBytes('shot.png').equals(bytes));
+  assert.equal(fs.readBytes('none.png'), null);
+  assert.throws(() => fs.readBytes('link.png'), coded('path-link'));
+  assert.throws(() => fs.readBytes('shot.png', { maxBytes: 3 }), coded('io-read-too-large'));
+  assert.ok(kit.testing.memoryFs({ 'shot.png': bytes }).readBytes('shot.png').equals(bytes));
+}));
+
 const vocab = { steps: ['plan'], isCode: kit.codes.isCode };
 const traceOf = () => {
   const fs = kit.testing.memoryFs();
@@ -224,6 +236,24 @@ test('fileAt hands the bytes a commit holds for a path, names a commit or a file
   git(here, 'config', 'extensions.partialClone', 'origin');
   assert.deepEqual(await consumer.fileAt(commit, 'docs/price.jsonl'), { missing: 'commit' });
   assert.equal(nodeFs.readdirSync(path.join(here, '.git', 'objects', 'pack')).length, 0, 'nothing was fetched');
+}));
+
+test('lastCommit names the newest commit that touched a folder, none before it; onRemote says whether a remote branch holds it', async () => inTmp(async (dir) => {
+  const g = repo(dir);
+  assert.equal(await g.lastCommit(['e2e/evidence/b1']), null, 'no commit yet');
+  nodeFs.mkdirSync(path.join(dir, 'e2e', 'evidence', 'b1'), { recursive: true });
+  nodeFs.writeFileSync(path.join(dir, 'e2e', 'evidence', 'b1', 'bug.json'), '{}\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'evidence');
+  const held = git(dir, 'rev-parse', 'HEAD').trim();
+  nodeFs.writeFileSync(path.join(dir, 'other.txt'), 'x\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'later work');
+  assert.equal(await g.lastCommit(['e2e/evidence/b1']), held, 'a later commit elsewhere does not move it');
+  assert.equal(await g.lastCommit(['e2e/evidence/none']), null);
+  assert.equal(await g.onRemote(held), false);
+  git(dir, 'update-ref', 'refs/remotes/origin/trunk', 'HEAD');
+  assert.equal(await g.onRemote(held), true);
 }));
 
 test('unignored names each path git would show, with the rule that brought it back or none; an ignored one is not named', async () => inTmp(async (dir) => {

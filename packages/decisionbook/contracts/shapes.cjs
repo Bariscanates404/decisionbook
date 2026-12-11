@@ -11,6 +11,7 @@ const { isCode, WORDS, shortOf } = require('./codes.cjs');
 const { LEVELS, FORKS, GAPS } = require('./rubric.cjs');
 const { asList, isKeep } = require('./line.cjs');
 const RECORD = require('./record.json');
+const FINDINGS = require('./bug.json'); // the finding records (bug, evidence): their kinds, enums and shapes in one file of their own
 const { prompt: { task: TASK_MIN } } = require('./bounds.json');
 
 const SCHEMA = 'decisionbook-record/1';
@@ -43,15 +44,17 @@ const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'hand
 // conflicts.
 const FIELDS = ['why', 'goal', 'plan', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
   'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
-const VERB_ONLY = ['plan', 'ready', 'closed', 'review']; // written by their own verb or the product only: `add` refuses them
+// written by their own verb or the product only: `add` refuses them
+const VERB_ONLY = ['plan', 'ready', 'closed', 'review', ...FINDINGS.types];
 
-const ENUMS = { ...RECORD.enums, schema: [SCHEMA], rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
+const ENUMS = { ...RECORD.enums, ...FINDINGS.enums, t: [...RECORD.enums.t, ...FINDINGS.types], schema: [SCHEMA],
+  rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
 // a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the
 // lines it revises), and `whose` (person, a teammate's name, assumed) in their place; an answer may leave key and why to its question
 const WRITTEN = ['by', 'saidBy', 'confirmed', 'head', 'revises'];
 const sentDecision = ({ t, key, value, why, said, ...rest }) => ({ t, key, value, why, whose: 'str', said,
   ...Object.fromEntries(Object.entries(rest).filter(([field]) => !WRITTEN.includes(field))) });
-const SHAPES = { ...RECORD.shapes, DecisionSent: sentDecision(RECORD.shapes.decision) };
+const SHAPES = { ...RECORD.shapes, ...FINDINGS.shapes, DecisionSent: sentDecision(RECORD.shapes.decision) };
 /** The shape a record is read by: its type's, or the variant one of its fields names (record.json variants: a step item, a run probe). */
 function shapeOf(value) {
   const [field, by] = Object.hasOwn(RECORD.variants, value.t) ? RECORD.variants[value.t] : [];

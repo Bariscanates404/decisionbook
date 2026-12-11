@@ -28,7 +28,7 @@ async function readyHere(io) {
 const afterClear = (io) => handlers.session({ hook_event_name: 'SessionStart', session_id: 's2', source: 'clear' }, io);
 
 test('[I-39] a shape is written where it stands word for word in a message the person typed, and refused where it does not', async () => {
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   await told(io);
   const { id } = await readyHere(io);
   await added(io, id, { t: 'shape', text: 'id,name,email', why: 'the CSV header' });
@@ -38,7 +38,7 @@ test('[I-39] a shape is written where it stands word for word in a message the p
 });
 
 test('[I-39] after /clear the next session gets the task as the person wrote it and the shapes, as data, in their own room', async () => {
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   await told(io);
   const { id } = await readyHere(io);
   await added(io, id, { t: 'shape', text: 'id,name,email', why: 'the CSV header' });
@@ -47,7 +47,7 @@ test('[I-39] after /clear the next session gets the task as the person wrote it 
   assert.ok(text.includes(`task: ${TASK}`), 'the task, word for word');
   assert.ok(text.includes('- id,name,email   (the CSV header)'), 'the shape, word for word');
   // a long task is cut in the carry's own room, with where the rest is
-  const long = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+  const long = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   await told(long, `${TASK} ${'Every column keeps its order and its name. '.repeat(400)}`);
   await readyHere(long);
   const cut = textOf(await afterClear(long));
@@ -58,7 +58,7 @@ test('[I-39] after /clear the next session gets the task as the person wrote it 
 
 test('[I-39] a method that carries nothing gives no frame; the plan alone crosses', async () => {
   const io = bookWorld({ files: { 'src/report/export.js': 'a\n', '.decisionbook/methods/bare.json': `${JSON.stringify({
-    schema: 'decisionbook-method/1', id: 'bare', title: 'Bare', extends: 'economy', carry: [] })}\n` } });
+    schema: 'decisionbook-method/1', id: 'bare', title: 'Bare', extends: 'standard', carry: [] })}\n` } });
   writeConfig(io, { protect: ['src/**'], method: { default: 'bare' } });
   await told(io);
   const { id } = await readyHere(io);

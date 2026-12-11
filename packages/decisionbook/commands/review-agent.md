@@ -1,7 +1,7 @@
 ---
 name: decisionbook-review
 description: Reviews the work of a READY plan against the person's decisions, as DecisionBook's decisions-diff review step. Use when the plan's development method asks for this review before the plan is closed.
-model: opus
+model: sonnet
 effort: high
 tools: Read, Grep, Glob, Skill
 ---

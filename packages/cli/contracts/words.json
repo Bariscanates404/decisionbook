@@ -161,7 +161,7 @@
       "noticePut": "  team notice: one hook row in {file} tells a teammate whose machine is not set up to install atlasbound, once per session and never in a headless run; commit {file} with .gitignore so they are told; delete that row and commit to switch it off",
       "noticeOlder": "  team notice: the row in {file} was written by another version; only that row was rewritten, the rest of the file is as it was",
       "noticeAbsent": "  team notice: {file} holds no team row (set up by an earlier version, or switched off): atlasbound setup --team-notice writes it, then commit {file}",
-      "noticeStale": "  team notice: the row in {file} was written by another version and still works; it stays as committed, and atlasbound setup --team-notice rewrites only that row",
+      "noticeStale": "  team notice: the row in {file} was written by another version and still works; it stays as committed, and atlasbound setup --team-notice sets up again and rewrites that row, no other row of the file",
       "noticeUnread": "  team notice: {file} does not read as JSON, so it was not touched",
       "noticeKept": "  kept the team notice in {key}: it came with git and is the team's; to switch it off for everyone, delete that row and commit",
       "fromGit": "  kept our lines in {key}: it came with git as it is, so it is the team's; take them out and commit to change that for everyone"
@@ -277,7 +277,7 @@
       "noticeOn": "in {file}, {committed}: a teammate whose machine is not set up is told once per session to install atlasbound",
       "noticeCommitted": "committed",
       "noticeLoose": "not committed yet (commit it so teammates are told)",
-      "noticeOld": "in {file}, written by another version (still works); atlasbound setup --team-notice rewrites only that row",
+      "noticeOld": "in {file}, written by another version (still works); atlasbound setup --team-notice sets up again and rewrites that row, no other row of the file",
       "noticeNone": "off: {file} holds none, so a teammate whose machine is not set up is not told; to tell them: atlasbound setup --team-notice, then commit {file}",
       "noticeBroken": "{file} does not read as JSON"
     },

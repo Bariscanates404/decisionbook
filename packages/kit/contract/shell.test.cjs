@@ -326,6 +326,22 @@ test('[I-57] every code pattern is read in linear time, and its write is still n
   assert.ok(grows(glued(30000), glued(120000)) < 10 && grows(long(30000), long(120000)) < 10, 'a code option glued to its code, and a long option, read in linear time too');
 });
 
+// what the reader says a command writes and sets, without the commands it read (they have a judge of their own)
+const writesRead = (...asked) => Object.fromEntries(Object.entries(writtenBy(...asked)).filter(([key]) => key !== 'commands'));
+
+test('the reader names each command a line runs by its program\'s base name, behind a wrapper, a string, a substitution', () => {
+  const ran = (command, lang) => writtenBy(command, () => false, { lang }).commands.map(({ name, words }) => [name, ...words.map((w) => w.word)].join(' '));
+  assert.deepEqual(ran('A=1 /opt/homebrew/bin/gh issue new -l bug | cat'), ['gh issue new -l bug', 'cat'], 'a path, past an assignment, in a pipeline');
+  assert.deepEqual(ran('"gh" issue create && \\gh pr list'), ['gh issue create', 'gh pr list'], 'a quoted or escaped name is the name');
+  assert.deepEqual(ran('sudo -u me env X=1 nohup gh issue create').at(-1), 'gh issue create', 'each wrapper is read by its own row');
+  assert.deepEqual(ran('command gh api x; timeout 30 gh api y; time gh api z').filter((one) => one.startsWith('gh')), ['gh api x', 'gh api y', 'gh api z']);
+  assert.deepEqual(ran('bash -c "gh issue create"; eval "gh issue new"; echo $(gh issue list)').filter((one) => one.startsWith('gh')),
+    ['gh issue create', 'gh issue new', 'gh issue list'], 'a command string, an eval and a substitution are read as commands');
+  assert.deepEqual(ran('if x; then ( cd app && gh issue create ); fi').includes('gh issue create'), true, 'inside a block and a subshell');
+  assert.deepEqual(ran('& "C:\\Program Files\\gh\\gh.exe" issue create', 'powershell'), ['gh issue create'], 'a Windows program by its base name');
+  assert.deepEqual(ran('$TOOL issue create; echo gh issue create'), ['echo gh issue create'], 'a name that expands names no program; a word is no command');
+});
+
 test('the reader names the variables a command sets for what it runs, through every wrapper; one it only reads is none', () => {
   const sets = (command, lang = 'sh') => writtenBy(command, undefined, { lang }).sets;
   for (const [command, names] of [['A=1 B+=2 run', ['A', 'B']], ['export A=1 B; unset C', ['A', 'B', 'C']], ['read -r A <<< x', ['A']],
@@ -351,13 +367,13 @@ test('[I-57] the reader stops where the caller\'s time is up, or at a text too l
   assert.ok(Date.now() - started < 1000, `stopped at the budget: ${Date.now() - started} ms (the whole text takes seconds)`);
   started = Date.now();
   const short = [{ code: 'shell-cut-short', word: null }];
-  assert.deepEqual(Object.values(writtenBy(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
+  assert.deepEqual(Object.values(writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
   const long = `python3 -c "${'#'.repeat(200001)}"; echo x > app/a.rb`;
-  assert.deepEqual(Object.values(writtenBy(long)), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
+  assert.deepEqual(Object.values(writesRead(long)), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
   assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
-  assert.deepEqual(Object.values(writtenBy(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python' }], [], false, false, false, []], 'one under the cap is read');
-  assert.deepEqual(Object.values(writtenBy(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, short], 'too deep to read');
-  assert.deepEqual(Object.values(writtenBy(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node' }], [], false, false, false, []], 'deep but read');
+  assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python' }], [], false, false, false, []], 'one under the cap is read');
+  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, short], 'too deep to read');
+  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node' }], [], false, false, false, []], 'deep but read');
 });
 
 test('[I-57] write forms: an option that writes what the text does not show, beside one that does not', () => {
@@ -542,7 +558,7 @@ test('[I-57] a target it cannot tell is unplaced, and only a write is ever named
   for (const command of ['cat app/x.rb', 'grep -rn foo app | head -5', 'git diff -- app', 'bundle exec rspec spec/x_spec.rb 2>&1 | tail -3', 'ls app # > app/x.rb', 'cd app/models && ls', 'grep -n x app/*.rb']) {
     assert.deepEqual(placing(command), [[], false], command);
   }
-  assert.deepEqual(writtenBy("cd app; grep x app/a.rb; python3 - <<EOF\nopen(p, 'w')\nEOF"), { writes: [], sets: [], unplaced: true, unread: false, unseen: false,
+  assert.deepEqual(writesRead("cd app; grep x app/a.rb; python3 - <<EOF\nopen(p, 'w')\nEOF"), { writes: [], sets: [], unplaced: true, unread: false, unseen: false,
     why: [{ code: 'shell-code-path', word: 'python' }] },
     'no list of every literal: nothing but what is written, and why it cannot be placed');
   assert.deepEqual(writes('bundle exec rspec > /tmp/out.txt 2>&1'), ['/tmp/out.txt'], 'a file outside the repository is named; the caller places it');

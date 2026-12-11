@@ -10,10 +10,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, writeConfig, refusedWith, planRecords, closeAnswer, stepRows, starting, added, huntAnswer, committedAs } = require('./world.cjs');
+const { keptFinding, bookWorld, readyOne, writeConfig, refusedWith, planRecords, closeAnswer, stepRows, starting, added, committedAs } = require('./world.cjs');
+const { SPEC, e2eWorld, e2ePlan, READY_E2E, thrice, ASSERT, KEPT, e2eAnswer } = require('./e2e-world.cjs');
 
 const FILE = 'src/report/export.js';
-const REVIEWED = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'reviewed', title: 'Reviewed', extends: 'economy',
+const REVIEWED = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'reviewed', title: 'Reviewed', extends: 'standard',
   review: [{ step: 'decisions-diff', by: 'agent', model: 'opus', effort: 'high', rounds: 2 }] })}\n`;
 const agent = { session_id: 's1', agent_type: 'decisionbook-review' };
 const ends = (io, message) => handlers.reviewStop({ hook_event_name: 'SubagentStop', ...agent, last_assistant_message: message }, io);
@@ -110,13 +111,18 @@ test('[I-42] a step\'s rounds: each fix is said once at the turn\'s end; its rou
   const turnEnds = async () => (await handlers.stop({ hook_event_name: 'Stop', session_id: 's1' }, io)).code;
   const fix = 'FINDING: IMPORTANT | decision | src/report/export.js:1 | rounds half down | 1.005\nVERDICT: FIX';
   await ends(io, fix);
-  assert.equal(await turnEnds(), 'stop-review-fix');
+  const first = await handlers.stop({ hook_event_name: 'Stop', session_id: 's1' }, io);
+  assert.equal(first.code, 'stop-review-fix');
+  assert.match(first.reason, /Tell the person this, in these words: "The decisions-diff review asked for a fix \(1 of its 2 rounds asked for fixes so far\)\. It has not passed\."$/u);
   assert.notEqual(await turnEnds(), 'stop-review-fix', 'once for each fix it asks');
   assert.match((await verbs.review(io, { rest: [id] })).text, /1 decisions-diff by agent \(start it with model opus, effort high: a run below them is no pass\): owed, 1 of 2 rounds asked for fixes/u);
   committedAs(io, 'c2', 'c\n');
   await ends(io, fix);
   const asked = await handlers.stop({ hook_event_name: 'Stop', session_id: 's1' }, io);
   assert.deepEqual([asked.code, /ask the person/u.test(asked.reason)], ['stop-review-person', true]);
+  // the chat says what the record holds: the sentence is handed whole, the rounds as the review verb says them
+  assert.match(asked.reason, /Tell the person this, in these words: "The decisions-diff review asked for fixes in all 2 of its rounds\. It did not pass, and no further run of it counts\. You decide now: tell me in your own words that the work stands as it is, and I record them as your decision, or tell me what to fix\."$/u);
+  assert.match((await verbs.review(io, { rest: [id] })).text, /its 2 rounds asked for fixes; the person decides/u);
   await ends(io, 'VERDICT: PASS'); // an agent's pass after its rounds counts nothing
   assert.match((await closeAnswer(io, id))[1], /1 decisions-diff by agent \(start it with model opus, effort high: a run below them is no pass\): its 2 rounds asked for fixes; the person decides/u);
   const words = 'I looked at the export diff myself, it is fine';
@@ -160,7 +166,7 @@ test('[I-42] a step\'s `when`: critical runs on a critical plan, asked where the
   assert.match(hard.res.text, /review 1 decisions-diff by agent runs on a critical plan only: it runs on this plan/u);
 });
 
-test('[I-42] bug-hunt: its own agent gets the hunt pack, its skill first; close waits for each step on the tree it ships', async () => {
+test('[I-42] bug-hunt, in a method that writes e2e tests: its agent gets the hunt pack, its skill first; close waits for each', async () => {
   const pkg = (file) => fs.readFileSync(path.join(path.dirname(require.resolve('@atlasbound/decisionbook')), file), 'utf8');
   const { atlasbound: manifest } = JSON.parse(pkg('package.json'));
   for (const [step, agent] of Object.entries(JSON.parse(pkg('contracts/method.json')).reviewSteps)) {
@@ -168,36 +174,38 @@ test('[I-42] bug-hunt: its own agent gets the hunt pack, its skill first; close 
       `setup places the agent of ${step}`);
     assert.ok(manifest.hooks.filter((h) => h.event.startsWith('Subagent')).every((h) => new RegExp(h.matcher, 'u').test(agent)), agent);
   }
-  const base = JSON.parse(REVIEWED);
-  const hunting = (when) => `${JSON.stringify({ ...base, review: [...base.review, { step: 'bug-hunt', by: 'agent', model: 'opus', effort: 'high',
-    ...(when && { when }), skill: { name: 'acme-bug-hunt', required: true } }] })}\n`;
-  const io = bookWorld({ files: { [FILE]: 'a\n', '.decisionbook/methods/reviewed.json': hunting(), '.claude/skills/acme-bug-hunt/SKILL.md': '# hunt\n' } });
-  io.env = { userHome: () => '/home/ana' };
-  writeConfig(io, { protect: ['src/**'], method: { default: 'reviewed' } });
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
+  // a company's own method that writes end-to-end tests: the decisions-diff review, then the bug hunt with the team's own skill
+  const hunting = (when) => `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'reviewed', title: 'Reviewed', extends: 'e2e',
+    review: [...JSON.parse(REVIEWED).review, { step: 'bug-hunt', by: 'agent', model: 'opus', effort: 'high', ...(when && { when }),
+      skill: { name: 'acme-bug-hunt', required: true } }] })}\n`;
+  const world = (when) => e2eWorld({ default: 'reviewed' }, { '.decisionbook/methods/reviewed.json': hunting(when),
+    '.claude/skills/acme-bug-hunt/SKILL.md': '# hunt\n' });
+  const io = world();
+  const id = await e2ePlan(io, READY_E2E);
   const hunter = { session_id: 's1', agent_type: 'decisionbook-bug-hunt' };
   const hunt = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).context.split('\n');
   assert.match(`${hunt[0]}\n${hunt[1]}`, /^first load the skill acme-bug-hunt with the Skill tool[^\n]*\nbug hunt of plan /u);
   assert.match(hunt.at(-1), /^answer with LENS, MUTANT, FINDING, DROPPED, TREE and VERDICT lines only[^\n]*checked before you may stop$/u);
   assert.match((await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...agent }, io)).context, /^review of plan [^\n]+decisions-diff review/u);
-  committedAs(io, 'c1', 'b\n');
+  committedAs(io, 'c1', 'test.cart\n', SPEC);
+  await thrice(io);
   io.home.writeAtomic('t/agent-h1.jsonl', agentTranscript([['Skill', { skill: 'acme-bug-hunt' }], ['Bash', { command: 'node -e "x"' }]]));
   const huntEnds = (message) => handlers.reviewStop({ hook_event_name: 'SubagentStop', ...hunter, last_assistant_message: message,
     agent_transcript_path: '/home/ana/t/agent-h1.jsonl' }, io);
   await ends(io, 'VERDICT: PASS');
   assert.match((await closeAnswer(io, id))[1], /: 2 bug-hunt by agent \(start it with model opus, effort high: a run below them is no pass\)$/u);
-  await huntEnds(huntAnswer({ lenses: { edges: 1 }, findings: ['IMPORTANT | product-bug | crash | src/report/export.js:1 | from:src/report/run.js:4 | "" -> TypeError | node -e "x" => TypeError | edges | reproduced'] }));
-  committedAs(io, 'c2', 'c\n');
-  await huntEnds(huntAnswer());
+  const kept = await keptFinding(io, id);
+  await huntEnds(e2eAnswer([ASSERT(), ...KEPT], { lenses: { edges: 1 }, findings: [`IMPORTANT | product-bug | crash | src/cart/total.js:1 | from:src/cart/run.js:4 | "" -> TypeError | node -e "x" => TypeError browser-none ${kept} | edges | reproduced`] }));
+  committedAs(io, 'c2', 'test.cart.more\n', SPEC);
+  await thrice(io);
+  await huntEnds(e2eAnswer([ASSERT(), ...KEPT]));
   assert.match((await closeAnswer(io, id))[1], /: 1 decisions-diff by agent [^;]+$/u, 'the fix moved the tree: decisions-diff runs again');
   await ends(io, 'VERDICT: PASS');
   assert.equal(await closeAnswer(io, id), null);
   assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'review').map((r) => [r.step, r.place, r.verdict]),
     [['decisions-diff', 1, 'pass'], ['bug-hunt', 2, 'fix'], ['bug-hunt', 2, 'pass'], ['decisions-diff', 1, 'pass']]);
-  const normal = bookWorld({ files: { [FILE]: 'a\n', '.decisionbook/methods/reviewed.json': hunting('critical'),
-    '.claude/skills/acme-bug-hunt/SKILL.md': '# hunt\n' } });
-  writeConfig(normal, { protect: ['src/**'], method: { default: 'reviewed' } });
-  await readyOne(normal, { plans: ['src/report/**'] });
+  const normal = world('critical');
+  await e2ePlan(normal, READY_E2E);
   const told = await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, normal);
   assert.deepEqual([told.code, /does not run its bug-hunt step now: it runs on a critical plan only/u.test(told.context)], ['review-not-run', true]);
 });

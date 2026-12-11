@@ -33,17 +33,23 @@ const { inboxText } = require('../core/text/inbox.cjs');
 const { whyText } = require('../core/text/why.cjs');
 const { prText } = require('../core/text/pr.cjs');
 const { protectLine, protectText } = require('../core/text/protect.cjs');
-const { methodList, methodAdd } = require('../steps/method.cjs');
+const { methodList, methodAdd, methodCheck } = require('../steps/ladder.cjs');
 const { modelSwitched } = require('../steps/model.cjs');
 const { commandEnded, browserUsed } = require('../steps/check.cjs');
-const { reviewStarts, reviewShow } = require('../steps/review.cjs');
-const { agentEnds } = require('../steps/hunt.cjs');
+const { reviewShow } = require('../steps/review.cjs');
+const { agentStarts, agentEnds } = require('../steps/hunt.cjs');
 const { reviewShowText } = require('../core/text/review.cjs');
 const { skillUsed } = require('../steps/skill.cjs');
-const { methodText, methodCheckText, bugHuntText } = require('../core/text/method.cjs');
-const { bugHunt, methodCheckHunt } = require('../steps/bughunt.cjs');
+const { methodText, methodCheckText } = require('../core/text/method.cjs');
 const { seamsShow } = require('../steps/seam.cjs');
 const { seamsText } = require('../core/text/seam.cjs');
+const { bugAdd, bugShow, bugList } = require('../steps/bug.cjs');
+const { bugEvidence, bugVerify } = require('../steps/evidence.cjs');
+const { bugIssue, bugCheck } = require('../steps/issue.cjs');
+const { bugsWritten } = require('../steps/report.cjs');
+const { hudSwitch } = require('../steps/hud.cjs');
+const { bugShot } = require('../steps/capture.cjs');
+const bugSaid = require('../core/text/bug.cjs');
 
 const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, readWeb(io)), []) },
   code: 'plan-shown' });
@@ -51,6 +57,7 @@ const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) 
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
 const CONTRACT = 'decisionbook.contract'; // the one step of every contract verb
+const BUG = 'decisionbook.bug'; // the one step of every finding verb: a finding, its evidence, its issue, the page, the HUD switch
 // verb: [its step, what does it, the text of its answer, the exit code an answer leaves when it is not 0]
 const VERBS = {
   plan: ['decisionbook.plan', planHelp, (o) => [o.says, ...o.open].join('\n')],
@@ -70,10 +77,19 @@ const VERBS = {
   notice: ['decisionbook.notice', notice, (o) => o.line],
   method: ['decisionbook.method', methodList, methodText],
   methodAdd: ['decisionbook.method', methodAdd, methodText],
-  methodCheck: ['decisionbook.method', methodCheckHunt, methodCheckText, (o) => Number(o.refused.length > 0)],
-  bugHunt: ['decisionbook.method', bugHunt, bugHuntText],
+  methodCheck: ['decisionbook.method', methodCheck, methodCheckText, (o) => Number(o.refused.length > 0)],
   seams: ['decisionbook.review', seamsShow, seamsText],
   review: ['decisionbook.review', reviewShow, reviewShowText],
+  bugAdd: [BUG, bugAdd, bugSaid.bugAddedText],
+  bugShow: [BUG, bugShow, bugSaid.bugShownText],
+  bugList: [BUG, bugList, bugSaid.bugListText],
+  bugEvidence: [BUG, bugEvidence, bugSaid.evidenceKeptText],
+  bugVerify: [BUG, bugVerify, bugSaid.bugTriedText],
+  bugShot: [BUG, bugShot, (o) => o.steps.join('\n')],
+  bugIssue: [BUG, bugIssue, bugSaid.issueBuiltText],
+  bugCheck: [BUG, bugCheck, bugSaid.issueCheckedText, (o) => Number(o.problems.length > 0 && !o.waived)],
+  bugs: [BUG, bugsWritten, bugSaid.bugsPageText],
+  hud: [BUG, hudSwitch, bugSaid.hudText],
   contractList: [CONTRACT, contract.contractList, contractSaid.listText],
   contractShow: [CONTRACT, contract.contractShow, contractSaid.readingsText],
   contractCheck: [CONTRACT, contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
@@ -98,7 +114,7 @@ const HANDLERS = {
   check: ['decisionbook.check', commandEnded],
   browser: ['decisionbook.check', browserUsed],
   skill: ['decisionbook.skill', skillUsed],
-  reviewStart: ['decisionbook.review', reviewStarts],
+  reviewStart: ['decisionbook.review', agentStarts],
   reviewStop: ['decisionbook.review', agentEnds],
 };
 // what a trace of this package accepts, every step once: the table's rows and the steps that record themselves (STEP); the composition

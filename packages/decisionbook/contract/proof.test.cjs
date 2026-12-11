@@ -11,11 +11,26 @@ const { handlers, verbs } = require('@atlasbound/decisionbook');
 const { bookWorld, readyOne, writeConfig, starting, closeAnswer, committedAs } = require('./world.cjs');
 
 const FILE = 'src/report/export.js';
-const PROVEN = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'proven', title: 'Proven', extends: 'economy',
+const PROVEN = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'proven', title: 'Proven', extends: 'standard',
   done: { proof: 'checks', also: ['npm run lint'] } })}\n`;
 const ended = (io, command, green = true, more = {}) => handlers.check({ hook_event_name: green ? 'PostToolUse' : 'PostToolUseFailure',
   session_id: 's1', tool_name: 'Bash', tool_input: { command, ...more } }, io);
 const turnEnds = (io) => handlers.stop({ hook_event_name: 'Stop', session_id: 's1' }, io);
+
+test('a test file another open plan plans is not this plan\'s work: its close asks no commit of it', async () => {
+  const io = bookWorld({ files: { 'src/cart/discount.js': 'a\n', 'src/payments/limit.js': 'a\n' } });
+  writeConfig(io, { protect: ['src/**'] });
+  const cart = (await readyOne(io, { plans: ['src/cart/**'], title: 'Cart discount code' })).id;
+  await readyOne(io, { plans: ['src/payments/**', 'test/payments.test.js'], title: 'Fraud limit' }); // open beside it, whatever its stage
+  // seen live: the cart plan's work is committed; the fraud plan's new test lies untracked beside it
+  io.fs.writeAtomic('test/payments.test.js', 'x\n');
+  Object.assign(io.state, { changed: ['test/payments.test.js'], untracked: ['test/payments.test.js'] });
+  assert.notEqual((await closeAnswer(io, cart))?.[0], 'plan-close-uncommitted', 'the other plan\'s file is not asked of this close');
+  // a test no open plan plans is still the work of the plan that closes, as before
+  io.fs.writeAtomic('test/cart.test.js', 'x\n');
+  Object.assign(io.state, { changed: ['test/cart.test.js'], untracked: ['test/cart.test.js'] });
+  assert.match((await closeAnswer(io, cart))?.[1] ?? '', /git add test\/cart\.test\.js, then git commit -m 'Cart discount code'/u);
+});
 
 test('[I-41] done is proven on the tree it ships: each command green there, kept as it ended; Stop says so once a tree', async () => {
   const io = bookWorld({ files: { [FILE]: 'a\n', '.decisionbook/methods/proven.json': PROVEN } });

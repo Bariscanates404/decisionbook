@@ -1,4 +1,9 @@
-{"schema":"decisionbook-method/1","id":"standard","title":"Standard","extends":"economy",
- "about":"Economy, and done only when the plan's checks ran green on this tree, then the diff is reviewed against the decisions.",
- "done":{"proof":"checks","browser":"when-ui"},
- "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2}]}
+{"schema":"decisionbook-method/1","id":"standard","title":"Standard",
+ "about":"Plan to READY; /clear; build from the plan, the task text and the shapes it names. Close waits for no checks and no review.",
+ "plan":{"model":"sonnet","effort":"high"},
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet"},
+ "session":{"clear":"after-ready"},
+ "carry":["task","shapes"],
+ "tests":{"mode":"none"},
+ "done":{"proof":"none","browser":"when-ui"},
+ "review":[]}

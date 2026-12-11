@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { handlers } = require('@atlasbound/decisionbook');
 const { ROOT, bookWorld, readyOne, editEvent, writeConfig, stepRows } = require('./world.cjs');
 
-const TDD = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'tdd', title: 'TDD', extends: 'economy',
+const TDD = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'tdd', title: 'TDD', extends: 'standard',
   tests: { mode: 'written', scope: { paths: ['src/report/**'] } } })}\n`;
 const wrote = (io, file) => handlers.postEdit({ hook_event_name: 'PostToolUse', session_id: 's1', tool_name: 'Edit',
   tool_input: { file_path: `${ROOT}/${file}` } }, io);

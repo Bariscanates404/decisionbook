@@ -7,7 +7,7 @@ const { nodeOf, fieldsAsked, bound, isTaskPrompt, promptAs, planFile } = require
 const { guardOf } = require('./host.cjs');
 const { WORDS, SHOWN: { read: shown } } = require('../contracts/codes.cjs');
 const { isAnswered, putOff } = require('../contracts/line.cjs');
-const { sessionRead, sessionReads, contextEnds, keepPrompt } = require('./here.cjs');
+const { sessionRead, sessionReads, sessionSearched, contextEnds, keepPrompt } = require('./here.cjs');
 const { openFor } = require('./open.cjs');
 const { markTeammates, parkedWaiting } = require('./teammate.cjs');
 const { PROMISE_LINK } = require('./promise.cjs');
@@ -56,6 +56,7 @@ async function showNode({ rest, flags = {} }, io) {
     const decisions = await markTeammates(io, await markTouched(io, named));
     const plans = decisions.map((d) => d.plan);
     sessionRead(io, io.session, plans, 'show'); // a decision's plans were read
+    if (node.type === 'file') sessionSearched(io, io.session); // a search by file, really run in this session
     return { out: { node: ref, decisions, links, open: openLines(items, plans) }, code: 'plan-shown', n: { links: links.length } };
   }
   const asked = fieldsAsked(rest.slice(1));
@@ -76,6 +77,7 @@ async function showNode({ rest, flags = {} }, io) {
 async function findWords({ rest }, io) {
   if (!rest.length) throw fail('plan-args', WORDS.usage.find);
   const web = store.readWeb(io);
+  sessionSearched(io, io.session); // a search really run in this session: its receipt (an e2e intake reads it)
   const hits = found(web, rest).map(({ view, score, matched }) => ({ id: view.id, title: view.title, state: view.state, plan: scopeOf(view),
     matched, score, source: planFile(view.id) }));
   const open = openLines(await openItems(io, web), hits.map((hit) => hit.id));

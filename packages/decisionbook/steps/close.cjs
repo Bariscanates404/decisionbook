@@ -4,7 +4,8 @@
 'use strict';
 // `close <id>`: record what shipped, the plan's own commits, and who closed it, and print the one commit of the record; work not committed
 // yet is refused with the commit the person makes first, and nothing is written. Only a READY plan, on its own branch (only there is
-// HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next.
+// HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next; one with a finding
+// left open, an issue unchecked, a hunt finding no record keeps or a test kept red for no issued finding is refused.
 const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { isAnswered } = require('../contracts/line.cjs');
@@ -22,11 +23,13 @@ const { workNow, proofTree, movedSince } = require('./tree.cjs');
 const { closedToTheAi } = require('./teammate.cjs');
 const { flowRow } = require('./phase.cjs');
 const store = require('./store.cjs');
-const { proofOwed } = require('./check.cjs');
+const { proofOwed, flakesSeen } = require('./check.cjs');
+const { e2eFlow } = require('../core/e2e.cjs');
 const { reviewsOwed, skipCodes } = require('../core/review.cjs');
 const { spentOf, PHASES } = require('./usage.cjs');
 const { methodCodes } = require('../core/method.cjs');
 const { openItems } = require('./touch.cjs');
+const { closeFindings } = require('./finding.cjs');
 
 /** Who a close is signed by: the person by name, at their terminal or in a session they prompted since the plan began (no one named
  * here: refused with the one way to give the name); any other session is the AI. */
@@ -62,7 +65,8 @@ function closeSubject(view, flags) {
 }
 /** Done as plan `id`'s method asks, or refused with what is owed: a method that does not resolve asks nothing, so nothing could be
  * proven (held as its edits are, until ready binds one that does); each command it must see green ran green on the tree it ships
- * (steps/check); each review step it names passed on that tree. -> { judged: the plan with its method, browser: its proof's codes } */
+ * (steps/check); each review step it names passed on that tree. -> { judged: the plan with its method, browser: its proof's codes,
+ * shipped: the tree it ships } */
 async function doneOrRefused(io, id) {
   const judged = store.readWeb(io).views.find((v) => v.id === id);
   if (judged.method?.refusal) throw fail('plan-method-moved', `${id}: ${methodMovedWhy(judged)}`);
@@ -71,7 +75,7 @@ async function doneOrRefused(io, id) {
   const proof = await proofTree(io, judged);
   const unreviewed = reviewsOwed(judged, proof.tree);
   if (unreviewed.length) throw fail('close-unreviewed', `${id}: ${unreviewed.join(' ; ')}${movedSince(io, id, proof)}`);
-  return { judged, browser };
+  return { judged, browser, shipped: proof.tree };
 }
 
 async function close({ rest, flags = {} }, io) {
@@ -85,7 +89,9 @@ async function close({ rest, flags = {} }, io) {
   const head = await ownLine(io, view);
   const work = { title: view.title, issues: issuesOf(view), rides, ...subject }; // not committed yet: its commit comes first
   if (rides.length) throw fail('plan-close-uncommitted', `${view.id}: ${shortOf('plan-close-uncommitted')}: ${workCommit(work)}`);
-  const { judged, browser } = await doneOrRefused(io, view.id);
+  const { judged, browser, shipped } = await doneOrRefused(io, view.id);
+  // its findings: each kept as a record, each opened issue checked, none left open, each test kept red tied to one issued (steps/finding)
+  await closeFindings(io, judged);
   const closed = closedOf(view, commits, head);
   const by = await closerOf(io, view);
   if (unsealed) store.dropLine(io, view.id, view.closed.line);
@@ -98,8 +104,10 @@ async function close({ rest, flags = {} }, io) {
   // what the run spent (tokens, a cost at list price), the lines its own commits changed, and that it is done (its method's proof and
   // review held), its review runs (passes, findings, cost), with the method it ran and each review step it did not run, by why
   const lines = linesFlow(commits.filter((c) => closed.own.some((own) => own.sha === c.sha)));
+  const e2e = e2eFlow(judged, { tree: shipped, tests: closed.tests.length, flakes: flakesSeen(io, judged) }); // end-to-end tests' numbers
   flowRow(io, view.id, { name: 'closed', n: { ...closedFlow(view, io.clock.now()), ...lines, ...spentOf(io, view.id, PHASES), done: 1,
-    ...reviewsFlow(judged), ...spentOf(io, view.id, ['review'], 'review_') }, codes: { ...methodCodes(judged), ...skipCodes(judged), ...browser } });
+    ...reviewsFlow(judged), ...spentOf(io, view.id, ['review'], 'review_'), ...e2e.n }, codes: { ...methodCodes(judged), ...skipCodes(judged),
+    ...browser, ...e2e.codes } });
   const open = openLines(await openItems(io, store.readWeb(io)), [view.id]); // closing it clears no open item of it
   const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open };
   return { out, code: out.code, n };

@@ -4,7 +4,7 @@
     "example": "atlasbound setup", "changes": ".claude/settings.local.json, .claude/commands/, a block in .gitignore, and the team notice row in .claude/settings.json in a clone nobody set up yet; nothing outside this repository; a file of yours at one of its command paths stops it before it writes anything, naming that file",
     "flags": { "--only <a,b>": "connect only these modules (atlasbound modules names them)", "--without <a>": "connect every module but this one",
       "--with <a>": "also connect a module that stays off unless you name it",
-      "--team-notice": "write or refresh only the team notice row in .claude/settings.json, then commit it" } },
+      "--team-notice": "run setup as usual and also write or refresh the team notice row in .claude/settings.json, which a plain setup writes only in a clone nobody set up yet; then commit that file" } },
   "update": { "when": "after you installed a newer version with npm", "example": "atlasbound update",
     "changes": "the same files as setup, rewritten for this version" },
   "modules": { "when": "before you turn a module on or off", "example": "atlasbound modules", "changes": "nothing" },

@@ -139,7 +139,7 @@ test('[I-18] the manifest declares its hooks and the four commands, and the text
     ['PostToolUse', 'postEdit'], ['PostToolUse', 'recall'],
     ['PreToolUse', 'preShell'], ['SessionStart', 'start'], ['Stop', 'stop'], ['PostModelSwitch', 'model'], ['PostToolUse', 'check'],
     ['PostToolUseFailure', 'check'], ['PostToolUse', 'skill'], ['SubagentStart', 'reviewStart'], ['SubagentStop', 'reviewStop'], ['PostToolUse', 'browser']]);
-  assert.deepEqual(manifest.hooks.slice(5).map((h) => h.matcher), ['Bash|PowerShell', null, null, null, 'Bash|PowerShell', 'Bash|PowerShell', '^Skill$', '^decisionbook-(review|bug-hunt|bug-hunt-lens)$', '^decisionbook-(review|bug-hunt|bug-hunt-lens)$',
+  assert.deepEqual(manifest.hooks.slice(5).map((h) => h.matcher), ['Bash|PowerShell', null, null, null, 'Bash|PowerShell', 'Bash|PowerShell', '^Skill$', '^decisionbook-(review|bug-hunt|bug-hunt-lens|screen-runner)$', '^decisionbook-(review|bug-hunt|bug-hunt-lens|screen-runner)$',
     '^mcp__.*(playwright|chrome|browser).*$'],
     'the shell tools only, so the port is not spawned on every tool call');
   assert.ok(manifest.hooks.every((h) => typeof handlers[h.handler] === 'function'));
@@ -149,7 +149,10 @@ test('[I-18] the manifest declares its hooks and the four commands, and the text
   assert.deepEqual(manifest.commands.map((c) => c.dest), ['.claude/commands/decisionbook.md', '.claude/commands/decide.md', '.claude/commands/resume-handoff.md',
     '.claude/commands/resume-handoff.md', '.claude/commands/analytics.md', '.claude/agents/decisionbook-review.md',
     '.claude/agents/decisionbook-bug-hunt.md', '.claude/agents/decisionbook-bug-hunt-lens.md', '.claude/skills/decisionbook-hunt/SKILL.md',
-    '.claude/skills/decisionbook-browser-proof/SKILL.md']); // the hunt's lens worker and its two skills: the hunt used, not only named
+    '.claude/skills/decisionbook-browser-proof/SKILL.md', '.claude/skills/decisionbook-e2e/SKILL.md', // the hunt's lens worker and its two
+    // skills: the hunt used, not only named; the e2e method's writing skill
+    '.claude/skills/decisionbook-issue/SKILL.md', // the issue format's skill, loaded before a finding's issue opens
+    '.claude/agents/decisionbook-screen-runner.md']); // the screen runner: the one agent that drives a screen, one capture per launch
   assert.deepEqual(manifest.commands.slice(2, 4).map((c) => [c.src, c.with, c.without]),
     [['commands/resume-handoff.md', 'handoff', undefined], ['commands/resume-handoff-alone.md', undefined, 'handoff']], '/resume-handoff: one file beside Handoff, one without it');
   const texts = manifest.commands.map((c) => fs.readFileSync(path.join(PKG, c.src), 'utf8'));

@@ -56,7 +56,10 @@ const APPLY = {
     v.decisions.forEach((d) => delete d.stated);
     v.amended = [...(r.amended ?? [])];
   },
-  check: (v, r) => v.checks.push({ id: r.id, text: r.text, how: r.how ?? null, command: r.command ?? null }),
+  // an end-to-end oracle's own fields (contracts/method e2e: where it comes from, the code it rests on, the user it needs, why it is
+  // blocked) only where it names them
+  check: (v, r) => v.checks.push({ id: r.id, text: r.text, how: r.how ?? null, command: r.command ?? null,
+    ...Object.fromEntries(['from', 'rests', 'user', 'blocked'].filter((key) => typeof r[key] === 'string').map((key) => [key, r[key]])) }),
   item: (v, r) => v.items.push({ kind: r.kind, text: r.text, covers: r.covers ?? [], file: r.file ?? null, at: r.at ?? null }),
   // by: the person's yes to the gate's ask added it (steps/gate)
   link: (v, r) => v.links.push({ rel: r.rel, to: r.to, why: r.why ?? null, source: r.source ?? null, by: r.by ?? null,
@@ -68,7 +71,7 @@ const APPLY = {
   shape: (v, r) => v.shapes.push({ text: r.text, why: r.why, source: r.source ?? null }),
   review: (v, r) => v.reviews.push({ step: r.step, place: r.place, by: r.by, verdict: r.verdict, family: r.family ?? null,
     effort: r.effort ?? null, tree: r.tree ?? null, skill: r.skill ?? null, important: r.important ?? 0, minor: r.minor ?? 0,
-    at: r.at ?? null }),
+    at: r.at ?? null, ...(r.hunt && { hunt: r.hunt }) }),
   // an older plan's note that a later session went on with it: history, the gate reads nothing of it (READY is the freeze)
   resume: (v, r) => v.resumes.push({ why: r.why, at: r.at ?? null }),
   // the person set it aside for other work: kept as history, it is no one's open plan (a later READY of it brings it back)

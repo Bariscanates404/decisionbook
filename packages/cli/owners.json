@@ -5,7 +5,7 @@
   "caps": {
     "pipeline": 4005,
     "debug": 296,
-    "tests": 12244,
+    "tests": 12290,
     "spawns": 3392
   },
   "slow": [

@@ -47,6 +47,12 @@ function sessionRead(io, session, ids, door) {
     .forEach((id) => sessionAdd(io, session, { t: ROW.read, id, door }));
 }
 
+/** The receipt of a search over the plans really run in this session (`find`, `show file:`): a row of its own kind, once a session;
+ * an e2e intake reads it (readsByPlan). It names no plan: a search is no reading of one. */
+function sessionSearched(io, session) {
+  if (!sessionRows(io, session).some((row) => row.t === ROW.searched)) sessionAdd(io, session, { t: ROW.searched });
+}
+
 // A read receipt: a file of this repository this session read (a Read, or a shell command that names it), with the tool it came
 // through; once per session and file, one `research.read` row each. A write is no read; a tool's answer leaves none.
 function keepReads(io, session, files, via) {
@@ -57,13 +63,15 @@ function keepReads(io, session, files, via) {
     io.trace.record({ run: io.run, step: STEP.read, ok: true, n: {}, codes: { [code]: 1 }, ref: { file, via, session } });
   });
 }
-/** The files read in each plan's sessions (a session whose rows name the plan, and this one), per plan id; no home: none. */
+/** What was read in each plan's sessions (a session whose rows name the plan, and this one), per plan id: the files, the plans a
+ * `show` gave in full, and whether a search (`find`, `show file:`) really ran there; no home: none. -> (id) => { read, shown, searched } */
 function readsByPlan(io) {
-  const names = sessionNames(io);
   const named = (rows, id) => rows.some((row) => row.id === id || Object.hasOwn(row.plans || {}, id));
-  const sessions = names.map((name) => [io.session && name === fileFor.session(io.session), hereRows(io, name)]);
-  const opened = (rows) => rows.filter((row) => row.t === ROW.opened).map((row) => row.file);
-  return (id) => [...new Set(sessions.filter(([here, rows]) => here || named(rows, id)).flatMap(([, rows]) => opened(rows)))];
+  const sessions = sessionNames(io).map((name) => [io.session && name === fileFor.session(io.session), hereRows(io, name)]);
+  const kept = (id, keep) => [...new Set(sessions.filter(([here, rows]) => here || named(rows, id)).flatMap(([, r]) => r.flatMap(keep)))];
+  return (id) => ({ read: kept(id, (row) => (row.t === ROW.opened ? [row.file] : [])),
+    shown: kept(id, (row) => (row.t === ROW.read && row.door === 'show' ? [row.id] : [])),
+    searched: kept(id, (row) => (row.t === ROW.searched ? [row.t] : [])).length > 0 });
 }
 
 // how a session began (task, resume or other) and each person's /resume-handoff in it, a flag per row, never the prompt's words; no row: it
@@ -123,5 +131,6 @@ const keptStart = (io, session) => (session ? hereValue(io, fileFor.start(sessio
 const startedAt = (io, session) => [(keptStart(io, session) || {}).at].find(isTime) || null;
 
 module.exports = { everyRow, homeUnknown, hereRows, hereHas, hereAdd, hereRewrite, hereReplace, hereRemove, hereValue, hereKeep,
-  sessionRows, sessionAdd, sessionReads, sessionRead, keepReads, readsByPlan, saidByPack, contextEnds, keepPrompt, startedFrom, promptsIn,
-  promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows, keepRows, keptAt, keptStart, startedAt, sessionNames };
+  sessionRows, sessionAdd, sessionReads, sessionRead, sessionSearched, keepReads, readsByPlan, saidByPack, contextEnds, keepPrompt,
+  startedFrom, promptsIn, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows, keepRows, keptAt, keptStart, startedAt,
+  sessionNames };

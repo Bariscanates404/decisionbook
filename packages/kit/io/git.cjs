@@ -117,6 +117,12 @@ const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || re
 const changedLinesOf = (git, resolves) => async (base, keys) => (keys.length && (await resolves(base))
   ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', ...keys]) : '');
 
+// the newest commit of HEAD's history that touched any of `keys`, or null; whether a remote-tracking branch holds commit `sha`
+const commitsHolding = (line, head) => ({
+  lastCommit: async (keys) => (keys.length && (await head()) && (await line(['log', '-1', '--format=%H', '--', ...keys]))) || null,
+  onRemote: async (sha) => Boolean(await line(['for-each-ref', '--contains', sha, '--count=1', '--format=%(refname)', 'refs/remotes'])),
+});
+
 function createGit({ proc, root, env = {} }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
   let closed = null; // once per port: the config a run reads does not change under it
@@ -148,8 +154,7 @@ function createGit({ proc, root, env = {} }) {
       if (res.killedBy || ![0, 1].includes(res.code)) throw gitFailed('check-ignore', res); // exit 1 only says none is ignored
       return looseOf(res.stdout);
     },
-    head,
-    resolves,
+    head, resolves,
     branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
     filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])), changedLines: changedLinesOf(git, resolves),
     fileAt: async (commit, path) => {
@@ -162,6 +167,7 @@ function createGit({ proc, root, env = {} }) {
     },
     under: async (rev) => (await resolves(rev)) && (await line(['merge-base', '--is-ancestor', rev, 'HEAD'])) !== null,
     author: async (key) => ((await head()) && (await line(['log', '-1', '--format=%an', '--', key]))) || null,
+    ...commitsHolding(line, head),
     me: async () => {
       const said = async (field) => (await line(['config', `author.${field}`])) || (await line(['config', `user.${field}`]));
       const name = await said('name');

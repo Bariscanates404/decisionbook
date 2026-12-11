@@ -70,6 +70,7 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | Try it in a repository | [Quick start](#quick-start) |
 | See the data it keeps | [What a plan looks like](#what-a-plan-looks-like) |
 | Understand the two tools | [DecisionBook](#what-decisionbook-does) · [Handoff](#what-handoff-does) |
+| Choose how a plan is built, proven and reviewed | [Development methods](#development-methods) |
 | Use it with a team | [Teams and git](GUIDE.md#teams-and-git) |
 | Keep the questions and answers between colleagues on your company's own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
 | Know what is kept where, and what is sent | [Local by design](#local-by-design) · [Privacy](PRIVACY.md) |
@@ -93,7 +94,9 @@ Linux: `nvm exec 22 npm install -g atlasbound`, then `nvm exec 22 atlasbound set
 `nvm use 22`, then `npm install -g atlasbound` and `atlasbound setup`; `nvm use` switches Node for the whole machine, so
 keep it on 22 or newer while you use AtlasBound.
 
-`setup` wires six hooks and five slash commands (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`)
+`setup` wires ten hooks, five slash commands (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), four
+skills you can also load by typing a slash and their name (`decisionbook-hunt`, `decisionbook-browser-proof`,
+`decisionbook-e2e`, `decisionbook-issue`) and four agents (review, bug hunt, its lens worker, capture)
 into this repository's local Claude Code settings, adds a block to `.gitignore` and one team notice row to `.claude/settings.json`, and then asks
 you two things: the name your decisions are recorded under (once per machine, git's name offered first) and what to protect.
 For the second it shows what it would pick, for example:
@@ -124,6 +127,12 @@ protected file:
 | **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, Claude Code's permission prompt lists the sentences and they are credited to her only on your Allow, otherwise recorded as your words; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. |
 | **It builds from the plan** | Once the plan is READY it is frozen, and the edits inside it go through in the sessions that work on it; a session that began with another task plans its own. A protected file the plan does not name is asked first: your yes to that edit adds it to the plan. When the work is done you commit it as you always do, and your AI is brought to close the plan: a turn that ends on finished work is held once until it tells you to commit and then runs `atlasbound decisionbook close <id>`, and when you ask what to commit it is handed the answer. Close ties the plan to those commits, with its files and tests, and prints one `git commit` command for the plan's record alone: one more commit. Run before the work is committed, it records nothing and prints the work's own commit first. It never rewrites a commit and never asks for an amend. The product never commits for you. |
 | **It continues in a fresh session** | Type `/handoff`: the note keeps up to seven lines quoted from your own messages, what is half-done and the next steps. Then `/clear`, then `/resume-handoff`: the new context starts from that note and from DecisionBook's settled decisions, and does not ask again what you already decided. |
+
+To update: install the new version (`npm install -g atlasbound`), then run `atlasbound update` in each repository you set
+up. Until then `atlasbound doctor` there says `NOT wired`, with `fix: atlasbound update`. Then look at
+`atlasbound decisionbook inbox`: a plan made READY before the update can show as `READY, held: its development method moved`,
+and `atlasbound decisionbook ready <id>` ends that for each such plan, with no new yes. CHANGELOG.md says what each release asks
+before you update.
 
 To take it all out again: `atlasbound uninstall` (you type the phrase it names, at your own terminal).
 
@@ -175,6 +184,63 @@ Later sessions can retrieve the recorded decisions for `src/store.js`, with the 
   `atlasbound decisionbook show file:<path>` and `atlasbound decisionbook inbox`.
 - Records matching the built-in secret patterns are refused before they are written. This is pattern screening, not a
   guarantee that every secret is detected.
+
+## Development methods
+
+A development method says how a plan is built: which model plans and which builds, what crosses `/clear`, how done is proven
+and which review steps run. A plan's level picks its method. `atlasbound decisionbook method` says what each level runs in this
+repository and lists the methods, and `atlasbound decisionbook method show <id>` prints one whole.
+
+- **The ladder.** A small fix runs no method: its close waits for no checks, no review and no browser proof. Normal work runs
+  `standard`: you plan to READY, `/clear`, and the next session builds from the plan; close waits for no checks and no review.
+  Critical work runs `critical`: standard with two more waits at close, the plan's checks green on the work it ships and a
+  review agent's pass on the change against your decisions. `standard` and `critical` also wait for a browser proof where the
+  work touches a file a person sees; a session with no browser tool says so and the close goes on.
+- **What picks before the ladder.** Your own words for this plan come first. Then the first `paths` rule of your policy that
+  meets a planned path, then the policy's `levels` (a method for a level), then the policy's `default` (one method for every
+  plan). The policy is `method` in `.decisionbook/config.json`; you write it, in your own terminal or in a commit. To make
+  every plan wait for its checks and a review, write `{ "method": { "default": "critical" } }`.
+- **Models.** Every built-in method plans, builds and reviews on Sonnet, the newest your host offers. To use Opus, write
+  `{ "method": { "model": "opus" } }` in the policy: it lays over the built-in methods; your team's own method file keeps what
+  it writes. No method builds or reviews below Sonnet.
+- **Bound at READY.** The READY answer names the method, why the plan runs it (its level, the policy, or your words), the
+  model of each phase and the next step. If the method's file, the policy or the plan's level changes afterwards, the plan is
+  held and covers no edit: `atlasbound decisionbook inbox` shows it as `READY, held: its development method moved`, and
+  `atlasbound decisionbook ready <id>` binds the method it runs now, with no new yes.
+- **What close waits for.** Under `critical`, every check green on the work it ships and the review agent's pass there.
+  `atlasbound decisionbook review <id>` shows each review step as it stands. A review that asks for a fix is said once at the
+  turn's end; after the rounds its step allows, you decide it in your own words.
+- **Your team's own method.** One JSON file in `.decisionbook/methods/`, committed. Only a person writes there, with
+  `atlasbound decisionbook method add --file <path>` in their own terminal or in a commit; an AI session's write there is
+  refused. `atlasbound decisionbook method check <file>` checks a file first and writes nothing. A method may extend a built-in.
+
+### The bug hunt
+
+A bug hunt looks for bugs by running the code. It is part of end-to-end test writing: the `e2e` method runs it, on by default,
+once the tests are written. Development methods do not run it, and no setting turns it on for them. An agent reads your
+decisions and the changed code, runs the plan's checks and starts several independent readers, each with one question (what
+the code really does, its edges, its gates, its neighbours, what a small change breaks). A finding counts only with an input a
+person or a caller can really send and a run that shows it. On a plan that runs it, the first edit waits until the session
+loaded the skill `decisionbook-hunt`, and close waits for the hunt's pass.
+
+### The browser proof
+
+Where the work touches a file a person sees (a page, a style, a component, a template), close waits for a screenshot of the work it
+ships. Every screenshot, for a browser proof and for a bug's evidence, is taken by one small agent, `decisionbook-screen-runner`, on
+Haiku, one capture per run, with whichever browser tool the session has (a Playwright MCP, Claude in Chrome, another); a screenshot
+the main session takes itself is no proof and no evidence of a bug. Nothing else is installed for it, and nothing runs again on a stronger model by itself:
+a runner that could not finish says so and you decide (your own method file may name another model for it, `done.screenModel`). A
+session with no browser tool says so, and the close goes on; a method of yours that says `required` then waits for your own words.
+
+### End-to-end tests, and bugs with their proof
+
+The built-in method `e2e` writes the end-to-end tests of a feature that already exists: it reads the feature's own plan and
+your repository's own way of writing tests first, asks you which test users exist, and closes when the tests ran green three times
+in a row and the bug hunt passed. A bug it finds on the way is kept in the plan's record at once
+(`atlasbound decisionbook bug add`), proven in the running app with a marked screenshot and something from inside the app
+(`bug shot`, `bug evidence`, `bug verify`), turned into an issue you open (`bug issue`, then `bug check`), and shown on one page
+(`atlasbound decisionbook bugs`). A turn may not end while a bug was found and never tried. The CHANGELOG's 0.27.1 section says
+each step and its known limits.
 
 ## What Handoff does
 
@@ -269,8 +335,9 @@ install, an upgrade from 0.25.5, `doctor`, the modules on and off, and a plan an
 Release 0.26.0 was run on macOS from its packed package with no model: a clean install, an upgrade from 0.25.6,
 `doctor`, a plan with a question and its answer, a handoff, and a plan that rests on a pinned contract, through the hooks
 `setup` wrote. Release 0.26.1 was run on macOS from its packed package with no model the same way, with an upgrade from
-0.26.0. This release, 0.27.0, was run on macOS from its packed package with no model the same way, with an upgrade from
-0.26.1. CHANGELOG.md lists each change.
+0.26.0. Release 0.27.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.26.1.
+This release, 0.27.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.0.
+CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
   which comes with Git for Windows; without it these commands fail, and nothing is gated.
@@ -328,13 +395,13 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.27.0`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.27.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between
 releases; the release tag is what to compare with the package.
 
-For alternative licensing terms, open a commercial-licensing enquiry in the public repository. Any alternative licence will
-be provided under a separate written agreement.
+A commercial licence is available when the open licence does not fit: write to founder@atlasbound.dev. Any alternative
+licence will be provided under a separate written agreement.
 
 Contributions: see CONTRIBUTING.md in the public repository. The names AtlasBound and DecisionBook: see NOTICE.

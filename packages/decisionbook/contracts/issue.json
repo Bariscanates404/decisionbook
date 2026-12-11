@@ -1,0 +1,18 @@
+{
+  "$comment": "The issue a reproduced product finding becomes, as data: built from its record alone (core/bugissue) and judged by one format judge, before it is opened and again on the issue as the host holds it after (core/issuecheck). Title: one line of the symptom. Body: the sections in this order, each a `### ` heading; the environment lines (needed: present and said), numbered steps with each step's screenshots right under it, expected, actual, control, the in-app evidence in a collapsed details block, the links for fast navigation (the plan that holds the finding, at the commit that holds its evidence, then the spec, code and decision its record names), and a last meta line (bug id, class, found by, severity). No root-cause claim. words: the visible words of the body (outside the details block, no link targets) are between min and max. label: the label the issue carries. skill: the placed skill that holds the format, loaded before an issue opens. waiver: when the person changed an issue by hand, one sentence of their own typed words in the chat that names the issue (#<n>) and holds one of forms waives its check; forms is the CLOSED set of statements that they changed that issue themselves or accept it as it is, each a list of its parts (the words of a part stand together, the parts in this order; case aside); a question never waives, nor any other sentence (a complaint, a request); never an AI's text, never inside a subagent. gh: the words of the host's command line that opens an issue, read from the command's own words (core/issuegate.helpers, by kit's one option reader): the program by its base name, the subcommand (group, then one of create), the options that name the label and the body file (each: its long and its short spelling), takes: the options of that command that take a word (a pattern over one option's name, as kit's shell table writes its rows), so a word an option takes is never read as an option or a subcommand, wherever the options stand; api: the same issue opened through `gh api`: the verb, the last part of the address (collection), the method option and the method that creates, the field options (raw: sent as written; typed: `@<file>` sends a file), the input option, the field names of the labels and the body, and its own takes.",
+  "sections": ["Summary", "Environment", "Steps to reproduce", "Expected", "Actual", "Control", "Evidence", "Links"],
+  "environment": [["Commit", "commit"], ["Branch", "branch"], ["App", "address"], ["Browser", "browser"], ["OS", "os"], ["User", "user"],
+    ["Test data", "data"]],
+  "needed": ["Commit", "Branch", "App", "Browser"],
+  "links": [["Spec", "spec"], ["Code", "code"], ["Decision", "decision"]],
+  "words": { "min": 120, "max": 300 },
+  "rootCause": ["root cause", "caused by", "the cause is", "the bug is in", "because the code"],
+  "label": "bug",
+  "skill": "decisionbook-issue",
+  "waiver": { "forms": ["I changed #{n}", "I edited #{n}", "I accept #{n} as it is", "#{n} ben değiştirdim"] },
+  "gh": { "program": "gh", "group": "issue", "create": ["create", "new"], "label": ["--label", "-l"], "bodyFile": ["--body-file", "-F"],
+    "takes": "^(?:-[abFlmpTtR]|--(?:assignee|body|body-file|label|milestone|project|recover|template|title|repo))$",
+    "api": { "verb": "api", "collection": "issues", "method": ["--method", "-X"], "creates": "POST", "raw": ["--raw-field", "-f"],
+      "typed": ["--field", "-F"], "input": ["--input"], "labels": ["labels", "labels[]"], "body": "body",
+      "takes": "^(?:-[XfFHqtp]|--(?:method|raw-field|field|input|header|jq|template|preview|hostname|cache))$" } }
+}

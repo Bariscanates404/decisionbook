@@ -3,9 +3,11 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. core/method's helper module, the pieces more than one of its judgements reads: a JSON object that is no list, a text of one line
-// within its bound, a family below the floor, the floor a raise must reach, a method's blocks, and THE one judgement of a block of named
-// fields (each field closed, its value one of its kind).
-const { text: { secrets } } = require('@atlasbound/kit');
+// within its bound, a family below the floor, the floor a raise must reach, a method's blocks, THE one judgement of a block of named
+// fields (each field closed, its value one of its kind), who picks a plan's method (its words, a path rule, its level: the ladder), and
+// a method with one model laid over its model fields.
+const { text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
+const { WORDS } = require('../contracts/codes.cjs');
 const METHOD = require('../contracts/method.json');
 const { method: BOUND } = require('../contracts/bounds.json');
 const { RUBRIC } = require('../contracts/rubric.cjs');
@@ -29,9 +31,11 @@ const raiseFloor = (row, level, rubric = RUBRIC.find((one) => one.id === row)) =
 const methodBlocks = (method) => Object.fromEntries(Object.entries(method).filter(([key]) => METHOD.blocks.includes(key)));
 const LISTS = { family: METHOD.families, effort: METHOD.efforts, step: Object.keys(METHOD.reviewSteps) };
 const SKILL = new RegExp(METHOD.skill, 'u');
+
 const KINDS = {
-  rounds: (place, value) => (Number.isInteger(value) && value >= 1 && value <= BOUND.rounds ? null
-    : notOneOf(place, value, Array.from({ length: BOUND.rounds }, (_, i) => String(i + 1)))),
+  // a whole number from 1 to its bound (bounds.json method rounds, runs), else refused with the list it takes
+  ...Object.fromEntries(['rounds', 'runs'].map((kind) => [kind, (place, value) => (Number.isInteger(value) && value >= 1 && value <= BOUND[kind]
+    ? null : notOneOf(place, value, Array.from({ length: BOUND[kind] }, (_, i) => String(i + 1))))])),
   scope: (place, value) => {
     const [word, list] = isMapLike(value) && Object.keys(value).length === 1 ? Object.entries(value)[0] : [];
     const listed = METHOD.scope.includes(word) && Array.isArray(list) && list.length > 0
@@ -61,13 +65,24 @@ function fieldsProblems(place, block, value) {
     .map(([key, one]) => fieldProblem(`${place}.${key}`, fields[key], one)).filter(Boolean)];
 }
 
+/** The method a level picks where no plan's own words or path rule do, in one order: the policy's `levels`, its `default`, the ladder
+ * (contracts/method `ladder`: a small fix picks none). -> [id | null, by: levels | default | ladder] */
+const levelPicked = ({ default: fallback, levels }, level) => [[levels?.[level], 'levels'], [fallback, 'default']].find(([one]) => one)
+  ?? [METHOD.ladder[level], 'ladder'];
 /** Who picks a plan's method, in one order: the person's own live decision keyed contracts/method `pick`, the first of the policy's
- * `paths` rules whose glob meets a planned path, the policy's `default`, the product's. -> { id, by, pick, rule } */
-function methodPicked({ default: fallback, paths = [] }, view) {
+ * `paths` rules whose glob meets a planned path, then what its level picks (levelPicked). -> { id, by, pick, rule } */
+function methodPicked(policy, view) {
   const pick = view.decisions.find((d) => d.key === METHOD.pick && isLive(d) && isTheirs(d));
-  const rule = paths.find((one) => anyOverlap([one.glob], scopeOf(view)));
-  const [id, by] = [[pick?.value, 'pick'], [rule?.method, 'path'], [fallback, 'default'], [METHOD.product, 'product']].find(([one]) => one);
+  const rule = (policy.paths ?? []).find((one) => anyOverlap([one.glob], scopeOf(view)));
+  const [id, by] = [[pick?.value, 'pick'], [rule?.method, 'path']].find(([one]) => one) ?? levelPicked(policy, view.level.level);
   return { id, by, pick, rule };
 }
 
-module.exports = { isMapLike, notOneOf, oneLine, rankOf, belowFloor, raiseFloor, methodBlocks, fieldsProblems, methodPicked };
+/** An id of an earlier version (contracts/method `gone`) is refused by name with the names that took its place, never mapped. */
+const goneProblem = (id) => (METHOD.gone.includes(id) ? ['method-renamed', filled(WORDS.methodGone, { id })] : null);
+/** `method` with the family `model` on every model field it holds: its plan, its build, each agent's review step. The build floor stays. */
+const withModel = (method, model) => ({ ...method, plan: { ...method.plan, model }, build: { ...method.build, model },
+  review: method.review.map((step) => (step.model === undefined ? step : { ...step, model })) });
+
+module.exports = { isMapLike, notOneOf, oneLine, rankOf, belowFloor, raiseFloor, methodBlocks, fieldsProblems, levelPicked, methodPicked,
+  withModel, goneProblem };

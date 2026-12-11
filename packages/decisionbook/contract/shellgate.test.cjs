@@ -250,7 +250,7 @@ test('[I-5] a cd chain is followed only while its folder is a path a disk opens;
 
 test('[I-26] Stop blocks once on a protected file this session changed with no plan covering it',
   async () => {
-  const io = protectedWorld({ changed: ['app/old.rb'], files: { 'app/x.rb': 'class X\n', 'app/old.rb': 'old\n' }, begun: null, method: 'economy' }); // its own start below
+  const io = protectedWorld({ changed: ['app/old.rb'], files: { 'app/x.rb': 'class X\n', 'app/old.rb': 'old\n' }, begun: null, method: 'standard' }); // its own start below
   assert.equal((await handlers.start(starting(), io)).code, 'start-kept');
   assert.deepEqual(shellRuling(await handlers.stop(stopping(), io)), ['allow', 'stop-clean'],
     'dirty when the session began, the same bytes now: not this session\'s');

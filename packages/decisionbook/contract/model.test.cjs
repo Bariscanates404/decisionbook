@@ -16,7 +16,7 @@ const assistantRow = (model, at, sidechain = false) => JSON.stringify({ type: 'a
   message: { model, content: [{ type: 'text', text: 'working' }], usage: { input_tokens: 10, output_tokens: 5 } } });
 // a world whose session s1 writes its transcript under the person's home, rows `lines`
 function onModel(lines) {
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: null });
+  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   io.env = { userHome: () => HOME };
   io.home.writeAtomic('.claude/projects/fake/s1.jsonl', `${lines.join('\n')}\n`);
   writeConfig(io, { protect: ['src/**'] });

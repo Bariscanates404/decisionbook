@@ -13,11 +13,11 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, ECONOMY, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
-// the close's own truth: every world here names economy, the method whose close asks no proof and no review (contract/proof, review)
-const econWorld = (over = {}) => anyWorld({ method: 'economy', ...over });
+const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
+// the close's own truth: every world here names standard for every level, the method whose close asks no proof and no review (contract/proof, review)
+const econWorld = (over = {}) => anyWorld({ method: 'standard', ...over });
 
-const closeReady = async (io, { rest: [id], ...flags }) => verbs.close(io, { rest: [id], ...flags }, io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ t: 'ready', head: planRecords(io, id)[0].head, scope: [], level: 'normal', ...ECONOMY, at: '2026-11-02T07:00:00.000Z' })}\n`)); // READY first: a draft closes nothing
+const closeReady = async (io, { rest: [id], ...flags }) => verbs.close(io, { rest: [id], ...flags }, io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ t: 'ready', head: planRecords(io, id)[0].head, scope: [], level: 'normal', ...BOUND, at: '2026-11-02T07:00:00.000Z' })}\n`)); // READY first: a draft closes nothing
 const timeless = (record) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'at')); // a record as written, less its time
 const gateSays = async (io, file) => {
   const said = await handlers.preEdit(editEvent(file), io);
@@ -66,7 +66,7 @@ test('[I-2] a plan one record short is not READY: the missing row is named and t
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['deny', 'plan-draft-here', id], `${miss.row}: the gate stays shut, naming this session's draft (the world's session began first)`);
     for (const record of miss.fix) await added(io, id, record);
     const fixed = await verbs.ready(io, { rest: [id] });
-    assert.deepEqual([fixed.out.ready, timeless(planRecords(io, id).at(-1))], [true, { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...ECONOMY, planModel: 'unread' }],
+    assert.deepEqual([fixed.out.ready, timeless(planRecords(io, id).at(-1))], [true, { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...BOUND, planModel: 'unread' }],
       `${miss.row}: closed, READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['allow', 'gate-in-scope', id], `${miss.row}: the gate opens for its plan`);
   }
@@ -82,7 +82,7 @@ test('[I-2] the light form: a plan without its task, one gap or one file\'s step
     let last = null;
     for (const record of records) last = await added(io, id, record);
     assert.deepEqual([last.out.state.ready, last.out.state.unmet], [true, []], `${what}: no row asks for it`);
-    assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...ECONOMY, planModel: 'unread' }, `${what}: READY on disk`);
+    assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'ready', head: 'h0', scope: PLANS, level: 'normal', ...BOUND, planModel: 'unread' }, `${what}: READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['allow', 'gate-in-scope', id], `${what}: the gate opens for its plan`);
   }
 });
@@ -272,7 +272,7 @@ function realRepo() {
   };
   git('init', '-q', '-b', 'main');
   nodeFs.mkdirSync(path.join(root, '.decisionbook'));
-  nodeFs.writeFileSync(path.join(root, '.decisionbook', 'config.json'), JSON.stringify({ method: { default: 'economy' } }));
+  nodeFs.writeFileSync(path.join(root, '.decisionbook', 'config.json'), JSON.stringify({ method: { default: 'standard' } }));
   nodeFs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '.decisionbook/config.json\n'); // the policy is no work of a plan
   return { root, git, commit, io: { ...econWorld(), fs: kit.io.createFs(root), root,
     git: kit.io.createGit({ proc: kit.io.proc, root, env: { PATH: process.env.PATH } }) } };
@@ -280,7 +280,7 @@ function realRepo() {
 /** A plan of `branch` made READY at `head`, planning `plan`, as its file holds it; written after the last commit, so no commit carries it. */
 function writePlan(root, { id, title, head, plan, day, branch = 'feat/export' }) {
   const rows = [{ schema: 'decisionbook-record/1', t: 'plan', id, title, branch, head }, { t: 'link', rel: 'plans', to: `file:${plan}`, why: 'code' },
-    { t: 'ready', head, scope: [plan], level: 'normal', ...ECONOMY }];
+    { t: 'ready', head, scope: [plan], level: 'normal', ...BOUND }];
   nodeFs.mkdirSync(path.join(root, '.decisionbook'), { recursive: true });
   nodeFs.writeFileSync(path.join(root, `.decisionbook/${id}.jsonl`), rows.map((r) => `${JSON.stringify({ ...r, at: onDay(day) })}\n`).join(''));
 }
@@ -457,7 +457,7 @@ test('the person\'s hand commit of work files only, then close: own names it; a 
 });
 
 test('a session is brought to close: its turn is held once per tree, each message is told the commit, the plan stays open', async () => {
-  const io = econWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'economy' });
+  const io = econWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   writeConfig(io, { protect: ['src/**'] });
   const { id } = await readyOne(io);
   io.session = 's1';
@@ -501,7 +501,7 @@ test('a session is brought to close: its turn is held once per tree, each messag
   io.state.changed = [];
   assert.deepEqual([ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), await told('thanks'), await stop()], [['deny', 'plan-none'], '', ['allow', 'stop-clean']]);
   // near miss: a session no person prompted since the plan began closes as the AI
-  const alone = econWorld({ commits: [{ sha: 'c1', subject: 'export', body: '', files: ['src/report/export.js'], after: 'h0' }], method: 'economy' });
+  const alone = econWorld({ commits: [{ sha: 'c1', subject: 'export', body: '', files: ['src/report/export.js'], after: 'h0' }], method: 'standard' });
   const lone = (await readyOne(alone)).id;
   alone.session = 's1';
   await verbs.close(alone, { rest: [lone] });
@@ -876,7 +876,7 @@ async function twoPlans(io, branch, [a, b], { extra = [], draft = false } = {}) 
 
 test('a READY plan another one superseded stays shut when its successor closes; a parked plan opens again',
   async () => {
-  const io = econWorld({ method: 'economy' });
+  const io = econWorld({ method: 'standard' });
   writeConfig(io, { protect: ['src/**'] });
   const [old, next] = await twoPlans(io, 'feat/export', ['report', 'filters'], { extra: ['supersedes'] });
   const committed = (id) => { io.state.commits = [{ after: io.state.head, sha: `c-${id}`, subject: 'work', body: `DecisionBook: ${id}`, files: [] }]; }; // a close needs its commit

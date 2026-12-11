@@ -6,7 +6,7 @@
 // sets for what it runs, by the rows of shell.json (a target it cannot tell is `unplaced`); `setBy` asks that reading about names.
 const { codeWrites } = require('./shell-code.cjs');
 const { patchNames } = require('./shell-patch.cjs');
-const { lineRecord, scriptRan, fedWrote, scriptsRewritten } = require('./shell-line.cjs');
+const { lineRecord, scriptRan, fedWrote, fedOf, scriptsRewritten } = require('./shell-line.cjs');
 const win = require('./shell-win.cjs');
 const { lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, readWords, readBy, word, spelled } = require('./shell-words.cjs');
 const TABLE = require('./shell.json');
@@ -47,6 +47,7 @@ function written(c, w, from, by = c.name) { // `by`: the redirection or the comm
 function mergeRead(c, sub) {
   for (const row of sub.writes) c.found.writes.push(row);
   c.found.sets.push(...sub.sets);
+  c.found.commands.push(...sub.commands);
   sub.why.forEach(({ code, word: cause }) => markUnplaced(c.found, code, cause));
   Object.assign(c.found, { unread: c.found.unread || sub.unread, unseen: c.found.unseen || sub.unseen });
 }
@@ -225,9 +226,6 @@ const readersOf = (c, head) => {
 };
 
 const isDup = (r) => r.op === '>&' && /^(?:\d+-?|-)$/.test(r.target.word); // 2>&1: a descriptor, not a file
-// what a command is fed, in order: a heredoc's body or a here-string's word ({ text }), a file ({ file }); a descriptor is no text
-const fedOf = (ins) => ins.map((r) => (r.op === '<<<' ? { text: r.target?.literal ? r.target.word : null }
-  : (r.op === '<' && r.target ? { file: r.target } : { text: r.op === '<&' ? null : r.body ?? '' })));
 
 // a command's reading state: its input redirections, what they feed it, and the text it reads on its input (the last, where it is one)
 function commandOf(redirs, at, found, runs) {
@@ -253,6 +251,7 @@ function readCommand({ words, redirs }, at, found, runs = 0) {
   if (head && !head.literal && at.lang === 'powershell') expression(c, words.map(spelled).join(' '));
   if (!head || !head.literal) return;
   Object.assign(c, { name: programNamed(head), args });
+  found.commands.push({ name: c.name, words: args }); // each command the line runs, behind any wrapper or command string: one reading
   setByName(c);
   readersOf(c, head).forEach((read) => read(c));
 }
@@ -265,7 +264,7 @@ function expression(c, text) {
 // A cd list is only replaced, never changed, so a write shares it and the work stays linear; once `past()`, the rest is unread. `line`:
 // what the whole line holds, shared by every text read inside it (text/shell-line).
 function commandWrites(command, { depth, past, cd, lost, lang, scripts, file, top, line }) {
-  const found = { writes: [], sets: [], unplaced: false, unread: false, unseen: false, why: [] };
+  const found = { writes: [], sets: [], unplaced: false, unread: false, unseen: false, why: [], commands: [] };
   if (depth > DEPTH) markUnplaced(found, 'shell-too-deep');
   const at = { cd, lost, scopes: [], depth, past, lang, scripts, file, top, line };
   for (const cmd of found.unplaced ? [] : commandsOf(lexIn(command, lang))) {
@@ -280,7 +279,8 @@ function commandWrites(command, { depth, past, cd, lost, lang, scripts, file, to
  * `scripts`) where the cds leave the command, null where none is known (a script run there is unplaced); `file(cd, word)`: the text of
  * the script or patch file a command runs or applies, null where none is read; `top`: the repository's top, where a patch's names are
  * judged (null: none is). Unplaced too: a script the line runs and writes; a line that sets a variable naming what a shell or git
- * runs (shell.json `sets.unplaced`). `unseen`: a patch git reads from its standard input, whose names no text of the line shows. */
+ * runs (shell.json `sets.unplaced`). `unseen`: a patch git reads from its standard input, whose names no text of the line shows.
+ * `commands`: every command the line runs, as read ({ name: its program's base name, words: its words after the name }). */
 function writtenBy(command, past = () => false, { lang = 'sh', scripts = () => null, file = () => null, top = null } = {}) {
   const line = lineRecord();
   const at = { depth: 0, past, cd: [], lost: false, lang, scripts, file, top, line };
@@ -297,4 +297,4 @@ function writtenBy(command, past = () => false, { lang = 'sh', scripts = () => n
 /** Of `names`, the variables a command read by `writtenBy` sets, exports, unsets or clears for what it runs; one it only reads is none. */
 const setBy = (read, names) => names.filter((name) => read.sets.includes(name) || read.sets.includes(EVERY));
 
-module.exports = { word, writtenBy, setBy, readWords, readBy };
+module.exports = { word, writtenBy, setBy, readWords, readBy, rowWordsOf };

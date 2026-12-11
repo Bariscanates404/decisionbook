@@ -12,7 +12,7 @@ const { isLive } = require('../contracts/line.cjs');
 const { mentions, asciiFolded } = require('../base/words.cjs');
 const { byTime } = require('../base/time.cjs');
 const { globCovers, keyMeets } = require('../base/glob.cjs');
-const { scopeOf } = require('./fold.cjs');
+const { scopeOf, seenView } = require('./fold.cjs');
 const { validity } = require('./validity.cjs');
 const { planLevel } = require('./level.cjs');
 const { levelAt, undecidedOf, changedOf } = require('./ready.cjs');
@@ -70,8 +70,11 @@ function webOf(views, { danger = [], risk = null, method = null } = {}, asked = 
   // the files a decision governs (its own, else its plan's) once its plan stands
   const holdsOn = (d) => (!built.has(d.plan) ? [] : (d.files.length ? d.files : scopeOf(views.find((v) => v.id === d.plan))));
   const levelOf = (v, judged = planLevel(v, danger, risk)) => ({ ...judged, level: levelAt(v, judged.level, danger, risk) });
-  // the method each open plan runs, picked over its decisions as the web reads them (core/method); a plan read alone runs none here
-  const runs = (v) => (v.receipts.methods ? methodOf(v.receipts.methods, method, { ...v, decisions: mine.get(v.id) }) : null);
+  // the method each open plan runs, picked over its decisions as the web reads them (core/method) at its level, a frozen plan's at the
+  // level its yes covers (a danger path that joined it since moves no method before their yes); a plan read alone runs none here
+  const pickedAt = (v) => (v.ready && v.confirm ? levelOf({ ...seenView(v), level: v.level.proposed }) : v.level);
+  const runs = (v) => (v.receipts.methods
+    ? methodOf(v.receipts.methods, method, { ...v, level: pickedAt(v), decisions: mine.get(v.id) }) : null);
   const marked = views.map((v) => ({ ...v, state: stateOf(v), level: levelOf(v), undecided: undecidedOf(asked[v.id], decisions),
     receipts: receipts[v.id] || v.receipts, changed: changedOf(v, decisions, holdsOn) })).map((v) => ({ ...v, method: runs(v) }))
     .map((v) => ({ ...v, unmet: unmet(v, v.level.level, danger), decisions: mine.get(v.id) }));

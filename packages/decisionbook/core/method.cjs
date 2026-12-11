@@ -5,18 +5,21 @@
 // PURE. A development method (decisionbook-method/1, contracts/method.json): ONE validator for every file, a built-in's as a
 // repository's; the catalog of the files read, each refused with its code and what it names, or resolved over the method it extends
 // (whole blocks, one level within a source; a built-in is taken resolved) with the digest of what it does (its blocks: a title or an id
-// is no change of method); the one order that picks a plan's method, and whether a READY plan's method moved since READY bound it.
+// is no change of method); the one order that picks a plan's method (its own words, a path rule, then its level: the ladder), the model
+// the policy lays over a built-in, and whether a READY plan's method moved since READY bound it.
 const { hash: { sha256 }, canonical: { canonical }, text: { secrets } } = require('@atlasbound/kit');
 const METHOD = require('../contracts/method.json');
 const { method: BOUND } = require('../contracts/bounds.json');
-const { LEVELS } = require('../contracts/rubric.cjs');
+const { LEVELS, E2E_ROWS } = require('../contracts/rubric.cjs');
 const { globCovers } = require('../base/glob.cjs');
+const { WORDS } = require('../contracts/codes.cjs');
 const { isMapLike, notOneOf, oneLine, rankOf, belowFloor, raiseFloor, methodBlocks, fieldsProblems,
-  methodPicked } = require('./method.helpers.cjs');
+  methodPicked, withModel, goneProblem } = require('./method.helpers.cjs');
 const { skipOf, stepsRun } = require('./review.helpers.cjs');
 
 const ID = new RegExp(METHOD.id, 'u');
 const BUILT_IN = 'built-in';
+const HUNT = METHOD.bugHunt.step;
 
 // one review step: an agent's names its model (sonnet or above), a person's names none of the agent's fields
 function reviewProblems(entry, i) {
@@ -27,7 +30,7 @@ function reviewProblems(entry, i) {
       .map((key) => ['method-value-unknown', `${place}.${key}: a person's review names no ${key}`]) : [])];
   }
   if (entry.model === undefined) return [['method-invalid', `${place} needs model`]];
-  if (entry.step === METHOD.bugHunt.step.step && entry.skill?.required === false) {
+  if (entry.step === HUNT && entry.skill?.required === false) {
     return [['method-value-unknown', `${place}.skill.required is false: a bug-hunt step's skill is always required`]];
   }
   return belowFloor(entry.model) ? [['method-floor-low', `${place}.model is ${entry.model}`]] : [];
@@ -67,7 +70,7 @@ function buildProblems({ build }) {
 
 function headProblems(value) {
   const schema = value.schema === METHOD.schema ? [] : [['method-invalid', typeof value.schema === 'string'
-    ? `schema ${JSON.stringify(value.schema).slice(0, 80)}: a version this one cannot read` : 'no "schema": "decisionbook-method/1"']];
+    ? `schema ${JSON.stringify(value.schema).slice(0, 80)}: a version this one cannot read` : `no schema line: the file must hold "schema": "${METHOD.schema}"`]];
   // a text of the head: refused as a secret by its field, else as no line within its bound
   const texts = [['title', BOUND.title], ['about', BOUND.about]].filter(([field]) => field === 'title' || value[field] !== undefined)
     .filter(([field, max]) => !oneLine(value[field], max)).map(([field, max]) => (secrets.find(String(value[field])).length
@@ -85,13 +88,25 @@ function methodProblems(value) {
   return [...headProblems(value), ...stray, ...blocks, ...buildProblems(value)];
 }
 
-// why `file` extends nothing it may: an id no method of its source or a built-in holds, or one of its source that extends another of it
+// why `file` extends nothing it may: an id of an earlier version, an id no method of its source or a built-in holds, or one of its source
+// that extends another of it
 function extendsProblem(file, byId) {
   const base = byId.get(file.value.extends);
+  if (goneProblem(file.value.extends)) return goneProblem(file.value.extends);
   if (!base || (base.source !== file.source && base.source !== BUILT_IN)) return ['method-extends-unknown', file.value.extends];
   const chained = base.source === file.source && byId.get(base.value.extends)?.source === file.source;
   return chained ? ['method-extends-chain', `${file.value.extends} extends ${base.value.extends}`] : null;
 }
+
+// a method as it resolved holds every block a method needs, and a bug-hunt step only where it writes end-to-end tests; else [code, what]
+function wholeProblem(method) {
+  const missing = METHOD.needs.find((name) => method[name] === undefined);
+  if (missing) return ['method-invalid', `holds no ${missing} block and extends no method that does`];
+  return method.tests.mode !== 'e2e' && method.review.some((one) => one.step === HUNT) ? ['method-invalid', WORDS.methodHuntE2eOnly] : null;
+}
+// a bug-hunt step's skill is the team's own it names, else the product's, and always required
+const hunted = (step) => (step.step !== HUNT ? step
+  : { ...step, skill: { name: step.skill?.name ?? METHOD.bugHunt.skill, required: true } });
 
 /** The methods of the files read (`files`: [{ file, source: built-in | repository, value }]; a file that did not read as JSON has no
  * value): each refused with its code and what it names, or resolved over the method it extends with the digest of what it does.
@@ -117,8 +132,7 @@ function methodCatalog(files) {
     if (problem || Array.isArray(base)) return problem ?? ['method-extends-unknown', `${file.value.extends}: ${base[1]}`];
     const method = { ...methodBlocks(base), ...file.value };
     delete method.extends;
-    const missing = METHOD.needs.find((name) => method[name] === undefined);
-    return missing ? ['method-invalid', `holds no ${missing} block and extends no method that does`] : method;
+    return wholeProblem(method) ?? { ...method, review: method.review.map(hunted) };
   };
   const methods = {};
   byId.forEach((file, id) => {
@@ -133,60 +147,51 @@ function methodCatalog(files) {
 const skillMissing = (skills) => skills.filter((one) => one.required && one.found === 'missing').map((one) => `${one.phase}: ${one.name}`)
   .join(', ');
 
-const HUNT = METHOD.bugHunt.step.step;
-/** `method` as the repository's bug-hunt switch lays it over (contracts/method bugHunt; `word`: the policy's method.bugHunt): off takes
- * every bug-hunt step away; a word gives the method's own bug-hunt step that `when`, or adds the product's step with it; none set keeps
- * the method's own step as written, else adds the product's with the default. A bug-hunt step's skill is the team's own it names, else
- * the product's, and always required. -> { method, hunt: { word, from: policy | method | default } } */
-function withBugHunt(method, word) {
-  const { words, default: fallback, skill, step: product } = METHOD.bugHunt;
-  const set = words.includes(word) ? word : null;
-  const own = method.review.find((one) => one.step === HUNT);
-  const from = (set && 'policy') || (own && 'method') || 'default';
-  if (set === 'off') return { method: { ...method, review: method.review.filter((one) => one.step !== HUNT) }, hunt: { word: set, from } };
-  const hunted = (one) => ({ ...one, when: set ?? one.when ?? 'always', skill: { name: one.skill?.name ?? skill, required: true } });
-  const review = own ? method.review.map((one) => (one.step === HUNT ? hunted(one) : one))
-    : [...method.review, hunted({ ...product, when: fallback })];
-  return { method: { ...method, review }, hunt: { word: review.find((one) => one.step === HUNT).when, from } };
-}
-
 // the skills of a method a plan runs that its phases need: plan, build, and each review step the plan runs (core/review.helpers skipOf),
 // each where the reader found it
 const neededSkills = (method, view, found = {}) => methodSkills(method)
   .filter((one) => !one.phase.startsWith('review ') || !skipOf(view, method.review[Number(one.phase.split(' ')[1]) - 1]))
   .map((one) => ({ ...one, found: found[one.name] ?? 'missing' }));
 
-/** The method a plan runs, in one order code decides (the AI proposes nothing that counts): the person's own pick (their live decision
- * keyed contracts/method `pick`) unless the policy locks the choice, else the first `paths` rule whose glob meets a planned path, else
- * the policy's `default`, else the product's; it must be a method here, and one the policy's `allow` names where it names any. The
- * repository's bug-hunt switch is laid over it (withBugHunt), and READY binds the digest of what it then does.
- * -> { id, by: pick | path | default | product, glob?, digest, method, written, skills, hunt } | { id, by, refusal: [code, what] } */
-// why the method `id` picked cannot run: locked, not here, not allowed, or a skill it needs found nowhere; else undefined
+// why the method `id` picked cannot run: an id of an earlier version, locked, not here, not allowed, or a skill it needs found nowhere
 function refusalOfMethod({ id, pick, entry, skills }, { allow = null, lock = false }, catalog) {
   const missing = skillMissing(skills);
-  return [[pick && lock, 'method-locked', id], [!entry, 'method-unknown', `${id}: ${Object.keys(catalog.methods).join(', ')}`],
+  return goneProblem(id) ?? [[pick && lock, 'method-locked', id], [!entry, 'method-unknown', `${id}: ${Object.keys(catalog.methods).join(', ')}`],
     [allow && !allow.includes(id), 'method-not-allowed', `${id}: ${(allow ?? []).join(', ')}`],
-    [missing, 'method-skill-missing', missing]].find(([holds]) => holds);
+    [missing, 'method-skill-missing', missing]].find(([holds]) => holds)?.slice(1);
 }
 
+/** A method of the catalog as it runs here, and where its models come from: a built-in on the family the policy's method.model names
+ * (policy), else as it ships (default); a repository's own keeps the fields it writes (file). -> the entry, its method so, and models */
+const methodModelled = (entry, model) => (entry.source !== BUILT_IN ? { ...entry, models: 'file' }
+  : { ...entry, method: model ? withModel(entry.method, model) : entry.method, models: model ? 'policy' : 'default' });
+
+/** The method a plan runs, in one order code decides (the AI proposes nothing that counts): the person's own pick (their live decision
+ * keyed contracts/method `pick`) unless the policy locks the choice, else the first `paths` rule whose glob meets a planned path, else
+ * what its level picks: the policy's `levels`, its `default`, the ladder (a small fix: none, it binds no method). It must be a method
+ * here, and one the policy's `allow` names where it names any; a built-in runs on the model the policy names. READY binds the digest of
+ * what it then does. -> { id, by: pick | path | levels | default | ladder, glob?, digest, method, models, skills }
+ * | { id: null, by, digest: null } (it runs none) | { id, by, refusal: [code, what] } */
 function methodOf(catalog, policy, view) {
   const { id, by, pick, rule } = methodPicked(policy ?? {}, view);
+  if (id === null) return { id, by, digest: null };
   const entry = catalog.methods[id];
-  const { method, hunt } = entry ? withBugHunt(entry.method, policy?.bugHunt) : {};
+  const { method, models } = entry ? methodModelled(entry, policy?.model) : {};
   const skills = entry ? neededSkills(method, view, catalog.skillsFound) : [];
   const refusal = refusalOfMethod({ id, pick, entry, skills }, policy ?? {}, catalog);
-  if (refusal) return { id, by, refusal: refusal.slice(1) };
-  return { id, by, ...(by === 'path' && { glob: rule.glob }), digest: sha256(canonical(methodBlocks(method))), method,
-    written: entry.method, skills, hunt };
+  if (refusal) return { id, by, refusal };
+  return { id, by, ...(by === 'path' && { glob: rule.glob }), digest: sha256(canonical(methodBlocks(method))), method, models, skills };
 }
 
-/** A READY plan whose method moved since READY bound it: it resolves now to another method, to what its method no longer does, or to
- * none (a READY record of no method included). A plan read alone (no method resolved for it) moved nothing. */
+/** A READY plan whose method moved since READY bound it: it resolves now to another method, to what its method no longer does, to none
+ * where READY bound one (or one where it bound none), or to none that resolves. A plan read alone (no method resolved) moved nothing. */
 const methodMoved = (v) => Boolean(v.method && v.ready)
-  && (Boolean(v.method.refusal) || v.ready.method !== v.method.id || v.ready.methodDigest !== v.method.digest);
+  && (Boolean(v.method.refusal) || (v.ready.method ?? null) !== v.method.id || (v.ready.methodDigest ?? null) !== v.method.digest);
 
-/** The READY rows a plan's method raises ({ <row>: { <level>: n } }); none where it runs no method here. */
-const raiseOf = (v) => v.method?.method?.ready?.raise ?? {};
+const E2E_RAISE = Object.fromEntries(E2E_ROWS.map((row) => [row, Object.fromEntries(LEVELS.map((level) => [level, 1]))]));
+/** The READY rows a plan's method raises ({ <row>: { <level>: n } }); none where it runs no method here. A method that writes end-to-end
+ * tests (tests.mode e2e) adds the e2e rows at every level, a small fix too. */
+const raiseOf = (v) => ({ ...(v.method?.method?.tests?.mode === 'e2e' && E2E_RAISE), ...v.method?.method?.ready?.raise });
 /** What a plan's method carries across /clear (contracts/method `carry`); none where it runs no method here. */
 const carryOf = (v) => v.method?.method?.carry ?? [];
 
@@ -203,7 +208,7 @@ const methodSkills = (method) => [['plan', method.plan], ['build', method.build]
 
 /** Whether a plan's method builds with a required skill this session has not loaded (`loaded`: its names). */
 const skillUnloaded = (v, loaded) => Boolean(v.method?.method?.build.skill?.required) && !loaded.includes(v.method.method.build.skill.name);
-/** The skill of the bug-hunt step plan `v` runs (the team's own, else the product's), where its hunt runs; else null. */
+/** The skill of the bug-hunt step plan `v` runs (the team's own, else the product's), where its method holds one; else null. */
 const huntSkillOf = (v) => (v.method?.method ? stepsRun(v).find(([step]) => step.step === HUNT)?.[0].skill.name ?? null : null);
 /** Whether the bug hunt runs on plan `v` and this session has not loaded its skill (`loaded`: the names the host showed loaded: a
  * Skill tool call, or the person's own /<name>; a text that names it loads nothing). */
@@ -224,6 +229,7 @@ function testsFirstFor(v, file) {
 const BLOCK_WORDS = {
   'block-carry-task': (m) => m.carry.includes('task'), 'block-carry-shapes': (m) => m.carry.includes('shapes'),
   'block-ready-raise': (m) => Boolean(m.ready), 'block-tests-written': (m) => m.tests.mode === 'written',
+  'block-tests-e2e': (m) => m.tests.mode === 'e2e', 'block-done-runs': (m) => (m.done.runs ?? 1) > 1,
   'block-done-checks': (m) => m.done.proof === 'checks', 'block-done-also': (m) => Boolean(m.done.also?.length),
   'block-review-agent': (m) => m.review.some((one) => one.by === 'agent'), 'block-review-person': (m) => m.review.some((one) => one.by === 'person'),
   'block-review-two': (m) => m.review.length > 1, 'block-floor-opus': (m) => rankOf(m.build.floor) >= rankOf('opus'),
@@ -236,12 +242,10 @@ const BLOCK_WORDS = {
  * never its id, title or about (a name can say who the company is). None where it runs none here. */
 function methodCodes(v) {
   if (!v.method?.method) return {};
-  const hunt = v.method.hunt ? { [`bughunt-${v.method.hunt.word}`]: 1, [`bughunt-by-${v.method.hunt.from}`]: 1 } : {};
-  if (METHOD.builtIns.includes(v.method.id)) return { [`method-${v.method.id}`]: 1, ...hunt };
-  const written = v.method.written ?? v.method.method; // the blocks of the file the team wrote, never what the switch laid over it
-  return { 'method-custom': 1, ...hunt, ...Object.fromEntries(Object.keys(BLOCK_WORDS).filter((word) => BLOCK_WORDS[word](written))
+  if (METHOD.builtIns.includes(v.method.id)) return { [`method-${v.method.id}`]: 1 };
+  return { 'method-custom': 1, ...Object.fromEntries(Object.keys(BLOCK_WORDS).filter((word) => BLOCK_WORDS[word](v.method.method))
     .map((word) => [word, 1])) };
 }
 
 module.exports = { methodCodes, testsFirstFor, skillUnloaded, huntSkillOf, huntSkillUnloaded, methodSkills, methodCatalog, methodOf,
-  withBugHunt, methodMoved, raiseOf, carryOf, familyOf, modelBelow, BUILT_IN };
+  methodModelled, methodMoved, raiseOf, carryOf, familyOf, modelBelow, BUILT_IN };

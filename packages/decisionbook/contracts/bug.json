@@ -1,0 +1,39 @@
+{
+  "$comment": "The finding records of decisionbook-record/1, the two kinds a plan's own file holds beside its other records (contracts/shapes.cjs adds them to record.json's kinds, enums and shapes; only their verbs write them, never `add`). bug: one finding of the plan's work, written again whole on each change of state, the latest line of an id wins: open, then reproduced (still open, for its issue), dropped (not reproduced), blocked (not run, with why), a duplicate, or issued. class and found_by are set by the step that writes it. surface: screen (a person sees the bug) or none (no user-visible effect, said in `unseen`). steps[].evidence: the evidence files that show that step. evidence: one file the bug's proof rests on, kept beside the plan in .decisionbook/evidence/<plan id>/<bug id>/<file> with its sha256, kind and the step it proves; the latest line of a file wins, and every reader judges the bytes on disk against it. rule: what a reproduced finding must hold, by its surface: each group met by at least one sound file of a kind in it (a screen bug: a screenshot and an item from inside the app; a bug with no screen: a log, trace, REPL transcript or response, plus the unseen line). bounds: an image holds one of the image heads and from minImageBytes to imageBytes (capture at 1x scale, the visible viewport or a clip of the marks, JPEG or WebP at about 70: about 100 to 150 KB), a text at least minTextChars characters that are not blank, no placeholder, at most textBytes; reason: the least characters of a blocked finding's why and of the unseen line. hud: the policy's switch of the marks drawn on a page before a screenshot, on unless the person turned it off.",
+  "types": ["bug", "evidence"],
+  "enums": {
+    "BugClass": ["product-bug", "product-question", "test-note", "infra", "code-hygiene", "retraction"],
+    "BugFoundBy": ["research", "code-reading", "live-run", "mutant", "lens", "refuter", "final-pass", "control-run"],
+    "BugSurface": ["screen", "none"],
+    "BugHow": ["browser", "app", "request", "repl", "trace"],
+    "BugResult": ["reproduced", "not-reproduced", "not-run"],
+    "BugState": ["open", "dropped", "blocked", "duplicate", "issued"],
+    "BugSeverity": ["critical", "major", "minor"],
+    "EvidenceKind": ["screen", "in-app", "log", "trace", "repl", "response"]
+  },
+  "shapes": {
+    "bug": { "t": "t", "id": "id", "title": "str", "class": "BugClass", "found_by": "BugFoundBy", "surface": "BugSurface", "unseen": "str?",
+      "summary": "str?", "severity": "BugSeverity?", "where": "BugWhere?", "env": "BugEnv?", "steps": "BugStep[]", "expected": "str",
+      "actual": "str", "control": "str?", "links": "BugLinks?", "verified": "BugVerified?", "outcome": "BugOutcome", "at": "str?" },
+    "evidence": { "t": "t", "bug": "id", "file": "str", "sha256": "digest", "kind": "EvidenceKind", "step": "int?", "by": "str?",
+      "bytes": "int", "runner": "bool?", "at": "str?" },
+    "BugWhere": { "files": "str[]?", "seam": "str?" },
+    "BugEnv": { "commit": "str?", "branch": "str?", "address": "str?", "browser": "str?", "os": "str?", "user": "str?", "data": "str?" },
+    "BugStep": { "text": "str", "evidence": "str[]?" },
+    "BugLinks": { "spec": "ref?", "code": "ref?", "decision": "str?" },
+    "BugVerified": { "how": "BugHow", "result": "BugResult", "at": "str", "reason": "str?" },
+    "BugOutcome": { "state": "BugState", "blocked_on": "str?", "issue": "str?", "duplicate_of": "str?", "waived": "str?" }
+  },
+  "given": ["title", "class", "found_by", "surface", "unseen", "summary", "severity", "where", "env", "steps", "expected", "actual",
+    "control", "links"],
+  "issued": ["product-bug", "product-question"],
+  "rule": {
+    "screen": [["screen"], ["in-app", "log", "trace", "repl", "response"]],
+    "none": [["log", "trace", "repl", "response"]]
+  },
+  "images": { "png": "89504e470d0a1a0a", "jpeg": "ffd8ff", "webp": "52494646" },
+  "placeholders": ["todo", "tbd", "n/a", "none", "no screenshot", "no-screenshot", "see screenshot", "placeholder", "lorem ipsum", "stub"],
+  "bounds": { "title": 140, "steps": 20, "reason": 20, "minImageBytes": 1024, "imageBytes": 409600, "minTextChars": 24,
+    "textBytes": 409600, "name": 120 },
+  "hud": ["on", "off"]
+}

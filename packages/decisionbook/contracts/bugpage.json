@@ -1,0 +1,20 @@
+{
+  "$comment": "The words of the bug report page (core/bugpage), written again from the records each time. say: the words a person says in the chat to have the issue of a reproduced product finding opened. {slots} are filled with the page's own numbers and the records' own fields, each escaped.",
+  "title": "Bugs found here",
+  "made": "Made {now} from {count} records of this repository.",
+  "empty": "No bug is recorded here yet.",
+  "precision": "Precision: {reproduced} of {judged} product findings tried live were reproduced ({percent}%); {blocked} blocked.",
+  "precisionNone": "Precision: no product finding has been tried live yet; {blocked} blocked.",
+  "size": "Evidence: {size} in {files} files.",
+  "pace": "At this pace, about {size} a year.",
+  "unverified": "not tried",
+  "sayHead": "To open its issue, say",
+  "say": "open the issue of {id}",
+  "issued": "Issue: {issue}",
+  "inert": "{file}: not shown, it does not count: no screen runner's run took it.",
+  "inertUnread": "{file}: not shown, it does not count: this machine cannot read the screen runner's run that took it.",
+  "dash": "-",
+  "noRows": "None.",
+  "blocked": { "title": "Blocked", "columns": ["Bug", "What", "Blocked on"] },
+  "dropped": { "title": "Dropped", "columns": ["Bug", "What", "Why it was dropped"] }
+}

@@ -334,9 +334,18 @@ for the other two. A session's start and the plan pack say one line for each pin
 
 ## Development methods
 
-A plan runs one development method: which model plans and which builds, what crosses `/clear`, how done is proven and which review
-steps run. `atlasbound decisionbook method` lists the methods here, `method show <id>` gives one whole, and `method check <file>` checks
-a file before you add it (each refusal with its code; it writes nothing). The rules:
+A development method says how a plan is built: which model plans and which builds, what crosses `/clear`, how done is proven and which
+review steps run. A plan's level picks its method:
+
+| The plan is | It runs | Its close waits for |
+|---|---|---|
+| a small fix | no method | no checks, no review, no browser proof |
+| normal work | `standard` | a browser proof where the work touches a file a person sees |
+| critical work | `critical` | the plan's checks green on the work it ships, a review of the diff against your decisions, the browser proof |
+
+`atlasbound decisionbook method` says what each level runs in this repository and lists the methods, `method show <id>` gives one whole
+with the model of each phase, and `method check <file>` checks a file before you add it (each refusal with its code; it writes nothing).
+READY says which method the plan runs and why: its level, the policy, or your own words. The rules:
 
 1. **One format.** Every method is one JSON file of `decisionbook-method/1`. The built-ins use it too: one reader, one validator.
 2. **A closed list.** A method holds only its blocks (plan, build, session, carry, ready, tests, done, review), each field one of its
@@ -346,11 +355,13 @@ a file before you add it (each refusal with its code; it writes nothing). The ru
    terminal (`atlasbound decisionbook method add --file <path>`) or in a commit. An AI session's write there is refused.
 4. **One level of `extends`.** A method extends a built-in or one method of the same folder; each block it names replaces that block
    whole. No method builds or reviews below Sonnet: yours may raise the floor (`build.floor`), never lower it.
-5. **Who picks.** The person's own words for this plan (their decision of key `plan.method`), else the first `paths` rule of the policy
-   that meets a planned path, else the policy's `default`, else standard. `lock: true` turns the person's pick off; `allow` names the
-   methods a plan may run.
-6. **Bound at READY.** READY records the method with the fingerprint of what it does. A changed file, default or lock holds the plan
-   until `atlasbound decisionbook ready <id>` binds it again.
+5. **Who picks, in this order.** Your own words for this plan (your decision of key `plan.method`); else the first `paths` rule of the
+   policy that meets a planned path; else the policy's `levels` (a method per level); else the policy's `default` (one method for every
+   plan no rule or level names); else the plan's level, as in the table. `lock: true` turns your pick off; `allow` names the methods a
+   plan may run.
+6. **Bound at READY.** READY records the method with the fingerprint of what it does. A changed file, policy or model holds the plan
+   until `atlasbound decisionbook ready <id>` binds it again. So does a level that rises after READY (a risk area added to the policy,
+   a file your yes added that makes the work critical): the plan then runs another method.
 7. **Gate or text.** Code holds, every time: an edit inside a READY plan on a model below the floor (Haiku) is refused; a required
    build skill holds the first edit until the session loaded it, and a required skill found nowhere holds READY; close waits until the
    checks ran green on the work it ships and each review step it runs passed there, on the model and effort its step names, with the
@@ -359,13 +370,30 @@ a file before you add it (each refusal with its code; it writes nothing). The ru
 8. **Measured per method.** Only after your yes to telemetry, and as numbers: a built-in by its id, your own as `custom` with the words
    of its blocks, never its name or any text; per method each run's minutes, tokens, a cost estimate at list price, lines changed,
    whether it was done, its review runs and findings; per review step each run's result, findings, round, minutes, tokens and cost.
+   `done.runs` (1 to 3) asks each check command green that many times in a row on the work it ships; a red and a green on the same work
+   is a flake, never a pass.
 
-The built-ins, as the files the package ships. **economy**:
+### Models
+
+Every built-in plans, builds and reviews on `sonnet`. A method names a model family (`sonnet`, `opus`), never a version, so each
+session runs the newest model of that family your host offers. To run the built-ins on Opus, one line of the policy:
 
 ```json
-{"schema":"decisionbook-method/1","id":"economy","title":"Economy",
- "about":"Opus plans to READY; /clear; Sonnet builds from the plan, the task text and the shapes it names.",
- "plan":{"model":"opus","effort":"high"},
+{ "method": { "model": "opus" } }
+```
+
+It lays over every model field of the built-in methods (the plan, the build, each review step; the build floor stays Sonnet). Your
+team's own method file keeps the fields it writes. Only a person changes the policy; anything but `sonnet` or `opus` is refused.
+`method show`, `method check` and READY say the model each phase runs on and where it comes from.
+
+### The built-ins
+
+As the files the package ships. **standard**, what normal work runs:
+
+```json
+{"schema":"decisionbook-method/1","id":"standard","title":"Standard",
+ "about":"Plan to READY; /clear; build from the plan, the task text and the shapes it names. Close waits for no checks and no review.",
+ "plan":{"model":"sonnet","effort":"high"},
  "build":{"model":"sonnet","effort":"high","floor":"sonnet"},
  "session":{"clear":"after-ready"},
  "carry":["task","shapes"],
@@ -374,82 +402,182 @@ The built-ins, as the files the package ships. **economy**:
  "review":[]}
 ```
 
-**standard**, the method a plan runs where the policy names none:
+**critical**, what critical work runs:
 
 ```json
-{"schema":"decisionbook-method/1","id":"standard","title":"Standard","extends":"economy",
- "about":"Economy, and done only when the plan's checks ran green on this tree, then the diff is reviewed against the decisions.",
+{"schema":"decisionbook-method/1","id":"critical","title":"Critical","extends":"standard",
+ "about":"Standard, and done only when the plan's checks ran green on this tree, then the diff is reviewed against the decisions.",
  "done":{"proof":"checks","browser":"when-ui"},
- "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2}]}
+ "review":[{"step":"decisions-diff","by":"agent","model":"sonnet","effort":"high","rounds":2}]}
+```
+
+**e2e**, for writing the end-to-end tests of a feature that already exists (see below):
+
+```json
+{"schema":"decisionbook-method/1","id":"e2e","title":"End-to-end tests","extends":"standard",
+ "about":"Tests a feature that exists: its intake, the house rules and the oracles to READY; bugs hunted while writing; green 3 times; one final hunt.",
+ "plan":{"model":"sonnet","effort":"high","skill":{"name":"decisionbook-e2e","required":true}},
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet","skill":{"name":"decisionbook-e2e","required":true}},
+ "tests":{"mode":"e2e"},
+ "done":{"proof":"checks","runs":3,"browser":"when-ui"},
+ "review":[{"step":"bug-hunt","by":"agent","when":"always","model":"sonnet","effort":"high","rounds":2}]}
 ```
 
 The review steps a method may name, each run by an agent setup places: `decisions-diff` (`decisionbook-review`: the work held against
-the person's decisions) and `bug-hunt` (`decisionbook-bug-hunt`: bugs hunted in the changed code by running it and by arguing what
-breaks it, each finding an input and the wrong output or crash it gives, with the command that showed it; it writes nothing in the
-repository). A step's `when`: `always` (the default), `critical` (only on a critical plan), or `asked` (only where the person's own words
-ask for the step by its id, kept as their decision of key `review.ask`). A step that does not run is said at READY and by
-`atlasbound decisionbook review <id>`, and counted with why. A review that asks for a fix is said once at the turn's end; after the rounds its step
-allows, the person decides it in their own words. No method caps what a plan or a review step spends.
+the person's decisions) and `bug-hunt` (`decisionbook-bug-hunt`: bugs hunted by running the code, see below). A step's `when`: `always`
+(the default), `critical` (only on a critical plan), or `asked` (only where the person's own words ask for the step by its id, kept as
+their decision of key `review.ask`). A step that does not run is said at READY and by `atlasbound decisionbook review <id>`, and
+counted with why. A review that asks for a fix is said once at the turn's end; after the rounds its step allows, the person decides it
+in their own words. No method caps what a plan or a review step spends.
 
-### The bug hunt, and the switch that turns it on
-
-A bug hunt is a review step that looks for bugs in the work by running it. It costs more than a review: it runs a model, and with its
-lenses several. Turn it on where it pays. One setting in `.decisionbook/config.json` decides it for every plan, whatever method the plan
-runs, without editing a method file:
+To make every plan wait for its checks and a review, whatever its level, name `critical` as the policy's default:
 
 ```json
-{ "method": { "bugHunt": "critical" } }
+{ "method": { "default": "critical" } }
 ```
 
-`off` (no plan runs one), `asked` (a plan runs it only where you ask for it by its id: your decision of key `review.ask` naming
-`bug-hunt`), `critical` (a critical plan runs it), `always` (every plan above a small fix). Not set: a method that names its own `bug-hunt`
-step keeps it as written; any other plan has one that runs where you ask, so it costs nothing until you do. `atlasbound decisionbook
-bug-hunt` shows the setting and, in your own terminal, `atlasbound decisionbook bug-hunt <off|asked|critical|always>` sets it (an AI
-session's change of the policy is refused, as for the rest of it). Like a changed default, a changed setting holds a READY plan until
-`atlasbound decisionbook ready <id>` binds it again. `method check` says what the setting makes of a method.
+A small fix then runs `critical` too: its checks are waited for, and a small fix runs no review step.
 
-Where the hunt runs on a plan, it is used, not only named:
+### The bug hunt, part of the `e2e` method
 
-- **Before the first edit** the session loads the skill `decisionbook-hunt` (setup places it): its first part maps the seams the planned
-  change touches and holds the plan against them before any code is written. The first edit inside the plan is refused until the session
-  loaded it, through the Skill tool or your `/decisionbook-hunt`; naming it in a text loads nothing.
+A bug hunt looks for bugs by running the code. It belongs to end-to-end test writing: the `e2e` method runs it, on by default, and no
+development method does. A method file that names a `bug-hunt` step without `tests.mode` `e2e` is refused, with that reason. On a plan
+that runs it, the hunt is used, not only named:
+
+- **Before the first edit** the session loads the skill `decisionbook-hunt` (setup places it). The first edit inside the plan is refused
+  until the session loaded it, through the Skill tool or your `/decisionbook-hunt`; naming it in a text loads nothing.
 - **A seam** is where the work meets what it does not own: a contract term the plan rests on, a module's exports, a value stored or
   serialised and read back, work handed to a queue, a worker or a later time, a dispatch key, stored data evaluated later.
   `atlasbound decisionbook seams <id>` computes them from the work's changed lines (before any work, from the planned files), each with
   the lenses it makes mandatory in the hunt.
-- **After the build** the agent `decisionbook-bug-hunt` runs the hunt. It reads the plan's decisions and the changed code, runs the plan's
-  checks, and starts independent lenses at once (a read-only `decisionbook-bug-hunt-lens` each): five on every hunt (what the code really
-  does, inputs at the edges, every check from both sides, the code around the change, small mutations of the changed lines the tests should
-  notice) and one for each seam that fired. A refuter then tries to disprove every candidate with a command; a final pass reads the work
-  again knowing nothing of the others, and re-tests every reason a candidate was dropped for. A finding counts only with a run that shows
-  it (the command and what it printed, checked against a run with a valid input) or, where something is missing, as blocked with what is
-  missing; one a person would see is reproduced in a real browser with a screenshot where the session has a browser tool. The agent changes
-  nothing in the repository.
+- **Once the work is written** the agent `decisionbook-bug-hunt` runs the hunt. It reads the plan's decisions and the changed code, runs
+  the plan's checks, and starts independent lenses at once (a read-only `decisionbook-bug-hunt-lens` each): five on every hunt (what the
+  code really does, inputs at the edges, every check from both sides, the code around the change, small mutations of the changed lines
+  the tests should notice) and one for each seam that fired. A refuter then tries to disprove every candidate with a command; a final
+  pass reads the work again knowing nothing of the others, and re-tests every reason a candidate was dropped for. A finding counts only
+  with a run that shows it (the command and what it printed, checked against a run with a valid input) or, where something is missing,
+  as blocked with what is missing. The agent changes nothing in the repository.
 - **Its answer is checked before it may stop**: every finding verified, a lens line for every mandatory lens, every candidate ended as a
   finding or a dropped row with its reason, the verdict matching the findings, the work tree untouched. Each finding is of one class:
   `product-bug`, `product-question`, `test-note`, `infra`, `code-hygiene` or `retraction`. A product finding names where its input comes
   from: the code that passes such a value (`from:<file:line>`) or the entry that takes it (`cli:<command>`, `http:<method> <path>`); a
-  claim on data the code never writes is a test note or code hygiene, never a product bug. A product finding at a file a person sees names
-  its browser screenshot, or `browser-none` where the session has no browser tool. A first answer that does not hold is sent back with
-  what to fix; the next one is kept as it reads (a product finding with no reachable input is then kept as a minor test note), and an
-  answer that says FIX is never kept as a pass. Close
-  waits until the hunt passed on the work it ships, run on the step's model and effort, with the skill loaded in the agent's own
-  transcript.
+  claim on data the code never writes is a test note or code hygiene, never a product bug. A product finding names its browser
+  screenshot, or `browser-none` where the session has no browser tool. A first answer that does not hold is sent back with what to fix;
+  the next one is kept as it reads (a product finding with no reachable input is then kept as a minor test note), and an answer that
+  says FIX is never kept as a pass. Close waits until the hunt passed on the work it ships, run on the step's model and effort, with
+  the skill loaded in the agent's own transcript.
 - **You decide each finding.** The session shows you each one with its proof; you choose what is fixed and the hunt runs again, or your
   own words settle the step.
 
-A method may name its team's own skill on a `bug-hunt` step: it replaces the product's skill there, and it is always required.
+Your team's own method that writes end-to-end tests (`tests.mode` `e2e`, or one that extends `e2e`) may name its own skill on its
+`bug-hunt` step: it replaces the product's skill there, and it is always required. Its `review` block without a `bug-hunt` step runs
+none.
 
 ### A browser proof before close
 
 `done.browser` in a method: `off` (the default), `when-ui` (where the work touches a file a person sees: a page, a style, a component, a
-template) or `required`. Where it applies, close waits until a browser tool took a screenshot on the work it ships: the session loads the
-skill `decisionbook-browser-proof` (setup places it), drives whichever browser tool it has (a Playwright MCP, Claude in Chrome, another),
-finds elements as a person does (role, label, visible text, a test id) and proves the path; a browser call that leaves no screenshot proves
-nothing. With no browser tool in the session it says so as a decision of key `done.browser` with the value `none`: under `when-ui` the close
-then goes on with the other proofs and the trace says so; under `required` only your own words do. Both built-ins are `when-ui`; READY says
+template) or `required`. Where it applies, close waits for a screenshot of the work it ships, and ONE agent takes it: the session loads
+the skill `decisionbook-browser-proof` (setup places it), writes a precise brief (the address, the steps, the pass condition, the
+repository's own test hooks) and starts the agent `decisionbook-screen-runner` with `PROOF: <plan id>`. The runner writes one script
+(act, wait for what the app shows, verify), saves a small screenshot it never opens, and answers one small JSON object: `pass` (false
+whenever a console error or a status of 400 or more was seen), its checks, the errors, the paths. The proof is kept at the runner's own
+end alone, from the file its own run saved; a screenshot the main session takes itself counts for nothing, and hears so.
+
+- **One agent file, nothing else installed.** Setup places `decisionbook-screen-runner` (model `haiku`, low effort, a small turn cap; it
+  uses the browser tool the session already has, or the repository's own browser library, and its shell for the script; its script
+  and its text items go into `.atlasbound/drafts/`, the one folder of the work tree a session's tools may write that the work never
+  commits). The product
+  installs and configures no browser, MCP server, profile or port; `atlasbound uninstall` removes the agent like every placed file.
+- **Screens are driven on Haiku.** The runner's own transcript shows its model: a run on another model is refused at its end and
+  nothing is kept from it, a proof or a finding's capture alike. A scripted check costs a few cents; a general agent driving the
+  browser step by step costs about ten times that.
+- **The screenshot is the run's own, by path and bytes, never by name.** When a runner's run begins, the product hands it the one
+  path its screenshot is saved to (a name no file holds yet, in `.atlasbound/shots/`, which git ignores). At its end a capture counts
+  only where a sound image is at exactly that path and the answer names it; for a finding, the mark goes to the record's line whose
+  sha256 is that file's. A screenshot the session took itself is at no such path, so it keeps no proof and gets no mark, whatever a
+  runner's answer names; a run that was handed no path (its start hook is not wired: `atlasbound update` wires it) keeps nothing.
+  The store's seal refuses every write tool and shell write at that path (a session's, another agent's, the runner's own shell
+  copy): the runner's script or its browser tool saves the file there. Known limit: the seal reads a command's text, so a program
+  run from a file whose command never holds the path is not seen; a session that had such a program write its own bytes there, or a
+  runner told to copy a file there, would pass.
+- **A run that cannot be read keeps nothing.** Where the runner's own transcript does not read on this machine, the product cannot
+  tell which model ran: no proof is kept and no screenshot is marked, and the runner's end says so. The person decides: for a plan's
+  proof, their own decision of key `done.browser` with the value `none` lets the close go on without it; a bug a person sees is
+  blocked with that reason (`bug verify --result not-run --how browser --why ...`) or decided by the person (`finding.<id>`, which
+  settles its close), and no issue is built for it there. Every end then says this cause of that screenshot, told by the bytes at
+  that run's own path: never that no run took it, and never to start the runner again, which would change nothing there.
+- **Nothing runs again on a stronger model by itself.** A runner that could not do the steps, or could not judge the screen, says so
+  (`"end": "blocked"` or `"uncertain"`): no proof is kept, and the turn's end tells you what it could not do. You decide. Your own
+  method file may name a model for the runner (`done.screenModel`, any model family; no built-in names one): a run on it then counts
+  too, traced as `runner-method-model`.
+- **A bug's screenshot counts only from the runner's run.** `bug evidence` keeps a file whoever hands it, and `bug verify` takes the
+  try; but only the runner's end marks a line of the finding's record as taken by its run, and only the line of the bytes at its own
+  path. A screenshot without the mark counts nowhere: not for the rule that a bug a person sees needs a screenshot, not as an image
+  of its issue, and `bug show` and the report page name it as not counting. A bug a person sees with no screenshot that counts holds
+  the turn's end, an agent's end, its issue and a test kept red for it, with the line that says to start the runner (`BUG: <id>`);
+  once a runner's run kept one, under any file name, nothing of an earlier screenshot holds anything. Where the HUD is on, the
+  capture states its passed lint: none stated, or `hud:off`, is shot again. The finding can still be dropped or blocked with a
+  reason, and after three refusals the session asks you. A bug with no screen is untouched.
+
+With no browser tool in the session it says so as a decision of key `done.browser` with the value `none`: under `when-ui` the close
+then goes on with the other proofs and the trace says so; under `required` only your own words do. Every built-in is `when-ui`; READY says
 it where the plan's own files hold one a person sees, and `method check` says what a file of yours asks. Your team's method keeps its own
 value: a `done` block of its own without `browser` is `off`, and one that names no `done` block takes the one it extends.
+
+### End-to-end tests of a feature that exists (the `e2e` method)
+
+A feature was built; its end-to-end tests come after. When you ask for them, the session proposes the `e2e` method and you pick it in
+your own words (no default path rule picks it: a plan that also changes the feature's code is no test-only work, and a path rule cannot
+tell the two apart; your team may add one to its policy). It runs on Sonnet unless the policy names Opus. The order:
+
+1. The feature's issue, its comments and its pull requests.
+2. The plan of the test work, with the method picked.
+3. The feature's own plan, always searched for first (`atlasbound decisionbook find` with the issue number, the branch name and the
+   title words; the plans that touched its files). Found, it is read whole before any oracle (`atlasbound decisionbook show <id>`: its
+   decisions, the questions you answered, the files and commits it shipped) and the oracles cite its decisions. None found (common while
+   a team is new to DecisionBook), the search and its empty result are recorded and the work goes on from the issue, the diff and the
+   code. READY waits for one of the two. What the tests leave out is a non-goal.
+4. **The house rules first.** Where your repository has its own patterns and conventions, they are the source. Else the session reads, for
+   minutes, the runner and its config and the 2-3 existing specs nearest to the feature: file naming, the locator strategy (test ids,
+   roles, labels, data attributes), page objects and helpers, fixtures and how a test user signs in, how test data is made and cleaned,
+   how the house waits, tags and how CI runs them. Each rule goes into the plan with the file and line it was read from (runner and
+   locator at least). A new pattern or helper is your decision.
+5. The changed code, read and probed.
+6. **Oracles**: what each test asserts, each from one of your decisions or an issue line, naming the line of code it rests on. You are
+   asked, in the one message of questions, which test users and roles exist; an oracle that needs a role no user has is marked blocked
+   with its reason right then, never discovered in the middle of the work. READY freezes the oracles.
+7. **Writing is the bug hunt.** One test at a time, the session reads the app code under each assertion and states what the screen will
+   show; a disagreement between the oracle, the code and a live run is a finding at once, with its class, where its input comes from and
+   what found it (`research`, `code-reading`, `live-run`, `mutant`, `lens`, `refuter`, `final-pass`, `control-run`). A test is never
+   changed until it passes over a product that disagrees with an oracle: that is a finding.
+8. Each test runs once, then 3 times in a row; one that goes red and green on the same code is a flake, a finding, never a pass. After
+   the first green, one mutant per new assertion: it must turn the test red; one that survives is a vacuous assertion to fix.
+9. **Once per piece of work**, never per commit: the bug hunt (its lenses, its refuter and its final pass, whose second turn re-tests
+   every claimed and dismissed item on the final code). It is on by default in this method and runs on a small plan too.
+
+READY waits for the feature under test and a non-goal, your own answer on users and roles, the house rules and oracles that name where
+they come from and the code they rest on. The first edit waits for the skill `decisionbook-e2e` (setup places it; it carries the writing
+rules: house rules first, assertions from the oracles, the house locator strategy, no fixed sleeps, one behaviour per test, data made and
+cleaned by the test, users from the intake, never a test changed to pass over a product that disagrees). Close waits for each test
+command green 3 times in a row on the work it ships and for the hunt's pass there: every oracle covered by an assertion or said not
+covered with why, every new assertion's mutant killed, every house rule kept in the new tests, every product finding reproduced live with
+a browser screenshot (or `browser-none` where the session has no browser tool), else dropped or blocked with a reason.
+
+A test that is red because the product is wrong is never healed, and it does not keep the plan open for ever. Once its finding is
+reproduced with its evidence and issued (`bug issue`, opened on your word, its check passed), the test is marked the house's own way
+(the runner's skip, fixme, todo or expected failure, read from this repository and recorded as the house rule `known-failure`) on a
+line that names the finding, so the runner counts it as a known failure and the command is green. Close refuses every other red: a
+mark that names no finding, a mark for a finding that is not issued, a finding named with no mark of the house
+(`close-known-failure`); a red test with no mark fails its command. In an `e2e` plan a finding that stands issued asks no fix of the
+hunt: the product's fix is another plan's work.
+
+Cost: one new end-to-end test with its hunt can take a few hours of model time, and a full review fleet run after every follow-up commit
+costs about an hour each while it finds almost no product bugs; most real bugs come from reading the code under each assertion and from
+live runs. So the hunt is inside the writing, and the lenses, the refuter and the final pass run once at the end.
+
+Measured per close of an `e2e` plan (with your yes to telemetry, numbers only): the test files it added or changed, the assertions,
+the oracles covered, not covered and blocked for a missing test user, the mutants killed of all, the flakes seen, its findings by class
+and by what found them, and, as for every method, its minutes, tokens and cost estimate.
 
 ### What a bug hunt measures (with your yes to telemetry, numbers only)
 
@@ -467,20 +595,19 @@ ships it: the session, or the step's agent, is told to load it at that step, and
 Your team picks in `.decisionbook/config.json`:
 
 ```json
-{ "method": { "default": "standard", "paths": [{ "glob": "src/payments/**", "method": "acme-payments" }], "allow": ["standard", "acme-payments"], "lock": false } }
+{ "method": { "levels": { "micro": "standard" }, "paths": [{ "glob": "src/payments/**", "method": "acme-payments" }], "allow": ["standard", "critical", "acme-payments"], "lock": false } }
 ```
 
-A company's own method: standard, with the failing test first, the team's own TDD skill, and a bug hunt with its own skill on critical
-plans:
+A company's own method: critical, with the failing test first, the team's own TDD skill, the diff reviewed on Opus and a person's
+look after it:
 
 ```json
-{"schema":"decisionbook-method/1","id":"acme-payments","title":"Acme payments","extends":"standard",
- "about":"Payments: tests first, the team's own TDD skill, a bug hunt on critical plans.",
+{"schema":"decisionbook-method/1","id":"acme-payments","title":"Acme payments","extends":"critical",
+ "about":"Payments: tests first, the team's own TDD skill, the diff reviewed on Opus, then by a person.",
  "build":{"model":"sonnet","effort":"high","floor":"sonnet","skill":{"name":"acme-tdd-flow","required":true}},
  "tests":{"mode":"written"},
  "review":[{"step":"decisions-diff","by":"agent","model":"opus","effort":"high","rounds":2},
-           {"step":"bug-hunt","by":"agent","model":"opus","effort":"high","when":"critical",
-            "skill":{"name":"acme-bug-hunt","required":true}}]}
+           {"step":"decisions-diff","by":"person"}]}
 ```
 
 A lock in the policy holds the person's own pick; it cannot hold a person who edits the policy in a commit, which the history shows.
@@ -519,3 +646,73 @@ write-capable shapes against protected files, 404/404 as the hand answer says. "
 
 Crafted forms not seen in the survey, each asking today: a 379 KB substitution chain (1.8 s), 200,000 writes (1.6 s), a 1 MB heredoc (0.1 s), 20,000
 nested `$(`, 12 nested `sh -c`, 5,000 `eval`, a 990 KB cd chain (0.56 s).
+
+## Findings: proven the moment they are found
+
+A finding is a bug, a question about the product or a note on the tests that a session finds while it builds or writes tests. It is
+kept in the plan whose work found it, the moment it is found, and proven in the running app before the turn ends. Nothing about it
+lives only in chat.
+
+1. **Keep it.** `atlasbound decisionbook bug add <plan> --file <draft>` writes it as a record of that plan: a one-line title of the
+   symptom, its class, what found it (research, code reading, a live run, a mutant, a lens, the refuter, the final pass, a control
+   run), whether a person sees it (`screen`) or not (`none`, with why), the steps, what was expected and what happened.
+2. **Prove it.** `atlasbound decisionbook bug shot <id>` says how, for any browser tool: put the HUD into the page (red and green
+   boxes on what to look at and a small card that says the claim in plain words), check that the card covers no box, take a small
+   screenshot (1x, the visible viewport, JPEG or WebP, never past 400 KB), and keep one item from inside the app that shows the same
+   wrong state (the response, the console line or the log line). A finding no one sees is proven with a log, a trace, a REPL transcript
+   or a response. `bug evidence` keeps each file beside the plan with its sha256; a stub, an oversized file or a text with a secret is
+   refused. The screen itself is captured by one agent, `decisionbook-screen-runner` (on Haiku, one finding per launch, started with
+   `BUG: <id>` and a precise brief); the finder keeps the claim and never drives the browser itself, and a screenshot counts only
+   once that agent's own run took it.
+3. **End it.** `bug verify <id>` says what the try showed: reproduced (only when the files its kind needs are on disk as kept), not
+   reproduced (dropped), or not run (blocked, with why; a missing test user is named).
+4. **Issue it, on your word.** `bug issue <id>` builds the title and body from the record alone, in one short format (summary,
+   environment, numbered steps with each step's screenshot under it, expected, actual, control, the in-app evidence collapsed, links),
+   with each image linked at the commit that holds it. Commit the records with the work (`git add .decisionbook` and your usual commit), push,
+   and run the printed `gh issue create`. Then `bug check <id>` reads the issue back and judges it; a hand edit that breaks it opens the
+   finding again until it is fixed or you yourself say in the chat that you changed it.
+5. **See them all.** `atlasbound decisionbook bugs` makes a page of every finding: cards with their screenshots and state, the
+   precision line, the blocked and dropped ones, and the words to say to open an issue.
+
+The gates make these steps impossible to skip, on the plan's own records only:
+
+- An answer of the bug hunt or of an end-to-end test agent that names a finding with no record (`bug:<id>`) is refused, at every stop.
+- A test of an end-to-end plan kept red counts toward close only as a known failure of an issued finding, marked the house's way.
+- A turn, or an agent's run, may not end while a finding is open with no try in the running app; it is refused at every end, not
+  once. After three refusals of the same findings it goes on only when its message asks you about each of them by id.
+- A reproduced finding whose files are no longer on disk as kept (missing, changed, a stub, a link) holds the end too, and so does a
+  plan file here that does not read (an unfinished merge), whatever branch it is of.
+- `gh issue create` for a bug waits until the issue format's skill is loaded, and opens only from a body `bug issue` built. The
+  command is read by its words, so `gh issue new`, a path to `gh`, a wrapper before it and `gh api` sent to `/issues` wait the same
+  way. "For a bug" is the label `bug` or a built body; and while a plan open in the repository keeps a finding that has no issue yet
+  (open, or set aside), every issue the session opens is held to a built body, label or not: an issue about something else is one
+  you open yourself. Once it opened, the turn may not end, and the plan may not close, until its check passes. The check judges only the issue that
+  opened from that finding's built body, of a finding reproduced with its evidence as kept, and asks git of each evidence link.
+- Only you waive that check, for an issue you changed by hand: type one sentence in the main chat, after the issue opened, that
+  says one of "I changed #<n>", "I edited #<n>", "I accept #<n> as it is", "#<n> ben değiştirdim", with the issue's own number. A
+  complaint, a question or a request about the issue waives nothing, whatever else it says you changed; neither does an AI's text,
+  nor anything inside a subagent.
+- A plan closes only with no finding left open: each is issued, dropped, blocked, a duplicate or decided by you.
+
+Images in an issue link to files in your repository: a reader signed in to it sees them; in a private repository anyone else sees
+none. Each finding verb counts, on this machine only, how many minutes passed from the finding to its first evidence file and to its
+result, its class, what found it, and the size of its files; nothing of it is sent.
+
+## Use cases and the gates that hold them
+
+Each use case DecisionBook serves: what it is responsible for, the gates that hold it (the event a gate answers and the code it
+refuses with) and what it is measured by. The table is made from `contracts/usecases.json`, and a test holds every gate that is not
+planned to the file that refuses with its code. The gates in bold are the heart of evidence capture: a finding is recorded, tried in
+the running app and backed by its files before the turn may end.
+
+<!-- use cases: made from contracts/usecases.json -->
+| Use case | What it is responsible for | Gates (event: code) | Measured by |
+|---|---|---|---|
+| Develop with a method | a task is planned, asked and made READY before code, built inside its plan, and closed on its method's reviews and proof | PreToolUse: plan-none; PreToolUse: method-skill-unloaded; PreToolUse: plan-method-moved; `decisionbook close`: close-unreviewed; `decisionbook close`: close-unproven | flow_ready_seconds, flow_build_seconds, run_reviews, run_review_passes |
+| E2E test writing | end-to-end tests are written as a plan of their own, reading the code under each assertion, and every finding goes into that plan | `decisionbook ready`: plan-not-ready; SubagentStop: finding-unrecorded; `decisionbook close`: close-known-failure | e2e_tests, e2e_oracles_covered, e2e_mutants_killed, e2e_flakes |
+| Bug hunt | a hunt of the work of a plan that writes end-to-end tests by lenses, each finding with a reachable input and a reproduction | PreToolUse: bughunt-skill-unloaded; SubagentStop: hunt-unsound; SubagentStop: finding-unrecorded | hunt_candidates, hunt_reproduced, hunt_precision_pct, hunt_dropped_unreachable |
+| Evidence capture | a finding is proven the moment it is sensed, in the running app: a screen bug with a screenshot and an item from inside the app, a bug with no screen with a log, trace, REPL transcript or response | **SubagentStop: finding-unrecorded**; **Stop: finding-unproven**; **Stop: finding-evidence-missing**; `decisionbook bug evidence`: evidence-refused; `decisionbook bug verify`: bug-unproven; PreToolUse: own-file; Stop: finding-ask-person; SubagentStop: runner-model | minutes_to_evidence (local), minutes_to_result (local), evidence_bytes (local), shots (local) |
+| Issue | a reproduced product finding becomes an issue built from its record, opened on the person's word, read back and checked | PreToolUse: issue-skill-unloaded; PreToolUse: issue-unrecorded; `decisionbook bug issue`: issue-refused; `decisionbook bug issue`: evidence-uncommitted; `decisionbook bug check`: issue-unfit; Stop: issue-unchecked; `decisionbook bug check`: issue-waived; `decisionbook close`: close-findings-open | issue-opened (local), issue-unfit (local) |
+| HUD | a finding's screenshot carries marks and a card in plain words that say what to look at, unless the person turned it off | `decisionbook hud`: person-only; `decisionbook hud`: policy-word-unknown; SubagentStop: hud-covers-mark | hud (local) |
+| Report | the findings of every plan, or of one, on one page made again from the records: cards, precision, blocked and dropped, evidence size | none | bugs-page (local) |
+<!-- use cases end -->

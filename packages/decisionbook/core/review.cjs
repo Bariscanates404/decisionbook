@@ -13,14 +13,16 @@
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { isLive, isTheirs } = require('../contracts/line.cjs');
-const { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine, unasked } = require('./review.helpers.cjs');
+const { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine } = require('./review.helpers.cjs');
 const METHOD = require('../contracts/method.json');
 const { seamLines } = require('./text/seam.cjs');
 const { personSees } = require('./seam.cjs');
 const { browserAsked } = require('./check.cjs');
 const { scopeOf } = require('./fold.cjs');
+const { e2ePack } = require('./e2e.cjs');
+const { readResearch } = require('./ready.cjs');
 
-const HUNT = METHOD.bugHunt.step.step;
+const HUNT = METHOD.bugHunt.step;
 
 const LINE = /^\s*(FINDING|DECISION|VERDICT)\s*:\s*(.+?)\s*$/u;
 
@@ -36,15 +38,17 @@ function reviewRead(message) {
 
 /** The pack of `view` for its agent's step `served` ([step, place]), as lines: the skill the step names (loaded first), the plan as its
  * step names it, the person's decisions with their words, the shapes, the checks, the decisions no check names (where the review looks
- * first), the files the work changed since its head; for the bug hunt the contract terms the plan rests on and the seams of its work
- * (`seams`, steps/seam); then what the step asks (contracts/words reviewPacks: decisions-diff, bug-hunt). */
+ * first), the files the work changed since its head; for the bug hunt the model its workers start on (the step's, as the plan's method
+ * gives it: the lead starts every lens, the refuter and both final passes on it), the contract terms the plan rests on and the seams
+ * of its work (`seams`, steps/seam), with an end-to-end plan's oracles, house rules and the rows its answer adds (core/e2e); then
+ * what the step asks (contracts/words reviewPacks: decisions-diff, bug-hunt). */
 function reviewPack(view, files, [step], seams = null) {
   const theirs = view.decisions.filter((d) => isLive(d) && isTheirs(d));
   const checked = (d) => view.checks.some((c) => `${c.text} ${c.command ?? ''}`.includes(d.key));
   const pack = WORDS.reviewPacks[step.step];
   // the bug hunt's own lines: the contract terms the plan rests on, the seams its work touches (steps/seam), the files a person sees
-  const hunt = step.step === HUNT && seams ? [...(view.ready?.relied ?? []).map((one) => filled(WORDS.reviewRelied, { term: `${one.pin}#${one.key}` })),
-    ...seamLines(seams)] : [];
+  const hunt = step.step === HUNT && seams ? [filled(WORDS.huntWorkers, { model: step.model }), ...(view.ready?.relied ?? []).map((one) => filled(WORDS.reviewRelied, { term: `${one.pin}#${one.key}` })),
+    ...seamLines(seams), ...e2ePack(view, readResearch(view))] : [];
   return [...(step.skill ? [filled(WORDS.reviewSkill, step.skill)] : []), filled(pack.head, { id: view.id, title: view.title }),
     WORDS.data,
     ...theirs.map((d) => filled(WORDS.reviewDecision, { key: d.key, value: d.value, said: d.said ?? '' })),
@@ -59,11 +63,11 @@ function reviewPack(view, files, [step], seams = null) {
 const reviewsOwed = (view, tree) => stepsRun(view).filter(owes(view, tree)).map(([step, place]) => reviewLine(view, [step, place], tree));
 
 /** The first agent's step `view` runs whose newest run asked for a fix and that the person has not settled: its place, the fixes it
- * asked and its rounds, for the turn's end to say once per fix; none: null. -> { place, fixes, rounds } | null */
+ * asked and its rounds, for the turn's end to say once per fix; none: null. -> { place, step, fixes, rounds } | null */
 function reviewFixed(view) {
   const fixed = stepsRun(view).filter(([step]) => step.by === 'agent').filter(owes(view, null))
     .find(([, place]) => view.reviews.findLast((one) => one.place === place)?.verdict === 'fix');
-  return fixed ? { place: fixed[1], ...agentRuns(view, fixed, null) } : null;
+  return fixed ? { place: fixed[1], step: fixed[0].step, ...agentRuns(view, fixed, null) } : null;
 }
 
 /** Each review step of `view` as it stands on `tree`, for the review verb: [{ line, owed, skip, fixes, rounds }] (`skip`: why it does not
@@ -77,7 +81,7 @@ const reviewStates = (view, tree) => reviewStepsOf(view).map(([step, place]) => 
 
 /** The steps of `view`'s method that run on some plans only (`when` critical or asked), each as READY says it: whether it runs on this
  * plan, or why not. -> [line] */
-const whenLines = (view) => [...reviewStepsOf(view).filter(([step]) => step.when && step.when !== 'always' && !unasked(view, step))
+const whenLines = (view) => [...reviewStepsOf(view).filter(([step]) => step.when && step.when !== 'always')
   .map(([step, place]) => filled(WORDS.reviewWhen, { place, step: step.step, by: step.by, when: WORDS.reviewWhenWord[step.when],
     state: skipWhy(view, step) ? filled(WORDS.reviewNotRun, { why: skipWhy(view, step) }) : WORDS.reviewRuns })), ...huntLines(view),
   ...browserLines(view)];
@@ -87,12 +91,12 @@ const whenLines = (view) => [...reviewStepsOf(view).filter(([step]) => step.when
 const browserLines = (view) => (browserAsked(view, scopeOf(view).filter(personSees)) ? [view.method.method.done.browser] : [])
   .map((word) => filled(WORDS.readyBrowser, { when: WORDS.readyBrowserWhen[word], none: WORDS.readyBrowserNone[word] }));
 
-/** READY's line of the bug hunt where it runs on the plan: why (the switch's word), and the skill to load before the first edit. */
+/** READY's line of the bug hunt where the plan's method runs one (it writes end-to-end tests): the skill to load before the first edit. */
 const huntLines = (view) => stepsRun(view).filter(([step]) => step.step === HUNT).slice(0, 1)
-  .map(([step]) => filled(WORDS.bugHuntRuns, { why: WORDS.bugHuntWords[view.method.hunt.word], skill: step.skill.name }));
+  .map(([step]) => filled(WORDS.bugHuntRuns, { skill: step.skill.name }));
 
 /** The trace codes of the review steps a plan does not run, by why (review-skip-micro, -level, -unasked: how many). */
-const skipCodes = (view) => reviewStepsOf(view).filter(([step]) => !unasked(view, step)).map(([step]) => skipOf(view, step)).filter(Boolean)
+const skipCodes = (view) => reviewStepsOf(view).map(([step]) => skipOf(view, step)).filter(Boolean)
   .reduce((codes, skip) => ({ ...codes, [`review-skip-${skip}`]: (codes[`review-skip-${skip}`] ?? 0) + 1 }), {});
 
 /** The agent's step a review run serves on `tree` (`id`: the step its agent runs; none named: any): the first the plan runs and still

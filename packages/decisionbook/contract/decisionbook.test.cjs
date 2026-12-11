@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { bookWorld: world, begin, added, logFile, planRecords, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, tracedSteps, wire,
-  textOf, BOUND } = require('./world.cjs');
+  textOf } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const levelSaid = async (io, id) => (await verbs.show(io, { rest: [id, 'plan'] })).out.level;
@@ -28,7 +28,7 @@ test('[I-1] a plan is one append-only file of plain JSON lines; no verb rewrites
 });
 
 test('[I-1] a close record no commit holds yet gives way to the close that takes its place; one a commit holds stays', async () => {
-  const io = world({ files: { 'src/report/export.js': 'a\n' }, method: 'economy' });
+  const io = world({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
   const { id } = await readyOne(io);
   const before = io.fs.readText(logFile(id));
   const commit = (sha) => ({ sha, subject: `export, ${sha}`, body: '', files: ['src/report/export.js'], after: 'h0' });
@@ -55,7 +55,7 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   const res = await verbs.ready(io, { rest: [small] });
   assert.deepEqual([res.out.ready, res.out.code, res.out.level.level, 'score' in res.out], [true, 'plan-ready', 'micro', false]);
   const { at, ...last } = planRecords(io, small).at(-1);
-  assert.deepEqual(last, { t: 'ready', head: 'h0', scope: ['src/report/export.js'], level: 'micro', ...BOUND, planModel: 'unread' });
+  assert.deepEqual(last, { t: 'ready', head: 'h0', scope: ['src/report/export.js'], level: 'micro', planModel: 'unread' }, 'a small fix binds no method');
   assert.match(at, /^2026-11-02T06:00:00\.\d{3}Z$/);
   const normal = await begin(io, { title: 'Normal one' });
   assert.deepEqual(await unmetOf(io, normal), ['ready-no-plan', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm'],
@@ -226,7 +226,7 @@ test('[I-6] resume is computed at read and bounded, and a stored text never star
 });
 
 test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a planned file; the rest is a number', async () => {
-  const io = world({ method: 'economy' });
+  const io = world({ method: 'standard' });
   const { id } = await readyOne(io);
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:#42', source: 'the tracker' });
   io.state.commits = [
@@ -249,7 +249,7 @@ test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a
 });
 
 test('close with no own commit says nothing to record yet and records nothing; after its commit it closes as before', async () => {
-  const io = world({ method: 'economy' });
+  const io = world({ method: 'standard' });
   const { id } = await readyOne(io);
   const records = () => io.fs.readText(logFile(id));
   const [before, early] = [records(), await verbs.close(io, { rest: [id] })];
@@ -291,8 +291,10 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   assert.deepEqual(shown.notes.map((n) => n.text), ['after the tear']);
   io.fs.writeAtomic('.decisionbook/old.jsonl', `${wire({ schema: 'decisionbook-record/2', t: 'plan', id: 'old', title: 'x' })}\n`);
   await assert.rejects(verbs.show(io, { rest: ['old'] }), { code: 'schema-major' });
-  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Hunt', 'HuntDrop', 'HuntFinding', 'HuntLens', 'MethodPath', 'MethodPolicy', 'Probe', 'Record', 'Relied', 'Step', 'amend', 'aside', 'assumption',
-    'check', 'closed', 'confirm', 'decision',
+  // + bug and evidence, the finding records (contracts/bug.json), with their parts: a reader of /1 names their lines and keeps the rest
+  assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'BugEnv', 'BugLinks', 'BugOutcome', 'BugStep', 'BugVerified', 'BugWhere',
+    'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Hunt', 'HuntDrop', 'HuntE2e', 'HuntFinding', 'HuntLens', 'MethodPath', 'MethodPolicy', 'Probe', 'Record',
+    'Relied', 'Step', 'amend', 'aside', 'assumption', 'bug', 'check', 'closed', 'confirm', 'decision', 'evidence',
     // + Probe and Step (record.json variants); + Gap; + resume; + unlink; + aside; + later (a reader of /1 names its line, keeps the rest)
     'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'review', 'shape', 'unlink', 'waiver']); // + pointer; + shape; + review (the product's)
   // a gap item

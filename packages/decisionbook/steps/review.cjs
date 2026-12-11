@@ -23,7 +23,7 @@ const { seamsNow } = require('./seam.cjs');
 
 const none = { out: { code: 'review-none' }, code: 'review-none' };
 // the review step an agent runs, by the agent's name
-const HUNT = METHOD.bugHunt.step.step;
+const HUNT = METHOD.bugHunt.step;
 const STEP_OF = Object.fromEntries(Object.entries(METHOD.reviewSteps).map(([step, agent]) => [agent, step]));
 // the bug hunt's lens worker is handed its step's pack at its start (its stop keeps no record: what it spent is counted into the plan)
 const PACKED_FOR = { ...STEP_OF, [METHOD.bugHunt.lens]: HUNT };

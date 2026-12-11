@@ -109,7 +109,7 @@ function readyLines(o) {
   }
   const askedOnce = o.here ? [] : [WORDS.askedOnce];
   const relied = (o.relied ?? []).flatMap((one) => readingLines(one));
-  return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...readyMethodLines(o.method, o.whens),
+  return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...readyMethodLines(o.method, o.whens, o.level.level),
     ...whoDecidedLines(o.decided), ...madeNotes(o), ...askedOnce, ...promised, ...relied];
 }
 

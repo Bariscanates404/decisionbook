@@ -137,6 +137,10 @@ test('another version\'s row stays as committed until a person asks; then only i
   const setup = run(makeWorld().bin, ['setup', '--team-notice', '--target', b], as(homeB));
   assert.match(setup.out, /^ {2}team notice: the row in \.claude\/settings\.json was written by another version; only that row was rewritten/m);
   assert.equal(status(b), 'M .claude/settings.json', 'asked for: only the team file changes, to be committed');
+  // the flag is a whole setup that also writes the row, and its help says so: it never promises "only" the row
+  assert.match(setup.out, /^ {2}wired \d+ hooks in \d+ files/m);
+  const flagHelp = run(makeWorld().bin, ['setup', '--help']).out.replace(/\s+/g, ' ').split('--team-notice ')[1].split(' --target')[0];
+  assert.equal(flagHelp, 'run setup as usual and also write or refresh the team notice row in .claude/settings.json, which a plain setup writes only in a clone nobody set up yet; then commit that file');
   const after = JSON.parse(fs.readFileSync(path.join(b, TEAM), 'utf8'));
   assert.equal(after.theme, 'dark');
   assert.deepEqual(after.hooks.UserPromptSubmit[0], own);

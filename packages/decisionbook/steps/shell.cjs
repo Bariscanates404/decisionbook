@@ -4,9 +4,10 @@
 'use strict';
 // PreToolUse on a shell command: each file it writes meets the Edit gate's ladder, the gravest verdict stands; unplaced, or unread by
 // the handler's deadline (io.deadline, the hook port's), is the person's: asked, refused where no one is asked. A folder written is
-// every file under it; a glob is the folder before its first wildcard. Not a sandbox: Stop sees git.
-const { text: { shell: { writtenBy, setBy, readBy } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
-  scripts: { scriptReaders }, person: { asksPerson } } = require('@atlasbound/kit');
+// every file under it; a glob is the folder before its first wildcard. An issue for a bug waits for the issue skill and opens only from
+// a finding's built body (core/issuegate). Not a sandbox: Stop sees git.
+const { text: { shell: { setBy, readBy } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
+  person: { asksPerson } } = require('@atlasbound/kit');
 const { CONFIG, METHODS_DIR, bound } = require('../contracts/shapes.cjs');
 const { verdictBy, gravestOf } = require('../contracts/verdicts.cjs');
 const { whoseAsked } = require('../core/whose.cjs');
@@ -16,11 +17,14 @@ const { guardOf } = require('./host.cjs');
 const { anyOverlap, folderOf, isGlob } = require('../base/glob.cjs');
 const { isGuarded, causeCounts } = require('../core/gate.cjs');
 const { preEdit } = require('./gate.cjs');
-const { unplacedOut } = require('./shell.helpers.cjs');
+const { unplacedOut, shellRead } = require('./shell.helpers.cjs');
 const { guardedPolicy } = require('./changed.cjs');
 const { sawCall } = require('./phase.cjs');
 const { keepReads, personOf, sessionRows, promptsIn } = require('./here.cjs');
 const { keepShown, standsDenied, allowedIn } = require('./heard.cjs');
+const { rawIssue } = require('../core/issuegate.cjs');
+const { skillsLoaded } = require('./skill.cjs');
+const { findingsOf, findingsWaiting } = require('./bug.cjs');
 
 const FOLDER = /(?:^|\/)\.{0,2}$/; // spelled as a folder: `.`, `..` or a final `/`
 const ANY = ['**', '**/**']; // a file under a folder at one depth and at more: a plan glob that covers both covers every file under it
@@ -130,8 +134,11 @@ async function preShell(event, io) {
   const cwd = event.cwd || io.root;
   const lang = SHELL_TOOLS[event.tool_name];
   sawCall(io, event.session_id);
+  const read = shellRead(io, event, past);
+  const known = () => new Set(findingsOf(io).found.map(({ bug }) => bug.id));
+  const issue = rawIssue(read.commands, { loaded: skillsLoaded(io, event.session_id), known, waiting: () => findingsWaiting(io) });
+  if (issue?.code) return { out: verdictBy('write', issue.code, { reason: issue.reason }), code: issue.code, n: {} }; // G4, before
   keepReads(io, event.session_id, filesNamed(io, readBy(command, { lang }), cwd, past), event.tool_name);
-  const read = writtenBy(command, past, { lang, ...scriptReaders(io, cwd, past) });
   // the host's variables say which session and project a verb acts for: a command that sets one would act as another
   const posed = setBy(read, io.hostEnv ?? []).join(', ');
   if (!posed) return laddered(event, io, read, { past, shown: await whoseShown(io, event, cwd) });

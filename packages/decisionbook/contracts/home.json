@@ -39,7 +39,11 @@
       "model": "model",
       "check": "check",
       "skill": "skill",
-      "tested": "tested"
+      "tested": "tested",
+      "refused": "refused",
+      "issue": "issue",
+      "searched": "searched",
+      "screen": "screen"
     },
     "receipt": "relied",
     "yes": { "ready": "ready", "confirm": "confirm" }

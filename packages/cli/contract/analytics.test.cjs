@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { testing: { countSpawn } } = require('@atlasbound/kit');
-const { makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, economyPolicy } = require('./support.cjs');
+const { makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, standardPolicy } = require('./support.cjs');
 
 const DAY_MS = 24 * 3600 * 1000;
 const PLANNED = 'src/report/export.rb';
@@ -66,18 +66,18 @@ test('a plan opened, made READY and closed leaves trace rows that name it, and t
   const repo = makeRepo({ [PLANNED]: 'x\n' });
   const unset = { ATLASBOUND_TELEMETRY: '' }; // every world closes telemetry by its switch; this one folds the report of the day
   assert.equal(run(world.bin, ['telemetry', 'on', '--target', repo], { env: unset }).code, 0);
-  economyPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
+  standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const id = planWalked(world, repo);
   const named = traceRows(repo).filter((row) => row.ref?.plan === id);
   assert.deepEqual(named.map((row) => row.step), ['decisionbook.create', 'plan.flow', 'decisionbook.add', 'plan.flow', 'decisionbook.close'],
     'its opening, READY and close each name it');
-  assert.deepEqual(named.filter((row) => row.step === 'plan.flow').map((row) => Object.keys(row.codes)), [['flow-ready', 'method-economy', 'bughunt-asked', 'bughunt-by-default'], ['flow-closed', 'method-economy', 'bughunt-asked', 'bughunt-by-default']]);
+  assert.deepEqual(named.filter((row) => row.step === 'plan.flow').map((row) => Object.keys(row.codes)), [['flow-ready', 'method-standard'], ['flow-closed', 'method-standard']]);
   const next = run(world.bin, ['telemetry', 'next', '--json', '--target', repo],
     { env: { ...unset, NODE_OPTIONS: `${PASSWD} --require ${clockMoved(DAY_MS)}` } });
   assert.equal(next.code, 0, next.err);
   const { body } = JSON.parse(next.out);
   const day = JSON.parse(body).reports.find((one) => one.module === 'db' && one.day === named[0].at.slice(0, 10));
-  assert.deepEqual(day.metrics.filter((m) => m.m === 'code' && m.d.step === 'plan-flow').map((m) => m.d.code).sort(), ['bughunt-asked', 'bughunt-by-default', 'flow-closed', 'flow-ready', 'method-economy'],
+  assert.deepEqual(day.metrics.filter((m) => m.m === 'code' && m.d.step === 'plan-flow').map((m) => m.d.code).sort(), ['flow-closed', 'flow-ready', 'method-standard'],
     'the report folds the rows of that day');
   assert.equal(body.includes(id), false, 'no plan id in the bytes the next attempt would post');
 });

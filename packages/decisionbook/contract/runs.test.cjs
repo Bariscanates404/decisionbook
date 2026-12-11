@@ -8,10 +8,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, writeConfig, stepRows, closeAnswer, huntAnswer } = require('./world.cjs');
+const { bookWorld, readyOne, writeConfig, stepRows, closeAnswer, keptFinding, committedAs } = require('./world.cjs');
+const { SPEC, HOME: E2E_HOME, e2eWorld, e2ePlan, READY_E2E, thrice, ASSERT, KEPT, e2eAnswer } = require('./e2e-world.cjs');
 
 const HOME = '/home/amy';
-const OWN = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'acme-payments-tdd', title: 'Acme payments TDD', extends: 'economy',
+const OWN = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'acme-payments-tdd', title: 'Acme payments TDD', extends: 'standard',
   about: 'The Acme payments team works so.', tests: { mode: 'written' }, done: { proof: 'none', also: ['npm run lint'] } })}\n`;
 const turn = (at, input) => JSON.stringify({ type: 'assistant', timestamp: at, message: { model: 'claude-sonnet-5-5',
   usage: { input_tokens: input, output_tokens: 10, cache_read_input_tokens: 100, cache_creation_input_tokens: 1 }, content: [] } });
@@ -30,7 +31,7 @@ test('[I-45] a run leaves its method as closed words and its tokens as counts; a
   assert.equal(await closeAnswer(io, id), null);
   const [ready, closed] = stepRows(io, 'plan.flow');
   assert.deepEqual(Object.keys(ready.codes).sort(), ['block-carry-shapes', 'block-carry-task', 'block-done-also', 'block-tests-written',
-    'bughunt-asked', 'bughunt-by-default', 'flow-ready', 'method-custom'], 'the switch, never set here, says its default');
+    'flow-ready', 'method-custom'], 'the closed words of its blocks, and nothing else');
   assert.deepEqual([closed.n.in, closed.n.out, closed.n.cache_read, closed.n.cache_write, closed.n.done], [1500, 20, 200, 2, 1]);
   assert.doesNotMatch(io.fs.readText('.atlasbound/trace/r1.ndjson'), /acme|Acme/u, 'no word of the method\'s own name or text');
 });
@@ -43,7 +44,7 @@ const usageRow = (at, model, [input, output, read, write, hour], { side = false,
 const builtWorld = async (rows, review) => {
   const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
   io.env = { userHome: () => HOME };
-  writeConfig(io, { protect: ['src/**'], method: { default: 'economy' } });
+  writeConfig(io, { protect: ['src/**'], method: { default: 'standard' } });
   const { id } = await readyOne(io, { plans: ['src/report/**'] });
   io.home.writeAtomic('t/s1.jsonl', `${rows.join('\n')}\n`);
   await handlers.stop({ hook_event_name: 'Stop', session_id: 's1', transcript_path: `${HOME}/t/s1.jsonl` }, io);
@@ -69,26 +70,25 @@ test('[I-45] a run\'s cost at list price with its review\'s, and its commits\' l
 });
 
 test('[I-45] a review agent\'s run leaves its numbers by its step; the close sums the plan\'s review runs by its method', async () => {
-  const hunted = { schema: 'decisionbook-method/1', id: 'hunted', title: 'Hunted', extends: 'economy',
-    review: [{ step: 'bug-hunt', by: 'agent', model: 'sonnet', effort: 'high' }] };
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n', '.decisionbook/methods/hunted.json': `${JSON.stringify(hunted)}\n`,
-    '.claude/skills/decisionbook-hunt/SKILL.md': '# hunt\n' } });
-  io.env = { userHome: () => HOME };
-  writeConfig(io, { protect: ['src/**'], method: { default: 'hunted' } });
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
-  io.fs.writeAtomic('src/report/export.js', 'b\n');
-  io.state.commits = [{ sha: 'c1', subject: 'Report export is slow', body: '', files: ['src/report/export.js'], after: 'h0' }];
+  // a company's own method that writes end-to-end tests: the e2e method's blocks under its own id, its bug hunt among them
+  const hunted = { schema: 'decisionbook-method/1', id: 'hunted', title: 'Hunted', extends: 'e2e' };
+  const io = e2eWorld({ default: 'hunted' }, { '.decisionbook/methods/hunted.json': `${JSON.stringify(hunted)}\n` });
+  const id = await e2ePlan(io, READY_E2E);
+  committedAs(io, 'c1', 'test.cart\n', SPEC);
+  await thrice(io);
   const hunt = async (file, at, message) => {
     const row = JSON.parse(usageRow(at, 'claude-sonnet-5-5', [10000, 1000, 0, 0, 0], { side: true }));
     row.message.content = [{ type: 'tool_use', name: 'Skill', input: { skill: 'decisionbook-hunt' } }]; // the hunt's skill, loaded
     io.home.writeAtomic(`t/${file}`, `${JSON.stringify(row)}\n`);
     await handlers.reviewStop({ hook_event_name: 'SubagentStop', session_id: 's1', agent_type: 'decisionbook-bug-hunt',
-      agent_transcript_path: `${HOME}/t/${file}`, last_assistant_message: message }, io);
+      agent_transcript_path: `${E2E_HOME}/t/${file}`, last_assistant_message: message }, io);
   };
-  await hunt('agent-h1.jsonl', '2026-11-02T05:50:00.000Z', huntAnswer({ lenses: { edges: 2 }, findings: [
-    'IMPORTANT | product-bug | crash | src/report/export.js:1 | cli:node bin/report.js export | "" -> TypeError | node -e x => TypeError | edges | reproduced',
-    'MINOR | product-bug | wrong-result | src/report/export.js:1 | from:src/report/run.js:4 | " a" -> "a" kept | not run | edges | blocked: no second account in this world'] }));
-  await hunt('agent-h2.jsonl', '2026-11-02T05:55:00.000Z', huntAnswer());
+  // each finding is its plan's bug record: an answer naming none is refused and leaves no run of the step
+  const [crash, kept] = [await keptFinding(io, id), await keptFinding(io, id, 'The export keeps a leading blank')];
+  await hunt('agent-h1.jsonl', '2026-11-02T05:50:00.000Z', e2eAnswer([ASSERT(), ...KEPT], { lenses: { edges: 2 }, findings: [
+    `IMPORTANT | product-bug | crash | src/report/export.js:1 | cli:node bin/report.js export | "" -> TypeError | node -e x => TypeError browser-none ${crash} | edges | reproduced`,
+    `MINOR | product-bug | wrong-result | src/report/export.js:1 | from:src/report/run.js:4 | " a" -> "a" kept | not run browser-none ${kept} | edges | blocked: no second account in this world`] }));
+  await hunt('agent-h2.jsonl', '2026-11-02T05:55:00.000Z', e2eAnswer([ASSERT(), ...KEPT]));
   // sonnet 5.5: 10k in x $2 + 1k out x $10 = $0.03 a run
   assert.deepEqual(stepRows(io, 'decisionbook.review').map(({ codes, n }) => [Object.keys(codes).filter((c) => c.startsWith('step-')),
     n.passed, n.important, n.minor, n.round, n.seconds, n.in, n.out, n.cents]),

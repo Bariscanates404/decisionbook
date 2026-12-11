@@ -47,7 +47,7 @@ test('[I-5] a file the AI links to a READY plan by itself is still outside it un
 
 test('[I-11] a READY plan that grows past its level by the person\'s yes is read at the new level: no edit until it holds it', async () => {
   const io = bookWorld();
-  writeConfig(io, { protect: ['src/**'] });
+  writeConfig(io, { protect: ['src/**'], method: { default: 'standard' } }); // one method at every level: the level alone is what grew
   const { id } = await smallFix(io, ['src/core/math.js', 'src/core/sub.js']);
   const asked = await handlers.preEdit(editEvent('src/core/geometry.js'), io);
   assert.match(asked.reason, /with it the plan is normal work/);

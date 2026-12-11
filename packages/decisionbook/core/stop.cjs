@@ -5,6 +5,8 @@
 // PURE. A turn's end is blocked, never twice in a row (stop_hook_active), by a protected file the session changed that no plan records,
 // a failed reading its last message did not relay (steps/stop unrelayed; still owed at a repeat: stop-repeat, never stop-clean), and
 // the session's work no close records (once per tree). Its row says where that message was read and what it owed (`from`).
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { WORDS } = require('../contracts/codes.cjs');
 const { globCovers } = require('../base/glob.cjs');
 const { verdictBy, ladder, firstHeld } = require('../contracts/verdicts.cjs');
 const { scopeOf } = require('./fold.cjs');
@@ -47,11 +49,14 @@ function unprovenVerdict(id, owed, n = {}) {
   return { out, code: out.code, n };
 }
 
-/** The block of a turn ending on work of plan `id` whose review step at `place` asked for a fix (`fixed`: its fixes and rounds): fix
- * its IMPORTANT findings and run the review again; its rounds spent, stop and ask the person. */
-function reviewFixVerdict(id, { place, fixes, rounds }, n = {}) {
+/** The block of a turn ending on work of plan `id` whose review step at `place` asked for a fix (`fixed`: its step, fixes and rounds):
+ * fix its IMPORTANT findings and run the review again; its rounds spent, stop and ask the person. Either way it hands the sentence to
+ * tell the person, so what the chat says of the review is what its record holds. */
+function reviewFixVerdict(id, { place, step, fixes, rounds }, n = {}) {
   const code = fixes < rounds ? 'stop-review-fix' : 'stop-review-person';
-  const out = verdictBy('stop', code, { plan: id, reason: stopReason(code, [`${id} review ${place} (${fixes} of ${rounds} rounds)`]) });
+  // the sentence to tell the person, as the record holds it: an AI's own summary of a review is no record
+  const tell = filled(fixes < rounds ? WORDS.reviewTellFix : WORDS.reviewTellPerson, { step, fixes, rounds });
+  const out = verdictBy('stop', code, { plan: id, reason: `${stopReason(code, [`${id} review ${place} (${fixes} of ${rounds} rounds)`])} ${tell}` });
   return { out, code, n };
 }
 

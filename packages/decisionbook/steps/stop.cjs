@@ -4,7 +4,8 @@
 'use strict';
 // The one decision that may block completion: git sees every write. A protected file no plan records blocks it; so does a plan of the
 // session held by a contract this machine could not get, until the last message to the person names it; so does, once per state of the
-// work tree, the session's READY plan with work no close records (steps/close). The start is kept under the person's home.
+// work tree, the session's READY plan with work no close records (steps/close); so does, at every end, a finding gate (steps/finding).
+// The start is kept under the person's home.
 const { paths: { repoRel }, host: { mainTurns } } = require('@atlasbound/kit');
 const { reads: { transcriptBytes: TRANSCRIPT_BYTES } } = require('../contracts/bounds.json');
 const { orRefused } = require('../base/refusal.cjs');
@@ -24,6 +25,8 @@ const { keepModel } = require('./model.cjs');
 const { proofOwed } = require('./check.cjs');
 const { keepUsage } = require('./usage.cjs');
 const { openPlan } = require('../core/web.cjs');
+const { findingsHeld } = require('./finding.cjs');
+const { screenTold } = require('./screen.cjs');
 
 // once per session: a resumed or compacted session keeps the head it began on, and its time (the gate's startedAt)
 async function keepStart(event, io) {
@@ -41,7 +44,11 @@ async function stopCheck(event, io) {
   keepTurn(io, event.session_id); // first, before any git: the turn ended, so the plan as it is now was before the person
   keepUsage(io, event, openPlan(store.readWeb(io), await io.git.branch())); // the tokens of this turn, as the open plan's
   const said = await unrecorded(event, io);
-  if (said.out.verdict !== 'allow' || event.stop_hook_active === true) return said;
+  if (said.out.verdict !== 'allow') return said;
+  const found = await findingsHeld(event, io); // a finding gate holds every end, a repeat too, protected paths or none (steps/finding)
+  if (found || event.stop_hook_active === true) return found ?? said;
+  const stuck = screenTold(io, event); // a screen run that ended blocked or uncertain: the person hears it, once (steps/screen)
+  if (stuck) return stuck;
   const at = await closeStanding(io, event.session_id);
   const held = at.view ? await workHeld(io, at, said.n) : null;
   if (held) return held;

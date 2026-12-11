@@ -1,0 +1,7 @@
+{"schema":"decisionbook-method/1","id":"e2e","title":"End-to-end tests","extends":"standard",
+ "about":"Tests a feature that exists: its intake, the house rules and the oracles to READY; bugs hunted while writing; green 3 times; one final hunt.",
+ "plan":{"model":"sonnet","effort":"high","skill":{"name":"decisionbook-e2e","required":true}},
+ "build":{"model":"sonnet","effort":"high","floor":"sonnet","skill":{"name":"decisionbook-e2e","required":true}},
+ "tests":{"mode":"e2e"},
+ "done":{"proof":"checks","runs":3,"browser":"when-ui"},
+ "review":[{"step":"bug-hunt","by":"agent","when":"always","model":"sonnet","effort":"high","rounds":2}]}

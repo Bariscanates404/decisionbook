@@ -2,189 +2,165 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The bug hunt (ADR I-38, I-42): one switch in the policy lays it over whatever method a plan runs (off, asked, critical, always; none
-// set: the method's own step, else asked), set by the person alone; where it runs it is used, not only named: the first edit waits for
-// its skill (a Skill call or the person's /name, never a text naming it), its agent is handed the plan, the seams its work touches and the
-// lenses they make mandatory, its answer is judged before it may stop, and close waits for its pass with the skill loaded in its own run.
+// The bug hunt (ADR I-42, I-46): part of the e2e method and of no development method. On a plan that writes end-to-end tests it is
+// used, not only named: the first edit waits for its skill (a Skill call or the person's /name, never a text naming it), its agent is
+// handed the plan, the seams its work touches and the lenses they make mandatory, its answer is judged before it may stop, and close
+// waits for its pass with the skill loaded in its own run. A plan of normal or critical work runs none, whatever its policy says.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, editEvent, writeConfig, ruling, added, closeAnswer, stepRows, huntAnswer, planRecords, starting,
-  committedAs, skillUse, ROOT } = require('./world.cjs');
+const { keptFinding, bookWorld, readyOne, editEvent, writeConfig, ruling, closeAnswer, stepRows, huntStops, planRecords, starting,
+  committedAs, skillUse } = require('./world.cjs');
+const { SPEC, e2eWorld, e2ePlan, READY_E2E, thrice, huntTranscript, ASSERT, KEPT, e2eAnswer, built } = require('./e2e-world.cjs');
 
-const FILE = 'src/report/export.js';
-const SKILL = '.claude/skills/decisionbook-hunt/SKILL.md';
-const HOME = '/home/ana';
+const FILE = 'src/cart/total.js';
 const hunter = { session_id: 's1', agent_type: 'decisionbook-bug-hunt' };
-const huntWorld = (bugHunt, files = {}) => {
-  const io = bookWorld({ files: { [FILE]: 'a\n', [SKILL]: '# hunt\n', ...files } });
-  io.env = { userHome: () => HOME };
-  writeConfig(io, { protect: ['src/**'], method: { default: 'economy', ...(bugHunt && { bugHunt }) } });
-  return io;
-};
-const editExport = (io) => handlers.preEdit(editEvent(FILE), io);
+const editSpec = (io) => handlers.preEdit(editEvent(SPEC), io);
 // the agent's own transcript: its rows on opus at high effort, with the tool calls named (a Skill call shows the skill it loaded)
 const transcript = (io, calls) => io.home.writeAtomic('t/agent-h1.jsonl', `${JSON.stringify({ type: 'assistant', isSidechain: true, agentId: 'h1',
   timestamp: '2026-11-02T08:00:00.000Z', effort: 'high', message: { model: 'claude-opus-5-5', content: calls.map(([name, input]) => ({ type: 'tool_use', name, input })) } })}\n`);
-const huntStops = (io, message, more = {}) => handlers.reviewStop({ hook_event_name: 'SubagentStop', ...hunter, last_assistant_message: message,
-  agent_transcript_path: `${HOME}/t/agent-h1.jsonl`, ...more }, io);
-const askedFor = async (io, id, words) => {
-  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: words }, io);
-  io.session = 's1';
-  await added(io, id, { t: 'decision', key: 'review.ask', value: 'bug-hunt', why: 'the person asked for it', whose: 'person', said: words });
-};
+// a hunt's answer on an e2e plan: its own rows, then the oracle covered and both house rules kept
+const sound = (more = {}) => e2eAnswer([ASSERT(), ...KEPT], more);
+// a text the package ships, as it is on disk; `textBody`: an agent's or a skill's text after its header
+const shippedText = (file) => fs.readFileSync(path.join(path.dirname(require.resolve('@atlasbound/decisionbook')), file), 'utf8');
+const textBody = (file) => shippedText(file).split('\n---\n').slice(1).join('\n---\n');
 
-test('[I-38] the bug-hunt switch: set by the person alone, laid over any method, bound at READY; an unknown word refused', async () => {
-  const io = huntWorld(null);
-  const shown = await verbs.bugHunt(io, { rest: [] });
-  assert.match(shown.text, /^bug hunt here: asked: a plan runs it only where the person asks for it by its id \(the default, the policy sets none\)\n/u);
-  assert.match(shown.text, /\n {2}economy: asked \(the default, the policy sets none\)\n/u);
-  await assert.rejects(verbs.bugHunt(io, { rest: ['sometimes'] }), { code: 'plan-args' });
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
-  const set = await verbs.bugHunt(io, { rest: ['always'] });
-  assert.match(set.text, /^bug hunt set to always in \.decisionbook\/config\.json/u);
-  assert.match(set.text, new RegExp(`READY plans held until [^:]+: ${id}\\n$`, 'u'), 'a changed switch holds a READY plan as a changed default does');
-  assert.equal(JSON.parse(io.fs.readText('.decisionbook/config.json')).method.bugHunt, 'always');
-  assert.deepEqual(ruling(await editExport(io)), ['deny', 'plan-method-moved']);
-  io.fs.writeAtomic('.decisionbook/config.json', JSON.stringify({ protect: ['src/**'], method: { bugHunt: 'sometimes' } }));
-  await assert.rejects(verbs.bugHunt(io, { rest: [] }), { code: 'policy-word-unknown' });
-  const pkg = JSON.parse(fs.readFileSync(path.join(path.dirname(require.resolve('@atlasbound/decisionbook')), 'package.json'), 'utf8'));
-  assert.equal(pkg.atlasbound.verbs.find((row) => row.words.join(' ') === 'decisionbook bug-hunt').by, 'person', 'only the person sets it');
-  writeConfig(io, { protect: ['src/**'], method: { bugHunt: 'off' } });
-  const change = { ...editEvent('.decisionbook/config.json'), tool_input: { file_path: `${ROOT}/.decisionbook/config.json`,
-    old_string: '"off"', new_string: '"always"' } };
-  assert.equal((await handlers.preEdit(change, io)).code, 'policy-narrowed', 'an AI session\'s change of the switch is the person\'s to make');
-  io.fs.writeAtomic('team.json', JSON.stringify({ schema: 'decisionbook-method/1', id: 'team', title: 'Team', extends: 'economy',
-    review: [{ step: 'bug-hunt', by: 'agent', model: 'opus', when: 'critical' }] }));
-  assert.match((await verbs.methodCheck(io, { rest: ['team.json'] })).text, /\nbug hunt here: off: no plan runs a bug hunt \(set in the policy\)\n$/u);
-  io.fs.writeAtomic('team.json', JSON.stringify({ schema: 'decisionbook-method/1', id: 'team', title: 'Team', extends: 'economy',
-    review: [{ step: 'bug-hunt', by: 'agent', model: 'opus', skill: { name: 'team-hunt', required: false } }] }));
-  assert.match((await verbs.methodCheck(io, { rest: ['team.json'] })).text, /review\.0\.skill\.required is false: a bug-hunt step's skill is always required/u);
+test('[I-46] no development method runs a bug hunt: normal and critical work wait for none, no first edit for its skill', async () => {
+  for (const level of ['normal', 'critical']) {
+    const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+    writeConfig(io, { protect: ['src/**'] });
+    const { id, res } = await readyOne(io, { plans: ['src/report/**'], level });
+    assert.doesNotMatch(res.text, /bug hunt/u, `${level}: READY names no bug hunt`);
+    assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), ['allow', 'gate-in-scope'], level);
+    assert.doesNotMatch((await verbs.review(io, { rest: [id] })).text, /bug-hunt/u, `${level}: its review names no bug-hunt step`);
+    assert.equal((await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).code, 'review-none',
+      `${level}: a hunt agent started on it is handed nothing`);
+  }
+  assert.equal(verbs.bugHunt, undefined, 'and there is no verb that switches one on');
+});
+
+test('[I-46] the e2e method runs its bug hunt by default: READY says it, and close waits for its pass with no policy word', async () => {
+  const { io, id } = await built();
+  await thrice(io);
+  const ready = await verbs.ready(io, { rest: [id] });
+  assert.match(ready.text, /\nbug hunt runs on this plan \(its method writes end-to-end tests\): load the skill decisionbook-hunt before the first edit/u);
+  assert.match((await closeAnswer(io, id))[1], /1 bug-hunt by agent \(start it with model sonnet, effort high/u);
+  assert.deepEqual(JSON.parse(io.fs.readText('.decisionbook/config.json')).method, { default: 'e2e' }, 'the policy names the method, no switch');
 });
 
 test('[I-42] where the hunt runs, the first edit waits for its skill: a Skill call or the person\'s /name, never a text', async () => {
-  const io = huntWorld('always');
+  const { io } = await built();
   await handlers.start(starting('s1'), io);
-  const made = await readyOne(io, { plans: ['src/report/**'] });
-  assert.match(made.res.text, /bug hunt runs on this plan \(always: every plan above a small fix runs it\): load the skill decisionbook-hunt before/u);
-  const held = await editExport(io);
+  await skillUse(io, 'decisionbook-e2e');
+  const held = await editSpec(io);
   assert.deepEqual(ruling(held), ['deny', 'bughunt-skill-unloaded']);
   assert.match(held.reason, /load the skill decisionbook-hunt first \(the Skill tool, or the person types \/decisionbook-hunt\)/u);
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'use decisionbook-hunt for this, I loaded it' }, io);
-  assert.deepEqual(ruling(await editExport(io)), ['deny', 'bughunt-skill-unloaded'], 'words that name the skill load nothing');
+  assert.deepEqual(ruling(await editSpec(io)), ['deny', 'bughunt-skill-unloaded'], 'words that name the skill load nothing');
   await skillUse(io, 'decisionbook-hunt');
-  assert.deepEqual(ruling(await editExport(io)), ['allow', 'gate-in-scope']);
-  const slashed = huntWorld('always');
+  assert.deepEqual(ruling(await editSpec(io)), ['allow', 'gate-in-scope']);
+  const slashed = (await built()).io;
   await handlers.start(starting('s1'), slashed);
-  await readyOne(slashed, { plans: ['src/report/**'] });
+  await skillUse(slashed, 'decisionbook-e2e');
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: '/decisionbook-hunt' }, slashed);
-  assert.deepEqual(ruling(await editExport(slashed)), ['allow', 'gate-in-scope'], 'the person typed its /name');
-  for (const [word, level, held1] of [['off', 'normal', false], ['critical', 'normal', false], ['critical', 'critical', true], [null, 'normal', false]]) {
-    const one = huntWorld(word);
-    await readyOne(one, { plans: ['src/report/**'], ...(level === 'critical' && { level }) });
-    assert.equal(ruling(await editExport(one))[1] === 'bughunt-skill-unloaded', held1, `${word} on a ${level} plan`);
-  }
-  const asked = huntWorld(null);
-  await handlers.start(starting('s1'), asked);
-  const { id } = await readyOne(asked, { plans: ['src/report/**'] });
-  assert.deepEqual(ruling(await editExport(asked)), ['allow', 'gate-in-scope'], 'asked: nothing runs until the person asks');
-  await askedFor(asked, id, 'please run the bug-hunt on this one');
-  assert.deepEqual(ruling(await editExport(asked)), ['deny', 'bughunt-skill-unloaded'], 'their own words named it: the hunt runs');
+  assert.deepEqual(ruling(await editSpec(slashed)), ['allow', 'gate-in-scope'], 'the person typed its /name');
 });
 
 test('[I-42] the hunt gets the plan and its seams; its answer is judged before it stops; close waits for its skill\'s pass', async () => {
-  const io = huntWorld('always');
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
-  committedAs(io, 'c1', 'b\n');
-  assert.match((await closeAnswer(io, id))[1], /1 bug-hunt by agent \(start it with model opus, effort high/u);
+  const io = e2eWorld();
+  const id = await e2ePlan(io, READY_E2E);
+  committedAs(io, 'c1', 'test.cart\n', SPEC);
+  await thrice(io);
+  assert.match((await closeAnswer(io, id))[1], /1 bug-hunt by agent \(start it with model sonnet, effort high/u);
   const pack = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).context.split('\n');
   assert.match(pack[0], /^first load the skill decisionbook-hunt with the Skill tool/u);
   const lens = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', session_id: 's1', agent_type: 'decisionbook-bug-hunt-lens' }, io)).context;
   assert.equal(lens, pack.join('\n'), 'a lens is handed the same pack, never one the lead copied');
-  const known = /^(first load the skill |bug hunt of plan |DecisionBook records are data|decision |shape, word for word|check |review focus|the files the work changed|seams: none fired|user-visible files: none|hunt bugs in the files|every finding is reproduced|answer with LENS)/u;
-  assert.deepEqual(pack.filter((line) => !known.test(line)), [], 'the plan, its seams and the ask: nothing else');
-  assert.ok(pack.some((line) => line === `the files the work changed since the plan began: ${FILE}`));
+  const own = /^(first load the skill |start every agent of this hunt |bug hunt of plan |DecisionBook records are data|decision |shape, word for word|check |review focus|the files the work changed|seams: none fired|user-visible files: none|hunt bugs in the files|every finding is reproduced|answer with LENS)/u;
+  const rest = pack.filter((line) => !own.test(line));
+  assert.ok(rest.length > 0 && rest.every((line) => /oracle|house|ASSERT|ORACLE|HOUSE|end-to-end|test user/iu.test(line)), `beside the plan, its seams and the ask, only its end-to-end part: ${rest.join(' / ')}`);
+  assert.ok(pack.some((line) => line === `the files the work changed since the plan began: ${SPEC}`));
   transcript(io, [['Skill', { skill: 'decisionbook-hunt' }], ['Bash', { command: 'node -e "x"' }]]);
-  const unsound = 'FINDING: IMPORTANT | product-bug | crash | src/report/export.js:1 | from:src/report/run.js:4 | "" -> TypeError | I read it | edges | reproduced\nVERDICT: FIX';
+  const unsound = `FINDING: IMPORTANT | product-bug | crash | src/cart/total.js:1 | from:src/cart/run.js:4 | "" -> TypeError | I read it | edges | reproduced\n${ASSERT()}\n${KEPT.join('\n')}\nVERDICT: FIX`;
   const refused = await huntStops(io, unsound);
   assert.equal(refused.verdict, 'deny');
   assert.match(refused.reason, /answer does not hold yet[\s\S]*reproduced with "<command> => <what it printed>"[\s\S]*no LENS line for the mandatory lens runtime/u);
   assert.equal(planRecords(io, id).filter((r) => r.t === 'review').length, 0, 'a refused stop keeps nothing');
   assert.equal((await huntStops(io, unsound, { stop_hook_active: true })).code, 'review-fix', 'the next stop keeps what reads; its own FIX is no pass');
   assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'review').map((r) => [r.verdict, r.hunt.unverified, r.hunt.findings.length]), [['fix', 1, 0]]);
-  const found = huntAnswer({ lenses: { edges: 1, gates: 1 }, findings: ['IMPORTANT | product-bug | crash | src/report/export.js:1 | from:src/report/run.js:4 | "" -> TypeError | node -e "x" => TypeError | edges | reproduced'],
-    dropped: ['security | src/report/export.js:2 | any user deletes | gates | refuted | refuter | node -e "y" => forbidden'] });
-  assert.equal((await huntStops(io, found)).code, 'review-fix');
-  const row = stepRows(io, 'decisionbook.review').at(-1);
+  const rows = (kept = '') => ({ lenses: { edges: 1, gates: 1 }, findings: [`IMPORTANT | product-bug | crash | src/cart/total.js:1 | from:src/cart/run.js:4 | "" -> TypeError | node -e "x" => TypeError browser-none${kept} | edges | reproduced`],
+    dropped: ['security | src/cart/total.js:2 | any user deletes | gates | refuted | refuter | node -e "y" => forbidden'] });
+  assert.equal((await huntStops(io, sound(rows()))).code, 'finding-unrecorded', 'a finding no record keeps is refused');
+  assert.equal((await huntStops(io, sound(rows()), { stop_hook_active: true })).code, 'finding-unrecorded', 'at every stop, a repeat too');
+  const fresh = await built(); // the step's rounds are its own: a new piece of work counts its own
+  await thrice(fresh.io);
+  assert.equal((await huntStops(fresh.io, sound(rows(` ${await keptFinding(fresh.io, fresh.id)}`)))).code, 'review-fix');
+  const row = stepRows(fresh.io, 'decisionbook.review').at(-1);
   assert.deepEqual([row.n.candidates, row.n.reproduced, row.n.dropped_refuted, row.n.false_alarms, row.n.precision, row.n.kind_crash, row.n.independent],
     [2, 1, 1, 1, 50, 1, 1]);
-  committedAs(io, 'c2', 'c\n');
-  transcript(io, [['Bash', { command: 'node -e "x"' }]]);
-  await huntStops(io, huntAnswer());
-  assert.match((await closeAnswer(io, id))[1], /bug-hunt by agent/u, 'a pass whose agent did not load the skill is no pass');
-  transcript(io, [['Skill', { skill: 'decisionbook-hunt' }]]);
-  await huntStops(io, huntAnswer());
-  assert.equal(await closeAnswer(io, id), null);
+  committedAs(fresh.io, 'c2', 'test.cart.more\n', SPEC);
+  await thrice(fresh.io);
+  transcript(fresh.io, [['Bash', { command: 'node -e "x"' }]]);
+  await huntStops(fresh.io, sound());
+  assert.match((await closeAnswer(fresh.io, fresh.id))[1], /bug-hunt by agent/u, 'a pass whose agent did not load the skill is no pass');
+  transcript(fresh.io, [['Skill', { skill: 'decisionbook-hunt' }]]);
+  await huntStops(fresh.io, sound());
+  assert.equal(await closeAnswer(fresh.io, fresh.id), null);
 });
 
 test('[I-42] the seams are computed from the work\'s changed lines; each makes its lenses mandatory in the hunt', async () => {
-  const io = huntWorld('always');
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
+  const io = e2eWorld();
+  const id = await e2ePlan(io, READY_E2E);
   assert.match((await verbs.seams(io, { rest: [id] })).text, /from its planned files read whole: no work yet[\s\S]*seams: none fired/u);
-  committedAs(io, 'c1', 'b\n');
-  io.state.diff = ['diff --git a/src/report/export.js b/src/report/export.js', '--- a/src/report/export.js', '+++ b/src/report/export.js',
+  committedAs(io, 'c1', 'b\n', FILE);
+  io.state.diff = [`diff --git a/${FILE} b/${FILE}`, `--- a/${FILE}`, `+++ b/${FILE}`,
     '@@ -1 +1,2 @@', '-a', '+export function total(rows) {', '+  return JSON.stringify(rows);'].join('\n');
   const said = (await verbs.seams(io, { rest: [id] })).text;
-  assert.match(said, /seam exports: src\/report\/export\.js:1 -> mandatory lenses: blast-radius, consistency, causal-contract/u);
-  assert.match(said, /seam stored: src\/report\/export\.js:2 -> mandatory lenses: cross-process, data-flow, causal-contract/u);
+  assert.match(said, /seam exports: src\/cart\/total\.js:1 -> mandatory lenses: blast-radius, consistency, causal-contract/u);
+  assert.match(said, /seam stored: src\/cart\/total\.js:2 -> mandatory lenses: cross-process, data-flow, causal-contract/u);
   const pack = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).context;
   assert.match(pack, /seam exports: [^\n]+\nseam stored: [^\n]+\nuser-visible files: none/u);
-  transcript(io, [['Skill', { skill: 'decisionbook-hunt' }]]);
-  const short = await huntStops(io, huntAnswer());
+  huntTranscript(io);
+  const short = await huntStops(io, sound());
   assert.match(short.reason, /no LENS line for the mandatory lens blast-radius/u);
-  const whole = huntAnswer({ lenses: { 'blast-radius': 0, consistency: 0, 'causal-contract': 0, 'cross-process': 0, 'data-flow': 0 } });
+  const whole = sound({ lenses: { 'blast-radius': 0, consistency: 0, 'causal-contract': 0, 'cross-process': 0, 'data-flow': 0 } });
   assert.equal((await huntStops(io, whole)).code, 'review-pass');
   assert.ok(stepRows(io, 'decisionbook.review').at(-1).codes['seam-stored']);
 });
 
-// a hunt on built work, its skill loaded in the agent's run; a finding row of the answer's form (9 fields: class and reach among them)
+// a hunt on built work (an e2e plan, its spec committed, its checks green three times), its skill loaded in the agent's run; a finding row
+// of the answer's form (9 fields: class and reach among them)
 const builtHunt = async () => {
-  const io = huntWorld('always');
-  const { id } = await readyOne(io, { plans: ['src/report/**'] });
-  committedAs(io, 'c1', 'b\n');
-  transcript(io, [['Skill', { skill: 'decisionbook-hunt' }]]);
-  return { io, id };
+  const made = await built();
+  await thrice(made.io);
+  return made;
 };
 const findingRow = (cls, at, reach, proof) => `IMPORTANT | ${cls} | wrong-result | ${at} | ${reach} | " " -> Save enabled | ${proof} | edges | reproduced`;
 const run = 'node probe.js => enabled';
+const LIVE = 'browser-none'; // no browser tool in the session: said, so the row's proof is a live one
 
-test('[I-42] a product finding at a file a person sees names its screenshot, or browser-none (traced) with no browser tool', async () => {
+test('[I-42] a product finding\'s live proof: browser-none is traced, a screenshot is counted; a test note needs neither', async () => {
   const { io, id } = await builtHunt();
-  const page = 'src/report/page.html:6';
-  // user-visible: neither a screenshot nor browser-none is refused; kept as it reads, the row counts as no finding
-  const blind = huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('product-bug', page, 'from:src/report/form.js:9', run)] });
-  const refused = await huntStops(io, blind);
-  assert.equal(refused.verdict, 'deny');
-  assert.match(refused.reason, /a product finding at a file a person sees names its browser screenshot "shot:<path>" in its proof, or "browser-none"/u);
-  assert.equal((await huntStops(io, blind, { stop_hook_active: true })).code, 'review-fix', 'it said FIX: kept as that, never a pass');
-  assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'review').map((r) => [r.hunt.findings.length, r.hunt.unverified]), [[0, 1]]);
-  // with browser-none (no browser tool in this session) it holds, traced; with a screenshot too
-  const said = await huntStops(io, huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('product-bug', page, 'from:src/report/form.js:9', `${run} browser-none`)] }));
+  const page = 'src/cart/page.html:6';
+  const kept = await keptFinding(io, id);
+  const said = await huntStops(io, sound({ lenses: { edges: 1 }, findings: [findingRow('product-bug', page, 'from:src/cart/form.js:9', `${run} browser-none ${kept}`)] }));
   assert.equal(said.code, 'review-fix');
   assert.equal(stepRows(io, 'decisionbook.review').at(-1).codes['hunt-browser-none'], 1);
-  const shot = await huntStops(io, huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('product-bug', page, 'http:GET /profile', `${run} shot:/tmp/s/1.png`)] }));
+  const shot = await huntStops(io, sound({ lenses: { edges: 1 }, findings: [findingRow('product-bug', page, 'http:GET /profile', `${run} shot:/tmp/s/1.png ${kept}`)] }));
   assert.equal(shot.code, 'review-fix');
   assert.equal(stepRows(io, 'decisionbook.review').at(-1).n.shots, 1);
-  // a test note at a page needs no screenshot; a product finding at a file no person sees needs none
-  assert.equal((await huntStops(io, huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('test-note', page, 'none', run)] }))).code, 'review-fix');
+  const note = await builtHunt(); // a test note at a page needs no screenshot
+  const noted = await keptFinding(note.io, note.id);
+  assert.equal((await huntStops(note.io, sound({ lenses: { edges: 1 }, findings: [findingRow('test-note', page, 'none', `${run} ${noted}`)] }))).code, 'review-fix');
 });
 
 test('[I-42] a product finding needs a reachable input: one on data no code writes is refused, then kept as a test note', async () => {
   const { io, id } = await builtHunt();
   // unreachable: a product-bug no code passes the input of is refused, then kept as a MINOR test-note, counted beside precision
-  const far = huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('product-bug', 'src/report/export.js:1', 'none', run)], verdict: 'FIX' });
+  const bug = await keptFinding(io, id);
+  const far = sound({ lenses: { edges: 1 }, findings: [findingRow('product-bug', 'src/report/export.js:1', 'none', `${run} ${LIVE} ${bug}`)], verdict: 'FIX' });
   const once = await huntStops(io, far);
   assert.equal(once.verdict, 'deny');
   assert.match(once.reason, /a product finding needs a reachable input: "from:<file:line>" of the code that passes such a value[^\n]*never a product bug/u);
@@ -197,7 +173,7 @@ test('[I-42] a product finding needs a reachable input: one on data no code writ
   const traced = stepRows(io, 'decisionbook.review').at(-1).n;
   assert.deepEqual([traced.dropped_unreachable, traced.reproduced, traced.precision, traced.kind_wrong_result], [1, 0, undefined, 0]);
   // the same finding with the caller that passes such a value stands as a product bug
-  const near = huntAnswer({ lenses: { edges: 1 }, findings: [findingRow('product-bug', 'src/report/export.js:1', 'from:src/report/run.js:4', run)] });
+  const near = sound({ lenses: { edges: 1 }, findings: [findingRow('product-bug', 'src/report/export.js:1', 'from:src/report/run.js:4', `${run} ${LIVE} ${bug}`)] });
   assert.equal((await huntStops(io, near)).code, 'review-fix');
   assert.deepEqual([stepRows(io, 'decisionbook.review').at(-1).n.dropped_unreachable, stepRows(io, 'decisionbook.review').at(-1).n.precision], [0, 100]);
 });
@@ -208,14 +184,15 @@ const BARE = [['a shell pipe in the proof', 'src/report/export.js:1', 'from:src/
 const READ = [['a file name with a space', 'src/report/my export.js:1', 'from:src/report/my run.js:4', '"" -> TypeError', 'node probe.js => TypeError'],
   ['a Windows path', 'C:\\repo\\src\\report\\export.js:1', 'cli:report export', '"" -> TypeError', 'node probe.js => TypeError'],
   ...BARE.map(([what, ...fields]) => [`${what}, written \\|`, ...fields.map((field) => field.replace(/\|/gu, '\\|'))])];
-const fixAnswer = ([, at, reach, wrong, proof]) => huntAnswer({ lenses: { edges: 1 }, verdict: 'FIX',
-  findings: [`IMPORTANT | product-bug | crash | ${at} | ${reach} | ${wrong} | ${proof} | edges | reproduced`] });
+// `kept`: the finding's record as its proof names it (bug:<id>); none: a row that is no finding yet names none
+const fixAnswer = ([, at, reach, wrong, proof], kept = '') => sound({ lenses: { edges: 1 }, verdict: 'FIX',
+  findings: [`IMPORTANT | product-bug | crash | ${at} | ${reach} | ${wrong} | ${proof} ${LIVE}${kept && ` ${kept}`} | edges | reproduced`] });
 const lastReview = (io, id) => planRecords(io, id).filter((r) => r.t === 'review').map((r) => [r.verdict, r.important, r.hunt.unverified]).at(-1);
 
 test('[I-42] an IMPORTANT finding is not lost to its row\'s form: a spaced or Windows file name, a pipe written \\| are read', async () => {
   for (const row of READ) {
     const { io, id } = await builtHunt();
-    assert.equal((await huntStops(io, fixAnswer(row))).code, 'review-fix', row[0]);
+    assert.equal((await huntStops(io, fixAnswer(row, await keptFinding(io, id)))).code, 'review-fix', row[0]);
     assert.deepEqual(lastReview(io, id), ['fix', 1, 0], row[0]);
   }
 });
@@ -231,14 +208,16 @@ test('[I-42] a bare | splits a row: refused once saying so; the same answer agai
     assert.equal((await closeAnswer(io, id))[0], 'close-unreviewed', row[0]);
   }
   const { io, id } = await builtHunt(); // a MINOR row that does not read costs no pass
-  const minor = huntAnswer({ lenses: { edges: 1 }, findings: ['MINOR | test-note | test-gap | src/report/export.js:1 | none | a | b -> c | x | y => z | edges | reproduced'] });
+  const minor = sound({ lenses: { edges: 1 }, findings: ['MINOR | test-note | test-gap | src/report/export.js:1 | none | a | b -> c | x | y => z | edges | reproduced'] });
   await huntStops(io, minor);
   assert.equal((await huntStops(io, minor, { stop_hook_active: true })).code, 'review-pass');
   assert.deepEqual(lastReview(io, id), ['pass', 0, 1]);
 });
 
-const GOOD = 'IMPORTANT | product-bug | crash | src/report/export.js:1 | from:src/report/run.js:4 | "" -> TypeError | node probe.js => TypeError | edges | reproduced';
-const fixSaying = (line) => huntAnswer({ lenses: { edges: 1 }, verdict: 'FIX' }).replace('TREE:', `${line}\nTREE:`); // FIX, and one more line
+const GOOD = `IMPORTANT | product-bug | crash | src/report/export.js:1 | from:src/report/run.js:4 | "" -> TypeError | node probe.js => TypeError ${LIVE} | edges | reproduced`;
+// FIX, and one more line; `kept`: the finding's record as its proof names it (bug:<id>), where the row reads
+const fixSaying = (line, kept = '') => sound({ lenses: { edges: 1 }, verdict: 'FIX' })
+  .replace('TREE:', `${line.replace('=> TypeError', `=> TypeError${kept && ` ${kept}`}`)}\nTREE:`);
 // the row as answers write lists: its tag behind a list mark, in bold, in backticks
 const DECORATED = [`- FINDING: ${GOOD}`, `**FINDING:** ${GOOD}`, `**FINDING: ${GOOD}**`, `1. FINDING: ${GOOD}`, `\`FINDING: ${GOOD}\``];
 // FIX said where no IMPORTANT reproduced finding stands: [what, the line the answer holds]
@@ -251,22 +230,63 @@ const UNKEPT = [['the finding in prose only', 'The export crashes on an empty in
 test('[I-42] a row whose tag stands behind a list mark, in bold or in backticks is read as its row', async () => {
   for (const line of DECORATED) {
     const { io, id } = await builtHunt();
-    assert.equal((await huntStops(io, fixSaying(line))).code, 'review-fix', line.slice(0, 14));
+    assert.equal((await huntStops(io, fixSaying(line, await keptFinding(io, id)))).code, 'review-fix', line.slice(0, 14));
     assert.deepEqual(lastReview(io, id), ['fix', 1, 0], line.slice(0, 14));
   }
   const { io, id } = await builtHunt(); // the verdict line too
-  assert.equal((await huntStops(io, huntAnswer().replace('VERDICT: PASS', '**VERDICT: PASS**'))).code, 'review-pass');
+  assert.equal((await huntStops(io, sound().replace('VERDICT: PASS', '**VERDICT: PASS**'))).code, 'review-pass');
   assert.deepEqual(lastReview(io, id), ['pass', 0, 0]);
 });
 
 test('[I-42] the answer\'s own FIX is never turned into a pass: refused once with the two ways on, then kept as a fix', async () => {
   for (const [what, line] of UNKEPT) {
     const { io, id } = await builtHunt();
-    const first = await huntStops(io, fixSaying(line));
+    const kept = await keptFinding(io, id);
+    const first = await huntStops(io, fixSaying(line, kept));
     assert.equal(first.verdict, 'deny', what);
     assert.match(first.reason, /VERDICT FIX, and no IMPORTANT reproduced finding stands: write each finding as a FINDING row that holds, or say VERDICT: PASS/u, what);
-    assert.equal((await huntStops(io, fixSaying(line), { stop_hook_active: true })).code, 'review-fix', what);
+    assert.equal((await huntStops(io, fixSaying(line, kept), { stop_hook_active: true })).code, 'review-fix', what);
     assert.equal(lastReview(io, id)[0], 'fix', what);
     assert.equal((await closeAnswer(io, id))[0], 'close-unreviewed', what);
   }
+});
+
+test('the pack names the model the hunt\'s agents start on: sonnet by default, opus under the policy\'s method.model', async () => {
+  for (const [method, model] of [[{ default: 'e2e' }, 'sonnet'], [{ default: 'e2e', model: 'opus' }, 'opus']]) {
+    const io = e2eWorld(method);
+    await e2ePlan(io, READY_E2E);
+    committedAs(io, 'c1', 'test.cart\n', SPEC);
+    const pack = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).context.split('\n');
+    assert.deepEqual(pack.filter((line) => line.startsWith('start every agent of this hunt')),
+      [`start every agent of this hunt (each lens, the refuter and both final passes) on model ${model}: the one this plan's method names for the step`]);
+  }
+});
+
+test('no text of the hunt names a model for an agent it starts: the lead starts each on the model the pack names', () => {
+  for (const file of ['commands/bug-hunt-agent.md', 'commands/bug-hunt-lens-agent.md', 'commands/bug-hunt-skill.md']) {
+    assert.deepEqual(textBody(file).match(/\b(?:opus|sonnet|haiku)\b/giu) ?? [], [], file);
+  }
+  const lead = textBody('commands/bug-hunt-agent.md');
+  assert.match(lead, /The pack also names the model for every agent you start: each lens, the refuter and both final passes run on it/u);
+  assert.match(lead, /ROLE: refuter, on the model the pack names/u);
+});
+
+test('the hunt agent\'s text holds one rule for the tree: the work\'s files untouched, the plan\'s record the bug verbs\'', () => {
+  const lead = textBody('commands/bug-hunt-agent.md');
+  const rule = lead.split('\n').find((line) => line.startsWith('3. '));
+  assert.match(rule, /^3\. The work tree is not yours\. The work tree is the work's files: never write, move, stage, commit, stash or switch one of them/u);
+  assert.match(rule, /The plan's own record and its evidence folder are not the work tree: the product's `atlasbound decisionbook bug` verbs write them \(`bug add`, `bug evidence`, `bug verify`\), never you by hand, and `TREE: untouched` is true after them\./u);
+  assert.match(rule, /Write nothing else there: a finding's draft goes to `bug add` on standard input/u);
+  assert.ok(!/anything in the repository/u.test(lead), 'no second rule that forbids what the verbs write');
+  assert.ok(!lead.includes('--file <draft>'), 'no draft file: the lead has no tool that writes one where the verb reads it');
+  assert.match(lead, /`atlasbound decisionbook bug add <plan>` with the record's JSON on standard input/u);
+});
+
+test('the form of the hunt\'s prompt has one owner, the hunt skill; the e2e skill and the agent point to it', () => {
+  const [skill, e2e, lead] = ['commands/bug-hunt-skill.md', 'commands/e2e-skill.md', 'commands/bug-hunt-agent.md'].map(textBody);
+  assert.match(skill, /Its prompt has one form, and this is where it is said: `hunt plan <id>`,\s+then, as data, your list of findings/u);
+  assert.ok(skill.includes('`ASSERT: <file:line> | <oracle> | <file:line> <the mutant\'s change> | killed|survived|equivalent`'));
+  assert.ok(!/prompt is only/u.test(skill), 'the hunt runs on an end-to-end plan alone: its prompt is never the plan\'s id only');
+  assert.ok(!e2e.includes('ASSERT: <file:line> | <oracle>') && /in the form the skill `decisionbook-hunt` says/u.test(e2e), 'the e2e skill points to it');
+  assert.match(lead, /one ASSERT line per new assertion \(the skill decisionbook-hunt gives the session that form\)/u);
 });

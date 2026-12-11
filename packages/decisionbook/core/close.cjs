@@ -18,13 +18,15 @@ const sinceHead = (view) => (view.ready ? view.ready.head : view.head);
 const issuesOf = (view) => view.links.filter((l) => l.rel === 'for').map((l) => refValue(l.to));
 
 // a commit is the plan's own by its words (it names the plan id or an issue of it: all its files are the work) or by a planned file it
-// touches (then its files the plan plans, and tests, are the work; any other is a number); the store's files never count
-function ownOf(view) {
+// touches (then its files the plan plans, and tests, are the work; any other is a number); the store's files never count. `others`:
+// the plans open beside it: a test one of them plans is that plan's work, not this one's, unless this plan plans it too
+function ownOf(view, others = []) {
   const scope = scopeOf(view);
+  const theirs = others.flatMap(scopeOf);
   const words = [view.id, ...issuesOf(view)];
   const named = (c) => words.some((w) => mentions(`${c.subject}\n${c.body}`, w));
   const planned = (f) => scope.some((glob) => globCovers(glob, f));
-  const ofWork = (f) => planned(f) || fileRole(f).role === 'test';
+  const ofWork = (f) => planned(f) || (fileRole(f).role === 'test' && !theirs.some((glob) => globCovers(glob, f)));
   const unkept = (files) => files.filter((f) => !isBookFile(f));
   const workOf = (c) => unkept(c.files).filter((f) => named(c) || ofWork(f));
   return { isOwn: (c) => named(c) || c.files.some(planned), ofWork, unkept, workOf };

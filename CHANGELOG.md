@@ -2,14 +2,198 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.27.1
+
+A plan's level now picks its development method, the built-in methods are renamed and run on Sonnet, and the bug hunt is part
+of end-to-end test writing only. It also adds the `e2e` method and a way to keep, prove and report the bugs a session finds.
+After you install it, run `atlasbound update` in each repository: it places two new skills (`decisionbook-e2e`,
+`decisionbook-issue`) and one new agent (`decisionbook-screen-runner`). Read "Before you update from 0.27.0" first, and "Known
+limits" at the end before you rely on it.
+
+### Before you update from 0.27.0
+
+- **The methods have new names.** What 0.27.0 called `economy` is now `standard`: close waits for no checks and no review.
+  What 0.27.0 called `standard` is now `critical`: close waits for the plan's checks green on the work it ships and for a
+  review agent's pass.
+- **A plan's level picks its method.** A small fix runs no method: its close waits for no checks, no review and no browser
+  proof. Normal work runs `standard`. Critical work runs `critical`. So a policy that names no method no longer makes every
+  plan wait for checks and a review: only critical work does.
+- **To keep checks and a review on every plan**, write this in `.decisionbook/config.json`, in your own terminal or in a
+  commit: `{ "method": { "default": "critical" } }`. To set one level only, use `levels`, for example
+  `{ "method": { "levels": { "normal": "critical" } } }`. Your own words for a plan and a `paths` rule still come first.
+- **Models.** Every built-in method now plans, builds and reviews on Sonnet (0.27.0 planned and reviewed on Opus). To use
+  Opus, add `"model": "opus"` to the policy's `method`: `{ "method": { "model": "opus" } }`. It lays over the built-in
+  methods; your team's own method file keeps the models it writes.
+- **The bug-hunt switch is gone.** The policy key `method.bugHunt` and the command `atlasbound decisionbook bug-hunt` no longer
+  exist. The bug hunt is part of end-to-end test writing (the `e2e` method runs it by default); development methods no longer
+  run it. A method file of your own that names a `bug-hunt` step is refused unless it writes end-to-end tests
+  (`"tests": { "mode": "e2e" }`, or it extends `e2e`).
+- **A policy or a method file that still uses the old words is refused until you edit it.** A policy that names `economy`
+  (as its default, in a `paths` rule, in its `levels` or in `allow`) or that holds `method.bugHunt` does not read: the refusal names the word
+  and what to write instead, and until you edit the file every write of an AI session asks you first. A method file that
+  extends `economy` is refused the same way, and a plan you picked `economy` for is not READY until you pick again.
+- **A plan made READY with 0.27.0 is held.** Its method changed, so it covers no edit until you run
+  `atlasbound decisionbook ready <id>`; `atlasbound decisionbook inbox` shows it as `READY, held: its development method
+  moved`. No new yes is asked.
+
+### What a plan runs, said plainly
+
+- `atlasbound decisionbook method` says what a small fix, normal work and critical work run in this repository, and who
+  picked it: the ladder, the policy's `levels` or its `default`.
+- `method show <id>` and `method check <file>` say the model each phase runs on and where it comes from: the built-in's own,
+  the policy's `method.model`, or your own method file.
+- READY says which method the plan runs and why (its level, the policy, or your own words) and the model of each phase. For a
+  small fix it says that no method steps run.
+- If a plan's level rises after READY (a risk area you add to the policy, a file your yes adds that makes the work critical),
+  it runs another method: it is held until `atlasbound decisionbook ready <id>` binds it.
+
+### End-to-end tests of a feature that exists: the `e2e` method
+
+The built-in method **e2e** writes the end-to-end tests of a feature that was already built. The session proposes it when you
+ask for such tests, and you pick it. It runs on Sonnet unless your policy names Opus.
+
+- READY waits for the feature under test: its own plan, searched for and read whole when it exists, or the search shown with its
+  empty result and the issue it works from. The plan's own id is no feature plan, and a search counts only when it really ran.
+- READY also waits for a non-goal, your own answer on which test users and roles exist, the repository's own way of writing tests
+  (its runner and how a test finds an element, at least; each read from a file here), and what the tests will assert, each from a
+  decision or an issue line and resting on a line of code. An assertion that needs a role no test user has is set aside up front,
+  with its reason.
+- The skill `decisionbook-e2e` carries the writing rules: one test at a time, the code under each assertion read first, the
+  repository's own locators and helpers, no fixed sleeps, data made and cleaned by the test, and never a test changed to pass over a
+  product that does something else.
+- Close waits for the test command green 3 times in a row on the work it ships (a method's new `done.runs`, 1 to 3). A red and a
+  green on the same work is a flaky test: a finding, never a pass.
+- The bug hunt is part of this method, on by default, and runs once, at the end. Its answer covers every assertion planned, names for each new
+  assertion a change of the app code that made its test go red, and reads the new tests against the repository's own rules.
+  An answer that covers none of the planned assertions is no pass, because the new tests then assert nothing: close waits for
+  your own decision, in your own words (that the work ships so and why, or which assertion to write first).
+- A test that is red because the product is wrong is never changed to pass, and it does not keep the plan open for ever. Once its
+  bug is proven and its issue is opened and checked, the test is marked the repository's own way (the runner's skip, fixme, todo or
+  expected failure) on a line that names the bug, and counts as a known failure. Every other skipped or red test still stops the
+  close: a mark that names no bug, a mark for a bug with no checked issue, a bug named on a line with no mark.
+
+### A bug is kept the moment it is found, and proven before the turn ends
+
+- `atlasbound decisionbook bug add <plan>` keeps a finding in its plan's own record file, so it is committed with the work and never
+  lives only in a chat. `bug show <id>` and `bug list` read them.
+- `bug shot <id>` says how the proof is captured (a screen: by the screen runner, below). `bug evidence <id> --file <path> --kind
+  <kind>` keeps one file beside the plan, with its sha256: a screenshot and something from inside the app (a response, a console
+  line) for a bug a person sees; a log, a trace or a response for one nobody sees. The file you give is copied and stays where it is.
+  A stub, a file over 400 KB, a text that holds a secret, a name your repository ignores, or one of DecisionBook's own files is
+  refused.
+- `bug verify <id>` ends the try: reproduced (only with its evidence kept), not reproduced (the finding is dropped), or not run,
+  with the reason (it is set aside).
+- The agent `decisionbook-screen-runner` captures one finding per run, so the main session does not fill up with browser output.
+
+### Screens are driven by one small agent
+
+Every screenshot, for a browser proof and for a bug's evidence, is taken by the agent `decisionbook-screen-runner`, on Haiku by
+default, one capture per run: it writes one script, saves the screenshot and answers a few lines. A screenshot the main session takes
+itself is no proof, and no evidence of a bug a person sees: such a finding holds the turn's end and its issue until the agent's own
+run took the screenshot. A company's own method file may name another model for it (`done.screenModel`); nothing runs again on a
+stronger model by itself: a runner that could not finish says so, and the session tells you. `atlasbound update` places the agent.
+
+### Marks on the screenshot (the HUD)
+
+`hud.js` is a small script the capture puts into the page: it frames what is wrong in red and what is right in green, and shows a
+card with the claim, what was expected and what happened, in plain words. A check in the page says whether the card covers a
+frame; a shot that fails it is taken again. Screenshots are kept small (1x scale, the visible part of the page). You turn the marks
+on or off for a repository with `atlasbound decisionbook hud on|off`, in your own terminal; with them off a plain screenshot is
+still kept.
+
+### An issue built from the record
+
+`atlasbound decisionbook bug issue <id>` builds the issue's title and body from a proven finding: summary, environment, steps with
+each screenshot under its step, expected, actual, a control, the evidence, links. It opens nothing: it prints the `gh issue create`
+command, and the push that must come first. Images are linked at the commit that holds them, so in a private repository only people
+who can read the repository see them. After the issue is opened, `bug check <id>` reads it back and judges it: the format, the
+label, each image shown, and whether the linked commit really holds each file. It checks only the issue that was opened from this
+finding's own body. If you changed the issue by hand and the check complains, one sentence of yours lets it pass: typed in the
+chat after the issue opened, it says "I changed #12", "I edited #12", "I accept #12 as it is" or "#12 ben değiştirdim", with the
+issue's own number. A complaint, a question or a request about the issue lets nothing pass, whatever else it says you changed, and
+nothing the AI writes does.
+
+### The report page
+
+`atlasbound decisionbook bugs` writes one HTML page of every finding here, from the records: a card per finding with its
+screenshots and state, the issues opened, what was dropped or set aside and why, how many findings held up when tried, and how much
+space the evidence takes. The page is not committed.
+
+### What is refused, so no step can be skipped
+
+- A turn, the bug hunt and the screen runner may not end while a finding was never tried in the running app, while a proven
+  finding's files are missing or changed, or while an opened issue has not passed its check. This is refused at every end, not
+  once; after three refusals of the same findings the session must ask you about each by its id.
+- A bug hunt or e2e answer that names a finding with no record is refused.
+- `gh issue create` for a bug waits until the skill `decisionbook-issue` is loaded, and runs only with a body `bug issue` built.
+  The command is read by its words: `gh issue new`, a path to `gh`, a wrapper before it and `gh api` sent to `/issues` wait too.
+  "For a bug" means the label `bug` or a built body. While a plan open in the repository keeps a finding that has no issue yet,
+  every issue the session opens must come from a built body, with the label or without it; an issue about something else is one
+  you open yourself.
+- A plan closes only when none of its findings is left open: each has a checked issue, was dropped, was set aside with a reason, or
+  was decided by you.
+- A plan file that cannot be read (for example an unfinished merge) stops the end of a turn until it is repaired.
+- What is counted about findings (minutes to the proof, the kind of finding, what found it, file sizes) stays on this machine.
+
+### Smaller changes
+
+- Upgrading: the steps in "Before you update" under 0.27.0 now begin with `atlasbound update` in each repository; until it ran,
+  `atlasbound doctor` says the repository is not wired. The README and the GUIDE name the inbox state such a plan shows
+  (`READY, held: its development method moved`) and the step that ends it (`atlasbound decisionbook ready <id>`).
+- The README has a "Development methods" section, with the ladder, the models, the bug hunt and the browser proof; the GUIDE has
+  a short one, and an ordered walk through a contract: key, trust, publish, offer, accept.
+- The README and the GUIDE count what setup wires as `atlasbound help` does: ten hooks, five slash commands, four skills, four
+  agents.
+- `atlasbound setup --team-notice` is described as what it does: a normal setup that also writes the team notice row.
+- When a review or a bug hunt asked for a fix, the end of the turn hands the session the sentence to tell you: how many of its
+  rounds asked for fixes, that it has not passed, and, once its rounds are spent, that you decide. What the chat says of a review
+  is then what `atlasbound decisionbook review <id>` says.
+- `atlasbound decisionbook method check` says the schema line a method file must hold when it has none.
+- A commercial licence is asked by writing to founder@atlasbound.dev, as the website says.
+
+### Known limits
+
+These are known and not fixed in this release.
+
+- A finding's text cannot be edited after `bug add`. A record that is too short for the issue format (under 120 words), or whose
+  text quotes an error that reads like a root cause, cannot become an issue; write a new record. Word counts read languages written
+  without spaces as too short.
+- A finding that was proven but is not a product bug (a note about a test, for example) has no end state of its own. Close asks you
+  to decide it, as a decision of key `finding.<id>`.
+- If a bug hunt's answer was once kept with a finding that names no record, close keeps refusing that plan even after a later hunt
+  names it. That plan cannot be closed in this release; do its work again under a new plan.
+- In an e2e plan, a new finding that names the id of a bug that already has a checked issue asks no fix and gets no record of its
+  own.
+- In an e2e plan, an assertion can be set aside for "no such test user" with any reason of 20 characters, even when that user exists.
+- In an e2e plan, every test the work adds as skipped must name a bug with a checked issue. A test skipped for an honest other
+  reason (a platform it cannot run on) is refused at close; leave such a test out of the plan's work. A `skip` or `todo` option
+  written on a line of its own, apart from its test's call, is not read as a skip.
+- An issue for a bug that is opened through a shell alias or function, a variable that holds the program's name, a `gh` alias,
+  `gh api` with only an input file, GraphQL, or another program than `gh` is not seen before it opens.
+- The HUD's check does not see a frame that is scrolled out of view or on a hidden element.
+- On Windows, a screenshot path written with backslashes in the screen runner's answer is read as not kept.
+- A browser proof or a bug's screenshot is the file at the path handed to the screen runner, checked by path and sha256 when the
+  runner ends. Write tools and shell copies to that path are refused for every session and agent. The product does not check that
+  the runner's browser made those bytes: a program run from a file can still write there. Binding the screenshot to the runner's
+  own browser call is planned.
+- Where the screen runner's own run cannot be read on a machine, the product cannot tell which model ran: no browser proof is kept
+  and no bug screenshot is counted there. To close without the proof you record your own decision (`done.browser` = `none`); a bug
+  a person sees is set aside with that reason or decided by you, and no issue is built for it on that machine.
+- A bug hunt costs model time. In our own test one hunt of three rounds on a small change took about 15 minutes and about 14 USD
+  of model use at list price. That is why it runs only in an e2e plan, and once per piece of work there. That test ran the hunt's
+  refuter and four of its lenses on Opus; every agent of a hunt now runs on the model its method names.
+
 ## 0.27.0
 
 Read the first section before you update from 0.26.1: a plan made READY with 0.26.1 is held until `ready` binds its method.
 
 ### Before you update: what 0.27.0 asks of a plan made READY with 0.26.1
 
-- A READY plan now names the development method it runs. A plan made READY with 0.26.1 names none, so it covers no edit until
-  `atlasbound decisionbook ready <id>` binds the method it runs now, with no new yes.
+- First, after you install 0.27.0, run `atlasbound update` in each repository you set up. Until then `atlasbound doctor` there says
+  `NOT wired` and names the way on, `fix: atlasbound update`. Restart Claude Code after it.
+- Then run `atlasbound decisionbook ready <id>` for each plan made READY before the update. A READY plan now names the development
+  method it runs. A plan made READY with 0.26.1 names none, so it covers no edit until `ready <id>` binds the method it runs now,
+  with no new yes. `atlasbound decisionbook inbox` shows such a plan as `READY, held: its development method moved`.
 - Where your policy names no method, plans run **standard**: close then waits until the plan's checks ran green on the work it ships
   and the review agent passed it. To keep the 0.26.1 close, name economy: `{ "method": { "default": "economy" } }` in
   `.decisionbook/config.json` (you, in your own terminal or a commit). Both built-ins also wait for a browser proof where the work
@@ -23,7 +207,7 @@ Read the first section before you update from 0.26.1: a plan made READY with 0.2
 
 One format for how a plan is planned, built, proven and reviewed: the built-ins economy and standard, and your team's own in
 `.decisionbook/methods/` (written by you, never by an AI session). The READY answer names the method and the next step (`/clear`,
-`/model`, `/effort`, build). See the DecisionBook README, "Development methods".
+`/model`, `/effort`, build). See README.md, "Development methods".
 
 ### What crosses `/clear`
 

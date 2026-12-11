@@ -85,7 +85,7 @@ async function becomeReady(io, { web, view, relied, n }) {
   const planned = sessionModel(io, io.session); // the model the plan was made on, as the session's rows and transcript say
   const rests = view.receipts.pins.map(({ key, reading: { pin, source, revision } }) => ({ pin, key, commit: source.commit, revision }));
   store.put(io, view.id, { t: 'ready', head, scope: scopeOf(view), level: view.level.level, ...(rests.length && { relied: rests }),
-    method: view.method.id, methodDigest: view.method.digest, planModel: planned.family });
+    ...(view.method.id && { method: view.method.id, methodDigest: view.method.digest }), planModel: planned.family });
   if (!view.builtAt) {
     flowRow(io, view.id, { name: 'ready', n: { ...readyFlow(view, io.clock.now()), ...spentOf(io, view.id, ['plan'], 'plan_') },
       codes: methodCodes(view) });
@@ -104,7 +104,7 @@ async function becomeReady(io, { web, view, relied, n }) {
 // the skill the plan's method plans with, loaded in the session that made it READY or not: traced, never gated (a plan may be planned
 // in one session and made READY in another)
 const planSkillCode = (io, view) => {
-  const skill = view.method.method.plan.skill;
+  const skill = view.method.method?.plan.skill;
   return skill ? { [skillsLoaded(io, io.session).includes(skill.name) ? 'skill-plan-loaded' : 'skill-plan-unloaded']: 1 } : {};
 };
 

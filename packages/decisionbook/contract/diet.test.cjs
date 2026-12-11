@@ -72,7 +72,7 @@ test('READY is the freeze: a later session edits inside the plan with no resume 
 });
 
 test('a file outside the frozen plan is asked and joins it on the person\'s yes, as theirs; a danger path asks once', async () => {
-  const w = await dietWorld('s1', 'economy');
+  const w = await dietWorld('s1', 'standard');
   const { id } = await frozen(w);
   await w.began('s2');
   const out = await w.edit(CSV);

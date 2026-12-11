@@ -68,6 +68,47 @@ test('every write path asks before a file that can switch the gate off: host set
   assert.deepEqual(free.map(([tool, input]) => sealAnswer(io, tool, input)), free.map(() => null), 'a person\'s own command, any other file, a read: no answer');
 });
 
+test('a finding\'s evidence folder is sealed with its store: a write tool or a shell copy or move into it asks, a read does not', () => {
+  const { io, repo } = wiredIo();
+  const at = '.decisionbook/evidence/2026-12-10-cart-total/bug-3f9a2';
+  assert.deepEqual(sealAnswer(io, 'Write', { file_path: `${repo}/${at}/shot.png`, content: 'x' }), ['ask', `${at}/shot.png`]);
+  assert.deepEqual(['cp shot.png', 'mv shot.png'].map((verb) => sealAnswer(io, 'Bash', { command: `${verb} ${at}/shot.png` })),
+    [['ask', `${at}/shot.png`], ['ask', `${at}/shot.png`]]);
+  assert.equal(sealAnswer(io, 'Bash', { command: `cat ${at}/shot.png` }), null);
+  // the person's or the session's commit of the records with the work: git stages and commits them, it never writes them
+  const commits = [`git add .decisionbook/2026-12-10-cart-total.jsonl ${at}/shot.png`, `git add .decisionbook && git commit -m "evidence for bug-3f9a2"`,
+    `cd /tmp/shop && git add .decisionbook/ && git commit -m "keep ${at}" && git push origin HEAD`, `git -C /tmp/shop add ${at}`];
+  assert.deepEqual(commits.map((command) => sealAnswer(io, 'Bash', { command })), commits.map(() => null));
+});
+
+test('the path a screen runner\'s run is handed is in the sealed store: no tool or shell write of a session puts a file there', () => {
+  const { io, repo } = wiredIo();
+  const at = '.atlasbound/shots/c1afebc525f8.jpg'; // as DecisionBook hands it at a runner's start: a name no file holds yet, in the store
+  nodeFs.writeFileSync(path.join(repo, 'mine.png'), 'the session\'s own screenshot');
+  const asked = (tool, input, agent) => portGates(io, 'PreToolUse', { tool_name: tool, tool_input: input, cwd: io.root, permission_mode: 'default',
+    ...(agent && { agent_type: agent, agent_id: 'agent-1' }) }, DEADLINE).map((found) => [found.verdict, found.reason]);
+  const sealed = (file) => [['deny', `STORE_SEALED: only AtlasBound itself writes here: its state and what a person said — ${file}. Leave it as it is; if something in it looks wrong, say so to the person.`]];
+  const writes = [...['Write', 'Edit', 'MultiEdit'].map((tool) => [tool, toolAt(`${repo}/${at}`, tool)]),
+    ...[`cp mine.png ${at}`, `mv mine.png ${at}`, `cat mine.png > ${at}`, `cat mine.png | tee ${at}`, `ln mine.png ${at}`, `dd if=mine.png of=${at}`,
+      `cp mine.png ${repo}/${at}`, `cp mine.png ./${at}`, 'cp mine.png .atlasbound/shots/../shots/c1afebc525f8.jpg',
+      `node -e "require('fs').copyFileSync('mine.png','${at}')"`, `python3 -c "import shutil; shutil.copy('mine.png','${at}')"`].map((command) => ['Bash', { command }]),
+    ['PowerShell', { command: `Copy-Item mine.png ${at.replaceAll('/', '\\')}` }]];
+  for (const [tool, input] of writes) {
+    for (const agent of [undefined, 'decisionbook-bug-hunt', 'decisionbook-screen-runner']) { // the main session, another agent of it, the runner's own copy
+      assert.deepEqual(asked(tool, input, agent), sealed(at), `${input.command ?? tool} by ${agent ?? 'the main session'}`);
+    }
+  }
+  for (const command of ['cd .atlasbound/shots && cp ../../mine.png c1afebc525f8.jpg', 'mkdir -p .atlasbound/shots && cp mine.png .atlasbound/shots/']) {
+    assert.deepEqual(asked('Bash', { command }), sealed('.atlasbound/shots'), command);
+  }
+  assert.equal(nodeFs.existsSync(path.join(repo, at)), false, 'no file is there');
+  // not a wall for the runner: its browser tool's own save there is no shell copy, and reading or keeping the file writes nothing
+  assert.deepEqual(asked('mcp__playwright__browser_take_screenshot', { filename: `${repo}/${at}` }, 'decisionbook-screen-runner'), []);
+  for (const command of [`atlasbound decisionbook bug evidence bug-3f9a2 --file ${at} --kind screen --step 1`, `cat ${at}`]) assert.deepEqual(asked('Bash', { command }), [], command);
+  // the seal's named limit: a program run from a file, whose command never holds the path (how the runner's own script saves it)
+  assert.deepEqual(asked('Bash', { command: 'node copy.cjs' }), []);
+});
+
 test('a settings file spelled in another case, there or not yet, is the host\'s file on a disk that folds case', () => {
   const { io, repo, home } = wiredIo();
   const asked = [['Write', toolAt(`${repo}/.claude/Settings.json`, 'Write'), '.claude/Settings.json'], ['Write', toolAt(`${home}/.claude/Settings.Local.json`, 'Write'), '~/.claude/Settings.Local.json'],

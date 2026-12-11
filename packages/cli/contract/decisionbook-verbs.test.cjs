@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp, economyPolicy } = require('./support.cjs');
+const { makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp, standardPolicy } = require('./support.cjs');
 
 test('the short word db stands for the first word decisionbook, and a word the table does not hold is no verb', () => {
   const world = makeWorld();
@@ -24,7 +24,7 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
   const world = makeWorld();
   const repo = makeRepo({ 'src/report/export.rb': 'x\n' });
   const ab = (...args) => run(world.bin, [...args, '--target', repo], { env: typedYes().env }); // a person typing the verbs at their terminal
-  economyPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
+  standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const made = ab('decisionbook', 'new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'bug',
     level: 'micro' }));
   assert.equal(made.code, 0, made.err);

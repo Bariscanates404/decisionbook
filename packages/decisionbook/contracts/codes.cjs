@@ -7,6 +7,7 @@
 // when cut, and a commit said short; the steps a step records itself (every other step is a row of run/verbs: its vocabulary joins them).
 const { codes: { createCodes }, text: { safe: { clip } } } = require('@atlasbound/kit');
 const { codes: ROWS, words } = require('./words.json');
+const FINDINGS = require('./bug-words.json'); // the finding records' codes and words, in a file of their own (WORDS.bug)
 const BOUNDS = require('./bounds.json');
 
 const STEP = Object.freeze({ debug: 'decisionbook.debug', phase: 'plan.phase', flow: 'plan.flow', read: 'research.read',
@@ -20,4 +21,5 @@ const shortCommit = (commit) => String(commit).slice(0, BOUNDS.commit);
 /** A plan's or HEAD's branch as a text says it: a detached HEAD (no branch) in words, never null. */
 const branchWord = (branch) => branch ?? words.detachedHead;
 
-module.exports = { ...createCodes(ROWS), WORDS: Object.freeze(words), SHOWN, shortCommit, STEP, branchWord };
+module.exports = { ...createCodes([...ROWS, ...FINDINGS.codes]), WORDS: Object.freeze({ ...words, bug: FINDINGS.words }), SHOWN,
+  shortCommit, STEP, branchWord };

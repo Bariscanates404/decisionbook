@@ -14,6 +14,7 @@ const { part: PART } = require('../contracts/bounds.json');
 const { fileFor } = require('./here.helpers.cjs');
 const { hereRows, hereAdd } = require('./here.cjs');
 const { entriesOf } = require('./tree.helpers.cjs');
+const store = require('./store.cjs');
 
 /** git's word on a plan's work now: HEAD's line since the plan's head, the files changed and not committed, those of them that are
  * the plan's work (`rides`), and these as the tree holds them in one digest: the state a turn's end was told of. */
@@ -21,11 +22,12 @@ async function workNow(io, view) {
   const commits = (await io.git.commits(sinceHead(view), { firstParent: true })) ?? [];
   const status = (await io.git.statusZ()).filter((row) => row.key);
   const changed = status.map((row) => row.key);
-  const { ofWork, unkept } = ownOf(view); // the plan's work not committed yet: its planned files and tests, the store's never
+  const beside = store.readWeb(io).views.filter((v) => v.id !== view.id && v.stage !== 'closed'); // the plans open beside this one
+  const { ofWork, unkept } = ownOf(view, beside); // the plan's work not committed yet: its planned files and tests, the store's never
   const rides = unkept(changed).filter(ofWork).sort();
   // a file git does not track is of the work only where the plan plans it or it is a test: a log, a screenshot, a folder beside it is not
-  const beside = status.filter((row) => row.xy === '??' && !ofWork(row.key)).map((row) => row.key);
-  return { commits, changed, rides, beside, tree: sha256(JSON.stringify(await entriesOf(io, rides))) };
+  const loose = status.filter((row) => row.xy === '??' && !ofWork(row.key)).map((row) => row.key);
+  return { commits, changed, rides, beside: loose, tree: sha256(JSON.stringify(await entriesOf(io, rides))) };
 }
 /** The tree a plan's work stands on: each file changed since its head (committed, or changed and not committed; a new file git does not
  * track only where it is the plan's work; the store's never), as one digest, the same before and after the commit that carries the

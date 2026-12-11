@@ -38,9 +38,10 @@ test('without the person yes the same call leaves a draft and names the missing 
   assert.deepEqual([yes.out.state.ready, planRecords(io, id).at(-1).t], [true, 'ready'], 'the second and last call: the yes makes it READY');
   // normal work with fewer than 3 research records on files read in its sessions gets one note at READY, never a refusal
   const note = decisionbook.codes.WORDS.researchNote.replace('{read}', '0').replace('{needs}', '3');
-  const { frozen, whoDecided, readyMethod, methodBy, readyNext, readyCarries } = decisionbook.codes.WORDS;
-  const method = readyMethod.replace('{id}', 'standard').replace('{by}', methodBy.product).replace('{about}', 'Economy, and done only when '
-    + 'the plan\'s checks ran green on this tree, then the diff is reviewed against the decisions.');
+  const { frozen, whoDecided, readyMethod, methodBy, methodModels, methodModelsFrom, readyNext, readyCarries } = decisionbook.codes.WORDS;
+  const method = [readyMethod.replace('{id}', 'standard').replace('{by}', methodBy.ladder.replace('{level}', 'normal work')).replace('{about}',
+    'Plan to READY; /clear; build from the plan, the task text and the shapes it names. Close waits for no checks and no review.'),
+  methodModels.replace('{phases}', 'plan sonnet, build sonnet').replace('{from}', methodModelsFrom.default)].join('\n');
   const decided = [1, 2, 3].map((n) => `  you (${PERSON}) decided: report.export.rule${n} = v${n}`).join('\n');
   assert.equal(yes.text, `${id}: confirm recorded\n${id} READY as normal work. ${frozen}\n${method}\n${readyNext['after-ready'].replace('{model}', 'sonnet')
     .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\n${whoDecided}\n${decided}\n${note}\n`,

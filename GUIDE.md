@@ -28,8 +28,10 @@ Every command below prints its own help: `atlasbound <command> --help`, and `atl
     cd your-repository
     atlasbound setup
 
-Setup needs a git repository; outside one it says so and changes nothing. It wires six hooks and five slash commands
-(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`) into this repository's local Claude Code settings,
+Setup needs a git repository; outside one it says so and changes nothing. It wires ten hooks, five slash commands
+(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), four skills you can also load by typing a slash
+and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook-e2e`, `decisionbook-issue`) and four agents
+(review, bug hunt, its lens worker, capture) into this repository's local Claude Code settings,
 adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)), and asks you what to
 protect. A file of your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup
 before it writes anything: it names the file, and you move or rename yours and run setup again.
@@ -90,7 +92,9 @@ that touched the same files or area; `find` lists the plans that hold some words
 **Updates.** Install the new version (`npm install -g atlasbound`), then run `atlasbound update` in each repository: it
 wires the repository for the installed version and keeps your modules. `atlasbound doctor` says when they differ: its
 `on PATH` row names an `atlasbound` on PATH of another version than this install, and a hook the installed version wires
-but the repository lacks is listed with `fix: atlasbound update`. Restart Claude Code after an update.
+but the repository lacks is listed with `fix: atlasbound update`. Restart Claude Code after an update. A plan made READY
+before the update can then show in `atlasbound decisionbook inbox` as `READY, held: its development method moved`:
+`atlasbound decisionbook ready <id>` ends that, with no new yes.
 
 **Stop it.**
 
@@ -101,6 +105,28 @@ but the repository lacks is listed with `fix: atlasbound update`. Restart Claude
 
 There is no switch for one session. A switch your AI session could set in its own environment would switch the gate off,
 so turning anything off is your act at your own terminal.
+
+## Development methods, the bug hunt and the browser proof
+
+A development method says how a plan is built: which model plans and which builds, how done is proven, which reviews run.
+
+- **Methods.** A plan's level picks its method. A small fix runs none: close waits for no checks and no review. Normal work runs
+  `standard`, which also closes with no checks and no review. Critical work runs `critical`, which waits at close for the plan's
+  checks green on the work it ships and for a review agent's pass. `e2e` writes the end-to-end tests of a feature that exists.
+  You pick another one in your own words for a plan, or in the policy in `.decisionbook/config.json`:
+  `{ "method": { "default": "critical" } }` makes every plan wait for its checks and a review.
+  `atlasbound decisionbook method` says what each level runs here and lists the methods, `method show <id>` prints one, and
+  `method check <file>` checks a method file of your own before `method add` (its first line is
+  `"schema": "decisionbook-method/1"`).
+- **Models.** The built-in methods run on Sonnet. `{ "method": { "model": "opus" } }` in the policy runs them on Opus.
+- **The bug hunt.** It looks for bugs by running the code, and it is part of the `e2e` method: it runs once the tests are
+  written. Development methods do not run it.
+- **The browser proof.** Where the work touches a file a person sees, close waits for a screenshot a browser tool took on that
+  work. A session with no browser tool says so and the close goes on.
+- **Bugs with their proof.** `atlasbound decisionbook bug add`, `bug shot`, `bug evidence`, `bug verify`, `bug issue`,
+  `bug check` and `atlasbound decisionbook bugs` keep a bug, prove it, build its issue and show every one on a page.
+
+The README's "Development methods" says each in a few more lines, and the CHANGELOG says what each release added.
 
 ## Teams and git
 
@@ -124,8 +150,8 @@ through. `atlasbound doctor` has a `team notice` row: committed, not committed y
 
 **Switching the notice off.** Delete that row from `.claude/settings.json` and commit. A teammate's later setup or update
 does not put it back, because a repository your team set up keeps the file git brought. Setup and update never rewrite a
-committed row on their own, even one an older version wrote, which still works. `atlasbound setup --team-notice` writes or
-refreshes only that row; commit it afterwards. A repository set up by a version before the team notice has the `.gitignore`
+committed row on their own, even one an older version wrote, which still works. `atlasbound setup --team-notice` runs
+setup as usual and also writes or refreshes that row; commit `.claude/settings.json` afterwards. A repository set up by a version before the team notice has the `.gitignore`
 block but no row: setup and doctor say so, and `atlasbound setup --team-notice`, then a commit of `.claude/settings.json`, adds it.
 
 | | Travels through git | Stays on each machine |
@@ -236,6 +262,27 @@ session start says to resolve the merge first (it asks for no new plan), `inbox`
 edit (`plan-unmerged`) until you resolve the merge in git (keep each record line of both sides once). We
 recommend one line in the repository's `.gitattributes`, committed: `.decisionbook/*.jsonl merge=union`. Each record is one
 line, so git then keeps both sides' lines with no markers, and the rules above show any disagreement they carry.
+
+**A contract between modules, step by step.** A module that relies on what another module promises pins one version of
+that module's contract file, and a plan that touches the pinned paths is READY only after that contract was read and
+verified on your machine. The steps, each under `atlasbound decisionbook contract`, in order:
+
+1. **Key** (the provider, once per device): `contract key --seat <id>` makes this device's signing key in your home folder
+   and prints its public half.
+2. **Trust**: `contract trust --seat <id> --key <public key>` and `contract trust --policy <address>` say whose signature and
+   which policy a repository trusts, in `.treaty/trust.json`; commit it with `.gitattributes`. The provider runs both in its
+   own repository before the first publish: a publish that lacks the policy is refused and prints the line to run. The owner
+   of the consumer's repository runs both there, with the seat, key and policy the provider gives.
+3. **Publish** (the provider): `contract publish <module> <contract> --terms <file>` signs a revision and appends it to the
+   contract file, and prints its digest and revision. Commit the file and push.
+4. **Offer** (the provider): give the consumer the link of the contract file at that commit, with the digest and the
+   revision. `contract show --source <link>` reads and verifies it and shows its terms; anyone may run it.
+5. **Accept** (the consumer): `contract accept <pin> --source <link> --digest <d> --revision <r>` writes the pin
+   `.treaty/pins/<pin>.json` for exactly that version, after it was read and verified here. A first pin also names
+   `--consumer <module> --paths <glob,...> --provider-module <module> --contract <id>`. Commit the pin.
+
+`key`, `trust`, `publish` and `accept` are typed by a person in their own terminal and are refused in an AI session.
+`atlasbound decisionbook contract` lists this repository's pins, and `contract check` reads and verifies each one.
 
 **Mixed versions.** A teammate on an older version may read newer records differently; CHANGELOG.md says where.
 Upgrade together where you can, and run `atlasbound update` in each repository after an upgrade.

@@ -22,10 +22,12 @@ const reviewStepsOf = (view) => (view.method?.method?.review ?? []).map((step, i
 // words (where the line holds them) name it too, as a word of its own; free words that only mean it ask nothing
 const askedBy = (id) => (d) => d.key === METHOD.asked && isLive(d) && isTheirs(d) && String(d.value).split(/[\s,]+/u).includes(id)
   && (typeof d.said !== 'string' || new RegExp(`(^|[^a-z0-9-])${id}([^a-z0-9-]|$)`, 'iu').test(d.said));
-/** Why plan `view` does not run the review step `step`, else null: a small fix runs none (micro); a step `when: critical` runs on a
- * critical plan alone (level); a step `when: asked` only where the person's own words ask for it by its id (unasked). */
+/** Why plan `view` does not run the review step `step`, else null: a small fix runs none (micro), but one that writes end-to-end tests
+ * (its method's tests.mode e2e: its tests are judged in its review, and such a plan is mostly test files, a small fix by its paths); a
+ * step `when: critical` runs on a critical plan alone (level); a step `when: asked` only where the person's own words ask for it by its id
+ * (unasked). */
 function skipOf(view, step) {
-  if (view.level.level === 'micro') return 'micro';
+  if (view.level.level === 'micro' && view.method?.method?.tests?.mode !== 'e2e') return 'micro';
   if (step.when === 'critical' && view.level.level !== 'critical') return 'level';
   return step.when === 'asked' && !view.decisions.some(askedBy(step.step)) ? 'unasked' : null;
 }
@@ -35,10 +37,14 @@ const skipWhy = (view, step, skip = skipOf(view, step)) => skip && filled(WORDS.
 /** The review steps plan `view` runs, each with its place in its method's list: [[step, place]]. */
 const stepsRun = (view) => reviewStepsOf(view).filter(([step]) => !skipOf(view, step));
 
-// why a run that answered pass is no pass of its step, else null: below the step's model or effort (below); the skill the step requires
-// not loaded (skill), or not known because the agent's rows could not be read (unread)
-const noPass = (step, one) => (!ranOn(step, one) && 'below')
+// why a run that answered pass does not count by its agent's own rows, else null: below the step's model or effort (below); the skill
+// the step requires not loaded (skill), or not known because the agent's rows could not be read (unread)
+const ranShort = (step, one) => (!ranOn(step, one) && 'below')
   || (step.skill?.required && one.skill !== 'loaded' ? (one.skill === 'unread' && 'unread') || 'skill' : null);
+// why a run that answered pass is no pass of its step, else null: how it ran (ranShort), or what it judged: a hunt of end-to-end tests
+// in which no oracle is covered by an assertion (unasserted: the tests assert nothing)
+const noPass = (step, one) => ranShort(step, one) || (one.hunt?.e2e?.covered === 0 ? 'unasserted' : null);
+const PERSONS = ['unread', 'unasserted']; // a pass no agent's further run can make count: the person decides
 
 /** How the agent's step at `place` ran on plan `view`: the fix verdicts it gave, the rounds the step allows the AI (review, fix, review
  * again) before the person decides (none named: the most a method may name), whether it passed on `tree`, its agent running on the
@@ -53,11 +59,11 @@ function agentRuns(view, [step, place], tree) {
 }
 
 /** Whether `view` still owes the step [step, place] on `tree`: an agent's, no pass on it; a person's, an agent's whose rounds all
- * asked for fixes and one whose pass there could not be judged (its rows unread), no live decision of the person's own keyed
- * contracts/method `reviewed` (no agent's pass settles those). */
+ * asked for fixes and one whose pass there could not be judged (its rows unread) or judged nothing (no oracle of its end-to-end tests
+ * covered by an assertion), no live decision of the person's own keyed contracts/method `reviewed` (no agent's pass settles those). */
 const owes = (view, tree) => ([step, place]) => {
   const runs = step.by === 'agent' ? agentRuns(view, [step, place], tree) : null;
-  return !runs || runs.fixes >= runs.rounds || runs.missed === 'unread'
+  return !runs || runs.fixes >= runs.rounds || PERSONS.includes(runs.missed)
     ? !view.decisions.some((d) => d.key === METHOD.reviewed && isLive(d) && isTheirs(d)) : !runs.passed;
 };
 
@@ -72,8 +78,4 @@ function reviewLine(view, [step, place], tree) {
   return runs && runs.fixes >= runs.rounds ? filled(WORDS.reviewPersonDecides, { line, rounds: runs.rounds }) : line;
 }
 
-/** Whether `step` is the bug-hunt step only the switch's default added (contracts/method bugHunt), not run on plan `view`: never asked
- * for, so never said or counted. */
-const unasked = (view, step) => step.step === METHOD.bugHunt.step.step && view.method?.hunt?.from === 'default' && Boolean(skipOf(view, step));
-
-module.exports = { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine, unasked };
+module.exports = { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine };

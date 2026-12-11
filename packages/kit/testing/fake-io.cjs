@@ -37,7 +37,8 @@ function memoryFs(files = {}) {
   return {
     store,
     readText,
-    real: (key) => (store.has(at(key)) || isDir(key) ? key : null),
+    readBytes: (key, opts) => (readText(key, opts) === null ? null : Buffer.from(store.get(key))), // a seed or a write may be bytes
+    real:(key) => (store.has(at(key)) || isDir(key) ? key : null),
     // no links, no case folding: the spelling
     keyAt: (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(ROOT, resolveFrom(ROOT, hostPath)) : null),
     // one name each, so a file's place is its spelling

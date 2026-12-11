@@ -20,7 +20,7 @@ const APPEND = O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW;
 const READ_CAP = 256 * 1024 * 1024;
 const OPEN = { dir: 0o777, file: 0o666, tight: false }; // the umask decides
 const PRIVATE = { dir: 0o700, file: 0o600, tight: true };
-const NOWHERE = { ...Object.fromEntries(['readText', 'real', 'keyAt', 'list', 'mtimeMs', 'modeOf'].map((name) => [name, () => null])),
+const NOWHERE = { ...Object.fromEntries(['readText', 'readBytes', 'real', 'keyAt', 'list', 'mtimeMs', 'modeOf'].map((name) => [name, () => null])),
   exists: () => false, placeAt: async () => null }; // the disk under root null
 let temps = 0;
 
@@ -54,7 +54,7 @@ function cutAt({ key, maxBytes, tail, head }, size) {
 /** A file over maxBytes is refused, but with `tail` it gives its last maxBytes bytes (its first line may be cut) and with `head` its first
  * (its last line may be cut). */
 function readBounded(impl, file, opts) {
-  const { key, noLink, maxBytes, wholeUtf8 } = opts;
+  const { key, noLink, maxBytes, wholeUtf8, raw } = opts;
   const fd = impl.openSync(file, noLink ? READ | O_NOFOLLOW : READ);
   try {
     const st = impl.fstatSync(fd);
@@ -63,7 +63,7 @@ function readBounded(impl, file, opts) {
     const bytes = from === null ? impl.readFileSync(fd) : Buffer.alloc(maxBytes);
     if (from !== null) impl.readSync(fd, bytes, 0, maxBytes, from);
     if (wholeUtf8 && !isUtf8(bytes)) throw fail('io-read-not-utf8', key);
-    return bytes.toString('utf8');
+    return raw ? bytes : bytes.toString('utf8'); // `raw`: the bytes as the disk holds them, for a hash or a copy of a file that is no text
   } finally {
     impl.closeSync(fd);
   }
@@ -88,6 +88,7 @@ function holding(disk, dir) {
   const put = (key, text) => folder(dirOf(key)) ?? Boolean(held.set(key, text)); // its folders, then the file: true
   return {
     ...disk, readText: textOf, exists, list,
+    readBytes: (key, opts) => (held.has(key) ? held.get(key) && Buffer.from(held.get(key)) : disk.readBytes(key, opts)),
     writeAtomic: (key, text) => (holds(key) ? put(key, text) : disk.writeAtomic(key, text)),
     append: (key, text) => (holds(key) ? put(key, (textOf(key) ?? '') + text) : disk.append(key, text)),
     remove: (key) => (holds(key) ? exists(key) && put(key, null) : disk.remove(key)),
@@ -104,7 +105,9 @@ function holding(disk, dir) {
  * next write. Root null (a verb outside any repository): no folder, so nothing is found and what is written stays in this process. */
 function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
   if (root === null) return holding(NOWHERE, '');
-  const disk = diskFs(root, impl, own ? PRIVATE : OPEN);
+  const text = diskFs(root, impl, own ? PRIVATE : OPEN);
+  // a file's bytes as the disk holds them (a screenshot's sha256 is of those), never through a link; over maxBytes: refused
+  const disk = { ...text, readBytes: (key, { maxBytes = READ_CAP } = {}) => text.readText(key, { noLink: true, maxBytes, raw: true }) };
   return hold === null ? disk : holding(disk, hold);
 }
 
@@ -145,9 +148,9 @@ function diskFs(root, impl, modes) {
     }
   }
   return {
-    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, tail = false, head = false } = {}) => orNull((p) => {
+    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, tail = false, head = false, raw = false } = {}) => orNull((p) => {
       if (noLink) refuseLinks(p, key, noLink === 'symbolic');
-      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, tail, head });
+      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, tail, head, raw });
     }, key, noLink),
     real: (key) => orNull((p) => realKey(impl, root, p), key),
     keyAt: (hostPath) => keyAt(impl, root, hostPath),

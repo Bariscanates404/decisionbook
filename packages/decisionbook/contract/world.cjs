@@ -10,12 +10,11 @@ const decisionbook = require('@atlasbound/decisionbook');
 const ROOT = '/fake';
 const LEVEL_KEPT = 'level: normal work (as proposed: no danger, schema or risk-area path, fewer than 3 shared consumers)'; // what keeps it there
 const PERSON = 'Amy';
-// the development method a READY record binds where the policy names none (the product's own): its id and the digest of what it does with
-// the repository's bug-hunt switch laid over it, none set: a bug hunt where the person asks (contract/method.test.cjs: READY writes it);
-// a hand-built READY record carries it, as ready writes it
-const BOUND = { method: 'standard', methodDigest: '02584e5fab0afd30407657557dfc9ce4db5eec31b8b85be2780b0ec8c221a76a' };
-// economy as a READY record binds it: a world about a close itself names it, so its close asks no proof and no review
-const ECONOMY = { method: 'economy', methodDigest: '039b10bdc096808eb345989dc9ca15f918873128c765c79e0bac93221a709c11' }; // who works in the world's clone, as its git names them: every record of the person's carries this name
+// the development method a READY record of normal work binds where the policy names none (the ladder's: standard, whose close asks no
+// proof and no review): its id and the digest of what it does (contract/method.test.cjs: READY writes it); a hand-built READY record
+// carries it, as ready writes it
+const BOUND = { method: 'standard', methodDigest: '1a2836dd23c0f1c03f790e7be66fa4c3217c2818ed7db237f64fa754dcd1baca' };
+// who works in the world's clone, as its git names them: every record of the person's carries this name
 
 /** the composition root's one import step of a file both ways, in the shape the root hands it, from `graph` (file -> the files it imports);
  * null: no import graph is handed. */
@@ -31,8 +30,8 @@ const GUARD = { dir: '.atlasbound/labels', what: 'label', why: 'a label decides 
 function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = [], tracked = Object.keys(files), authors = {},
   home = kit.testing.memoryFs(), guarded = () => GUARD, changed = [], graph = null, heard = null, journalOff = false, person = true,
   begun = 's1', guardedWay = null, research = null, comments = {}, origin = null, method = null } = {}) {
-  // `method`: the development method the world's policy names (economy: no proof and no review asked of a close; null: none named,
-  // so a plan runs the product's own); every policy writeConfig writes names it too
+  // `method`: the development method the world's policy names for every plan (critical: its close waits for its checks and a review;
+  // null: none named, so a plan runs what its level picks); every policy writeConfig writes names it too
   const fs = kit.testing.memoryFs(method && !files['.decisionbook/config.json'] ? { ...files, '.decisionbook/config.json': JSON.stringify({ method: { default: method } }) } : files);
   // `begun`, the AI session whose start row the home holds from the world's first instant (its SessionStart came before the test); null: none
   if (begun && home) home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256(begun).slice(0, 16)}.json`), `${JSON.stringify({ v: 1, head, dirty: [], at: '2026-11-02T06:00:00.000Z' })}\n`);
@@ -46,6 +45,8 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
     changedLines: async () => state.diff ?? '', // the work's `git diff -U0` a test hands (steps/seam); none: no changed line
     lsFiles: async () => [...state.tracked.map((key) => ({ key, disk: key })), ...Object.entries(state.gitlinks ?? {}).map(([key, sha]) => ({ key, disk: key, sha }))],
       tracked: async (keys) => state.tracked.filter((key) => keys.some((k) => key.startsWith(k))),
+    // the keys git would show: each but the ones a test says the repository ignores (state.ignored)
+    unignored: async (keys) => keys.filter((key) => !(state.ignored ?? []).includes(key)).map((key) => ({ key, by: null })),
     author: async (key) => authors[key] || null, statusZ: async () => state.changed.map((key) => ({ xy: (state.untracked ?? []).includes(key) ? '??' : ' M', key, disk: key })),
     // whose a line is (steps/open): each author of `authors` commits under a mail of their own, never the one this clone commits as
     me: async () => ({ name: PERSON, mail: 'me@world.invalid' }),
@@ -190,10 +191,69 @@ const skillUse = (io, skill) => decisionbook.handlers.skill({ hook_event_name: '
 // stage (`lenses`: [role, count] pairs; none named: 0), each finding and dropped row, the tree, the verdict FIX where an IMPORTANT finding
 // was reproduced.
 const HUNT_ROLES = ['runtime', 'edges', 'gates', 'neighbours', 'mutation', 'refuter', 'final-pass'];
+// the hunt's agent ending its run (SubagentStop), its own transcript in the person's home /home/ana (the world's io.env)
+const huntStops = (io, message, more = {}) => decisionbook.handlers.reviewStop({ hook_event_name: 'SubagentStop', session_id: 's1',
+  agent_type: 'decisionbook-bug-hunt', last_assistant_message: message, agent_transcript_path: '/home/ana/t/agent-h1.jsonl', ...more }, io);
+// a turn of the session ending (Stop)
+const turnStops = (io, more = {}) => decisionbook.handlers.stop({ hook_event_name: 'Stop', session_id: 's1', ...more }, io);
+// The screen runner (the placed agent decisionbook-screen-runner) ending a run: its answer, one JSON object (commands/runner-agent.md)
+const SCREEN_RUNNER = 'decisionbook-screen-runner';
+const screenAnswer = (capture, over = {}) => JSON.stringify({ capture, pass: false, checks: [], console_errors: [], http_errors: [], shots: [],
+  script_path: 'shots/run.cjs', notes: 'as seen', ...over });
+const runnerStops = (io, message, more = {}) => decisionbook.handlers.reviewStop({ hook_event_name: 'SubagentStop', session_id: 's1',
+  agent_type: SCREEN_RUNNER, last_assistant_message: message, ...more }, io);
+// the screen runner's run beginning (SubagentStart) as agent `id`: the product's answer, with `shot`, the one path (no ending) its
+// run saves its screenshot to
+const runnerBegins = (io, id = 'agent-r1') => decisionbook.handlers.reviewStart({ hook_event_name: 'SubagentStart', session_id: 's1',
+  agent_type: SCREEN_RUNNER, agent_id: id }, io);
+/** A whole run of the screen runner as agent `id` on `model`: it begins, saves `bytes` at the path it was handed (none: it saves
+ * nothing), does `inRun(file)`, and ends with the answer `said(file)` makes (`unread`: no transcript is handed).
+ * -> { file (that path, ending .png), ended (its stop's answer) } */
+async function screenRun(io, { id = 'agent-r1', model = 'claude-haiku-5-5', bytes, inRun = () => null, said, unread = false, more = {} }) {
+  const file = `${(await runnerBegins(io, id)).shot}.png`;
+  if (bytes) io.fs.writeAtomic(file, bytes);
+  await inRun(file);
+  return { file, ended: await runnerStops(io, said(file), { ...(unread ? { agent_id: id } : runnerRan(io, id, model)), ...more }) };
+}
+// what a runner's own run saves in these tests: a sound image of other bytes than any a session keeps
+const RUN_SHOT = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(3000, 5)]);
+/** The screen runner's accepted run for finding `bug`: it saves its own screenshot at the path it was handed, keeps a copy of it
+ * under the name `kept` (on the step the record names for that file) and ends reproduced: its stop marks that line as its own. */
+async function runnerCaptured(io, bug, [kept]) {
+  const step = (await verbs.bugShow(io, { rest: [bug] })).out.record.evidence.find((one) => one.file === kept)?.step;
+  const inRun = () => {
+    io.fs.writeAtomic(kept, RUN_SHOT);
+    return verbs.bugEvidence(io, { rest: [bug], flags: { file: kept, kind: 'screen', ...(step && { step: String(step) }) } });
+  };
+  return (await screenRun(io, { bytes: RUN_SHOT, inRun, said: (file) => screenAnswer(bug, { shots: [file], hud: 'hud:on lint:ok', verify: 'reproduced' }) }))
+    .ended;
+}
+/** The runner's own transcript `name` in the person's home, as a run on `model` that made `calls` (none given: it ran its script):
+ * what its stop is handed to read it by. */
+function runnerRan(io, name, model, calls = [['Bash', { command: 'node shots/run.cjs' }]]) {
+  io.env = { userHome: () => '/home/ana' };
+  io.home.writeAtomic(`t/${name}.jsonl`, `${JSON.stringify({ type: 'assistant', isSidechain: true, agentId: name,
+    timestamp: '2026-11-02T08:00:00.000Z', message: { model, content: calls.map(([tool, input]) => ({ type: 'tool_use', name: tool, input })) } })}\n`);
+  return { agent_id: name, agent_transcript_path: `/home/ana/t/${name}.jsonl` };
+}
+/** A finding kept as plan `id`'s bug record and ended blocked (no try owed), as a hunt's FINDING names it: its `bug:<id>` word. */
+async function keptFinding(io, id, title = 'The export breaks on an empty name') {
+  const { out } = await verbs.bugAdd(io, { rest: [id, wire({ title, class: 'product-bug', found_by: 'lens', surface: 'none',
+    unseen: 'a batch export no person watches while it runs', steps: [{ text: 'export with an empty name' }], expected: 'a refusal',
+    actual: 'a TypeError' })] });
+  await verbs.bugVerify(io, { rest: [out.bug], flags: { result: 'not-run', how: 'trace', why: 'the scratch copy holds no export data' } });
+  return `bug:${out.bug}`;
+}
+/** Finding `bug` of plan `id` as a pass of its issue's check leaves it: issued, its newest record line (the fixture writes the line the
+ * check's verb writes; no host is asked). */
+function issuedFinding(io, id, bug, issue = '#7') {
+  const last = planRecords(io, id).findLast((r) => r.t === 'bug' && r.id === bug);
+  io.fs.writeAtomic(logFile(id), `${io.fs.readText(logFile(id))}${JSON.stringify({ ...last, outcome: { state: 'issued', issue } })}\n`);
+}
 const huntAnswer = ({ lenses = {}, findings = [], dropped = [], tree = 'untouched', verdict = null } = {}) => [
   ...[...new Set([...HUNT_ROLES, ...Object.keys(lenses)])].map((role) => `LENS: ${role} | agent | ${lenses[role] ?? 0}`),
   ...findings.map((row) => `FINDING: ${row}`), ...dropped.map((row) => `DROPPED: ${row}`), `TREE: ${tree}`,
   `VERDICT: ${verdict ?? (findings.some((row) => /^IMPORTANT .*\| reproduced$/u.test(row)) ? 'FIX' : 'PASS')}`].join('\n');
 
-module.exports = { huntAnswer, committedAs, skillUse, closeAnswer, ROOT, PERSON, BOUND, ECONOMY, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
+module.exports = { issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
   asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, sentBy, noForks, storedOf };

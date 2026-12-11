@@ -15,6 +15,7 @@ const { scopeOf, dangerSince } = require('./fold.cjs');
 const { pinsUnread, termsUnnamed } = require('./pins.cjs');
 const { forksOf, noFork, readResearch, unreadPlanned, yesTakenBack, answersKeep } = require('./ready.cjs');
 const { raiseOf } = require('./method.cjs');
+const { E2E_ROWS } = require('./e2e.cjs');
 
 const ROWS = {
   success: {
@@ -123,6 +124,10 @@ const ROWS = {
     holds: (v) => ofKind(v, 'rollback').length > 0,
     fill: (v) => ai(ofKind(v, 'rollback').length ? [] : [item('rollback')]),
   },
+  // the rows of a plan that writes end-to-end tests (core/e2e): the house rules count only from research that counts (a file read here)
+  ...Object.fromEntries(Object.entries(E2E_ROWS).map(([id, row]) => [id, { holds: (v) => row.holds(v, readResearch(v)),
+    ...(row.says && { says: (v) => row.says(v, readResearch(v)) }),
+    fill: (v) => (([mine, theirs]) => ({ ai: mine, person: theirs }))(row.missing(v, readResearch(v))) }])),
   method: {
     holds: (v) => !v.method?.refusal, // a plan read alone runs no method here (core/web)
     says: (v) => ({ code: v.method.refusal[0], text: `${shortOf(v.method.refusal[0])}: ${v.method.refusal[1]}` }),

@@ -40,4 +40,9 @@ function scriptsRewritten(line, writes, past) {
   return line.runs.filter(rewritten).map((run) => ({ run, texts: textsOf(run) }));
 }
 
-module.exports = { lineRecord, scriptRan, fedWrote, scriptsRewritten };
+/** What a command is fed by its input redirections `ins`, in order: a heredoc's body or a here-string's word ({ text }), a file
+ * ({ file }); a descriptor is no text. */
+const fedOf = (ins) => ins.map((r) => (r.op === '<<<' ? { text: r.target?.literal ? r.target.word : null }
+  : (r.op === '<' && r.target ? { file: r.target } : { text: r.op === '<&' ? null : r.body ?? '' })));
+
+module.exports = { lineRecord, scriptRan, fedWrote, fedOf, scriptsRewritten };
