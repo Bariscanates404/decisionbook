@@ -7,7 +7,7 @@
 
 [![AtlasBound, end to end: a film of about five minutes. One task goes from the issue to a tested change: ground it, plan it, build it, prove it, test it and keep what was learned. The teams and repositories in it are fictional and its metric charts are examples. Click to watch.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-film.jpg)](https://atlasbound.dev/en/#decisionbook-film)
 
-**▶ [Watch AtlasBound end to end](https://atlasbound.dev/en/#decisionbook-film)** (5:33, captions available) · [or open the video file](https://atlasbound.dev/media/atlasbound-film-v3-16x9.mp4)
+**▶ [Watch AtlasBound end to end](https://atlasbound.dev/en/#decisionbook-film)** (5:16, captions available) · [or open the video file](https://atlasbound.dev/media/atlasbound-film-v4-16x9.mp4)
 
 > The issue was half-written. The agent filled in the rest itself.<br>
 > Why is this code like this? Nobody knows.<br>
