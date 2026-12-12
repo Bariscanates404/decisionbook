@@ -1,6 +1,6 @@
 ---
 name: decisionbook-contracts
-description: Find, write and test the contracts of a module, or add one contract from loose words. A contract is a structure an outside party expects from a module, or the module expects from an outside party, at the module's edge (HTTP API, webhook, event, stored file or table another party reads, exported function). Use when the person says "create the contracts for <module>", "add a contract: ...", "what does <module> promise", "test the contracts", or when the decisionbook command hands over `contracts <module>` or `add contract <words>`.
+description: Every question or task about the contracts of a module. A contract is a structure an outside party expects from a module, or the module expects from an outside party, at its edge (HTTP API, webhook, event, a stored file or table another party reads, an exported function). Load it BEFORE you read a card or answer, when the person asks "what contracts does <module> have", "are they protected", "are they tested", "which are confirmed or signed", says "create the contracts for <module>", "add a contract: ...", "what does <module> promise", "test the contracts", or when the decisionbook command hands over `contracts <module>` or `add contract <words>`.
 ---
 # The contracts of a module
 
@@ -66,6 +66,19 @@ this module, reuse its name exactly; never start a second name for the same modu
 - Write the card as above: one field on one line. A card with one key per line passes 40 lines at three terms.
 - Every name, method, path, status and field comes from code you read or a schema file. What you could not confirm is a question to the
   person, never a guess in a term.
+
+## A question about the contracts
+Words: "What contracts does this module have?", "Are they protected?", "Which are tested?", "Is the payments contract signed?"
+
+1. Run `atlasbound decisionbook contract check` first and answer from what it prints, not from the cards or the binding file alone:
+   a card with a test is not yet a protection.
+2. List each card with its level, side and terms, and each term's state as the check says it.
+3. Say in plain words how many bound terms are confirmed and how many are not confirmed. A bound term not confirmed protects nothing:
+   CI and every check count it only once the person reads its test and signs it with their contract key. Call it "bound, not
+   confirmed", never "tested" or "protected".
+4. For the terms not confirmed, print one line per card or pin for the person's own terminal, with the card file or pin filled in:
+   `atlasbound decisionbook contract confirm <card file | pin> --all`; a person with no key yet makes one first (signing, below).
+5. End with the three numbers of the last message (below). Change nothing: a question opens no plan.
 
 ## Find the contracts of a module
 Words: "Create the contracts for the payments module.", or `contracts payments` handed over by the decisionbook command.
@@ -160,7 +173,8 @@ A card on paper catches nothing. The test is what runs. After the cards exist, o
 `key`, `trust`, `publish`, `accept`, `confirm` and `unbind` are typed by the person in their own terminal and are refused in an AI session. Never run
 them and never work around a refusal, not through a script or a helper. Print the commands for the person, with the module,
 contract and card file filled in:
-1. Once per device: `atlasbound decisionbook contract key --seat <id>`. Then, in the provider's repository:
+1. Once per device: `atlasbound decisionbook contract key --seat <id>` (it asks the person a passphrase; each signing asks it
+   again, so never ask them for it). Then, in the provider's repository:
    `atlasbound decisionbook contract trust --seat <id> --key <public key>` and
    `atlasbound decisionbook contract trust --policy <address>`.
 2. `atlasbound decisionbook contract publish <module> <contract> --terms <card file>`, then commit and push the files it wrote.

@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs } = require('@atlasbound/decisionbook');
+const { typedSecret } = require('./confirming.cjs');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf } = require('./pinned.cjs');
@@ -25,8 +26,8 @@ const priceCard = (terms, change = {}) => JSON.stringify(contractCardOf({ module
 /** A provider's clone whose owner made their key and typed their own seat and policy into its trust anchor. */
 async function providerClone(origin = ORIGIN) {
   const io = pinnedWorld({ origin, files: { 'terms.json': priceCard([TERMS.minor, TERMS.writer]), '.gitattributes': '*.png binary' } });
-  const key = (await verbs.contractKey(io, { flags: { seat: 'emma' } })).out;
-  const untrusted = await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }));
+  const key = (await verbs.contractKey(io, { flags: { seat: 'emma' }, secret: typedSecret })).out;
+  const untrusted = await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }));
   await verbs.contractTrust(io, { flags: { seat: 'emma', key: key.publicKey } });
   await verbs.contractTrust(io, { flags: { policy: untrusted[1].split(' ').at(-1) } });
   return { io, key, untrusted };
@@ -34,22 +35,22 @@ async function providerClone(origin = ORIGIN) {
 
 test('an origin that is a path on disk signs the repository\'s name as the organisation, and says so', async () => {
   const { io } = await providerClone('/srv/demo-world/remotes/platewise-core.git');
-  const out = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } })).out;
+  const out = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret })).out;
   assert.deepEqual([...new Set(recordsIn(io, FILE).map((record) => record.signed.organisation))], ['platewise-core']);
   assert.equal(out.onDisk, 'platewise-core', 'the publish line says the origin is a path on disk, and which name was signed');
 });
 
 test('[I-34] key makes this device\'s signing key once, says the public half only, and never makes another', async () => {
   const io = pinnedWorld();
-  const made = await verbs.contractKey(io, { flags: { seat: 'emma' } });
+  const made = await verbs.contractKey(io, { flags: { seat: 'emma' }, secret: typedSecret });
   const pem = io.home.readText(PEM);
-  assert.deepEqual([made.out.code, made.out.seat, /^[A-Za-z0-9_-]{43}$/.test(made.out.publicKey), /^-----BEGIN PRIVATE KEY-----\n/.test(pem)],
+  assert.deepEqual([made.out.code, made.out.seat, /^[A-Za-z0-9_-]{43}$/.test(made.out.publicKey), kit.keylock.isLocked(pem)],
     ['contract-key-made', 'emma', true, true]);
-  const again = await verbs.contractKey(io, { flags: { seat: 'another' } });
+  const again = await verbs.contractKey(io, { flags: { seat: 'another' }, secret: typedSecret });
   assert.deepEqual([again.out, io.home.readText(PEM)], [{ code: 'contract-key-held', seat: 'emma', publicKey: made.out.publicKey }, pem]);
   io.home.remove('.atlasbound/treaty/key.json'); // only the key itself is left: its public half is said again from it
-  assert.equal((await verbs.contractKey(io, { flags: { seat: 'emma' } })).out.publicKey, made.out.publicKey);
-  const body = pem.split('\n')[1];
+  assert.equal((await verbs.contractKey(io, { flags: { seat: 'emma' }, secret: typedSecret })).out.publicKey, made.out.publicKey);
+  const body = pem.trim().split('.').at(-1); // the sealed key itself
   const said = `${JSON.stringify([made, again])}${io.fs.readText('.atlasbound/trace/r1.ndjson')}`;
   assert.equal(said.includes(body), false, 'the private key is in no answer, text or trace row');
   assert.deepEqual(await stopped(verbs.contractKey(io, { flags: {} })), ['plan-args']);
@@ -76,7 +77,7 @@ test('[I-37] publish appends four signed records that stand under treaty\'s revi
   const { io, key, untrusted } = await providerClone();
   assert.deepEqual([untrusted[0], /^atlasbound decisionbook contract trust --policy sha256:[0-9a-f]{64}$/.test(untrusted[1]), io.fs.exists(FILE), io.fs.readText('.gitattributes')],
     ['contract-policy-untrusted', true, false, '*.png binary\n.treaty/** -text\n'], 'a policy the anchor does not vouch for writes nothing and says the line that vouches; trust kept .treaty byte-exact once');
-  const first = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } })).out;
+  const first = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret })).out;
   const [trust, bytes] = [JSON.parse(io.fs.readText(treaty.LAYOUT.trust)), Buffer.from(io.fs.readText(FILE), 'utf8')];
   const judged = treaty.fileReading(bytes, trust, { contract: 'ct-price' });
   assert.deepEqual([first.code, first.file, first.records, first.replaces, first.revision, first.digest, first.policy],
@@ -85,29 +86,29 @@ test('[I-37] publish appends four signed records that stand under treaty\'s revi
   assert.deepEqual(records.map((record) => [record.signed.type, record.signed.organisation, record.signed.author, record.key]), ['contract-revision', 'proposal', 'approval', 'acceptance'].map((type) => [type, 'platewise', 'emma', key.publicKey]));
   assert.deepEqual([records[1].signed.body.revision, records[1].signed.body.replaces, records[3].signed.body.revision, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(records[0].signed.time)],
     [treaty.recordId(records[0]), null, first.revision, true], 'a proposal names record ids, the acceptance the revision address');
-  assert.deepEqual(await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }).catch((err) => [err.message, ...err.routes]),
+  assert.deepEqual(await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }).catch((err) => [err.message, ...err.routes]),
     [`contract-revision-same: ${first.revision} in ${FILE}`, 'A consumer accepts that revision as it is. To publish again, change a term or the level of the card; a name alone is nothing to publish.'],
     'the same terms again are no new revision: the one that stands and its file are named');
   const lf = io.fs.readText(FILE);
   io.fs.writeAtomic(FILE, lf.replace(/\n/g, '\r\n')); io.fs.writeAtomic('.gitattributes', '*.png binary\r\n'); // as git checks it out under core.autocrlf, the line not yet there
-  assert.deepEqual([(await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }))).join(' '), io.fs.readText('.gitattributes'), io.fs.writeAtomic(FILE, lf)], [`contract-file-invalid git turned the line ends of ${FILE} into CRLF on checkout (core.autocrlf), so its records no longer read as signed; .gitattributes now keeps .treaty files byte-exact: run git rm --cached -q -- ${FILE}, then git checkout HEAD -- ${FILE}, and publish again`, '*.png binary\r\n.treaty/** -text\r\n', undefined], 'a CRLF checkout is named as the cause, with the one fix; the line is added in the file\'s own line ends');
+  assert.deepEqual([(await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }))).join(' '), io.fs.readText('.gitattributes'), io.fs.writeAtomic(FILE, lf)], [`contract-file-invalid git turned the line ends of ${FILE} into CRLF on checkout (core.autocrlf), so its records no longer read as signed; .gitattributes now keeps .treaty files byte-exact: run git rm --cached -q -- ${FILE}, then git checkout HEAD -- ${FILE}, and publish again`, '*.png binary\r\n.treaty/** -text\r\n', undefined], 'a CRLF checkout is named as the cause, with the one fix; the line is added in the file\'s own line ends');
   io.fs.writeAtomic('terms.json', priceCard([{ ...TERMS.minor, says: { ...TERMS.minor.says, scale: 0 } }, TERMS.writer])); io.fs.remove('.gitattributes'); io.fs.makeDir('.gitattributes'); // a folder where the file belongs: refused by its name, nothing written
-  assert.deepEqual([await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }).catch((err) => err.message), io.fs.readText(FILE) === lf, io.fs.removeEmpty('.gitattributes')], ['contract-attributes-invalid: .gitattributes', true, true]);
-  const second = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json', name: 'price' } })).out;
+  assert.deepEqual([await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }).catch((err) => err.message), io.fs.readText(FILE) === lf, io.fs.removeEmpty('.gitattributes')], ['contract-attributes-invalid: .gitattributes', true, true]);
+  const second = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json', name: 'price' } , secret: typedSecret })).out;
   const grown = recordsIn(io, FILE);
   assert.deepEqual([second.replaces, second.revision !== first.revision, grown.length, grown[5].signed.body.replaces, grown[4].signed.predecessors],
     [first.revision, true, 8, treaty.recordId(records[0]), [treaty.recordId(records[0])]]);
   assert.equal(treaty.fileReading(Buffer.from(io.fs.readText(FILE), 'utf8'), trust, { contract: 'ct-price' }).revision, second.revision);
   io.fs.writeAtomic('terms.json', priceCard([{ id: 'tm-x', kind: 'no-such-kind', says: {}, text: 'x' }]));
-  assert.deepEqual((await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }))).slice(0, 1), ['card-malformed']);
+  assert.deepEqual((await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }))).slice(0, 1), ['card-malformed']);
   assert.equal(recordsIn(io, FILE).length, 8, 'a refused publish writes nothing');
   const bare = pinnedWorld({ origin: ORIGIN, files: { 'terms.json': priceCard([TERMS.minor]) } });
-  assert.deepEqual(await stopped(verbs.contractPublish(bare, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } })).then((said) => said[0]), 'contract-key-missing');
+  assert.deepEqual(await stopped(verbs.contractPublish(bare, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret })).then((said) => said[0]), 'contract-key-missing');
 });
 
 test('publish signs a card: its revision carries the level, the answer says what a consumer trusts, no other file is signed', async () => {
   const { io, key } = await providerClone();
-  const published = await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } });
+  const published = await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret });
   const { out } = published;
   assert.deepEqual([out.level, out.seat, out.key, recordsIn(io, FILE)[0].signed.body.level, recordsIn(io, FILE)[0].signed.body.terms.length],
     [1, 'emma', key.publicKey, 1, 2]);
@@ -116,7 +117,7 @@ test('publish signs a card: its revision carries the level, the answer says what
   const lf = io.fs.readText(FILE);
   const refusedWith = async (text) => {
     io.fs.writeAtomic('terms.json', text);
-    return stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } }));
+    return stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }));
   };
   assert.deepEqual(await refusedWith(JSON.stringify([TERMS.minor, TERMS.writer])), ['card-malformed', 'A card is one JSON object of exactly the keys card ("contract-card/1"), module, contract, level (1, 2 or 3), side (provides or expects), with, scope (globs) and terms; fix the field named and run atlasbound decisionbook contract draft on the file again.'],
     'a bare list of terms is no card, and the refusal says what a card is');
@@ -127,16 +128,16 @@ test('publish signs a card: its revision carries the level, the answer says what
     schema: { path: 'schemas/price.json', digest } }]);
   assert.deepEqual((await refusedWith(bySchema(`sha256:${'0'.repeat(64)}`))).slice(0, 1), ['card-schema-moved'], 'a digest nobody compared is never signed');
   io.fs.writeAtomic('contracts/billing/ct-price.card.json', priceCard([TERMS.retry]));
-  assert.deepEqual(await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'contracts/billing/ct-price.card.json' } })),
+  assert.deepEqual(await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'contracts/billing/ct-price.card.json' } , secret: typedSecret })),
     ['card-misplaced', 'Move the file there, or change module and contract in the card.'], 'a publish judges the card as draft does, its path included');
-  assert.deepEqual([await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'none.json' } })), io.fs.readText(FILE)], [['card-missing', 'Give the path of the card file, from the folder you are in.'], lf],
+  assert.deepEqual([await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'none.json' } , secret: typedSecret })), io.fs.readText(FILE)], [['card-missing', 'Give the path of the card file, from the folder you are in.'], lf],
     'a refused publish writes nothing');
   const level3 = await refusedWith(priceCard([TERMS.minor, TERMS.writer], { level: 3 })); // null: it was signed
   const again = recordsIn(io, FILE);
   assert.deepEqual([level3, again.length, again[4].signed.body.level, treaty.revisionMeaning(again[4]).address === out.revision,
     treaty.fileReading(Buffer.from(io.fs.readText(FILE), 'utf8'), JSON.parse(io.fs.readText(treaty.LAYOUT.trust)), { contract: 'ct-price' }).level],
   [null, 8, 3, true, 3], 'the same terms at another level are published as a new record of the same revision address, so a pin on it stays');
-  assert.equal((await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } })))[0], 'contract-revision-same');
+  assert.equal((await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret })))[0], 'contract-revision-same');
 });
 
 test('the list says cards and pins by level with how each card stands, and show says a card with the pins here that rely on it', async () => {
@@ -145,7 +146,7 @@ test('the list says cards and pins by level with how each card stands, and show 
   io.fs.writeAtomic(PRICE, priceCard([TERMS.minor, TERMS.writer]));
   io.fs.writeAtomic(QUOTES, priceCard([TERMS.retry], { contract: 'quotes', level: 3 }));
   io.fs.writeAtomic(TAX, priceCard([TERMS.retry], { contract: 'tax-rates', level: 2, side: 'expects', with: 'the tax service' }));
-  const { out: made } = await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: PRICE } });
+  const { out: made } = await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: PRICE } , secret: typedSecret });
   const version = { digest: made.digest, revision: made.revision, terms: [TERMS.minor, TERMS.writer] };
   io.fs.writeAtomic(PIN, JSON.stringify(pinnedAt({ module: 'pricing', contract: 'ct-price', path: FILE }, version, { here: true })));
   const listed = await verbs.contractList(io);

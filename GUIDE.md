@@ -388,20 +388,29 @@ the work signs nothing.
 term, editing the bound test or a runner file, rewriting or forging a row, adding a key to `.treaty/trust.json`. Each is refused at the
 gate, or shown by `contract check` and caught in CI by `contract check --run --base origin/main`. They are not a wall against a
 session that deliberately runs code to read your key file: a program run as you can read what you can read. The gate refuses a
-call whose text holds your key folder's path (`~/.atlasbound/treaty`, in the spellings a person types: `~`, `$HOME`, quotes, `//`,
-case), a Read whose path resolves into it, a recursive read (a Grep, `find`, `grep -r`, `rg`, `tar`, a copy's sources) from it or a
-folder above it, and a write of `.treaty/trust.json` by a write tool or by any command of a shell line that names it and is not a reader
-(`cat`, `head`, `tail`, `less`, `grep`, `rg`, `wc`, `jq`, `diff`, `ls`, `git diff`, `git log`, `git show`, `git blame`). It does not
-see a path built in code, a link to the folder made first, or a `cd` into it followed by a relative read. A passphrase-protected
-key is planned. Review a change to `.decisionbook/contract-tests.ndjson` and to `.treaty/trust.json` like code.
+shell line or a write's target path that holds your key folder's path (`~/.atlasbound/treaty`, in the spellings a person types: `~`, `$HOME`, quotes, `//`,
+case), a recursive read in a shell command (`find`, `grep -r`, `rg`, `tar`, a copy's sources) from it or a folder above it, and a
+write of `.treaty/trust.json` by a write tool or by any command of a shell line that names it and is not a reader
+(`cat`, `head`, `tail`, `less`, `grep`, `rg`, `wc`, `jq`, `diff`, `ls`, `git diff`, `git log`, `git show`, `git blame`); a write tool, only where its target is the trust list. What a write puts into a file is never
+read: a document may name both paths. Your AI's own read
+tools (Read, Grep, Glob) meet a deny rule setup writes into `.claude/settings.local.json`: Claude Code refuses them there itself, in
+every spelling of the path and through a link, and leaves the key out of a search from a folder above. A shell command is not seen
+through a path built in code, a link to the folder made first, or a `cd` into it followed by a relative read. Your key
+itself is locked with a passphrase you type at your own terminal, when it is made and again at each signing (confirm, publish); it
+is kept nowhere, so a program that reads the key file holds only its ciphertext: the key is sealed with AES-256-GCM under a key scrypt
+stretches from your passphrase (N 2^15, r 8, p 1, 32 MiB a guess), and a passphrase under 12 characters is refused. AtlasBound refuses to
+sign with a key made before 0.28.1 (it has no passphrase), but while the trust list holds its public key any program that reads its
+file still signs as you: `contract key` moves it aside and makes a locked one, then trust the new public key, take the old one out
+with `contract trust --remove --seat <s> --key <old key>` (what it signed then reads unconfirmed), commit, delete the old file and
+confirm again; every refused signing prints these steps. Review a change to `.decisionbook/contract-tests.ndjson` and to `.treaty/trust.json` like code.
 
 **Signing is yours.** Five steps, each under `atlasbound decisionbook contract`; `key`, `trust`, `publish` and `accept` (and
 `confirm` and `unbind` above) are typed by a person in their own terminal and are refused in an AI session. The AI prints the lines for you and never runs them. A card
 with `side` `expects` (a level 2 contract with an outside service) is committed and tested, not published: nobody on the other side
 reads your signature.
 
-1. **Key** (the provider, once per device): `contract key --seat <id>` makes this device's signing key in your home folder
-   and prints its public half.
+1. **Key** (the provider, once per device): `contract key --seat <id>` makes this device's signing key in your home folder,
+   locked with a passphrase it asks you twice (typed unseen; every signing asks it again), and prints its public half.
 2. **Trust**: `contract trust --seat <id> --key <public key>` and `contract trust --policy <address>` say whose signature and
    which policy a repository trusts, in `.treaty/trust.json`; commit it with `.gitattributes`. The provider runs both in its
    own repository before the first publish: a publish that lacks the policy is refused and prints the line to run. The owner

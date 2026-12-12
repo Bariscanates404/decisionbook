@@ -40,7 +40,8 @@ function journalEnd(heard) {
 function keptNoteLine(line, i, { session, began }) {
   const from = line.typed ? WORDS.typed : line.cites.map((n) => `m${n}`).join(', ');
   const whose = !line.typed && session && line.session !== shortId(session) ? `, ${began && line.at <= began ? WORDS.earlier : WORDS.another}` : '';
-  return `  k${i + 1} ${line.job ? 'job: ' : ''}${clip(line.text, BOUNDS.kept.chars)} [${from}${whose}]`;
+  const ago = line.ago ? `, kept ${counted(line.ago, 'commit')} ago` : '';
+  return `  k${i + 1} ${line.job ? 'job: ' : ''}${clip(line.text, BOUNDS.kept.chars)} [${from}${whose}${ago}]`;
 }
 /** A dropped line as the note says it: its words and who dropped it, why. */
 const droppedNoteLine = (d) => `  ${filled(WORDS.droppedLine, { text: clip(d.text, BOUNDS.droppedLine.text), why: clip(d.why, BOUNDS.droppedLine.why) })}`;

@@ -84,7 +84,7 @@ function whoseRecord(sent) {
 }
 /** A person's decision that does not place the lines it must; in a session also each ref of its question, and no blanket answer over
  * someone else's line. -> [code, detail] | null */
-const decisionRefused = (ask, typing, words) => unplacedLines(ask.view, ask.decisions, ask.record, !typing)
+const decisionRefused = (ask, typing, words) => unplacedLines(ask.view, ask.decisions, ask.record, { inSession: !typing, meets: ask.meets })
   || (!typing && (refsUnplaced(ask.view, ask.decisions, ask.record) || blanketOver(ask, words))) || null;
 
 /** The decisions of someone else (a line a teammate recorded, an answer someone gave) that `record` replaces on words that do not
@@ -127,15 +127,19 @@ function othersOwn(other, { record, decisions, view }) {
 const ownValueAgain = (view, record, decisions, own) => view.stage !== 'draft' && !refsNamed(record).length
   && decisions.some((d) => d.ref === own && isLive(d) && personsOwn(d) && d.value === record.value);
 /** Only a merge makes a conflict, never the write (ADR I-3): a person's decision of a key this plan holds a person's line of (another
- * value) names its own `<plan>/<key>`; one answering a conflict names every line of it, replaced or kept; in a session it answers the
- * replace question naming them all (the person saw the conflict first). -> [code, detail: every ref it must name] | null */
-function unplacedLines(view, decisions, record, inSession) {
+ * value) names its own `<plan>/<key>`, and each line of another plan here it `meets` (core/validity: its key and scope, files that meet)
+ * with another value; one answering a conflict names every line of it, replaced or kept; in a session it answers the replace question
+ * naming them all (the person saw the conflict first). -> [code, detail: every ref it must name] | null */
+function unplacedLines(view, decisions, record, { inSession, meets }) {
   const named = asList(record.supersedes);
   const own = `${view.id}/${record.key}`;
   if (asList(record.keeps).includes(own) || ownValueAgain(view, record, decisions, own)) return refusedRefs('keep-own-key', [own]);
   const ofSlot = (d) => !isKeep(record) && sameSlot(d, record) && isLive(d) && personsOwn(d);
   const differs = (d) => d.value !== record.value; // the same words with another value differ too
-  const involved = [...decisions.filter((d) => ofSlot(d) && (d.plan === view.id ? differs(d) || d.conflict : named.includes(d.ref))),
+  const shown = asList(view.questions.find((q) => q.q === record.answers)?.supersedes); // the replace question it answers
+  // a line it meets that its question shows is placed by the question's own rule (refsUnplaced), never named here
+  const elsewhere = (d) => named.includes(d.ref) || ((meets ?? []).includes(d.ref) && differs(d) && !shown.includes(d.ref));
+  const involved = [...decisions.filter((d) => ofSlot(d) && (d.plan === view.id ? differs(d) || d.conflict : elsewhere(d))),
     ...namedInConflict(record, decisions)];
   const lines = involved.flatMap((d) => d.conflict?.lines ?? [d]).filter((o) => o.plan !== view.id || differs(o)); // its own words: none
   const keeps = decisions.filter((k) => isKeeping(k) && !k.supersededBy && asList(k.keeps).some((ref) => named.includes(ref)));
@@ -146,7 +150,6 @@ function unplacedLines(view, decisions, record, inSession) {
   if (other) return keptOtherValue(other);
   const unnamed = taken.length > 1 || !needed.every((ref) => named.includes(ref) || taken.includes(ref));
   if (unnamed) return refusedRefs('decision-unnamed', needed);
-  const shown = asList(view.questions.find((q) => q.q === record.answers)?.supersedes); // the replace question it answers
   return inSession && involved.some((d) => d.conflict) && needed.some((ref) => !shown.includes(ref)) ? refusedRefs(UNASKED, needed) : null;
 }
 

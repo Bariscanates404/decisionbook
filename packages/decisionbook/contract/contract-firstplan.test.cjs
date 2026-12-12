@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
 const kit = require('@atlasbound/kit');
 const { pinnedWorld, contractCardOf } = require('./pinned.cjs');
-const { termStateOf } = require('./confirming.cjs');
+const { termStateOf, typedSecret } = require('./confirming.cjs');
 const { ROOT, readyOne, writeConfig, starting, closeAnswer, committedAs } = require('./world.cjs');
 
 const CARD = 'contracts/payments/payment-completed.card.json';
@@ -27,9 +27,9 @@ test('the first plan closes once the person trusts their own key here and confir
   await handlers.start(starting('s1'), io);
   const { id } = await readyOne(io);
   await verbs.contractTest(io, { rest: [CARD, EVENT], flags: { command: RUN, file: SPEC } }); // the session binds, inside the plan
-  const { out } = await verbs.contractKey(io, { rest: [], flags: { seat: 'amy' } }); // then the person, in their own terminal
+  const { out } = await verbs.contractKey(io, { rest: [], flags: { seat: 'amy' }, secret: typedSecret }); // then the person, in their own terminal
   await verbs.contractTrust(io, { rest: [], flags: { seat: 'amy', key: out.publicKey } });
-  await verbs.contractConfirm(io, { rest: [CARD, EVENT], flags: {}, ask: async () => true });
+  await verbs.contractConfirm(io, { rest: [CARD, EVENT], flags: {}, ask: async () => true, secret: typedSecret });
   committedAs(io, 'c1', 'b\n', 'src/payments/pay.js');
   await handlers.check({ hook_event_name: 'PostToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command: RUN } }, io);
   const kept = io.home.readText(YES);

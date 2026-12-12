@@ -14,6 +14,7 @@ module.exports = {
   hash: require('./base/hash.cjs'),
   canonical: require('./base/canonical.cjs'),
   sign: require('./base/sign.cjs'),
+  keylock: require('./base/keylock.cjs'),
   errors: require('./base/errors.cjs'),
   paths: require('./base/paths.cjs'),
   source: require('./base/source.cjs'),

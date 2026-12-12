@@ -273,19 +273,29 @@ const whoOf = (bin) => saidOnce(bin, 'who', () => {
   const { personOnly = [], grave = [] } = res.status === 0 && res.stdout.trim() !== '' ? JSON.parse(res.stdout) : {};
   return { rows: personOnly.map((row) => row.split(' ')), grave };
 });
+// per bin, the verbs that ask the person a secret (the passphrase of their contract key), as its own help lists them
+const secretsOf = (bin) => saidOnce(bin, 'secrets', () => {
+  countSpawn();
+  const res = spawnSync(process.execPath, [bin, 'help', '--json'], { env: cleanEnv(), encoding: 'utf8' });
+  return (res.status === 0 ? JSON.parse(res.stdout) : []).filter((row) => row.secret).map((row) => row.words);
+});
+const PASSPHRASE = 'correct horse battery staple'; // what the person of these worlds types at a secret question, each time it is asked
 function personsVerb(bin, args) {
   const fits = (row) => row.every((word, i) => (word.startsWith('--') ? args.includes(word) : args[i] === word));
   return whoOf(bin).rows.some(fits);
 }
 /** What a person's run types: the test's own input; where it gave none, or typedYes's plain yes, and the verb is a grave act, the
- * phrase that act asks for (its row's words for it, the words sent after the verb's where it names them, the flags it names sent). */
+ * phrase that act asks for (its row's words for it, the words sent after the verb's where it names them, the flags it names sent); then,
+ * where the verb asks a secret, the passphrase, twice (a new key asks it twice; an answer no question reads is left unread). */
 function typedInput(bin, args, { input, ai }) {
-  const row = !ai && (input === undefined || input === YES) && personsVerb(bin, args)
-    ? whoOf(bin).grave.find(({ words }) => words.every((word, i) => args[i] === word)) : null;
-  if (!row) return input;
+  const typing = !ai && (input === undefined || input === YES) && personsVerb(bin, args);
+  const row = typing ? whoOf(bin).grave.find(({ words }) => words.every((word, i) => args[i] === word)) : null;
+  const secret = typing && secretsOf(bin).some((words) => words.every((word, i) => args[i] === word));
+  if (!row && !secret) return input;
   const at = args.indexOf('--target');
-  const sent = row.sent ? args.filter((word, i) => i >= row.words.length && !word.startsWith('--') && (at === -1 || i !== at + 1)) : [];
-  return `${[row.phrase, ...sent, ...row.flags.filter((flag) => args.includes(flag)).map((flag) => flag.slice(2))].join(' ')}\n`;
+  const sent = row?.sent ? args.filter((word, i) => i >= row.words.length && !word.startsWith('--') && (at === -1 || i !== at + 1)) : [];
+  const phrase = row ? `${[row.phrase, ...sent, ...row.flags.filter((flag) => args.includes(flag)).map((flag) => flag.slice(2))].join(' ')}\n` : input ?? '';
+  return `${phrase}${secret ? `${PASSPHRASE}\n${PASSPHRASE}\n` : ''}`;
 }
 /** Who a test's run stands for. A verb only a person may run is sent as the person sends it, from their terminal (tty-preload), the one
  * caller the product lets through; `ai: true` sends it as an AI's shell does, for the tests of the refusal. Every other verb runs as
@@ -446,6 +456,6 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
   fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}), method: { default: 'standard' } })); };
 // what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
-module.exports = { READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
+module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
   makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

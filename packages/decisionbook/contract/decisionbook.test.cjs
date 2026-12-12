@@ -133,7 +133,9 @@ test('[I-3] a decision lives in one record, valid by scope and supersedes, never
   assert.equal((await states())[1][3], 'active', 'a draft voids nothing');
   assert.deepEqual((await states()).filter(([, , , s]) => s === 'active').map((row) => row[4]), [0, 0, 0], 'it replaces it once READY: no conflict');
   assert.match((await verbs.show(io, { rest: ['decision:report.export.timeout'] })).text, new RegExp(`= 60 s \\(w; by Amy\\) active, replaces ${id}/report\\.export\\.timeout \\(pending until READY\\)`));
-  await added(io, mobile, idle({ value: '60 s' })); // the same decision, naming none it replaces
+  await assert.rejects(added(io, mobile, idle({ value: '60 s' })), { code: 'decision-unnamed' }, 'in one copy: name what it replaces');
+  const lines = io.fs.readText(logFile(mobile)).trimEnd().split('\n'); // a merge brings the same decision naming none it replaces
+  io.fs.writeAtomic(logFile(mobile), `${[...lines, JSON.stringify({ ...JSON.parse(lines.at(-1)), supersedes: undefined })].join('\n')}\n`);
   assert.deepEqual((await states()).filter(([, , , s]) => s === 'active').map(([w, v, , , c]) => [w, v, c]),
     [['A', '45 s', 1], ['B', '5 s', 0], ['B', '60 s', 1]], 'a conflict, shown');
   const across = `- report.export.timeout CONFLICT (2 person decisions across plans, none replacing another; none holds until the person says which)`;

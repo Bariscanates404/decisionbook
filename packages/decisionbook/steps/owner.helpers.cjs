@@ -11,7 +11,8 @@ const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 const { anchorOf } = require('../contracts/signing.cjs');
 const { AS_DATA } = require('./relied.cjs');
 
-const KEY = { pem: `${OWN_STORE}${DEVICE.key}`, said: `${OWN_STORE}${DEVICE.said}` }; // kit's own store in the person's home
+// kit's own store in the person's home; `before`: where `contract key` moves a key with no passphrase for the person to delete
+const KEY = { pem: `${OWN_STORE}${DEVICE.key}`, said: `${OWN_STORE}${DEVICE.said}`, before: `${OWN_STORE}${DEVICE.before}` };
 
 /** This device's key as said ({ seat, publicKey }), or null where none is. */
 const keySaid = (io) => jsonOrNull(io.home.readText(KEY.said, { noLink: true }) ?? '');

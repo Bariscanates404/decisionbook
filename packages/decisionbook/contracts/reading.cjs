@@ -16,11 +16,12 @@ const EDGE = /(^|\s)-{3,}(?=\s|$)/g; // hyphens that stand alone read as the edg
 const SAID = Object.fromEntries(Object.entries(SHOWN.contract)
   .map(([field, cut]) => [field, (value) => cut(String(value)).replace(EDGE, '$1-')]));
 
+const fetchedFrom = (source) => (source?.host ? `https://${source.host}/${source.owner}/${source.repo}.git` : 'origin'); // no host: this repository
 /** `of`: a pin's name and fields, or a file not pinned; `next`: what to do where it is not verified, naming its source's repository. */
 function readingOf(of, { code, why = null, via = null }) {
   const verified = code === READ.verified;
   return { ...of, state: verified ? 'verified' : 'unverified', code, why, via, access: { host: 'checked', git: 'not-checked' }[via] ?? null,
-    next: verified ? null : filled(ruleOf(code) ?? '', of.source ?? {}) || null }; // a code with no rule (a receipt's stray word) says none
+    next: verified ? null : filled(ruleOf(code) ?? '', { ...of.source, repository: fetchedFrom(of.source) }) || null }; // no rule: none
 }
 /** The reading of one pin file (steps/relied pinsHere) as `ended` says it; a file that is no pin names nothing it could hold. */
 const pinReading = ({ name, pin }, ended) => readingOf(pin ? { pin: name, consumer: { module: pin.consumer.module }, provider: pin.provider,

@@ -31,3 +31,8 @@ test('a listened-to event proves its subscription, a sibling service is level 3,
     'no pipe, no redirect, no `cd` before it', '`atlasbound decisionbook contract check --run` runs the confirmed bound commands itself',
     'never run it yourself']) assert.ok(skillLine(SKILL_TEXT).includes(said), said);
 });
+
+test('a question about contracts is answered from contract check: what is confirmed or not, and the confirm line per card', () => {
+  for (const said of ['Run `atlasbound decisionbook contract check` first', 'A bound term not confirmed protects nothing',
+    'never "tested" or "protected"', '`atlasbound decisionbook contract confirm <card file | pin> --all`']) assert.ok(skillLine(SKILL_TEXT).includes(said), said);
+});

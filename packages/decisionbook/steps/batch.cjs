@@ -20,6 +20,7 @@ const { recordPlace, batchRefusal, noSuchLine, theirPlan } = require('../core/te
 const { trackedNow } = require('./changed.cjs');
 const { sessionEvidence, actedBy } = require('./heard.cjs');
 const { hold, heldPlan, heldWeb } = require('./held.cjs');
+const { meetsOnceHeld } = require('./meets.cjs');
 const { teammateOf, standingLinesOf, teammatesLineRefused } = require('./teammate.cjs');
 const { sourceRead, citedLine } = require('./source.cjs');
 const { shapeQuoted } = require('../core/carry.cjs');
@@ -69,14 +70,15 @@ const ownActRefused = (view, value, evidence) => laterUnasked(view, value)
   ?? (isOwnAct(value) ? ownRefused(view, value, actedBy(evidence)) : null);
 
 /** `raw` signed as the product signs it (core/whose): taken by who acts, then, a decision, a waiver or an unlink, judged whose it is on
- * what this step gathers for it: the web's decisions where it names lines, and what the product reads itself at the source of a record
- * given as someone else's answer. The `value` is what is stored. -> { value, refused?, fresh? } */
+ * what this step gathers for it: the web's decisions where it names lines, the other plans' lines a decision would meet once held, and
+ * what the product reads itself at the source of a record given as someone else's answer. The `value` is what is stored. */
 async function signed(io, write, raw, { view, evidence }) {
   const taken = takenRecord(raw, evidence.person, view);
   if (!taken.sent) return taken;
   const decisions = namesLines(taken.sent) ? heldWeb(io, write).decisions : [];
   const read = taken.sent.saidBy && typeof taken.sent.source === 'string' ? await sourceRead(io, taken.sent.source) : undefined;
-  return signedRecord(taken, { ...actedBy(evidence), view, decisions, read });
+  const meets = taken.sent.t === 'decision' ? meetsOnceHeld(io, write, { ...taken.sent, by: taken.named }) : [];
+  return signedRecord(taken, { ...actedBy(evidence), view, decisions, read, meets });
 }
 
 /** The `at` of each standing person line of `d`'s key in `view` (standingLinesOf), the product's stamp, never the sender's, so lines

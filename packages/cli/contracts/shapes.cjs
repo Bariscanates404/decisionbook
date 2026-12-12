@@ -21,10 +21,11 @@ const SHAPES = {
   // facet: a ref field said with its name, counted apart by --tally; ref: ref fields said as their values; counts: name -> [word before,
   // divisor, decimals, word after], said once in that unit
   TraceDecl: { facet: 'word?', ref: 'word[]?', counts: 'obj?' },
-  // VerbDecl by: who alone may run it; when: only with one of these flags; phrase: a grave act, typed with these words at a plain terminal
+  // VerbDecl by: who alone may run it; when: only with one of these flags; phrase: a grave act, typed with these words at a plain terminal;
+  // secret: it asks the person a secret (a passphrase) at their terminal, typed with no echo
   VerbDecl: { words: 'word[]', what: 'str', call: 'str?', short: 'word?', flags: 'str[]?', values: 'str[]?', render: 'str?',
     looks: 'bool?', reads: 'bool?', asks: 'bool?', noWords: 'bool?', host: 'bool?', stdin: 'int?', anywhere: 'bool?',
-    tasks: 'TaskDecl[]?', by: 'by?', when: 'str[]?', phrase: 'str?', help: 'VerbHelp?' },
+    tasks: 'TaskDecl[]?', by: 'by?', when: 'str[]?', phrase: 'str?', secret: 'bool?', help: 'VerbHelp?' },
   // what a newcomer reads in `--help`: `line` the plain line where `what` is a format the AI reads, `when` to use it, one `example`, what
   // it `changes`, each own flag's meaning, `ai` when the AI session runs it (a person seldom does), `exit` where it is not the usual,
   // `usage` the words after the verb's own where `what` does not begin with them
@@ -47,7 +48,7 @@ const SHAPES = {
   HostFile: { hooks: 'arr{}?', env: 'obj?', mcpServers: 'obj?' },
   // .atlasbound/cli/installed.json: this machine's record of what setup wrote and of the modules chosen. Another schema word (a newer
   // cli's) is refused, never read as this one; a record from before modules (cli-install/1) holds no `modules`: every module.
-  InstallRecord: { schema: 'installSchema?', modules: 'word[]?', files: 'obj?', servers: 'arr?', linked: 'arr?', allow: 'arr?', teamWas: 'any?' },
+  InstallRecord: { schema: 'installSchema?', modules: 'word[]?', files: 'obj?', servers: 'arr?', linked: 'arr?', allow: 'arr?', deny: 'arr?', teamWas: 'any?' },
   // What config/1 holds that the cli reads (compose refuses a hookTraceDays of 0). Every other key is its package's and is checked once,
   // there.
   Config: { schema: 'str?', hookTraceDays: 'int?', analytics: 'Analytics?' },
@@ -86,9 +87,9 @@ const VERDICTS = ['deny', 'ask', 'allow']; // the host's verdict words, the grav
 const ENUMS = { event: Object.keys(EVENTS), verdict: VERDICTS, by: ['person'], installSchema: ['cli-install/1', INSTALL_SCHEMA],
   placeKind: ['command', 'skill', 'agent'] };
 // The port's own row, wired whatever module is on: an AI's shell command meets the gate of the verbs only a person runs (steps/person),
-// and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed).
-const READ_TOOLS = ['Read', 'Grep', 'Glob']; // a read the port sees: one of a person's signing key files is refused (steps/keysealed)
-const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS), ...READ_TOOLS].join('|'), timeout: 10 };
+// and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed). A read tool never wakes it: the host's own
+// deny rule refuses a read of the person's signing key files (core/permissions denyOf).
+const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS)].join('|'), timeout: 10 };
 // THE times of one hook call, in ms, each written once: every wait of the call is counted on its one deadline (adapters/deadline).
 // `spare`: the deadline is this long before the host's timeout of the event, so the answer is out in time; a child a cut handler
 // left is awaited `stopShare` of it past the deadline. `cutSpare`, `cutLeast`: a handler is cut this long before its own row's

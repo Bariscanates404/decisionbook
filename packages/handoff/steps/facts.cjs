@@ -6,6 +6,7 @@
 // root hands them. A fact that cannot be measured is null and named with its code: the note says unknown, never a guess.
 const { BOUNDS } = require('../contracts/shapes.cjs');
 const { noteOf, renderNote } = require('../core/note.cjs');
+const { keptNow } = require('../core/kept.cjs');
 const store = require('./store.cjs');
 
 /** The commits since the session began, or why they cannot be counted. */
@@ -49,10 +50,17 @@ async function factsNow(io, session) {
   };
 }
 
-/** The branch's note rebuilt from fresh facts and stored; what the last handoff wrote into it stays. */
+/** The branch's note rebuilt from fresh facts and stored; what the last handoff wrote into it stays, each kept line against the commits
+ * since it was kept and its plan (core/kept). */
 async function rebuilt(io, session) {
   const facts = await factsNow(io, session);
-  const note = noteOf({ before: store.readNote(io, facts.branch), facts, session, at: io.clock.now(), heard: store.heardHere(io) });
+  const read = store.readNote(io, facts.branch);
+  // a note is rebuilt at every message: git is asked once per HEAD the kept lines were kept at, and never while HEAD has not moved
+  const heads = [...new Set((read?.kept ?? []).map((line) => line.head).filter((head) => head && head !== facts.head))];
+  const since = new Map(await Promise.all(heads.map(async (head) => [head, (await io.git.commits(head))?.length ?? null])));
+  const agos = (read?.kept ?? []).map((line) => (line.head === facts.head ? 0 : since.get(line.head) ?? null));
+  const before = read && keptNow(read, { plans: facts.plans, agos, at: io.clock.now() });
+  const note = noteOf({ before, facts, session, at: io.clock.now(), heard: store.heardHere(io) });
   store.writeNote(io, facts.branch, note);
   return note;
 }

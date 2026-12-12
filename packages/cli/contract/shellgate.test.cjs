@@ -37,7 +37,7 @@ test('through the real bin a shell write of a protected file is denied with no p
     assert.match(decision.permissionDecisionReason,
       /^DecisionBook gate: plan-none: app\/x\.rb: [^\n]*\nthis shell command writes app\/x\.rb; once the branch's READY plan covers the file, the same command passes$/, command);
   }
-  for (const command of ['echo hi > /tmp/x', `cat ${FILE}`]) assert.deepEqual(bash(command), {}, `${command}: a read is never asked`);
+  for (const command of ['echo hi > /tmp/x', `cat ${FILE}`, `node -e '\nrequire("fs").writeFileSync(process.argv[1], "[]")' .atlasbound/drafts/s/part1.json`]) assert.deepEqual(bash(command), {}, `${command}: no protected file is written`);
   fs.writeFileSync(path.join(repo, FILE), 'class X\n  # written around the gate\nend\n');
   const stop = (over = {}) => replyJson(said('Stop', { stop_hook_active: false, ...over }));
   assert.deepEqual(stop(), { systemMessage: HELD, decision: 'block',

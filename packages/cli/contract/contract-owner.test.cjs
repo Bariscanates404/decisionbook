@@ -32,7 +32,7 @@ test('key, trust, publish and accept are a person\'s: an AI session is refused e
   }
   assert.deepEqual([fs.existsSync(path.join(home, '.atlasbound', 'treaty')), fs.existsSync(path.join(repo, '.treaty'))], [false, false], 'a refused verb wrote nothing');
   const [key, pem] = [JSON.parse(contract(['key', '--seat', 'lee', '--json']).out), path.join(home, '.atlasbound', 'treaty', 'key.pem')];
-  const body = fs.readFileSync(pem, 'utf8').split('\n')[1];
+  const body = fs.readFileSync(pem, 'utf8').trim().split('.').at(-1); // the sealed key itself
   assert.deepEqual([key.code, key.seat, fs.statSync(pem).mode & 0o777, fs.statSync(path.dirname(pem)).mode & 0o777], ['contract-key-made', 'lee', 0o600, 0o700]);
   const held = contract(['key', '--seat', 'lee']); assert.deepEqual([held.code, held.out.includes(key.publicKey), `${held.out}${held.err}`.includes(body)], [0, true, false]);
   assert.equal(contract(['publish', 'pricing', 'ct-price', '--terms', path.join(repo, 'terms.json')]).code, 1, 'a card file that is not there is refused by its name');

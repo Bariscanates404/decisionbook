@@ -4,10 +4,11 @@
 'use strict';
 // steps/keysealed's helper module, two checks over a call. The text check: any text the call carries, made plain (the home's spellings
 // expanded, `//` and `/./` collapsed, quotes and backslashes dropped, case folded), that holds the key folder's path or its name under
-// the product's store, reaches the key. The walk check: a search tool's folder or glob, and a shell command's recursive read (find,
-// grep -r, rg, tar, zip, a copy's sources: never its destination), whose root is the key folder or a folder above it, reads the folder
-// that holds the key. These stop a shortcut, not a program that builds the path in its code.
-const { paths: { resolveFrom }, glob: { globsOf } } = require('@atlasbound/kit');
+// the product's store, reaches the key. The walk check: a shell command's glob that could match a key file, or its recursive read (find,
+// grep -r, rg, tar, zip, a copy's sources: never its destination) whose root is the key folder or a folder above it, reads the folder
+// that holds the key. A read tool meets the host's own deny rule (core/permissions denyOf). These stop a shortcut, not a program that
+// builds the path in its code.
+const { paths: { resolveFrom }, glob: { globsOf }, host: { SHELL_TOOLS, WRITE_TOOLS } } = require('@atlasbound/kit');
 
 const HOME_SPELLINGS = ['${HOME%/}', '${HOME}', '$HOME', '~']; // the longest first, so `${HOME}` is not read as `$HOME` and `{}`
 const QUOTES = ['"', "'", '\\'];
@@ -42,20 +43,25 @@ function keyReach({ home, folder, names, cwd }) {
   const sources = (words) => (COPIES.includes(words[0]) ? words.slice(1, -1) : words.slice(1)).filter((word) => !word.startsWith('-'));
   const plainHolds = (plain) => plain.includes(key) || plain.includes(`${store}/${sub}`)
     || (plain.includes(store) && plain.includes(`${sub}/key`)); // `cd <store> && cat <sub>/key...`
-  const inside = (path) => at(path) === key || at(path).startsWith(`${key}/`);
   const walks = (line) => shellCommandsOf(line).some((words) => (WALKERS.includes(words[0]) || recursiveGrep(words))
     && sources(words).some(above));
-  // a shell word or a Glob with wildcards that could match a key file; a Glob from the key folder or above that descends (`**`)
+  // a shell word with wildcards that could match a key file
   const globbed = (word) => ['*', '?', '['].some((char) => word.includes(char)) && files.some((file) => globsOf([at(word)]).test(file));
   const shellGlobs = (line) => shellCommandsOf(line).some((words) => words.some(globbed));
   return {
     texts: (texts) => texts.some((text) => plainHolds(plainOf(text))),
-    globs: (shell, tool, input) => (shell ? shellGlobs(String(input.command ?? ''))
-      : tool === 'Glob' && above(input.path ?? cwd) && String(input.pattern ?? '').includes('**')),
-    readsInside: (tool, input) => tool === 'Read' && inside(String(input.file_path ?? '')),
-    // a shell line's recursive read, or a Grep, from the key folder or above it (a Glob lists names only: not a read)
-    descends: (shell, tool, input) => (shell ? walks(String(input.command ?? '')) : tool === 'Grep' && above(input.path ?? cwd)),
+    globs: shellGlobs,
+    descends: walks, // a shell line's recursive read from the key folder or above it
   };
 }
 
-module.exports = { keyReach, shellCommandsOf };
+// what the gate reads of a call: a shell line, a write tool's target path, never what a write puts into a file (a text that only names
+// the key folder or the trust list, a GUIDE or a brief, reaches neither); any other tool's every field
+function judgedTexts(payload) {
+  const input = payload.tool_input ?? {};
+  const textsOf = (value) => (typeof value === 'string' ? [value] : Object.values(value ?? {}).flatMap(textsOf));
+  if (Object.hasOwn(SHELL_TOOLS, payload.tool_name)) return [String(input.command ?? '')];
+  return Object.hasOwn(WRITE_TOOLS, payload.tool_name) ? [String(input[WRITE_TOOLS[payload.tool_name]] ?? '')] : textsOf(input);
+}
+
+module.exports = { keyReach, shellCommandsOf, judgedTexts };

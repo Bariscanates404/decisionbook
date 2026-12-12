@@ -16,6 +16,7 @@ const { boundWhoseSaid } = require('../core/text/contracttests.helpers.cjs');
 const { confirmCall, confirmAsked } = require('../core/text/contractconfirm.cjs');
 const { fingerprintAt, contractFileOf } = require('./contractconfirm.helpers.cjs');
 const { signedHere, signerTrusted, rowSigned } = require('./contractsign.cjs');
+const { openedSigner } = require('./keyopen.cjs');
 const { boundOwnerAsked, testsHere } = require('./contracttests.cjs');
 const { ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
 const { anchorHere } = require('./owner.helpers.cjs');
@@ -57,7 +58,7 @@ async function saidYesTo(asked, all, ask) {
   return yes;
 }
 
-async function contractConfirm({ rest: [word, term], flags, ask = null }, io) {
+async function contractConfirm({ rest: [word, term], flags, ask = null, secret = null }, io) {
   if (typeof word !== 'string') throw fail('plan-args', SAYS.confirmUsage);
   const { of } = orTaught(() => boundOwnerAsked(io, word));
   const { rows, refused } = testsHere(io);
@@ -69,7 +70,8 @@ async function contractConfirm({ rest: [word, term], flags, ask = null }, io) {
   });
   const signer = orTaught(() => signerTrusted(io, anchorHere(io)));
   const yes = await saidYesTo(asked, Boolean(flags.all), ask);
-  const confirmed = yes.map((one) => rowSigned(one.row, one, signer));
+  const opened = yes.length ? await openedSigner(signer, secret) : signer; // the passphrase only once something is to be signed
+  const confirmed = yes.map((one) => rowSigned(one.row, one, opened));
   if (confirmed.length) testsKept(io, [...rows.filter((row) => !yes.some((one) => one.row === row)), ...confirmed]);
   const out = { code: confirmed.length ? 'contract-confirmed' : 'contract-confirm-none', ...of, seat: signer.seat, store: TESTS,
     terms: confirmed.map((row) => ({ term: row.term, command: row.command, file: row.file })),

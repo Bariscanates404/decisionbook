@@ -235,9 +235,10 @@ test('a plain change of a built plan\'s decision by a later plan is no lost conf
   const decided = Object.fromEntries((await answers.plans(io)).map((plan) => [plan.id, plan.decided.map((d) => d.value)]));
   assert.deepEqual([decided[old], Object.values(decided).flat()], [[], ['Son değişiklik']], 'a replaced value is never listed as decided');
   // a merge brings a third plan's line of the key on the same page; then the old plan writes its key again, after the line that replaced it
-  const third = await begin(other, { title: 'Another wording of it', level: 'micro' });
-  await added(other, third, [{ t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the page' }, { ...personSaid('Güncel', 'Güncel.', []), answers: undefined }]);
-  io.fs.writeAtomic(logFile(third), other.fs.readText(logFile(third)));
+  const apart = pageWorld(); // a copy that never held the old line: its write meets nothing there
+  const third = await begin(apart, { title: 'Another wording of it', level: 'micro' });
+  await added(apart, third, [{ t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the page' }, { ...personSaid('Güncel', 'Güncel.', []), answers: undefined }]);
+  io.fs.writeAtomic(logFile(third), apart.fs.readText(logFile(third)));
   await added(io, old, personSaid('Yeniden', 'Yeniden yazdım.', [ref]));
   assert.doesNotMatch((await verbs.show(io, { rest: [old] })).text, /^open: /m, 'a line that did not stand when the answer was written lost nothing');
 });

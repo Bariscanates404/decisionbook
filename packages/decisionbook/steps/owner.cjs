@@ -6,7 +6,7 @@
 // a contract a module here provides, a consumer's pin. Each writes its file whole (and .gitattributes' line once) and commits nothing; the
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS }, sign, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, source: { FORMS }, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
 const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText, revisionSame,
@@ -15,28 +15,19 @@ const { personOf, hereAdd } = require('./here.cjs');
 const { files: { yes: YES }, rows: { yes: KIND } } = require('../contracts/home.json');
 const { pinsHere, placeAsked, createReader, AS_DATA } = require('./relied.cjs');
 const { keepExact, treatyWrite } = require('./attributes.cjs');
-const { KEY, keySaid, anchorHere, signerHere } = require('./owner.helpers.cjs');
+const { anchorHere, signerHere } = require('./owner.helpers.cjs');
 const { organisationOf } = require('./contractorigin.cjs');
+const { openedSigner } = require('./keyopen.cjs');
 const { cardToSign } = require('./contractcards.cjs');
 
 const { LAYOUT } = treaty;
-
-async function contractKey({ flags }, io) {
-  if (!isPlainName(flags.seat)) throw fail('plan-args', WORDS.usage.contractKey);
-  const made = !io.home.exists(KEY.pem) && io.home.createExclusive(KEY.pem, sign.keyPair().privateKey) !== false; // never overwritten
-  const held = keySaid(io);
-  const said = held ?? { seat: flags.seat, publicKey: sign.publicKeyOf(io.home.readText(KEY.pem, { noLink: true })) };
-  if (!held) io.home.writeAtomic(KEY.said, `${JSON.stringify(said)}\n`);
-  const code = made ? 'contract-key-made' : 'contract-key-held';
-  return { out: { code, seat: said.seat, publicKey: said.publicKey }, code, n: {} };
-}
 
 async function contractTrust({ flags }, io) {
   const asked = trustAsked(flags);
   if (!asked) throw fail('plan-args', WORDS.usage.contractTrust);
   const trust = anchorWith(anchorHere(io), asked);
   treatyWrite(io, LAYOUT.trust, `${JSON.stringify(trust, null, 2)}\n`);
-  if (asked.key) hereAdd(io, YES, { kind: KIND.trust, seat: asked.seat, key: asked.key }); // this person trusted it, here (contracttrust)
+  if (asked.key && !asked.remove) hereAdd(io, YES, { kind: KIND.trust, seat: asked.seat, key: asked.key }); // trusted here (contracttrust)
   const out = { code: 'contract-trust-kept', seats: Object.keys(trust.seats).length, policies: trust.policies.length };
   return { out, code: out.code, n: {} };
 }
@@ -75,16 +66,17 @@ async function contractPublish(args, io) {
   const keys = signerHere(io);
   const { trust, policy } = vouchedHere(io, keys.seat, asked.module);
   const { text, stood, head } = fileStanding(io, asked, trust);
+  const opened = await openedSigner(keys, args.secret);
   const { organisation, onDisk } = head ? { organisation: head.signed.organisation } : organisationOf(await io.git.origin());
   if (!organisation) throw unreadFail({ code: 'contract-origin-missing' });
-  const made = revisionSigned({ ...asked, organisation, time: secondOf(io.clock.now()), head }, keys);
+  const made = revisionSigned({ ...asked, organisation, time: secondOf(io.clock.now()), head }, opened);
   const grown = grownText(text, made.records);
   const judged = treaty.fileReading(Buffer.from(grown, 'utf8'), trust, { contract: asked.contract }); // the WHOLE file, as read
   if (judged.code !== VERIFIED) throw unreadFail(judged);
   if (judged.revision !== made.address || saysAlready(stood, made.address, asked.level)) throw revisionSame(asked.file, judged.revision);
   treatyWrite(io, asked.file, grown);
   const signed = { revision: made.address, replaces: stood.revision, digest: judged.digest, policy, seat: keys.seat, key: keys.publicKey };
-  const out = publishedAs(asked, onDisk ? { ...signed, onDisk } : signed); // onDisk: the name signed, and said
+  const out = { ...publishedAs(asked, onDisk ? { ...signed, onDisk } : signed) }; // onDisk: the name signed, and said
   return { out, code: out.code, n: { terms: asked.terms.length } };
 }
 
@@ -110,4 +102,4 @@ async function contractAccept({ rest: [name], flags }, io) {
   return { out, code: out.code, n: { terms: pin.terms.length } };
 }
 
-module.exports = { contractKey, contractTrust, contractPublish, contractAccept };
+module.exports = { contractTrust, contractPublish, contractAccept };

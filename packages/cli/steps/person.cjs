@@ -49,6 +49,13 @@ const typedBy = (io, phrase) => async (info = '') => {
   return typed;
 };
 
+/** A verb's secret question (`row.secret`: the passphrase of the person's key), asked of a person at their own terminal with no echo and
+ * handed to the verb alone, never kept; each asking refuses a wrapped terminal there and then. No terminal: null. */
+const secretOf = (io, row, argv) => (row.secret && io.terminal.on ? async (question) => {
+  onlyThePerson(io, row.words.join(' '), argv, true);
+  return io.terminal.secret(question);
+} : null);
+
 /** A grave act of the cli's own: done only past its typed phrase. */
 async function typedOrRefused(ask, info = '') {
   if (!(await ask(info))) throw fail('phrase-not-typed');
@@ -85,4 +92,4 @@ function hostCall(io, event) {
   return { heard: host, codes: { [code]: 1 }, plain: host ? [] : [`atlasbound: ${code} (${why}): ${shortOf(code)}`] };
 }
 
-module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, typedOrRefused, personRows, shellRefused, hostCall };
+module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, personRows, shellRefused, hostCall };

@@ -2,6 +2,42 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.28.1
+
+Fixes to 0.28.0. After you install it, run `atlasbound update` in each repository: it places the changed skill and settings.
+
+- Fixed: a question about a module's contracts ("what contracts does it have, are they protected?") now loads the contracts skill,
+  and the answer comes from `contract check`: it says how many bound terms you confirmed and how many protect nothing yet, with the
+  confirm line for each card. Before, an AI could call a bound test that nobody signed "tested".
+- Fixed: inline code that writes to a path given after it on the command line (`node -e '...writeFileSync(process.argv[2], ...)'
+  in.json out.json`, `python3 -c` with `sys.argv`, `ruby -e` with `ARGV`) is now placed at that path, so the gate judges the
+  file instead of refusing a write it could not place. A word that expands, or an option after the code, still leaves it unplaced.
+- Faster: your AI's Read, Grep and Glob no longer start an AtlasBound process before they run (0.28.0 added 130 to 240 ms to each).
+  Setup and update now write a deny rule for your signing key folder into `.claude/settings.local.json`, and Claude Code refuses
+  those reads itself; uninstall takes the rule out. Shell commands keep AtlasBound's own check.
+- Changed: in one copy of a repository, your AI can no longer record a person's decision under a key another plan's decision of yours
+  already holds (on files that meet) with another value, unless it names that decision as replaced or kept. Before, the write went
+  through and the plan could not reach READY until you answered a second question; now the AI is told at once that another matter
+  takes a key of its own. A merge of two branches still shows such a pair as a conflict.
+- Fixed: the handoff note says how many commits ago each kept line was kept, and a line kept from 0.28.1 on while a plan was open
+  moves to the dropped lines, with why, once that plan is closed or set aside (by this session or another). Before, a line such as
+  "no code is written yet" was still said as current after the work was built. A line kept before 0.28.1 names no plan and does not
+  drop by itself: drop it with `atlasbound handoff drop <n>`, or keep it again at the next /handoff.
+- Changed: `contract key` makes your signing key locked with a passphrase of at least 12 characters that you type twice in your own
+  terminal (typed unseen, kept as typed, kept nowhere); the key is sealed with AES-256-GCM under a key scrypt stretches from it.
+  `contract confirm` and `contract publish` ask it again before they sign. A program that reads the key file holds only ciphertext.
+  AtlasBound refuses to sign with a key made before 0.28.1 (it has no passphrase), but until you delete it and take its public key
+  out of the trust list, any program that reads it can still sign as you. End it in five steps, which every refused signing prints:
+  `contract key` (it moves the old key aside and makes a locked one), `contract trust` the new public key, the new
+  `contract trust --remove --seat <s> --key <old key>` and commit the trust list (what the old key signed then reads unconfirmed),
+  delete the old key file it names, confirm again.
+- Fixed: writing or editing an ordinary file whose text names your key folder or the trust list (a guide, a brief, notes) is no
+  longer refused. The key and trust checks judge where a write goes and what a shell line runs, never what a write puts into a file;
+  a write whose target is the trust list is still refused.
+- Fixed: in a fresh clone whose pin names a provider commit the clone does not hold, a plan that touches the pin's paths now says
+  the one command that fetches it (`git fetch origin <commit>` where the pin names no host, else the provider's repository on
+  its host) instead of "fetch it with your own git". A plan that touches no pinned path reaches READY as before.
+
 ## 0.28.0
 
 Contracts between modules are found, written and caught. A contract is now one short card instead of a bare list of terms, your AI

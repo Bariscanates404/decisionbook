@@ -38,8 +38,9 @@ const SHAPES = {
   Decided: { key: 'str', value: 'str', said: 'str?' },
   Unmeasured: { what: 'word', why: 'code' },
   // one decision, constraint or job of the person: `cites` the numbers of the messages of `session` it quotes, `head` the HEAD it was
-  // kept at (only a later commit takes a job out), `typed` the person's own words through `handoff drop`, with no message behind them
-  Kept: { text: 'str', cites: 'int[]', session: 'str', at: 'str', job: 'bool', head: 'str?', typed: 'bool?' },
+  // kept at (only a later commit takes a job out), `typed` the person's own words through `handoff drop`, with no message behind them,
+  // `plan` the plan open when it was kept (once that plan ends the line is dropped), `ago` the commits since it was kept, as last counted
+  Kept: { text: 'str', cites: 'int[]', session: 'str', at: 'str', job: 'bool', head: 'str?', typed: 'bool?', plan: 'str?', ago: 'int?' },
   Dropped: { text: 'str', at: 'str', why: 'str' },
   // sessions/<session>.json: the heads of the person's messages in this session, numbered; `handed` how many there were at the last
   // handoff, `cited` the numbers a kept line names (never the first to go), `head` where the session began

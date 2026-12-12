@@ -134,7 +134,7 @@ function withReply(note, reply, seen, by) {
   const who = { session: shortId(by.session) };
   const dropped = note.kept.flatMap((line, i) => (gone(i)
     ? [{ text: line.text, at: by.at, why: filled(WORDS.byReply, { ...who, why: clipped(gone(i).why, BOUNDS.kept.chars) }) }] : []));
-  const head = by.head ? { head: by.head } : {};
+  const head = { ...(by.head && { head: by.head }), ...(by.plan && { plan: by.plan }) };
   const added = [...new Map(lines.map(({ words, cites, job }) => [wholeLine(words, seen.messages.find((m) => m.n === cites[0])),
     { cites, job, session: who.session, at: by.at, ...head }])).entries()].map(([text, line]) => ({ text, ...line })); // one a sentence
   return { problems, note: { ...note, now: reply.now ? clipped(reply.now, BOUNDS.now) : null,

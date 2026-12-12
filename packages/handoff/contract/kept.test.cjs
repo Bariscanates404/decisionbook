@@ -156,7 +156,7 @@ test('[I-7] an open job stays: a reply drops it only with a commit made since or
   assert.match(reworded.text, /^ {2}drop k3 \(the words are not in it as written\): a job goes only/m, 'the words must be the person\'s');
   const told = await keep(w, 's1', { drop: [{ k: 3, why: 'forget the rename of Invoice [m41]' }] });
   assert.match(told.text, HEADING(2));
-  assert.match(told.text, /:\n {2}k1 Money math.*\n {2}k2 job: Three things: fix the flaky login test \[m4\]$/m);
+  assert.match(told.text, /:\n {2}k1 Money math.*\n {2}k2 job: Three things: fix the flaky login test \[m4, kept 1 commit ago\]$/m); // a commit came since it was kept
   assert.match((await keep(w, 's1', { drop: [{ k: 9, why: 'x' }] })).text, /^ {2}drop k9: no kept line has that number$/m);
   const line = await keep(w, 's1', { drop: [{ k: 1, why: 'the AI thinks it is stale' }] });
   assert.match(line.text, /^ {2}drop k1: a kept line goes only with the person's own words from a message after it was kept/m);

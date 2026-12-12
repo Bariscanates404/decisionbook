@@ -21,7 +21,7 @@
     "proof": { "prefix": "proof-", "suffix": ".jsonl" },
     "usage": { "prefix": "usage-", "suffix": ".json" }
   },
-  "device": { "key": "treaty/key.pem", "said": "treaty/key.json" },
+  "device": { "key": "treaty/key.pem", "said": "treaty/key.json", "before": "treaty/key-before-0.28.1.pem" },
   "lockWaitMs": 2000,
   "rows": {
     "session": {

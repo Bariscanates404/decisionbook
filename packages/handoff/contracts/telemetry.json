@@ -1,7 +1,7 @@
 {
   "$comment": "Handoff's namespace: notes written, loaded and resumed, as counts, codes and ranges. A new metric, dimension, bucket set or count read raises policy; a new step or code word raises schema.",
   "namespace": "handoff",
-  "schema": 1, "policy": 1,
+  "schema": 2, "policy": 1,
   "lock": {"1": "0cad2def12d47870b21cefdeff22924a889da8486a88d044b0497874bf4f05c2"},
   "says": "Handoff: notes",
   "steps": {

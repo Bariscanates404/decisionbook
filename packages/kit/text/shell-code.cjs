@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// part of text/shell, PURE: the files inline code's write calls open, each path valued where its call stands; a value that is no literal is
-// unplaced, too long or deep is `unread`.
+// part of text/shell, PURE: the files inline code's write calls open, each path valued where its call stands; a value that is no literal
+// and no argument its command line tells (text/shell-argv) is unplaced, too long or deep is `unread`.
 // A sure assignment sets its name for the rest of the block, any other adds a value; a function's parameters stay in its body, so a write
 // there is placed once per call.
 const { code: CODE } = require('./shell.json');
 const { codeBlocks } = require('./shell-blocks.cjs');
+const { argumentsOf, argumentTerm } = require('./shell-argv.cjs');
 
 const TERM = `(?:${CODE.literal}|${CODE.name})`;
 const EXPR = `${TERM}(?:\\s*(?:${CODE.join})\\s*${TERM})*`;
@@ -50,7 +51,7 @@ function eventsOf(code) {
   ].sort((a, b) => a.at - b.at || orderAt(a) - orderAt(b));
 }
 
-function blockNames() {
+function blockNames(given) { // `given`: the code's own arguments (text/shell-argv)
   const frames = [{ vars: null }]; // a frame's names, made at its first binding
   const get = (name) => frames.findLast((f) => f.vars && f.vars.has(name))?.vars.get(name);
   const put = (name, values) => (frames.at(-1).vars ??= new Map()).set(name, joined([values]));
@@ -63,7 +64,7 @@ function blockNames() {
   const varsOf = (fn, params) => (params.length ? new Map(params.flatMap((p, i) => (p ? [[p.name, [[{ fn, i }]]]] : []))) : null);
   const open = ({ fn = null, params = [], open: block }) => frames.push({ vars: varsOf(fn, params), fn, stop: Boolean(block.stop) });
   return {
-    get, put, add,
+    get, put, add, argument: (text) => argumentTerm(text, given),
     move: (e) => { // a block opens; a block ends, with the statement blocks in it; a statement ends, with its statement blocks
       if (e.open) open(e);
       else if (e.close) while (frames.length > 1 && end().stop);
@@ -74,7 +75,7 @@ function blockNames() {
 
 function valueOf(text, scope) {
   const terms = WHOLE.test(text) ? [...text.matchAll(TERMS)] : [];
-  if (!terms.length || terms.length > CAP) return [null];
+  if (!terms.length || terms.length > CAP) return scope.argument(text) ?? [null];
   return joined(terms.map(([term]) => {
     const quoted = /^['"`]/.test(term) ? term.slice(1, -1) : null;
     return quoted === null ? scope.get(term) || [null] : [INTERPOLATES.test(quoted) ? null : [quoted]];
@@ -104,9 +105,9 @@ function bindEvent(code, e, scope, walk) {
   }
 }
 
-function bindInOrder(code, past) {
+function bindInOrder(code, past, words) {
   const events = eventsOf(code);
-  const scope = blockNames();
+  const scope = blockNames(argumentsOf(words));
   const walk = { writes: [], calls: [], start: { after: 0, sure: true }, head: 0 };
   for (const e of events || []) {
     if (past()) return { ...walk, unread: true };
@@ -137,10 +138,10 @@ function known(files) {
   return { paths: [...new Set(placed.map((f) => f.parts.join('')))], unplaced: placed.length < files.length };
 }
 
-function codeWrites(code, past = () => false) {
+function codeWrites(code, past = () => false, words = []) {
   const text = String(code ?? '');
   if (text.length > LONGEST) return { paths: [], unplaced: true, unread: true };
-  const { writes, calls, unread } = bindInOrder(text, past);
+  const { writes, calls, unread } = bindInOrder(text, past, words);
   const byFn = Map.groupBy(calls, (call) => call.fn);
   const files = [];
   for (const w of writes) {

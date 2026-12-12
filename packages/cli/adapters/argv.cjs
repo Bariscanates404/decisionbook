@@ -24,7 +24,7 @@ const { leftovers, leftoversRemove } = require('../steps/leftovers.cjs');
 const { analyticsStatus, analyticsSet, analyticsSummary } = require('../steps/analytics.cjs');
 const { draftGiven, dropDraft, draftKept } = require('../steps/drafts.cjs');
 const { modulesChosen, choiceByPerson, modules, modulesSet, offLine } = require('../steps/modules.cjs');
-const { isPersons, onlyThePerson, phraseOf, typedBy, typedOrRefused } = require('../steps/person.cjs');
+const { isPersons, onlyThePerson, phraseOf, typedBy, secretOf, typedOrRefused } = require('../steps/person.cjs');
 
 const INTERRUPTS = Object.freeze({ SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }); // 128 + the signal, what a shell reports
 const UNWIND_MS = 3000; // from the last child's end to the run's own: a bound for a stalled machine
@@ -108,27 +108,28 @@ function questionOf(argv, { words, flags }) {
 
 const absolute = (dir) => paths.resolveFrom(process.cwd(), dir);
 
-/** What a row that asks is handed: the typed-phrase question of its grave act (`ask`), or null where no one can be asked. */
-const handedAsk = (row, args, ask) => (row.asks ? { ...args, ask } : args);
+/** What a row that asks is handed: the typed-phrase question of its grave act (`ask`) and its secret question (`secret`), each null
+ * where no one can be asked. */
+const handedAsk = (row, args, { ask, secret }) => ({ ...args, ...(row.asks && { ask }), ...(row.secret && { secret }) });
 
 /** A package's verb, called; the draft it was handed goes once its function ran whole (steps/drafts), never where none ran. */
-async function callPackage(io, row, args, { ask, draft }) {
+async function callPackage(io, row, args, { ask, secret, draft }) {
   const off = offLine(io, row.pkg); // every verb of a module that is off here, the acting ones too: nothing is read or written
   if (off) return { out: { off: row.pkg }, code: 'verb-module-off', text: `atlasbound ${row.words.join(' ')}: ${off}\n` };
   const entry = io.packages.load(row.pkg);
   const fn = entryAt(entry, row.call || '');
   if (!row.call && !args.rest.length) return helpOf(row.words, io); // a bare group: its package is there, so its verbs are the answer
   if (typeof fn !== 'function') throw fail('verb-unknown', args.words.join(' '));
-  const said = await fn(io.packages.ioFor(row.pkg), handedAsk(row, args, ask));
+  const said = await fn(io.packages.ioFor(row.pkg), handedAsk(row, args, { ask, secret }));
   dropDraft(io, draft, said);
   return row.render ? { out: said, text: `${entryAt(entry, row.render)(said)}\n` } : said;
 }
 
 /** The traced step of a verb; a config that does not read refuses inside it, so the refusal is a coded record, unless the row runs
  * degraded. A package's verb counts the characters its caller sent (`inChars`) and the ones it prints back (`outChars`). */
-function verbOf(io, row, args, { ask, inChars, draft }) {
+function verbOf(io, row, args, { ask, secret, inChars, draft }) {
   const verb = async () => {
-    const said = (await callPackage(io, row, args, { ask, draft })) ?? null;
+    const said = (await callPackage(io, row, args, { ask, secret, draft })) ?? null;
     return { out: said, n: { inChars, outChars: render(said || {}, args.flags).length }, codes: said?.code ? { [said.code]: 1 } : {} };
   };
   const [step, fn] = row.pkg ? ['cli.verb', verb] : LOCAL[row.run];
@@ -206,7 +207,7 @@ async function verbRun(argv, parsed, row) {
   const ask = await personsPart(io, row, args, argv);
   if (row.run === 'uninstall') return uninstall({ ...args, ask }, io); // it records first, no trace after: its last act removes the store
   const stdin = args.rest.slice(parsed.words.length - row.words.length); // the JSON word standard input held, when it did
-  const verb = verbOf(io, row, chosen, { ask, inChars: [...argv, ...stdin].join(' ').length, draft });
+  const verb = verbOf(io, row, chosen, { ask, secret: secretOf(io, row, argv), inChars: [...argv, ...stdin].join(' ').length, draft });
   const ref = { verb: row.words.join(' '), modules: chosen.on, ...(io.session ? { session: io.session } : {}) };
   const res = await traced(io, verb[0], verb[1])(chosen, { run: io.run, ref }).catch((err) => {
     throw draftKept(err, draft);

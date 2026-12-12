@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 12590,
+    "pipeline": 12689,
     "debug": 68,
-    "tests": 15156
+    "tests": 15214
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -14,6 +14,8 @@
     "steps/write.cjs": "inside the traced steps decisionbook.create and decisionbook.add (run/verbs)",
     "steps/open.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write and steps/batch); a refusal is the row's error code, going on and an aside are codes of the add's row",
     "steps/batch.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write); a refusal is the row's error code",
+    "steps/meets.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch): no row of its own",
+    "steps/keyopen.cjs": "inside decisionbook.contract (run/contractverbs) for key, publish and confirm: no row of its own",
     "steps/held.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/write and steps/batch): what one write holds and reads, no row of its own",
     "steps/held.helpers.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/held)",
     "steps/written.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch); n counts the records, the links and the unmet rows; the research.pointer rows are written here",

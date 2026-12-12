@@ -14,6 +14,7 @@ const PACKAGE_ROOT = path.join(__dirname, '../..');
 const readShipped = (file) => fs.readFileSync(path.join(PACKAGE_ROOT, file), 'utf8');
 const SKILL_TEXT = readShipped('commands/contracts-skill.md');
 const SKILL_FOLDER = '.claude/skills/decisionbook-contracts/';
+const EXAMPLE_CARD = SKILL_TEXT.split('```json\n')[1].split('```')[0]; // the skill's one card example, as its fenced block holds it
 const KINDS = ['http-route', 'http-call', 'webhook', 'event', 'data', 'export', 'cli', 'decision'];
 // the contract verbs a session may be told to run or to print for the person
 const CONTRACT_VERBS = ['draft', 'test', 'check', 'key', 'trust', 'publish', 'accept', 'unbind', 'confirm'];
@@ -27,13 +28,10 @@ test('setup places the contracts skill as one file in its own skill folder', () 
 });
 
 test('the skill is named after its folder and says in its description when to load it', () => {
-  const [, head] = SKILL_TEXT.split('---\n');
-  const lines = head.split('\n');
+  const lines = SKILL_TEXT.split('---\n')[1].split('\n');
   assert.ok(lines.includes('name: decisionbook-contracts'));
   const description = lines.find((line) => line.startsWith('description: '));
-  for (const phrase of ['create the contracts for', 'add a contract', '`contracts <module>`', '`add contract <words>`']) {
-    assert.ok(description.includes(phrase), phrase);
-  }
+  for (const phrase of ['what contracts', 'are they protected', 'create the contracts for', 'add a contract', '`contracts <module>`', '`add contract <words>`']) assert.ok(description.includes(phrase), phrase);
 });
 
 test('every atlasbound command the skill names is a contract verb, and never a scan or a consumers list', () => {
@@ -49,29 +47,26 @@ test('every atlasbound command the skill names is a contract verb, and never a s
 
 test('the skill tells the session to bind a test with the verb, the flags and the proof the plan gives', () => {
   assert.ok(SKILL_TEXT.includes('atlasbound decisionbook contract test <card file | pin> <term id> --command "<one line>" --file <test file>'));
-  for (const phrase of ['see it red', 'restore the code exactly', 'typed terms', 'decision terms', 'terms\nwith no test']) {
-    assert.ok(SKILL_TEXT.includes(phrase), phrase);
-  }
+  for (const phrase of ['see it red', 'restore the code exactly', 'typed terms', 'decision terms', 'terms\nwith no test']) assert.ok(
+    SKILL_TEXT.includes(phrase), phrase);
 });
 
 test('the skill lists every kind once and its card example is a whole card of at most 40 lines', () => {
   for (const kind of KINDS) assert.ok(SKILL_TEXT.includes(`\`${kind}\`:`), kind);
-  const fenced = SKILL_TEXT.split('```json\n')[1].split('```')[0];
-  const card = JSON.parse(fenced);
+  const card = JSON.parse(EXAMPLE_CARD);
   assert.deepEqual(Object.keys(card), ['card', 'module', 'contract', 'level', 'side', 'with', 'scope', 'terms']);
-  assert.ok(fenced.trimEnd().split('\n').length <= 40);
+  assert.ok(EXAMPLE_CARD.trimEnd().split('\n').length <= 40);
   assert.ok(card.terms.every((term) => KINDS.includes(term.kind)));
 });
 
 test('the card example of the skill is a card to the one judge of cards, and a wrong level in it is refused', () => {
-  const card = JSON.parse(SKILL_TEXT.split('```json\n')[1].split('```')[0]);
+  const card = JSON.parse(EXAMPLE_CARD);
   assert.deepEqual(treaty.contractCard(card), card);
   assert.throws(() => treaty.contractCard({ ...card, level: 9 }), { code: 'card-malformed' });
 });
 
-test('the /decisionbook command hands the two contract phrases to the skill, which opens no plan to find and draft cards', () => {
+test('the /decisionbook command hands the contract phrases and questions to the skill, which opens no plan to find and draft', () => {
   const command = readShipped('commands/decisionbook.md');
-  for (const phrase of ['`contracts <module>`', '`add contract <words>`', 'decisionbook-contracts', 'finding and drafting cards opens no plan']) {
-    assert.ok(command.includes(phrase), phrase);
-  }
+  for (const phrase of ['`contracts <module>`', '`add contract <words>`', 'asks about contracts', 'decisionbook-contracts', 'opens no plan']) assert.ok(
+    command.includes(phrase), phrase);
 });

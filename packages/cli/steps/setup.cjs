@@ -119,6 +119,7 @@ async function setup(args, io) {
     ...namedOnly(io, args.on),
     filled(W.wired, { rows: out.rows, servers, files: out.files + placed.length, commands: out.files, placed: placed.join(', ') }),
     filled(W.allowed, { n: plan.desired.allow.length, mcp: out.servers.length ? W.allowedMcp : '', drafts: DRAFTS, file: placed.at(-1) }),
+    plan.desired.deny.length ? filled(W.denied, { rules: plan.desired.deny.join(', '), file: placed.at(-1) }) : null,
     loose.state === 'failed' ? filled(W.looseFailed, { says: loose.says }) : outOfGit(placed.includes(io.host.mcpFile), placed.includes(io.host.ownFiles.ignore)),
     ...linked.map((key) => filled(W.linked, { key, short: shortOf('file-linked') })),
     ...problems.map((name) => filled(MANIFEST_INVALID, { name })), ...retired.removed.map((key) => filled(W.retired, { key })),

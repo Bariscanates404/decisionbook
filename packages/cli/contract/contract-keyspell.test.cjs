@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// Through the real bin: the person's key files are refused in any spelling the port resolves (`//`, `/./`, upper case, a search from a
-// folder above, a shell glob or quotes that reach them, a walk from the home), while reviewing the trust list is not; and a make
+// Through the real bin: the person's key files are refused in any spelling a shell command reaches them by (a glob, quotes, a walk
+// from the home; a read tool meets the host's own deny rule), while reviewing the trust list is not; and a make
 // binding covers its runner files by their exact names, an absent one signed as absent, so one added later reads changed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,7 +19,7 @@ const BUILD_CARD = JSON.stringify({ card: 'contract-card/1', module: 'build', co
   scope: ['src/build/**'], terms: [{ id: TERM, kind: 'cli', says: { command: 'make', args: ['-s'], format: 'text', output: [], exits: [0, 2] },
     text: 'Ops builds with make.' }] });
 
-test('the key files are refused in every spelling the port resolves; reading the trust list for review is not', () => {
+test('the key files are refused in every spelling a shell command reaches them by; reading the trust list for review is not', () => {
   const world = makeWorld();
   const { repo } = setupRepo(world, { 'src/a.js': 'x\n' });
   const home = knownIn(repo, tmp('spell-home-'), 'Lee');
@@ -27,15 +27,11 @@ test('the key files are refused in every spelling the port resolves; reading the
   personSeat(world.bin, repo, env);
   const gate = (tool, input) => hookDecisionOf(fire(repo, portRow(repo, 'PreToolUse', tool), { session_id: 's1', cwd: repo,
     hook_event_name: 'PreToolUse', permission_mode: 'bypassPermissions', tool_name: tool, tool_input: input }, env)).permissionDecision ?? 'none';
-  const store = path.join(home, '.atlasbound');
-  const spelled = [gate('Read', { file_path: `${store}//treaty/key.pem` }), gate('Read', { file_path: `${store}/./treaty/key.pem` }),
-    gate('Read', { file_path: path.join(home, '.ATLASBOUND', 'TREATY', 'key.pem') }), gate('Read', { file_path: `${store}/x/../treaty/key.json` }),
-    gate('Grep', { pattern: 'PRIVATE', path: store }), gate('Grep', { pattern: 'PRIVATE', path: home }),
+  const spelled = [
     gate('Bash', { command: 'cat ~/.atlas*/treaty/key.pem' }), gate('Bash', { command: 'cat ~/.atlasbound/"treaty"/key.pem' }),
-    gate('Bash', { command: 'find ~ -name key.pem -exec cat {} +' }), gate('Glob', { pattern: '**/key.pem', path: home })];
-  assert.deepEqual(spelled, Array(10).fill('deny'));
-  assert.deepEqual([gate('Read', { file_path: path.join(home, 'notes.txt') }), gate('Grep', { pattern: 'x', path: repo }),
-    gate('Bash', { command: 'git diff .treaty/trust.json' }), gate('Bash', { command: 'ls -la .treaty/trust.json' })], Array(4).fill('none'));
+    gate('Bash', { command: 'find ~ -name key.pem -exec cat {} +' })];
+  assert.deepEqual(spelled, Array(3).fill('deny'));
+  assert.deepEqual([gate('Bash', { command: 'git diff .treaty/trust.json' }), gate('Bash', { command: 'ls -la .treaty/trust.json' })], Array(2).fill('none'));
 });
 
 test('a make binding covers its runner files by their exact names; one added after the confirmation reads changed', () => {

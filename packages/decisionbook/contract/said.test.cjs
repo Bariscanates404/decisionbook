@@ -223,15 +223,13 @@ test('the person sets a plan aside in their own words with no question asked fir
   assert.deepEqual(planRecords(w.io, w.id).filter((r) => r.t === 'aside').map((r) => r.by), ['Amy']);
 });
 
-test('an AI decision cannot replace a person\'s; a person\'s beside one of the same key waits for the replace question\'s answer', async () => {
+test('an AI decision cannot replace a person\'s; a person\'s beside one of its key names it, then the question replaces it', async () => {
   const w = await saidWorld();
   const own = { t: 'decision', key: 'inputs', value: NEW, why: 'mine', whose: 'assumed', supersedes: [w.ref], effect: ['check:AC-1'] };
   assert.equal((await w.refused([own]))[0], 'supersede-theirs');
   await w.say('Evet, Jüpiter eklensin.');
-  const beside = await w.add([inputsAnswer('Evet, Jüpiter eklensin.')]);
-  assert.equal(stateOf(beside), 'ready-replace-unasked');
-  assert.ok(beside.text.includes('CONFLICT (2 person decisions across plans') && beside.text.includes(`"${OLD}"`), beside.text);
-  assert.equal((await w.refused([inputsAnswer('Evet, Jüpiter eklensin.', { supersedes: [w.ref] })]))[0], 'conflict-unasked', 'not asked');
+  const beside = await w.refused([inputsAnswer('Evet, Jüpiter eklensin.')]);
+  assert.ok(beside[0] === 'decision-unnamed' && beside[1].includes(w.ref), 'in one copy no write makes the conflict a merge would');
   await askToReplace(w);
   await w.say('Evet, eski kararı değiştiriyorum.');
   const again = await w.add([inputsAnswer('Evet, eski kararı değiştiriyorum.', { supersedes: [w.ref] })]);

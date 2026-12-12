@@ -141,6 +141,7 @@
       "wiredServers": " and {servers} ({names})",
       "allowed": "  allowed without a prompt: {n} rules for the commands that only look{mcp} (no write but your AI's drafts in {drafts}; no git rule), in {file}; uninstall takes them out",
       "allowedMcp": " and our read-only MCP tools",
+      "denied": "  denied to your AI by the host itself: every read of your signing key folder ({rules}), in {file}; uninstall takes it out",
       "looseFailed": "  commit .gitignore: it holds no machine path\n  {says}",
       "linked": "  file-linked {key}: {short}",
       "retired": "  removed {key}: this installation no longer has it",

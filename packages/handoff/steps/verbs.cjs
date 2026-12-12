@@ -9,6 +9,7 @@ const { stepResult: result, bound } = require('../contracts/shapes.cjs');
 const { liveOf: live } = require('../contracts/helpers.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
 const { renderNote: render } = require('../core/note.cjs');
+const { openPlanOf } = require('../core/kept.cjs');
 const { fillIn, shasIn, withReply, withoutLine, refusalText } = require('../core/reply.cjs');
 const store = require('./store.cjs');
 const { rebuilt } = require('./facts.cjs');
@@ -63,7 +64,8 @@ async function keepStep(args, io) {
   const note = await rebuilt(io, session);
   const after = await commitsAfter(io, note.kept, reply.drop || []);
   const seen = { kept: note.kept, dropped: note.dropped, messages: session.messages, after, proven: await provenIn(io, reply) };
-  const res = withReply(note, reply, seen, { session: id, at: io.clock.now(), head: await io.git.head() });
+  const by = { session: id, at: io.clock.now(), head: await io.git.head(), plan: openPlanOf(note.facts.plans) };
+  const res = withReply(note, reply, seen, by);
   if (res.problems.length) {
     const codes = Object.fromEntries(res.problems.map((p) => [p.code, res.problems.filter((q) => q.code === p.code).length]));
     const refused = result('reply-refused', { text: refusalText(res.problems), exit: 1 }, { problems: res.problems.length });

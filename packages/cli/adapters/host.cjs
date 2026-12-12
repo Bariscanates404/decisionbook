@@ -9,6 +9,7 @@ const HOST = require('../contracts/host.json');
 const validate = require('../contracts/validate.cjs');
 const { STORE, CLI_STORE, INSTALL_SCHEMA } = require('../contracts/shapes.cjs');
 const core = require('../core/host.cjs');
+const permissions = require('../core/permissions.cjs');
 const teamRow = require('../core/notice.cjs');
 const { isOn, onHere } = require('../core/modules.cjs');
 const { PRODUCT } = require('../contracts/verbs.cjs');
@@ -46,7 +47,7 @@ const readable = (hostIo, key) => orInstead('host-invalid', () => parsed(hostIo,
 function priorOf(hostIo) {
   const record = parsed(hostIo, STATE, 'InstallRecord');
   if (record.modules?.length === 0) throw fail('host-invalid', `${STATE}: shape-invalid`);
-  return { files: {}, servers: [], linked: [], allow: [], ...record };
+  return { files: {}, servers: [], linked: [], allow: [], deny: [], ...record };
 }
 /** The modules this repository chose (cli-install/2), only names this install's data knows (`hostIo.modules`: the catalog's); an install
  * from before modules wired every one; null: never set up. */
@@ -73,7 +74,8 @@ function plan(hostIo, manifests, packages, { on, asked }) {
   // the cli's own free verbs and each installed package's; an off module's verbs ask again
   const wired = ({ pkg }) => !pkg || isOn(hostIo.modules, pkg, on);
   const [free, alone] = ['free', 'alone'].map((key) => packages.catalog[key].filter(wired).map(({ words }) => words));
-  const desired = { ...base, allow: core.allowOf({ free, alone, bin: PRODUCT, manifests }) };
+  const desired = { ...base, allow: permissions.allowOf({ free, alone, bin: PRODUCT, manifests }),
+    deny: permissions.denyOf({ home: hostIo.env.userHome(), manifests }) };
   const bodyOf = (f) => {
     const text = packages.readFrom(f.pkg, f.src);
     if (text === null) throw fail('package-broken', f.src);
@@ -175,9 +177,10 @@ function write(hostIo, planned, { tracked, exclude }) {
     const left = core.withoutServers(mcp, prior.servers);
     saveOrRemove(hostIo, HOST.mcp, servers.length ? core.withServers(left || {}, desired.servers) : left);
   }
-  const { settings, added: allow } = core.withAllow(core.withRows(parsed(hostIo, HOST.settings), desired), desired.allow, prior.allow);
+  const { settings, added: { allow, deny } } = permissions.withPermissionRules(core.withRows(parsed(hostIo, HOST.settings), desired),
+    { allow: desired.allow, deny: desired.deny }, prior);
   hostIo.fs.writeAtomic(HOST.settings, core.textOf(settings));
-  hostIo.fs.writeAtomic(STATE, core.textOf({ schema: INSTALL_SCHEMA, modules: on, files, servers, linked, allow, teamWas }));
+  hostIo.fs.writeAtomic(STATE, core.textOf({ schema: INSTALL_SCHEMA, modules: on, files, servers, linked, allow, deny, teamWas }));
   hostIo.fs.makeDir(TRACE_DIR); // this machine's store from here on: every verb records (adapters/compose)
   // the host files this write placed, settings last
   const placedWhen = { [HOST.ignore]: ignored, [HOST.notice.file]: planned.notice.put, [HOST.mcp]: servers.length > 0 }; // else placed
@@ -200,7 +203,7 @@ function linesOut(hostIo, prior, { mcp, settings, team }) {
   const json = (value) => (value ? core.textOf(value) : null);
   const ignore = hostIo.fs.readText(HOST.ignore);
   const local = hostIo.fs.readText(HOST.settings) === null ? undefined
-    : json(core.withoutRows(core.withAllow(settings, [], prior.allow).settings));
+    : json(core.withoutRows(permissions.withPermissionRules(settings, { allow: [], deny: [] }, prior).settings));
   return [[HOST.mcp, prior.servers.length ? json(core.withoutServers(mcp, prior.servers)) : undefined], [HOST.settings, local],
     [HOST.notice.file, team && teamRow.standing(team, NOTICE) !== 'none' ? teamBack(prior, core.withoutRows(team, NOTICE.ours)) : undefined],
     [HOST.ignore, ignore === null ? undefined : core.swapBlock(ignore, HOST.ignoreMarks, null) || null]]

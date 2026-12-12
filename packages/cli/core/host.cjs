@@ -4,7 +4,7 @@
 'use strict';
 // PURE: the host configuration we want, merged into and taken back out of what a repository has; a person's own row, env key, server and
 // ignore line stay theirs.
-const { text: { lines: { linesOf } }, host: { mcpTool, DRAFTS } } = require('@atlasbound/kit');
+const { text: { lines: { linesOf } } } = require('@atlasbound/kit');
 const { portRows } = require('./hooks.cjs');
 
 /** Node and the file as absolute paths: no PATH, the repository's or anyone's, chooses either. */
@@ -15,22 +15,6 @@ const textOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 /** Every server a package declares: its name, the arguments of this bin that start it, its tools that only read. */
 const serversOf = (manifests) => manifests.filter((m) => m.mcp).flatMap(({ mcp: { servers, free = [] } }) => servers
   .map(({ name, args, tools }) => ({ name, args, free: tools.filter((tool) => free.includes(tool)) })));
-/** The rules setup adds: each free verb with whatever follows it, each `alone` verb only as typed alone (its sub-verbs still ask), the
- * session's write tool in the drafts folder (from the project's root: a leading `/` in a project's settings), the read-only tools. */
-const allowOf = ({ free, alone = [], bin, manifests = [] }) => [...free.map((words) => `Bash(${bin} ${words}:*)`),
-  ...alone.map((words) => `Bash(${bin} ${words})`), ...['Write', 'Edit'].map((tool) => `${tool}(/${DRAFTS}**)`),
-  ...serversOf(manifests).flatMap((server) => server.free.map((tool) => mcpTool(server.name, tool)))];
-
-function withAllow(settings, wanted, recorded = []) {
-  const { allow = [], ...rest } = settings.permissions || {};
-  const theirs = [].concat(allow).filter((rule) => !recorded.includes(rule));
-  const added = wanted.filter((rule) => !theirs.includes(rule));
-  const permissions = { ...rest, ...(theirs.length + added.length ? { allow: [...theirs, ...added] } : {}) };
-  const out = { ...settings, permissions };
-  if (!Object.keys(permissions).length) delete out.permissions;
-  return { settings: out, added };
-}
-
 /** The command files a wired set places, each with its package: a row naming `with` only beside that package, one naming `without` only
  * while that package is not wired. */
 function placedCommands(manifests) {
@@ -148,10 +132,10 @@ function driftOf(desired, actual) {
   const files = desired.files.filter((f) => actual.bodies[f.key] !== actual.wanted[f.key]).map((f) => ({ what: 'file', name: f.key }));
   const ignored = linesOf(actual.ignore.replaceAll('\r\n', '\n')); // a CRLF checkout's lines are the same lines
   const ignore = desired.ignore.filter((e) => !ignored.includes(e)).map((name) => ({ what: 'ignore', name }));
-  const allowed = [].concat((actual.settings.permissions || {}).allow || []);
-  const allow = (desired.allow || []).filter((rule) => !allowed.includes(rule)).map((name) => ({ what: 'allow', name }));
-  return [...rows, ...servers, ...files, ...ignore, ...allow];
+  const rules = ['allow', 'deny'].flatMap((list) => (desired[list] || [])
+    .filter((rule) => ![].concat((actual.settings.permissions || {})[list] || []).includes(rule)).map((name) => ({ what: list, name })));
+  return [...rows, ...servers, ...files, ...ignore, ...rules];
 }
 
-module.exports = { textOf, runs, grantsOf, serversOf, placedCommands, allowOf, withAllow, desiredOf, isUnsafeRoot, teamFilesOf,
+module.exports = { textOf, runs, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
   portCommands, ownPort, withRows, withoutRows, withServers, withoutServers, ignoreParts, swapBlock, driftOf };

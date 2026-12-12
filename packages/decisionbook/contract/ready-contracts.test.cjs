@@ -86,7 +86,7 @@ test('[I-35] a reading that fails names the pin and what to do, with no term; no
   const made = await yesTo(io, id);
   const row = made.out.state.unmet.find((u) => u.id === 'contracts');
   assert.deepEqual([made.out.state.ready, made.out.state.unmet.map((u) => u.id), row.missing.map((one) => [one.pin, one.code, one.via])], [false, ['contracts'], [[PIN, 'contract-not-local', null]]]);
-  assert.match(res.text, /\n {2}contract booking\.ct-price: this repository\/pricing ct-price @111111111111 NOT READ \(contract-not-local\): Fetch the provider's commit/);
+  assert.match(res.text, /\n {2}contract booking\.ct-price: this repository\/pricing ct-price @111111111111 NOT READ \(contract-not-local\): Fetch it into this clone with one command, git fetch origin 1{40}, then ask READY again/);
   await added(io, id, [{ t: 'note', text: 'I read contract booking.ct-price and verified it: prices are minor units' }, { t: 'research', tool: 'read', asked: 'the pinned contract', answer: 'read and verified', source: pinFile(PIN) }]);
   assert.match(String(await refusedWith(io, id, { t: 'ready', scope: [FILE], relied: [] })), /^record-/u, 'a READY record is the verb\'s alone');
   const asked = await verbs.ready(io, { rest: [id] });

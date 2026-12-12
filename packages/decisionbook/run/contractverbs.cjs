@@ -6,6 +6,7 @@
 const contract = require('../steps/contract.cjs');
 const { contractList, contractShow } = require('../steps/contractviews.cjs');
 const owner = require('../steps/owner.cjs');
+const { contractKey } = require('../steps/keyopen.cjs');
 const { contractDraft } = require('../steps/draft.cjs');
 const contractSaid = require('../core/text/contract.cjs');
 const { draftText } = require('../core/text/contractcard.cjs');
@@ -22,7 +23,7 @@ const CONTRACT_VERBS = {
   contractDiff: [CONTRACT, contract.contractDiff, contractSaid.diffText],
   contractDraft: [CONTRACT, contractDraft, draftText],
   contractOffline: [CONTRACT, contract.contractOffline, contractSaid.offlineText],
-  contractKey: [CONTRACT, owner.contractKey, contractSaid.keyText],
+  contractKey: [CONTRACT, contractKey, contractSaid.keyText],
   contractTrust: [CONTRACT, owner.contractTrust, contractSaid.trustText],
   contractPublish: [CONTRACT, owner.contractPublish, contractSaid.publishedText],
   contractAccept: [CONTRACT, owner.contractAccept, contractSaid.acceptedText],

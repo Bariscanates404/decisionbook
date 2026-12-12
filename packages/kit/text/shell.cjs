@@ -123,8 +123,8 @@ function runText(c, option, inputs) {
   return code === undefined ? (at === -1 ? inputs[0] : c.args[at + 1]) || null : { ...c.args[at], word: code };
 }
 
-function codeIn(c, text) {
-  const { paths, unplaced, unread } = codeWrites(text, c.at.past);
+function codeIn(c, text, words = []) {
+  const { paths, unplaced, unread } = codeWrites(text, c.at.past, words);
   paths.forEach((path) => written(c, { word: path, literal: true }));
   if (unread) cutShort(c.found);
   else if (unplaced) markUnplaced(c.found, 'shell-code-path', c.name);
@@ -137,7 +137,7 @@ function codeRun(c) {
   const script = runner && c.args.find((w) => !w.word.startsWith('-'));
   if (script?.literal) scriptRan(c.at.line, { cd: c.at.cd, path: script.word, kind: 'program', by: c.name });
   const text = runText(c, CODE, c.wrote ? [] : c.inputs);
-  if (text && text.literal) codeIn(c, text.word);
+  if (text && text.literal) codeIn(c, text.word, c.args.includes(text) ? c.args.slice(c.args.indexOf(text) + 1) : []);
 }
 
 // the text of a file a command reads where it stands (`file`), or null: not readable, or the time is up

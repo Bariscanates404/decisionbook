@@ -47,6 +47,7 @@ const ROWS = [
   // signatures (base/sign)
   ['signed-type-invalid', 'a signed type is a short lower-case word'],
   ['key-invalid', 'not an Ed25519 key in its carried form'],
+  ['key-passphrase', 'the passphrase does not open this key'],
   ['signature-invalid', 'the signature does not hold for this type, content and key'],
 ];
 

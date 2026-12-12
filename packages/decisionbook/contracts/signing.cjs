@@ -26,14 +26,19 @@ const unreadAs = (code) => (err) => {
 };
 /** A trust anchor's text as treaty shapes it (`absent`: what stands for no file), or the refusal of one that is not an anchor. */
 const anchorOf = (text, absent) => orRefused(() => (text === null ? absent : treaty.trustOf(jsonOrNull(text))), unreadAs(READ.refused));
-/** What `contract trust` was asked to add: { seat, key, kind } or { policy }; null where the flags are neither form. */
-function trustAsked({ seat, key, kind = 'person', policy }) {
-  if (policy !== undefined) return seat === undefined && key === undefined && ADDRESS.test(String(policy)) ? { policy } : null;
-  return isPlainName(seat) && PUBLIC_KEY.test(String(key)) && ['person', 'service'].includes(kind) ? { seat, key, kind } : null;
+const policyAsked = ({ seat, key, policy, remove }) => (seat === undefined && key === undefined && !remove && ADDRESS.test(String(policy))
+  ? { policy } : null);
+/** What `contract trust` was asked: { seat, key, kind, remove } or { policy }; null where the flags are neither form. */
+function trustAsked(flags) {
+  const { seat, key, kind = 'person', remove } = flags;
+  if (flags.policy !== undefined) return policyAsked(flags);
+  return isPlainName(seat) && PUBLIC_KEY.test(String(key)) && ['person', 'service'].includes(kind) ? { seat, key, kind, remove: Boolean(remove) } : null;
 }
-/** The anchor with that added, once: a policy address, or a key of a seat (a seat it knows keeps its kind). */
-function anchorWith(held, { seat, key, kind, policy }) {
+/** The anchor with that added once (a policy, or a seat's key: a known seat keeps its kind), or with `remove` that key taken out. */
+function anchorWith(held, { seat, key, kind, policy, remove }) {
   if (policy) return { ...held, policies: [...new Set([...held.policies, policy])] };
+  const keys = (held.seats[seat]?.keys ?? []).filter((one) => one !== key); // with `remove`: the seat's keys but that one
+  if (remove) return held.seats[seat] ? { ...held, seats: { ...held.seats, [seat]: { ...held.seats[seat], keys } } } : held;
   const known = held.seats[seat] ?? { kind, keys: [] };
   return { ...held, seats: { ...held.seats, [seat]: { ...known, keys: [...new Set([...known.keys, key])] } } };
 }
