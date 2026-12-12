@@ -141,7 +141,7 @@
       "notOpened": "{id}: no issue #{number} opened from this finding's built body here: build it (atlasbound decisionbook bug issue {id}) and open it with the command that prints, then check the issue it opened",
       "notHeld": "{path}: commit {commit} does not hold it (a file the repository ignores never reaches a commit): commit it (git add -f where it is ignored), then build the issue again",
       "heldOther": "{path}: commit {commit} holds another file than the one kept (its sha256 differs): commit the kept file, then build the issue again",
-      "host": "{origin}: not a GitHub or GitLab repository, so the evidence has no link a reader opens",
+      "host": "{origin}: not a GitHub or GitLab repository, so the evidence has no link a reader opens and no issue text is built. The finding stays whole in its plan: atlasbound decisionbook bug show {id} prints it with its evidence files. For an issue, this clone's origin is the repository on GitHub or GitLab (git remote set-url origin <its address>) and the commit that holds the evidence is pushed there; then run this again",
       "noOrigin": "no origin",
       "commitFirst": "{id}: commit its evidence and plan first, on the person's word: git add -- {keys} && git commit -m \"evidence for {id}\"",
       "unfit": "{id}: the body is not of the issue format: {why}",

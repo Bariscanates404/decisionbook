@@ -6,10 +6,12 @@
 // author's where the record stands, and its author holds the role its type needs under the policy it carries (or, for membership, by the
 // trust anchor). Each validator answers null or { code, field }: the NAME of the field, never what it held. The order is fixed, so one
 // record always gets the same first refusal.
-const { createValidate, canonical: { canonical, canonicalText, strictRead }, hash: { address }, sign: { sign, verify }, errors: { fail } } = require('@atlasbound/kit');
+const { createValidate, canonical: { canonical, canonicalText, strictRead }, hash: { address }, sign: { sign, verify }, errors: { fail },
+  source: { FORMS } } = require('@atlasbound/kit');
 const { ENUMS, SHAPES, REFUSE, WRITERS } = require('./shapes.cjs');
+const { termOwes } = require('./terms.cjs');
 const { isCode } = require('./codes.cjs');
-const { own, orWhy, refusalOn, speaksFor, liveDelegations } = require('./helpers.cjs');
+const { own, orWhy, refusalOn, namedTwice, speaksFor, liveDelegations } = require('./helpers.cjs');
 
 const V = createValidate({ shapes: SHAPES, enums: ENUMS, refuse: REFUSE, isCode });
 
@@ -19,17 +21,20 @@ function coded(field, fn) {
   return why ? refusalOn(why, field) : null;
 }
 
+/** Every key of `value` that `shape` does not name, as `<Shape>.<key>` (no plain name: as the shape alone); a `?` key may be absent. */
+const unnamedKeys = (shape, value) => V.strays(shape, value).map((stray) => [stray.slice(0, stray.indexOf('.')), stray.slice(stray.indexOf('.') + 1)])
+  .filter(([named, key]) => !Object.hasOwn(SHAPES[named], key)).map(([named, key]) => (FORMS.name.test(key) ? `${named}.${key}` : named));
+
 /** The first place `value` is not `shape`, by the validator's own `Shape.field` name. `exact`: a key the shape does not name is such a
  * place too, said as the shape alone: a key is what the record held, and no refusal holds a word of that. */
 function misshapen(shape, value, code, exact = false) {
   const [why] = V.problems(shape, value);
   if (why) return refusalOn(code, why.split(' is not ')[0]);
-  return exact && V.strays(shape, value).length ? refusalOn(code, shape) : null;
+  return exact && unnamedKeys(shape, value).length ? refusalOn(code, shape) : null;
 }
 
 /** What says something in a body: a revision's terms, a reliance's assumptions. */
 const sayersOf = ({ type, body }) => ({ 'contract-revision': body.terms, reliance: body.assumptions }[type] || []);
-const namedTwice = (ids) => new Set(ids).size !== ids.length;
 
 function shapeRefusal(record) {
   const envelope = coded('record', () => canonical(record)) || misshapen('Record', record, 'record-envelope-malformed');
@@ -38,7 +43,8 @@ function shapeRefusal(record) {
   const bodyRefusal = misshapen(type, body, 'record-body-malformed');
   if (bodyRefusal) return bodyRefusal;
   const sayers = sayersOf(record.signed);
-  const termRefusal = sayers.map((sayer) => misshapen(`${sayer.kind}-term`, sayer.says, 'term-malformed', true)).find(Boolean);
+  const termRefusal = sayers.map((sayer) => misshapen(`${sayer.kind}-term`, sayer.says, 'term-malformed', true)).find(Boolean)
+    ?? (body.terms ?? []).map(termOwes).filter(Boolean).map((field) => refusalOn('term-malformed', field))[0]; // a revision's terms
   if (termRefusal) return termRefusal;
   return namedTwice(sayers.map((sayer) => sayer.id)) || namedTwice(body.decisions || []) ? refusalOn('term-id-repeated', 'body') : null;
 }
@@ -118,4 +124,4 @@ function recordFromText(text) {
   return record;
 }
 
-module.exports = { standingAlone, trustOf, pinOf, pinKey, recordId, seal, recordFromText };
+module.exports = { standingAlone, trustOf, pinOf, pinKey, recordId, seal, recordFromText, misshapen, unnamedKeys };

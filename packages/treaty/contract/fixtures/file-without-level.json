@@ -1,0 +1,58 @@
+{
+ "contract": "ct-8a41",
+ "trust": {
+  "seats": {
+   "ada": {
+    "kind": "person",
+    "keys": [
+     "StQVN3k-T7b7VurQ4chaSXZR6ATRcA_nKzZHdjhDqXI"
+    ]
+   },
+   "ben": {
+    "kind": "person",
+    "keys": [
+     "MIisMrHngsi0bVo9t1ZsnXhinu6YiF55ZvdhyNWlI6I"
+    ]
+   },
+   "cem": {
+    "kind": "person",
+    "keys": [
+     "d8BMTUE3uNs2SJmPTG5sHp36kCsVeztDprZEAwbwzyk"
+    ]
+   },
+   "eve": {
+    "kind": "person",
+    "keys": [
+     "QAUCz94mm-lX29NI1AjhuXNkpGzxUbtLfnFWEhlr448"
+    ]
+   },
+   "bot": {
+    "kind": "service",
+    "keys": [
+     "KL-iILzxOs1Ue4JpQbbyPgJjykGlit2HiDsw1FwNMgM"
+    ]
+   },
+   "mal": {
+    "kind": "person",
+    "keys": [
+     "oHFsryyycsRzrv1ogsxXTQTPo3R8EviempnPfXyvL2Y"
+    ]
+   },
+   "ida": {
+    "kind": "person",
+    "keys": [
+     "PlhfrQbI00ka20gY4uoRhxfpFIbWMC3Ke2AhxZ3niq0"
+    ]
+   }
+  },
+  "administrators": [
+   "ida"
+  ],
+  "policies": [
+   "sha256:fd04789c4ed18dd96a1a8d5081c1b4162a34089a78dc11666d8efb60c8332b61"
+  ]
+ },
+ "text": "{\"key\":\"StQVN3k-T7b7VurQ4chaSXZR6ATRcA_nKzZHdjhDqXI\",\"signature\":\"mSEi3u5mURIzOV1W5t1vfLkvMSFxD2vUtNhx4g9mYpx6zvMtnj4uPs1ydTgcRCtbPi8neXXF48i3bhjlKRCnBQ\",\"signed\":{\"author\":\"ada\",\"body\":{\"decisions\":[],\"name\":\"offers\",\"path\":null,\"provider\":\"pt-2e90\",\"repository\":null,\"status\":\"active\",\"terms\":[{\"check\":null,\"id\":\"tm-price\",\"kind\":\"value\",\"says\":{\"rounding\":\"half-even\",\"scale\":2,\"unit\":\"EUR\"},\"text\":\"an offer price is an integer of minor units\"},{\"check\":null,\"id\":\"tm-writer\",\"kind\":\"writers\",\"says\":{\"writer\":\"consumer\"},\"text\":\"a partner writes its own offer, never the main catalogue\"},{\"check\":{\"name\":\"omitted-keeps\",\"runsAt\":\"provider\"},\"id\":\"tm-omit\",\"kind\":\"update\",\"says\":{\"omitted\":\"keeps\"},\"text\":\"a field that is not sent keeps its value\"}]},\"contract\":\"ct-8a41\",\"organisation\":\"org-5d1c\",\"policy\":{\"escalation\":[\"eve\"],\"lightAdditions\":false,\"owners\":{\"pt-2e90\":[\"ada\"],\"pt-6b17\":[\"ben\"],\"pt-c3f8\":[\"cem\"]},\"proposers\":[\"ada\",\"ben\",\"bot\"]},\"predecessors\":[],\"schema\":\"treaty-record/1\",\"time\":\"2026-11-11T09:00:00Z\",\"type\":\"contract-revision\"}}\n{\"key\":\"StQVN3k-T7b7VurQ4chaSXZR6ATRcA_nKzZHdjhDqXI\",\"signature\":\"arleaxTDQKRSFCpZ1yKhFLLXhFDiiGd-8KtQYEP_bDGqKBARoKaUsAM114NiAlg8TAlSzs9Z_dPiUlEAtFHnAg\",\"signed\":{\"author\":\"ada\",\"body\":{\"affected\":[],\"approvers\":[\"pt-2e90\"],\"deadline\":\"2026-11-18T09:00:00Z\",\"replaces\":null,\"revision\":\"sha256:6406bc0bf8cad0ddc21c70e63f0cbcd868b9d8ee7e12b431649d8146cee828ed\"},\"contract\":\"ct-8a41\",\"organisation\":\"org-5d1c\",\"policy\":{\"escalation\":[\"eve\"],\"lightAdditions\":false,\"owners\":{\"pt-2e90\":[\"ada\"],\"pt-6b17\":[\"ben\"],\"pt-c3f8\":[\"cem\"]},\"proposers\":[\"ada\",\"ben\",\"bot\"]},\"predecessors\":[\"sha256:6406bc0bf8cad0ddc21c70e63f0cbcd868b9d8ee7e12b431649d8146cee828ed\"],\"schema\":\"treaty-record/1\",\"time\":\"2026-11-11T09:00:00Z\",\"type\":\"proposal\"}}\n{\"key\":\"StQVN3k-T7b7VurQ4chaSXZR6ATRcA_nKzZHdjhDqXI\",\"signature\":\"bCJezcVQT8OYcrXLi2t3HAn1le3eVkWJnvoWSqFO2fjRM96Ub5pAFy8yOz_q5wXaKee88stfnAx0XbTGSvJaAw\",\"signed\":{\"author\":\"ada\",\"body\":{\"override\":null,\"party\":\"pt-2e90\",\"proposal\":\"sha256:7f407c0f516569fa932e9b6f641a371b849298ecaa2d12882a77bf71e86bf9ee\"},\"contract\":\"ct-8a41\",\"organisation\":\"org-5d1c\",\"policy\":{\"escalation\":[\"eve\"],\"lightAdditions\":false,\"owners\":{\"pt-2e90\":[\"ada\"],\"pt-6b17\":[\"ben\"],\"pt-c3f8\":[\"cem\"]},\"proposers\":[\"ada\",\"ben\",\"bot\"]},\"predecessors\":[\"sha256:7f407c0f516569fa932e9b6f641a371b849298ecaa2d12882a77bf71e86bf9ee\"],\"schema\":\"treaty-record/1\",\"time\":\"2026-11-11T09:00:00Z\",\"type\":\"approval\"}}\n{\"key\":\"StQVN3k-T7b7VurQ4chaSXZR6ATRcA_nKzZHdjhDqXI\",\"signature\":\"zHSPrjkMfgqsJX9aQEh_rPT3EcvSaF94osQLvdBJ9zzZuGQdOHJq0qjLQlT31s50G6m_9M2sIgkamU7IfppSAQ\",\"signed\":{\"author\":\"ada\",\"body\":{\"approvals\":[\"sha256:17b377900bfb97f41d35bf06705048946be0fdcca22e950b527b125d6b86bae9\"],\"proposal\":\"sha256:7f407c0f516569fa932e9b6f641a371b849298ecaa2d12882a77bf71e86bf9ee\",\"revision\":\"sha256:376b4acb2a42beaa33c77462492eabfad6a30481df6fd40a183a42bc27c535a3\"},\"contract\":\"ct-8a41\",\"organisation\":\"org-5d1c\",\"policy\":{\"escalation\":[\"eve\"],\"lightAdditions\":false,\"owners\":{\"pt-2e90\":[\"ada\"],\"pt-6b17\":[\"ben\"],\"pt-c3f8\":[\"cem\"]},\"proposers\":[\"ada\",\"ben\",\"bot\"]},\"predecessors\":[\"sha256:7f407c0f516569fa932e9b6f641a371b849298ecaa2d12882a77bf71e86bf9ee\",\"sha256:17b377900bfb97f41d35bf06705048946be0fdcca22e950b527b125d6b86bae9\"],\"schema\":\"treaty-record/1\",\"time\":\"2026-11-11T09:00:00Z\",\"type\":\"acceptance\"}}\n",
+ "revision": "sha256:376b4acb2a42beaa33c77462492eabfad6a30481df6fd40a183a42bc27c535a3",
+ "digest": "sha256:a1d798282156ed4b38e4f3a337dc7e07b44a6bdcb4848e7e24731bada0e93a9e"
+}

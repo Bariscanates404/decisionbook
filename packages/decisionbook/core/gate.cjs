@@ -26,7 +26,7 @@ const isGuarded = ({ protect, danger = [] }, file) => !inStore(String(file))
   && [...protect, ...danger].some((glob) => globCovers(glob, file));
 
 // the level the plan would run at over what the person's yes covers with `file` in it, said in the ask where it is higher
-const levelWith = (active, file, danger, risk) => planLevel({ ...seenView(active, [{ rel: 'plans', to: refOf('file', file) }]),
+const levelWith = ({ active, file, danger, risk }) => planLevel({ ...seenView(active, [{ rel: 'plans', to: refOf('file', file) }]),
   level: active.level.proposed }, danger, risk).level;
 // grown past its READY level by the person's yes (a danger path the AI linked is asked apart, core/ready levelAt)
 const outgrown = (active, unseen) => !unseen.length && Boolean(active.confirm) && seenLinks(active).length > active.confirm.after
@@ -92,7 +92,7 @@ const heldCauses = (v) => HELD.filter((cause) => cause.holds(v)).map((cause) => 
 // floor edits nothing inside it, nor before it loaded a required build skill, nor, where the plan's bug hunt runs, its skill (`session`:
 // its model and loads, read once where asked);
 // then inside, a danger path outside, any other outside.
-// A danger path that joined the plan after the person's yes (`unseen`) is not inside it until they say yes again.
+// A path that joined the plan after the person's yes is not inside it until they say yes again: a danger one `unseen`, any other `named`.
 const UNDER = ladder('write', [
   { code: 'plan-not-critical', holds: (at) => at.inside && at.hard && at.active.ready.level !== 'critical' },
   { code: 'plan-outgrown', holds: (at) => outgrown(at.active, at.unseen), why: (at) => outgrownWhy(at.active) },
@@ -105,12 +105,12 @@ const UNDER = ladder('write', [
     why: (at) => huntUnloadedWhy(at.active, huntSkillOf(at.active)) },
   { code: 'gate-in-scope', holds: (at) => at.inside },
   { code: 'plan-out-of-scope', holds: (at) => at.hard },
-  { code: 'plan-outside', holds: () => true, why: (at) => outsideWhy(at.active, levelWith(at.active, at.file, at.danger, at.risk)) },
+  { code: 'plan-outside', holds: () => true, why: (at) => outsideWhy(at.active, levelWith(at), at.named) },
 ]);
 function underReady(asked, active) {
   const unseen = active.confirm ? dangerSince(active, asked.danger) : [];
-  const inside = scopeOf(seenView(active)).some((glob) => !unseen.includes(glob) && globCovers(glob, asked.file));
-  return { ...asked, active, unseen, inside, hard: isDangerPath(asked.danger, asked.file) };
+  const names = (view) => scopeOf(view).some((glob) => !unseen.includes(glob) && globCovers(glob, asked.file));
+  return { ...asked, active, unseen, inside: names(seenView(active)), named: names(active), hard: isDangerPath(asked.danger, asked.file) };
 }
 
 /** The causes that answer a write ({ code, plan, why }), the first its verdict's. What only the person may change answers before any

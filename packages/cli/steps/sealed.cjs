@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The port's seal of the product's own files, wired whatever module is on. A write tool or a shell command's write into the product's
-// store is refused (kit's seal, STORE_SEALED). What setup wrote for the host (the settings file's hooks and permissions, the .gitignore
-// block, each command file) and the records an installed package's manifest seals (its module on or off) change only through the
-// product, and the host's other settings files, here and the user's own, can switch every hook off: a write tool that changes one, or
-// a shell command that writes one (or names one, where its write cannot be placed), asks the person; where no one is asked it is
-// refused. A name is the same file in any case (a disk that folds case opens `Settings.json` as the host's), and a copy is judged
-// where it lands. Named limit: a path its text never holds; a patch git reads from its standard input is asked, its names unseen.
+// The port's seal of the product's own files, wired whatever module is on (and steps/keysealed's refusals). A write into the store is
+// refused (kit's seal, STORE_SEALED). What setup wrote for the host (settings hooks and permissions, the .gitignore block, command
+// files) and the records a manifest seals change only through the product, and the host's other settings files can switch every
+// hook off: a write tool or shell command that changes one (or names one, its write unplaced) asks the person, refused where no one
+// is asked. A name is one file in any case (a case-folding disk opens `Settings.json` as the host's); a copy is judged where it lands.
+// Named limit: a path its text never holds; a patch git reads from its standard input is asked, its names unseen.
 const { paths: { resolveFrom, folderAfter, dirOf, nameOf }, host: { WRITE_TOOLS, SHELL_TOOLS }, person: { asksPerson },
   store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
 const { changesOwn } = require('../core/sealed.cjs');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { shellRefused } = require('./person.cjs');
+const { keySealed } = require('./keysealed.cjs');
 const { userHost } = require('./host.cjs');
 
 /** `io` whose disks (the repository, the home, any folder the machine opens) answer no key for a name they cannot hold: no file of the
@@ -111,7 +111,7 @@ function sealedOf(io, event, payload, deadline) {
 }
 
 /** The port's own gates, whatever module is on: the verbs only a person runs, then the seal of the product's own files. */
-const portGates = (io, event, payload, deadline) => [shellRefused(io, event, payload), sealedOf(io, event, payload, deadline)]
-  .filter(Boolean);
+const portGates = (io, event, payload, deadline) => [shellRefused(io, event, payload), keySealed(io, event, payload),
+  sealedOf(io, event, payload, deadline)].filter(Boolean);
 
 module.exports = { portGates };

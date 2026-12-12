@@ -47,7 +47,7 @@ test('a prompt hook call from the AI\'s shell is no one\'s: nothing is kept as t
     assert.equal(promptRows(home), 0, `${row}: no prompt row kept\n${res.stdout}${res.stderr}`);
   }
   const plain = asShell(repo, home, ROWS['a plain pipe']);
-  assert.match(plain.stdout, /atlasbound: hook-not-host \(peer-not-parent\): this hook call carries a person's words and did not come from the AI host itself/);
+  assert.match(plain.stdout, /atlasbound: hook-not-host \(peer-not-parent\): this hook call is one only the AI host may make \(the person's words, a turn's end, a tool's end\) and it did not come from the host itself/);
   const out = traceRows(repo).filter((r) => r.step === 'hook.out');
   assert.equal(out.filter((r) => r.codes['hook-not-host'] === 1 && r.n.handlers === 0).length, Object.keys(ROWS).length + 1, 'one coded row per forged call, no handler ran');
   // must pass: the host's own call (the stand-in host: a process named as one that keeps the far end of the call's output)
@@ -70,7 +70,7 @@ test('a shell command that names the prompt hook is denied at the port, bare or 
   for (const command of denied) {
     const reply = shell(command).hookSpecificOutput || {};
     assert.equal(reply.permissionDecision, 'deny', command);
-    assert.match(reply.permissionDecisionReason, /atlasbound: host-only: `atlasbound hook UserPromptSubmit`: the hook event that carries the person's words is called by the AI host alone/);
+    assert.match(reply.permissionDecisionReason, /atlasbound: host-only: `atlasbound hook UserPromptSubmit`: this hook event \(the person's words, a turn's end, a tool's end\) is called by the AI host alone/);
   }
   for (const command of ['atlasbound status', 'git log --oneline -3', 'grep -n hook README.md'])
     assert.notEqual((shell(command).hookSpecificOutput || {}).permissionDecision, 'deny', command);

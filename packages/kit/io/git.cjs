@@ -17,7 +17,7 @@ const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '
 const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false'];
 const FILTER_KEY = /^filter\.(.*)\.[^.]+$/;
 const LIST_CONFIG = ['config', '--name-only', '-z', '--list']; // this verb fires nothing (measured verb by verb)
-const LOG = ['log', '--no-merges', '-z', '--numstat', `--format=${RS}%H${US}%s${US}%b${US}`];
+const LOG = ['log', '--no-merges', '-z', '--numstat', `--format=${RS}%H${US}%aE${US}%s${US}%b${US}`];
 const MAPPED = /^(.*)<([^<>]*)>$/; // check-mailmap's answer: a name (none: the mail was asked alone and no entry names one), then the mail
 const fieldsOf = (text) => text.split(NUL).filter(Boolean);
 
@@ -68,8 +68,8 @@ function numstatOf(fields) {
   return out;
 }
 const commitsOf = (text) => text.split(RS).filter(Boolean).map((chunk) => {
-  const [sha, subject, body, rest = ''] = chunk.split(US);
-  return { sha, subject, body: body.trim(), ...numstatOf(rest.split(NUL).filter((field) => field.replace(/^\n/, ''))) };
+  const [sha, mail, subject, body, rest = ''] = chunk.split(US);
+  return { sha, mail, subject, body: body.trim(), ...numstatOf(rest.split(NUL).filter((field) => field.replace(/^\n/, ''))) };
 });
 
 // blame --porcelain: a header per line names its commit, a commit's first header is followed by its author, their mail in `<>` and its
@@ -107,20 +107,20 @@ const looseOf = (text) => quads(text.split(NUL)).filter(([, , p]) => !p || p.sta
 const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || res.killedBy || res.code, res.signal].filter(Boolean).join(' '));
 
 // createGit ({ proc, root, env }) rows: lsFiles { key, refused?, disk, mode, link }; statusZ { xy, key, refused?, disk, from? }; commits {
-// sha, subject, body, files, added, removed } (the lines it added and removed, a binary file none); shared { sha, ref }; tracked git's
-// paths; unignored { key, by }; head, branch, origin, author one line or null; blame { sha, subject, author, mail } per line of a tracked
-// file as the work tree holds it (`line`: that line only), none before a first commit; me, who this clone commits as, { name, mail } read
-// as blame names an author (`author.*` before `user.*`, through the mailmap), each null where git holds none; filesOf, the files one commit
-// changed; under, whether a commit is HEAD or under it; fileAt, a file's bytes as a commit holds it, from this clone's own objects (no read
-// fetches): { bytes } | { missing: commit | file }.
-// the lines `keys` changed since `base`, committed or not (`diff -U0`), as git prints them; no external diff or text converter runs
-const changedLinesOf = (git, resolves) => async (base, keys) => (keys.length && (await resolves(base))
-  ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', ...keys]) : '');
-
-// the newest commit of HEAD's history that touched any of `keys`, or null; whether a remote-tracking branch holds commit `sha`
-const commitsHolding = (line, head) => ({
+// sha, mail (its author's), subject, body, files, lines (added, removed; a binary file none) }; shared { sha, ref }; tracked git's paths;
+// unignored { key, by }; head, branch, origin, author one line or null; blame { sha, subject, author, mail } per line of a tracked file as
+// the work tree holds it (`line`: that line only), none before a first commit; me, who this clone commits as, { name, mail } read as blame
+// names an author (`author.*` before `user.*`, through the mailmap), each null where git holds none; filesOf, the files one commit changed;
+// under, whether a commit is HEAD or under it; fileAt, a file's bytes as a commit holds it, from this clone's own objects: { bytes } |
+// { missing: commit | file }. History: the newest commit that touched `keys` (or null); whether a remote branch holds `sha`; the lines
+// `keys` changed since `base`, as `diff -U0` prints them; the files that differ from `base`, merges in (no base: all HEAD holds)
+const historyOf = ({ git, line, head, resolves, since }) => ({
   lastCommit: async (keys) => (keys.length && (await head()) && (await line(['log', '-1', '--format=%H', '--', ...keys]))) || null,
   onRemote: async (sha) => Boolean(await line(['for-each-ref', '--contains', sha, '--count=1', '--format=%(refname)', 'refs/remotes'])),
+  changedLines: async (base, keys) => (keys.length && (await resolves(base))
+    ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', ...keys]) : ''),
+  changedSince: (base) => since(base, async () => fieldsOf(await git(base ? ['diff', '--name-only', '-z', '--no-renames', base, 'HEAD']
+    : ['ls-tree', '-r', '-z', '--name-only', 'HEAD']))),
 });
 
 function createGit({ proc, root, env = {} }) {
@@ -156,7 +156,7 @@ function createGit({ proc, root, env = {} }) {
     },
     head, resolves,
     branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
-    filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])), changedLines: changedLinesOf(git, resolves),
+    filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])),
     fileAt: async (commit, path) => {
       if (!(await resolves(commit))) return { missing: 'commit' };
       const held = await line(['rev-parse', '--verify', '-q', `${commit}:${path}`]);
@@ -167,7 +167,7 @@ function createGit({ proc, root, env = {} }) {
     },
     under: async (rev) => (await resolves(rev)) && (await line(['merge-base', '--is-ancestor', rev, 'HEAD'])) !== null,
     author: async (key) => ((await head()) && (await line(['log', '-1', '--format=%an', '--', key]))) || null,
-    ...commitsHolding(line, head),
+    ...historyOf({ git, line, head, resolves, since }),
     me: async () => {
       const said = async (field) => (await line(['config', `author.${field}`])) || (await line(['config', `user.${field}`]));
       const name = await said('name');

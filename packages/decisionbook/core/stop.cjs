@@ -25,16 +25,16 @@ const ENDS = ladder('stop', [
   { code: 'stop-unrelayed', holds: () => true },
 ]);
 
-function stopVerdict({ kept, changed, moved, views, branch, again, relay: { owed: unrelayed, from } }) {
+function stopVerdict({ kept, changed, moved, theirs, views, branch, again, relay: { owed: unrelayed, from } }) {
   const globs = views.filter((v) => v.branch === branch && (v.stage === 'ready' || v.stage === 'closed')).flatMap(recordedBy);
   const unrecorded = moved.filter((file) => !globs.some((glob) => globCovers(glob, file)));
   const owed = unrecorded.length ? [] : unrelayed;
-  const n = { kept: kept ? 1 : 0, changed: changed.length, moved: moved.length, unrecorded: unrecorded.length, ...from };
-  const { code } = firstHeld(ENDS, { unrecorded, owed, again });
-  const out = verdictBy('stop', code);
-  if (out.verdict === 'allow') return { out, code, n };
-  const reason = [stopReason(code, [...unrecorded, ...owed.map((one) => one.pin)]), ...relayLines(owed)].join(' ');
-  return { out: { ...out, files: unrecorded, reason }, code, n };
+  const counted = { kept: kept ? 1 : 0, changed: changed.length, moved: moved.length, unrecorded: unrecorded.length };
+  const n = { ...counted, ...(theirs && { theirs }), ...from }; // theirs: the commits left out as a teammate's, where there were any
+  const out = verdictBy('stop', firstHeld(ENDS, { unrecorded, owed, again }).code);
+  if (out.verdict === 'allow') return { out, code: out.code, n };
+  const reason = [stopReason(out.code, [...unrecorded, ...owed.map((one) => one.pin)]), ...relayLines(owed)].join(' ');
+  return { out: { ...out, files: unrecorded, reason }, code: out.code, n };
 }
 
 /** The block of a turn ending on work of plan `id` no close records: finished, close and hand its commit; else say what is left. */

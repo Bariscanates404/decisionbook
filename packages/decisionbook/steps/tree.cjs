@@ -29,12 +29,12 @@ async function workNow(io, view) {
   const loose = status.filter((row) => row.xy === '??' && !ofWork(row.key)).map((row) => row.key);
   return { commits, changed, rides, beside: loose, tree: sha256(JSON.stringify(await entriesOf(io, rides))) };
 }
-/** The tree a plan's work stands on: each file changed since its head (committed, or changed and not committed; a new file git does not
- * track only where it is the plan's work; the store's never), as one digest, the same before and after the commit that carries the
+/** The tree a plan's work stands on: each file that differs from its head (committed, merges in, or not committed; a new file git does
+ * not track only where it is the plan's work; the store's never), as one digest, the same before and after the commit that carries the
  * same bytes: what a run of its checks proves (steps/check). `parts`: each file's own short digest, so a later tree names what moved. */
 async function proofTree(io, view) {
-  const { commits, changed, beside } = await workNow(io, view);
-  const files = [...new Set([...commits.flatMap((c) => c.files ?? []), ...changed.filter((f) => !beside.includes(f))])]
+  const [{ changed, beside }, committed] = await Promise.all([workNow(io, view), io.git.changedSince(sinceHead(view))]);
+  const files = [...new Set([...(committed ?? []), ...changed.filter((f) => !beside.includes(f))])]
     .filter((f) => !isBookFile(f) && !inStore(f)).sort();
   const entries = await entriesOf(io, files);
   const parts = Object.fromEntries(entries.map(([file, part]) => [file, sha256(JSON.stringify(part)).slice(0, PART)]));

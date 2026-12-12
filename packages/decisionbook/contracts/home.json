@@ -9,7 +9,8 @@
     "yes": "yes.jsonl",
     "asked": "asked.jsonl",
     "seen": "seen.json",
-    "promises": "promises.jsonl"
+    "promises": "promises.jsonl",
+    "tested": "tested.jsonl"
   },
   "hashed": 16,
   "perId": {
@@ -46,6 +47,6 @@
       "screen": "screen"
     },
     "receipt": "relied",
-    "yes": { "ready": "ready", "confirm": "confirm" }
+    "yes": { "ready": "ready", "confirm": "confirm", "trust": "trust" }
   }
 }

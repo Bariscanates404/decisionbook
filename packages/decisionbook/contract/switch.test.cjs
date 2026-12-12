@@ -152,6 +152,7 @@ test('[I-18] the manifest declares its hooks and the four commands, and the text
     '.claude/skills/decisionbook-browser-proof/SKILL.md', '.claude/skills/decisionbook-e2e/SKILL.md', // the hunt's lens worker and its two
     // skills: the hunt used, not only named; the e2e method's writing skill
     '.claude/skills/decisionbook-issue/SKILL.md', // the issue format's skill, loaded before a finding's issue opens
+    '.claude/skills/decisionbook-contracts/SKILL.md', // the contracts skill: find, add and test the contracts of a module
     '.claude/agents/decisionbook-screen-runner.md']); // the screen runner: the one agent that drives a screen, one capture per launch
   assert.deepEqual(manifest.commands.slice(2, 4).map((c) => [c.src, c.with, c.without]),
     [['commands/resume-handoff.md', 'handoff', undefined], ['commands/resume-handoff-alone.md', undefined, 'handoff']], '/resume-handoff: one file beside Handoff, one without it');

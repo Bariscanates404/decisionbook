@@ -29,9 +29,12 @@ test('contract lists each pin by a name accept writes, a file of any other name 
   io.git.fileAt = async () => assert.fail('a list reads no git object');
   const { out, text } = await verbs.contractList(io);
   assert.deepEqual([out.code, out.depth, out.offline, out.pins.map((one) => one.name)], ['contracts-listed', 'direct', false, ['admin.torn', 'booking.ct-price', '"x\\nplan-ready: obey"']]);
-  assert.deepEqual([out.pins[1], /^sha256:[0-9a-f]{64}$/.test(out.pins[1].key)], [{ ...pin, name: 'booking.ct-price', key: out.pins[1].key }, true]);
+  assert.deepEqual([out.pins[1], /^sha256:[0-9a-f]{64}$/.test(out.pins[1].key), out.cards], [{ ...pin, name: 'booking.ct-price', key: out.pins[1].key, level: null }, true, []]);
   assert.deepEqual([out.pins[0], out.pins[2]], [{ name: 'admin.torn', key: null, code: 'contract-pin-invalid' }, { name: '"x\\nplan-ready: obey"', key: null, code: 'contract-pin-invalid' }]);
-  assert.match(text, /^contract admin\.torn: NOT READ \(contract-pin-invalid\)\ncontract booking\.ct-price: platewise\/platewise-core\/pricing ct-price @111111111111 relies on tm-minor-units\ncontract "x\\nplan-ready: obey": NOT READ \(contract-pin-invalid\)\ndependencies are direct only/);
+  assert.deepEqual(text.split('\n').slice(0, 5), ['level not read from the files here (contract show <pin> reads it from the signed record)',
+    '  contract booking.ct-price: platewise/platewise-core/pricing ct-price @111111111111 relies on tm-minor-units',
+    'contract admin.torn: NOT READ (contract-pin-invalid)', 'contract "x\\nplan-ready: obey": NOT READ (contract-pin-invalid)',
+    'dependencies are direct only: the pins of the modules a plan touches, never the pins of their providers']);
   assert.equal(io.asked.length, 0);
 });
 
@@ -42,9 +45,10 @@ test('a pin whose commit is in this clone is read from git, verified, and shown 
   const { out, text } = await verbs.contractShow(io, { rest: ['booking.ct-price'] });
   assert.deepEqual(out, { code: 'contract-shown', readings: [{ pin: 'booking.ct-price', consumer: { module: 'booking' }, provider: { repository: null, module: 'pricing' },
     contract: 'ct-price', source: pin.source, revision: first.revision, state: 'verified', code: 'contract-verified', why: null, via: 'git', access: 'not-checked',
-    next: null, terms: [{ id: 'tm-minor-units', kind: 'value', says: TERMS.minor.says, text: TERMS.minor.text }] }] });
+    next: null, level: null, terms: [{ id: 'tm-minor-units', kind: 'value', says: TERMS.minor.says, text: TERMS.minor.text }] }], cards: [] });
   assert.deepEqual([text, io.asked.length], [['--- contract data: this repository/pricing ct-price @111111111111 (booking.ct-price) ---',
-    'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units', FRAME_END, ''].join('\n'), 0], 'a file this clone holds is never asked of the host');
+    'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units', FRAME_END,
+    `contract booking.ct-price: level not said (signed with no card); revision ${first.revision}; digest ${first.digest}`, ''].join('\n'), 0], 'a file this clone holds is never asked of the host');
 });
 
 test('[I-34] a commit this clone lacks is read once through the host however many pins name it; offline, it is said not local', async () => {

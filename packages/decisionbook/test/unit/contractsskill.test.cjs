@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 AtlasBound
+// SPDX-License-Identifier: AGPL-3.0-only
+// See LICENSE and NOTICE in the package root.
+'use strict';
+// The contracts skill as a shipped text: where setup places it, what it names, that its card example is a whole card, and that the
+// /decisionbook command routes the two contract phrases to it.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const treaty = require('@atlasbound/treaty');
+
+const PACKAGE_ROOT = path.join(__dirname, '../..');
+const readShipped = (file) => fs.readFileSync(path.join(PACKAGE_ROOT, file), 'utf8');
+const SKILL_TEXT = readShipped('commands/contracts-skill.md');
+const SKILL_FOLDER = '.claude/skills/decisionbook-contracts/';
+const KINDS = ['http-route', 'http-call', 'webhook', 'event', 'data', 'export', 'cli', 'decision'];
+// the contract verbs a session may be told to run or to print for the person
+const CONTRACT_VERBS = ['draft', 'test', 'check', 'key', 'trust', 'publish', 'accept', 'unbind', 'confirm'];
+
+/** The text between backticks on one line, each span whole: the odd pieces of a split on the backtick. */
+const codeSpans = (text) => text.split('\n').flatMap((line) => line.split('`').filter((piece, at) => at % 2 === 1));
+
+test('setup places the contracts skill as one file in its own skill folder', () => {
+  const rows = JSON.parse(readShipped('package.json')).atlasbound.commands.filter((row) => row.dest.startsWith(SKILL_FOLDER));
+  assert.deepEqual(rows, [{ src: 'commands/contracts-skill.md', dest: `${SKILL_FOLDER}SKILL.md`, kind: 'skill' }]);
+});
+
+test('the skill is named after its folder and says in its description when to load it', () => {
+  const [, head] = SKILL_TEXT.split('---\n');
+  const lines = head.split('\n');
+  assert.ok(lines.includes('name: decisionbook-contracts'));
+  const description = lines.find((line) => line.startsWith('description: '));
+  for (const phrase of ['create the contracts for', 'add a contract', '`contracts <module>`', '`add contract <words>`']) {
+    assert.ok(description.includes(phrase), phrase);
+  }
+});
+
+test('every atlasbound command the skill names is a contract verb, and never a scan or a consumers list', () => {
+  const commands = codeSpans(SKILL_TEXT).filter((span) => span.startsWith('atlasbound '));
+  assert.ok(commands.length >= 8, 'the skill names the verbs it uses');
+  for (const command of commands) {
+    const [, group, word, verb] = command.split(' ');
+    assert.deepEqual([group, word], ['decisionbook', 'contract'], command);
+    assert.ok(CONTRACT_VERBS.includes(verb), command);
+  }
+  for (const banned of ['contract scan', 'contract consumers', '--fields']) assert.ok(!SKILL_TEXT.includes(banned), banned);
+});
+
+test('the skill tells the session to bind a test with the verb, the flags and the proof the plan gives', () => {
+  assert.ok(SKILL_TEXT.includes('atlasbound decisionbook contract test <card file | pin> <term id> --command "<one line>" --file <test file>'));
+  for (const phrase of ['see it red', 'restore the code exactly', 'typed terms', 'decision terms', 'terms\nwith no test']) {
+    assert.ok(SKILL_TEXT.includes(phrase), phrase);
+  }
+});
+
+test('the skill lists every kind once and its card example is a whole card of at most 40 lines', () => {
+  for (const kind of KINDS) assert.ok(SKILL_TEXT.includes(`\`${kind}\`:`), kind);
+  const fenced = SKILL_TEXT.split('```json\n')[1].split('```')[0];
+  const card = JSON.parse(fenced);
+  assert.deepEqual(Object.keys(card), ['card', 'module', 'contract', 'level', 'side', 'with', 'scope', 'terms']);
+  assert.ok(fenced.trimEnd().split('\n').length <= 40);
+  assert.ok(card.terms.every((term) => KINDS.includes(term.kind)));
+});
+
+test('the card example of the skill is a card to the one judge of cards, and a wrong level in it is refused', () => {
+  const card = JSON.parse(SKILL_TEXT.split('```json\n')[1].split('```')[0]);
+  assert.deepEqual(treaty.contractCard(card), card);
+  assert.throws(() => treaty.contractCard({ ...card, level: 9 }), { code: 'card-malformed' });
+});
+
+test('the /decisionbook command hands the two contract phrases to the skill, which opens no plan to find and draft cards', () => {
+  const command = readShipped('commands/decisionbook.md');
+  for (const phrase of ['`contracts <module>`', '`add contract <words>`', 'decisionbook-contracts', 'finding and drafting cards opens no plan']) {
+    assert.ok(command.includes(phrase), phrase);
+  }
+});

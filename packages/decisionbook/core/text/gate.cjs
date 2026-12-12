@@ -19,8 +19,8 @@ function gateReason({ code, file, why = '', noOne = false }) {
 /** How an open plan is left for other work: only on the person's answer, recorded on it as theirs (one record, in the sentence). */
 const asideWay = (id) => filled(WORDS.asideWay, { id, record: JSON.stringify({ t: 'aside', by: '', said: WORDS.asideSaid }) });
 
-/** Why a file outside the READY plan is asked: the plan, and the level it would run at with the file in it where that is higher. */
-const outsideWhy = (plan, level) => [filled(WORDS.outsidePlan, { id: plan.id }),
+/** Why a file is outside the READY plan (`named`: a path names it, but only since the person's yes), and the higher level it brings. */
+const outsideWhy = (plan, level, named) => [filled(named ? WORDS.outsideUnseen : WORDS.outsidePlan, { id: plan.id }),
   ...(level !== plan.ready.level ? [filled(WORDS.outsideGrows, { level: WORDS.levels[level] })] : [])].join('; ');
 
 const PERSONS = ['questions', 'danger', 'standards', 'confirm']; // the rubric rows only a person's words fill

@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE address of one file at one commit on a Git host, as closed forms: a host, an owner and a repository, a full commit id, a path. No
-// address is ever kept or handed on as a URL (a URL can hold a user, a token, a port or a query): each field is checked by its form, and
-// the one link a person types is read into the fields by one strict pattern, or it is none.
+// THE address of one file at one commit on a Git host, as closed forms (a host, an owner and a repository, a full commit id, a path),
+// never kept or handed on as a URL (it can hold a user, a token, a port or a query): one strict pattern reads the link a person types.
 const STEP = '(?![.]{1,2}(?:/|$))[A-Za-z0-9_.-]+'; // a name the host gives: never a dot step
 const FILE = `${STEP}(?:/${STEP})*[.]jsonl`; // one record a line
 const FORMS = Object.freeze({
@@ -15,6 +14,7 @@ const FORMS = Object.freeze({
   commit: /^[0-9a-f]{40}$/,
   recordsPath: new RegExp(`^(?=.{1,512}$)${FILE}$`),
 });
+const ON_DISK = /^(?:file:|\.{0,2}\/|~\/|[A-Za-z]:[\\/])/u; // a remote that is a path on this machine, no host's address: it names no owner
 const LINK = new RegExp(`^https://([^/]+)/(${STEP})/(${STEP})/blob/([0-9a-f]{40})/(${FILE})$`);
 
 /** The first part of a text that is no link of a file at a commit, by its name: never the text itself. */
@@ -28,9 +28,8 @@ function wrongPart(text) {
   return parts.find(([, form, part]) => !form.test(part ?? ''))?.[0] ?? 'path';
 }
 
-/** linkParts(text) -> { host, owner, repo, commit, path } of exactly `https://<host>/<owner>/<repo>/blob/<commit>/<path>`; for anything
- * else { wrong }: the name of the first part that is not that (scheme, query, fragment, user, port, host, owner, repository, blob,
- * commit, path). */
+/** linkParts(text) -> { host, owner, repo, commit, path } of exactly `https://<host>/<owner>/<repo>/blob/<commit>/<path>`; else
+ * { wrong }: the first part that is not that (scheme, query, fragment, user, port, host, owner, repository, blob, commit, path). */
 function linkParts(text) {
   const [whole, host, owner, repo, commit, path] = LINK.exec(String(text)) ?? [];
   const fits = whole && FORMS.gitHost.test(host) && FORMS.recordsPath.test(path);
@@ -44,6 +43,7 @@ function linkOf(source) {
 }
 
 /** originOwner(remote) -> the owner a remote's address names (`.../<owner>/<repo>[.git]`, as a link or as `user@host:`), or null. */
-const originOwner = (remote) => new RegExp(`[:/](${STEP})/${STEP}/?$`).exec(String(remote ?? ''))?.[1] ?? null;
+const originOwner = (remote) => (ON_DISK.test(String(remote ?? '')) ? null
+  : new RegExp(`[:/](${STEP})/${STEP}/?$`).exec(String(remote ?? ''))?.[1] ?? null);
 
-module.exports = { FORMS, linkParts, linkOf, originOwner };
+module.exports = { FORMS, ON_DISK, linkParts, linkOf, originOwner };

@@ -11,6 +11,7 @@ const { handlers, verbs } = require('@atlasbound/decisionbook');
 const { bookWorld, readyOne, writeConfig, starting, closeAnswer, committedAs } = require('./world.cjs');
 
 const FILE = 'src/report/export.js';
+const METHOD = '.deci' + 'sionbook/methods/proven.json';
 const PROVEN = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'proven', title: 'Proven', extends: 'standard',
   done: { proof: 'checks', also: ['npm run lint'] } })}\n`;
 const ended = (io, command, green = true, more = {}) => handlers.check({ hook_event_name: green ? 'PostToolUse' : 'PostToolUseFailure',
@@ -58,6 +59,18 @@ test('[I-41] done is proven on the tree it ships: each command green there, kept
   await ended(io, 'npm test -- export');
   await ended(io, 'npm run lint');
   assert.equal(await closeAnswer(io, id), null, 'green on the tree it ships: closed');
+});
+
+test('a session that changed nothing is not held for the checks a READY plan owes; the session that did the work is', async () => {
+  const io = bookWorld({ files: { [FILE]: 'a\n', [METHOD]: PROVEN } });
+  writeConfig(io, { protect: ['src/**'], method: { default: 'proven' } });
+  await handlers.start(starting('s1'), io);
+  await readyOne(io, { plans: ['src/report/**'] });
+  io.fs.writeAtomic(FILE, 'b\n');
+  io.state.changed = [FILE];
+  await handlers.start(starting('s2'), io); // seen live: a later session asked about analytics, and edited nothing
+  const quiet = await handlers.stop({ hook_event_name: 'Stop', session_id: 's2' }, io);
+  assert.deepEqual([quiet.code === 'stop-unproven', (await turnEnds(io)).code], [false, 'stop-unproven']);
 });
 
 /** A plan of the `proven` method, its work committed, and `greens`: both its commands run green on the work as it stands (`proven`: now). */

@@ -1,0 +1,22 @@
+{
+  "//": "What a bound test's command reads besides the files its binding names, by the runner its command starts with (after any NAME=value words and `env`): the runner's own files at the repository's root (`manifests`), and those it reads from the test file's folder up to the root (`upward`), each fingerprinted by a person's confirmation where it is there (a runner not listed: none; the person names them with --file). cannotFail: how a command starts (`lead`, a word or two) or ends (`last`) when it exits 0 whatever its test does, said plainly before the person confirms it (a warning, not a proof).",
+  "manifests": {
+    "node": ["package.json", ".npmrc", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"],
+    "npm": ["package.json", ".npmrc", "package-lock.json", "npm-shrinkwrap.json"],
+    "npx": ["package.json", ".npmrc", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"],
+    "yarn": ["package.json", "yarn.lock", ".yarnrc.yml", ".npmrc"],
+    "pnpm": ["package.json", "pnpm-lock.yaml", ".npmrc"],
+    "bun": ["package.json", "bun.lockb", "bun.lock"],
+    "python3": ["pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py"],
+    "pytest": ["pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py"],
+    "go": ["go.mod", "go.sum"],
+    "cargo": ["Cargo.toml", "Cargo.lock"],
+    "bundle": ["Gemfile", "Gemfile.lock"],
+    "rake": ["Gemfile", "Gemfile.lock", "Rakefile"],
+    "mvn": ["pom.xml"],
+    "gradle": ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"],
+    "make": ["GNUmakefile", "makefile", "Makefile"]
+  },
+  "upward": {"python3": ["conftest.py"], "pytest": ["conftest.py"]},
+  "cannotFail": {"lead": ["true", ":", "echo", "printf", "cat", "exit", "node -e", "node --eval", "python3 -c"], "last": ["|| true", "|| :", "; true", "|| exit 0", "; exit 0"]}
+}

@@ -9,6 +9,7 @@ const { planFile } = require('../contracts/shapes.cjs');
 const { sameName } = require('../base/words.cjs');
 const { errors: { fail } } = require('@atlasbound/kit');
 const { teammatesLine, theirPlan } = require('../core/text/refused.cjs');
+const { isTeammates } = require('../core/sessionwork.cjs');
 const { everyRow, personOf, actorOf } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const store = require('./store.cjs');
@@ -27,10 +28,8 @@ async function markTeammates(io, lines) {
   const files = [...new Set(every.map((d) => planFile(d.plan)))];
   const blameOf = async (file) => (me ? store.blameHeld(io, file) : []);
   const blamed = new Map(await Promise.all(files.map(async (file) => [file, await blameOf(file)])));
-  every.forEach((d) => {
-    const held = blamed.get(planFile(d.plan))[d.line - 1];
-    if (held?.mail && held.mail.toLowerCase() !== me.toLowerCase()) d.author = held.author; // git reads a mail in any case
-  });
+  every.map((d) => [d, blamed.get(planFile(d.plan))[d.line - 1]]).filter(([, held]) => isTeammates(held?.mail, me))
+    .forEach(([d, held]) => Object.assign(d, { author: held.author }));
   return lines;
 }
 

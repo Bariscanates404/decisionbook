@@ -11,5 +11,5 @@ module.exports = Object.defineProperties({ LAYOUT, READ }, {
   ...later(() => require('./contracts/shapes.cjs'), ['SCHEMA', 'ENUMS', 'SHAPES']), codes: { enumerable: true, get: () => require('./contracts/codes.cjs') },
   ...later(() => require('./contracts/record.cjs'), ['seal', 'recordFromText', 'recordId', 'trustOf', 'pinOf', 'pinKey']), ...later(() => require('./core/file.cjs'), ['fileReading', 'termsMoved']),
   ...later(() => require('./core/payload.cjs'), ['revisionMeaning']), ...later(() => require('./core/history.cjs'), ['reviewRecords']), ...later(() => require('./core/state.cjs'), ['proposalState']),
-  ...later(() => require('./core/summons.cjs'), ['summons']), ...later(() => require('./core/consumer.cjs'), ['disagreements', 'pinState']), ...later(() => require('./core/verification.cjs'), ['verificationState']),
+  ...later(() => require('./core/card.cjs'), ['contractCard', 'cardSize', 'cardsByLevel']), ...later(() => require('./contracts/terms.cjs'), ['isRepositoryPath']), ...later(() => require('./core/summons.cjs'), ['summons']), ...later(() => require('./core/consumer.cjs'), ['disagreements', 'pinState']), ...later(() => require('./core/verification.cjs'), ['verificationState']),
 });

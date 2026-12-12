@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: 2026 AtlasBound
+// SPDX-License-Identifier: AGPL-3.0-only
+// See LICENSE and NOTICE in the package root.
+'use strict';
+// steps/contractcards' helper module: where a card lies in a repository, and a card read from its file's text. No file is read here.
+const treaty = require('@atlasbound/treaty');
+const { errors: { fail }, canonical: { strictRead } } = require('@atlasbound/kit');
+const { ruleOf } = require('../contracts/codes.cjs');
+const { bound } = require('../contracts/shapes.cjs');
+const { orRefused } = require('../base/refusal.cjs');
+
+const CARDS = Object.freeze({ folder: 'contracts', suffix: '.card.json' });
+const BOM = '\u{feff}';
+/** Where the card named <module>/<contract> lies in a repository. */
+const cardFileOf = (name) => `${CARDS.folder}/${name}${CARDS.suffix}`;
+
+/** cardFrom(text, file) -> the card a file's text holds, or a coded refusal with its code's own next step: no file (card-missing), text
+ * that is no JSON, that writes a key twice or is no card (card-malformed or a term's own refusal, the field named), a file under
+ * contracts/ that lies elsewhere than its module and contract put it (card-misplaced, the path it belongs at). `file`: its path in the
+ * repository, null for one outside. */
+function cardFrom(text, file = null) {
+  return orRefused(() => {
+    if (text === null) throw fail('card-missing');
+    const card = treaty.contractCard(bound.json(text, 'card-malformed'));
+    // a key written twice reads as its last value: a person shown the first would sign another card
+    orRefused(() => strictRead(text.startsWith(BOM) ? text.slice(BOM.length) : text), (refusal) => {
+      throw fail('card-malformed', refusal.code);
+    });
+    const home = cardFileOf(`${card.module}/${card.contract}`);
+    if (file?.startsWith(`${CARDS.folder}/`) && file !== home) throw fail('card-misplaced', home);
+    return card;
+  }, (refusal) => {
+    throw Object.assign(refusal, { routes: [ruleOf(refusal.code)] });
+  });
+}
+
+module.exports = { CARDS, cardFileOf, cardFrom };

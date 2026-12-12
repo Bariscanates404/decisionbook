@@ -19,9 +19,7 @@ const { why } = require('../steps/why.cjs');
 const { pr } = require('../steps/pr.cjs');
 const stop = require('../steps/stop.cjs');
 const { protect } = require('../steps/protect.cjs');
-const contract = require('../steps/contract.cjs');
-const owner = require('../steps/owner.cjs');
-const contractSaid = require('../core/text/contract.cjs');
+const { CONTRACT_VERBS } = require('./contractverbs.cjs');
 const { bookConfig, readWeb } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
@@ -56,7 +54,6 @@ const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLine
 const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) }, code: 'protect-shown' });
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
-const CONTRACT = 'decisionbook.contract'; // the one step of every contract verb
 const BUG = 'decisionbook.bug'; // the one step of every finding verb: a finding, its evidence, its issue, the page, the HUD switch
 // verb: [its step, what does it, the text of its answer, the exit code an answer leaves when it is not 0]
 const VERBS = {
@@ -90,15 +87,7 @@ const VERBS = {
   bugCheck: [BUG, bugCheck, bugSaid.issueCheckedText, (o) => Number(o.problems.length > 0 && !o.waived)],
   bugs: [BUG, bugsWritten, bugSaid.bugsPageText],
   hud: [BUG, hudSwitch, bugSaid.hudText],
-  contractList: [CONTRACT, contract.contractList, contractSaid.listText],
-  contractShow: [CONTRACT, contract.contractShow, contractSaid.readingsText],
-  contractCheck: [CONTRACT, contract.contractCheck, contractSaid.readingsText, (o) => Number(o.code === 'contracts-unverified')],
-  contractDiff: [CONTRACT, contract.contractDiff, contractSaid.diffText],
-  contractOffline: [CONTRACT, contract.contractOffline, contractSaid.offlineText],
-  contractKey: [CONTRACT, owner.contractKey, contractSaid.keyText],
-  contractTrust: [CONTRACT, owner.contractTrust, contractSaid.trustText],
-  contractPublish: [CONTRACT, owner.contractPublish, contractSaid.publishedText],
-  contractAccept: [CONTRACT, owner.contractAccept, contractSaid.acceptedText],
+  ...CONTRACT_VERBS,
 };
 // handler: [its step, what does it]
 const HANDLERS = {

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, run, knownIn, git } = require('./support.cjs');
-const { FILE, END, HERE, contractFile, pinOf } = require('./contract-world.cjs');
+const { TERM, FILE, END, HERE, contractFile, pinOf, cardText } = require('./contract-world.cjs');
 
 test('a pin on a commit of this clone is shown in its frame, compared and checked; a changed pin exits 1, a typo 2', () => {
   const world = makeWorld(); const file = contractFile();
@@ -21,7 +21,11 @@ test('a pin on a commit of this clone is shown in its frame, compared and checke
   const env = { HOME: knownIn(repo, tmp('pins-home-'), 'Lee'), CLAUDE_CODE_SESSION_ID: 's1' };
   const ai = (...args) => run(world.bin, ['decisionbook', 'contract', ...args, '--target', repo], { env, ai: true });
   const shown = ai('show', 'booking.ct-price');
-  assert.deepEqual([shown.code, shown.out], [0, [`--- contract data: this repository/pricing ct-price @${commit.slice(0, 12)} (booking.ct-price) ---`, 'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units', END, ''].join('\n')], shown.err);
+  assert.deepEqual([shown.code, shown.out], [0, [`--- contract data: this repository/pricing ct-price @${commit.slice(0, 12)} (booking.ct-price) ---`, 'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units', END, `contract booking.ct-price: level not said (signed with no card); revision ${file.revision}; digest ${pinOf(file, HERE).source.digest}`, ''].join('\n')], shown.err);
+  fs.writeFileSync(path.join(repo, 'ct-price.card.json'), cardText([TERM])); fs.writeFileSync(path.join(repo, 'no.card.json'), cardText([TERM]).replace('"level":1', '"level":4'));
+  const [drafted, undrafted] = [ai('draft', path.join(repo, 'ct-price.card.json')), ai('draft', path.join(repo, 'no.card.json'))];
+  assert.deepEqual([drafted.code, drafted.out.split('\n')[0], undrafted.code, undrafted.err.split('\n')[0], fs.existsSync(path.join(repo, 'contracts'))],
+    [0, 'contract card pricing/ct-price: level 1: promises to the outside; this module provides it; with: booking', 1, 'atlasbound: card-malformed: Card.level', false], 'a session drafts a card with the real binary: shown, or refused by its field, and nothing is written');
   const listed = JSON.parse(ai('--json').out);
   assert.deepEqual([listed.code, listed.depth, listed.pins.map((pin) => pin.name)], ['contracts-listed', 'direct', ['booking.ct-price']]);
   const checked = ai('check', '--json');
@@ -69,7 +73,7 @@ test('an AI session\'s write to a pin, to the trust anchor or to the receipts in
   for (const file of ['.treaty/pins/booking.ct-price.json', '.treaty/pins/new.json', '.treaty/trust.json', '.TREATY/Pins/x.json']) {
     for (const tool of ['Write', 'Bash']) {
       const said = write(tool === 'Bash' ? file : path.join(repo, file), tool);
-      assert.ok(['deny', 'ask'].includes(said.permissionDecision) && /own-file/.test(said.permissionDecisionReason), `${tool} ${file}: ${JSON.stringify(said)}`);
+      assert.ok(['deny', 'ask'].includes(said.permissionDecision) && /own-file|trust-sealed/.test(said.permissionDecisionReason), `${tool} ${file}: ${JSON.stringify(said)}`);
     }
   }
   const receipts = write(path.join(home, '.atlasbound', 'decisionbook-here', '0123456789abcdef', 'relied.jsonl')); const notes = write(path.join(repo, 'apps/booking/notes.md'));

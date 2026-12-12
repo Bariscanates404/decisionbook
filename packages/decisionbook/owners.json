@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 11313,
+    "pipeline": 12590,
     "debug": 68,
-    "tests": 14099
+    "tests": 15156
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -43,12 +43,12 @@
     "steps/teammate.cjs": "inside the traced steps that ask whose a plan or a line is: decisionbook.create, decisionbook.add, decisionbook.close and every reader that names a conflict (run/verbs)",
     "steps/source.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch): what the product read at a record's source decides the record's refusal code",
     "steps/pr.cjs": "inside the traced step decisionbook.pr (run/verbs); n counts the plans described",
-    "steps/contract.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the pins read and the ones verified, the codes say how each reading ended",
-    "steps/contract.helpers.cjs": "inside the traced step decisionbook.contract (run/verbs): the reader and the pins read for show and check",
+    "steps/contract.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins read and the ones verified, the codes say how each reading ended",
+    "steps/contract.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): the reader and the pins read for show and check",
     "steps/shell.helpers.cjs": "inside the traced step decisionbook.shell (steps/shell): the verdict of a write it cannot place",
-    "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/verbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
-    "steps/owner.cjs": "inside the traced step decisionbook.contract (run/verbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
-    "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/verbs): steps/owner's reads of the key and the trust anchor",
+    "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/contractverbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
+    "steps/owner.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
+    "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/owner's reads of the key and the trust anchor",
     "steps/attributes.cjs": "inside the traced step decisionbook.contract (run/verbs): the .gitattributes line kept before steps/owner writes a treaty file",
     "steps/method.cjs": "inside every decisionbook.* step that reads a plan's method (steps/store) and the method verbs (steps/ladder)",
     "steps/carry.cjs": "inside decisionbook.ready, decisionbook.create and decisionbook.add (a READY made, steps/ready) and decisionbook.session (a start's frame, steps/read)",
@@ -71,6 +71,22 @@
     "steps/finding.cjs": "inside the traced handlers decisionbook.stop (Stop), decisionbook.review (SubagentStop) and the close verb (run/verbs)",
     "steps/knownred.cjs": "inside the traced step decisionbook.close (run/verbs): its refusal is the close's own, coded close-known-failure",
     "steps/capture.cjs": "inside the traced step decisionbook.bug (run/verbs): bug shot; and decisionbook.review (SubagentStart and SubagentStop of the screen runner)",
-    "steps/screen.cjs": "inside the traced handlers decisionbook.review (SubagentStop of the screen runner) and decisionbook.stop (a turn's end after a run that could not finish)"
+    "steps/screen.cjs": "inside the traced handlers decisionbook.review (SubagentStop of the screen runner) and decisionbook.stop (a turn's end after a run that could not finish)",
+    "steps/contractcards.cjs": "inside the traced step decisionbook.contract (run/contractverbs): the card files read for the verb that asked; a file that is no card is a refusal code, never its words",
+    "steps/draft.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the terms and the lines of the card drafted; a refusal is the row's error code",
+    "run/contractverbs.cjs": "the contract verbs' rows of the verb table: each is the one traced step decisionbook.contract; the rows have no step of their own",
+    "steps/contractviews.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins and the cards listed or read, the codes say how each reading ended",
+    "steps/contractviews.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/contractviews' reads of a card's contract file and of the pins that rely on it",
+    "steps/contractcards.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): a card read from text for the verb that asked; a refusal is a code and a field's name",
+    "steps/contracttests.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for the binding verb and the unbind verb: n counts the rows the file then holds; a refusal is the row's error code",
+    "steps/contractrun.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for contract check --run: its answer says how many commands ran",
+    "steps/contracttrust.cjs": "inside contract check, close and Stop through steps/check and steps/contractcheck: one read of the trust list at a base commit, no record of its own",
+    "steps/contractorigin.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for contract publish: which organisation a first revision signs",
+    "steps/contractsign.cjs": "inside the confirm verb and every check, close and Stop through steps/contractconfirm: a signature made or verified, no record of its own",
+    "steps/contractconfirm.helpers.cjs": "inside the confirm step and decisionbook.stop and decisionbook.close through steps/contractconfirm: a file's digest and a binding's contract file, no record of its own",
+    "steps/contractconfirm.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for the confirm verb (n counts the rows it confirmed), and inside decisionbook.stop and decisionbook.close, where a binding not confirmed is said in the refusal's words",
+    "steps/contracttests.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs), through steps/contracttests and steps/contractowed: no row of its own",
+    "steps/contractowed.cjs": "inside decisionbook.check (a bound command's kept run is its code check-green or check-red, n.tests counts the bindings it ran for), decisionbook.stop and decisionbook.close (an owed bound test is said as one in the refusal's words)",
+    "steps/contractcheck.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins read and verified, the cards, the terms in each state, the rows with no term and the lines that are no rows; the codes say how each reading ended"
   }
 }

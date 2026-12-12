@@ -98,9 +98,9 @@ Linux: `nvm exec 22 npm install -g atlasbound`, then `nvm exec 22 atlasbound set
 `nvm use 22`, then `npm install -g atlasbound` and `atlasbound setup`; `nvm use` switches Node for the whole machine, so
 keep it on 22 or newer while you use AtlasBound.
 
-`setup` wires ten hooks, five slash commands (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), four
+`setup` wires ten hooks, five slash commands (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), five
 skills you can also load by typing a slash and their name (`decisionbook-hunt`, `decisionbook-browser-proof`,
-`decisionbook-e2e`, `decisionbook-issue`) and four agents (review, bug hunt, its lens worker, capture)
+`decisionbook-e2e`, `decisionbook-issue`, `decisionbook-contracts`) and four agents (review, bug hunt, its lens worker, capture)
 into this repository's local Claude Code settings, adds a block to `.gitignore` and one team notice row to `.claude/settings.json`, and then asks
 you two things: the name your decisions are recorded under (once per machine, git's name offered first) and what to protect.
 For the second it shows what it would pick, for example:
@@ -186,6 +186,11 @@ Later sessions can retrieve the recorded decisions for `src/store.js`, with the 
 - Plans, research, questions, decisions and links to files, tests and commits are plain JSON lines in `.decisionbook/`.
   Later sessions and teammates can inspect earlier work with `atlasbound decisionbook related <path>`,
   `atlasbound decisionbook show file:<path>` and `atlasbound decisionbook inbox`.
+- Contracts at a module's edge (an API, a webhook, an event): ask your AI to "create the contracts for the payments module". It
+  lists them by level, writes each as a short card after your yes, and writes a test per term in your own test runner, which
+  counts once you sign it with `contract confirm`; a plan whose work changes a contract's files cannot close until its confirmed tests ran green, and
+  `atlasbound decisionbook contract check --run` in CI fails on a break.
+  Confirming and signing stay yours ([how](GUIDE.md#contracts-between-modules)).
 - Records matching the built-in secret patterns are refused before they are written. This is pattern screening, not a
   guarantee that every secret is detected.
 
@@ -340,7 +345,8 @@ Release 0.26.0 was run on macOS from its packed package with no model: a clean i
 `doctor`, a plan with a question and its answer, a handoff, and a plan that rests on a pinned contract, through the hooks
 `setup` wrote. Release 0.26.1 was run on macOS from its packed package with no model the same way, with an upgrade from
 0.26.0. Release 0.27.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.26.1.
-This release, 0.27.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.0.
+Release 0.27.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.0.
+This release, 0.28.0, was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.1.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -399,7 +405,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.27.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.28.0`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

@@ -31,4 +31,8 @@ const pinOf = (file, source) => ({ schema: 'treaty-pin/1', consumer: { module: '
   source: { ...source, path: FILE, digest: `sha256:${kit.hash.sha256(file.text)}` }, revision: file.revision, terms: ['tm-minor-units'], accepted: { by: 'Lee', at: AT } });
 const HERE = { host: null, owner: null, repo: null };
 
-module.exports = { TERM, FILE, END, HERE, contractFile, pinOf };
+/** The card pricing publishes its contract from: a promise to the outside, with `terms`. */
+const cardText = (terms, contract = 'ct-price') => JSON.stringify({ card: 'contract-card/1', module: 'pricing', contract, level: 1, side: 'provides',
+  with: 'booking', scope: ['apps/pricing/**'], terms });
+
+module.exports = { TERM, FILE, END, HERE, contractFile, pinOf, cardText };

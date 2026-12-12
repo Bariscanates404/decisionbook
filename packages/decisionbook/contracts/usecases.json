@@ -5,7 +5,7 @@
     "method-skill": { "event": "PreToolUse", "file": "decisionbook/core/gate.cjs", "code": "method-skill-unloaded", "what": "an edit waits until the method's build skill is loaded" },
     "method-moved": { "event": "PreToolUse", "file": "decisionbook/core/gate.cjs", "code": "plan-method-moved", "what": "a READY plan whose method changed is held" },
     "close-reviewed": { "event": "verb", "verb": "decisionbook close", "file": "decisionbook/steps/close.cjs", "code": "close-unreviewed", "what": "close waits for the reviews the method names" },
-    "close-proven": { "event": "verb", "verb": "decisionbook close", "file": "decisionbook/steps/close.cjs", "code": "close-unproven", "what": "close waits for the plan's proof" },
+    "close-proven": { "event": "verb", "verb": "decisionbook close", "file": "decisionbook/steps/close.cjs", "code": "close-unproven", "what": "close waits for the plan's proof: the checks its method asks, and the tests bound to the contracts its files cross whatever its method" },
     "e2e-method": { "event": "verb", "verb": "decisionbook ready", "file": "decisionbook/steps/ready.cjs", "code": "plan-not-ready", "what": "an e2e plan is READY only with the feature read or searched, a non-goal, the users and roles, the house rules and grounded oracles" },
     "hunt-skill": { "event": "PreToolUse", "file": "decisionbook/core/gate.cjs", "code": "bughunt-skill-unloaded", "what": "an edit waits until the hunt's skill is loaded where the hunt runs" },
     "hunt-answer": { "event": "SubagentStop", "file": "decisionbook/steps/hunt.cjs", "code": "hunt-unsound", "what": "the hunt agent may not stop on an answer of the wrong form" },

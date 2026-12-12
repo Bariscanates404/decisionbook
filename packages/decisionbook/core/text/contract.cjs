@@ -9,17 +9,9 @@ const { WORDS: { contract: W, call: CALL, termWay: TERM_WAY }, shortOf, shortCom
 const { SAID: shown } = require('../../contracts/reading.cjs');
 const { termRef, sharedTerms } = require('../pins.helpers.cjs');
 const { whichOf } = require('./contract.helpers.cjs');
+const { termLine, levelSaid } = require('./contractcard.cjs');
 
 const TERM_UNREAD = 'contract-term-unread'; // a record names a term of a pin not verified here for its plan
-const termLine = ({ id, kind, says, text }) => filled(W.term, { id: shown.id(id), kind: shown.id(kind), text: shown.text(text),
-  says: Object.entries(says).map(([key, value]) => `${shown.says(key)}=${shown.says(value)}`).join(' ') });
-/** What `contract` says: each pin with whose contract it holds at which commit and the terms relied on, or that it is no pin. */
-function listText({ pins, offline }) {
-  const held = (pin) => `${whichOf(pin)}${filled(W.relies, { terms: pin.terms.join(', ') || W.noTerms })}`; // a pin names its module
-  const lines = pins.map((pin) => filled(W.pin, { name: shown.name(pin.name),
-    held: pin.source ? held(pin) : `${W.notRead} (${pin.code})` }));
-  return [...(lines.length ? lines : [W.none]), W.direct, ...(offline ? [W.offlineOn] : [])].join('\n');
-}
 /** One reading in one line (a session's start, the plan pack): which contract at which commit, and whether it is read here. */
 const readingLine = (reading) => filled(W.pin, { name: shown.name(reading.pin ?? W.unpinned),
   held: `${whichOf(reading)}${reading.state === 'verified' ? W.read : W.notRead}` });
@@ -32,12 +24,9 @@ function readingLines(reading) {
   if (!reading.terms) return [filled(W.pin, { name, held: `${which}${W.read} (${W.via[reading.via]})` })];
   return [filled(W.frameHead, { which, pin: name }), ...reading.terms.map(termLine), W.frameEnd];
 }
-/** What `contract show` and `contract check` say: each reading, and for a check how many are verified. */
-function readingsText({ code, readings }) {
-  const counted = code === 'contract-shown' ? []
-    : [filled(W.checked, { verified: readings.filter((one) => one.state === 'verified').length, pins: readings.length })];
-  return [...(readings.length ? readings.flatMap((one) => readingLines(one)) : [W.noneApply]), ...counted].join('\n');
-}
+/** What `contract check` says: each reading in one line, and how many are verified. */
+const readingsText = ({ readings }) => [...(readings.length ? readings.flatMap((one) => readingLines(one)) : [W.noneApply]),
+  filled(W.checked, { verified: readings.filter((one) => one.state === 'verified').length, pins: readings.length })].join('\n');
 /** What `contract diff` says: the ids that moved, each added or changed term in the other version's data frame, how to accept that. */
 function diffText(o) {
   const [added, changed, removed, relied, after] = [o.added, o.changed, o.removed, o.relied.changed, o.relied.after]
@@ -76,9 +65,10 @@ const pinsHeldWhy = (unread, moved) => [...(unread.length ? [unread.map((one) =>
  * published, the version a pin is on now and the ids of the terms it relies on there. Never the private key, never a term's words. */
 const keyText = (o) => filled(W.keySaid, { ...o, state: W.keyStates[o.code], call: CALL });
 const trustText = (o) => filled(W.trustSaid, o);
-const publishedText = (o) => filled(W.publishedSaid, { ...o, replaces: o.replaces ?? W.noTerms });
+const publishedText = (o) => [filled(W.publishedSaid, { ...o, level: levelSaid(o.level), replaces: o.replaces ?? W.noTerms }),
+  filled(W.publishedTrust, o), ...(o.onDisk ? [filled(W.organisationOnDisk, { organisation: o.onDisk })] : [])].join('\n');
 const acceptedText = (o) => filled(W.acceptedSaid, { ...o, ...o.to, commit: shortCommit(o.to.commit),
   terms: o.terms.join(', ') || W.noTerms, how: W.acceptedHow[(o.unchanged && 'unchanged') || (o.moved && 'moved') || 'new'] });
 
-module.exports = { listText, readingsText, diffText, offlineText, readingLines, pinnedLines, respectLines, relayLines, termsRefused,
+module.exports = { readingsText, diffText, offlineText, readingLines, pinnedLines, respectLines, relayLines, termsRefused,
   pinsHeldWhy, keyText, trustText, publishedText, acceptedText };

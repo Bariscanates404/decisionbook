@@ -37,21 +37,23 @@ function everyStands(records, trust) {
 /** Where the accepted line of a reviewed file ends for a reader: the line, each revision as its address, terms and status, with the
  * last one's own, or the code it ends as. A `pin` must name that revision, and nothing an ended exception left open may lie on it. */
 function acceptedHead(history, contract, pin) {
-  const line = acceptedRevisions(history, contract).map((id) => history.records[id])
+  const accepted = acceptedRevisions(history, contract).map((id) => history.records[id]);
+  const line = accepted
     .map((one) => ({ revision: revisionMeaning(one).address, terms: recordBody(one).terms, status: recordBody(one).status }));
   const head = line.at(-1);
   const held = !pin || (head?.revision === pin.revision && [PIN.current, PIN.withdrawn].includes(pinState(history, pin).state));
   if (!head || !held) return { code: READ.absent };
   if (head.status === 'withdrawn') return { code: READ.withdrawn };
   const relied = pin ? pin.terms : [];
-  return relied.every((id) => head.terms.some((term) => term.id === id)) ? { ...head, line } : { code: READ.termMissing };
+  const whole = relied.every((id) => head.terms.some((term) => term.id === id));
+  return whole ? { ...head, level: recordBody(accepted.at(-1)).level ?? null, line } : { code: READ.termMissing };
 }
 
-/** fileReading(bytes, trust, { pin, contract }) -> { code, why } and, verified, { digest, revision, line, terms }: the address of the
- * bytes, the ADDRESS of the accepted revision and its terms, and every revision accepted in the file as { revision, terms, status }
- * (oldest first, that one last). With a `pin` (a checked one, contracts/record pinOf): the bytes are the pinned ones, the pinned
- * revision is the accepted one of this file and holds every relied term. With none: the file of `contract` is judged alone and says
- * what it holds. The first code that applies, in the order of contracts/codes READINGS. */
+/** fileReading(bytes, trust, { pin, contract }) -> { code, why } and, verified, { digest, revision, level, line, terms }: the address of
+ * the bytes, the ADDRESS of the accepted revision, its level (null: it says none) and its terms, and every revision accepted in the file
+ * as { revision, terms, status } (oldest first, that one last). With a `pin` (a checked one, contracts/record pinOf): the bytes are the
+ * pinned ones, the pinned revision is the accepted one of this file and holds every relied term. With none: the file of `contract` is
+ * judged alone and says what it holds. The first code that applies, in the order of contracts/codes READINGS. */
 function fileReading(bytes, trust, { pin = null, contract = pin.contract }) {
   const digest = `sha256:${sha256(bytes)}`;
   if (pin && digest !== pin.source.digest) return { code: READ.changed, why: null };
@@ -59,9 +61,9 @@ function fileReading(bytes, trust, { pin = null, contract = pin.contract }) {
   if (file.why) return { code: READ.invalid, why: file.why };
   const history = everyStands(file.records, trust);
   if (history.why) return { code: READ.refused, why: history.why };
-  const { code, revision, terms, line } = acceptedHead(history, contract, pin);
+  const { code, revision, level, terms, line } = acceptedHead(history, contract, pin);
   if (code) return { code, why: null };
-  return { code: READ.verified, why: null, digest, revision, line, terms };
+  return { code: READ.verified, why: null, digest, revision, level, line, terms };
 }
 
 /** termsMoved(before, after, relied) -> { added, changed, removed, relied: { changed, after } }: what differs between the terms of

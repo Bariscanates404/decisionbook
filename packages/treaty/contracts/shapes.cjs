@@ -5,24 +5,20 @@
 // treaty-record/1: ONE envelope, eleven record types, in kit's validator language. A shape is { field: type }; unknown fields are ignored
 // by a reader and stay inside the signed bytes; changing a field needs a major bump. Identifiers are opaque (`id`): a name, a repository
 // and a path are attributes, never identity.
-// Everything a term can say is a small closed vocabulary below plus one bounded line of text (`msg`): no stack, tool or company word is a
-// value here.
+// Everything a term can say is a small closed vocabulary (contracts/terms) plus one bounded line of text (`msg`): no stack, tool or
+// company word is a value here.
 // A time (`utc`: a record's own, a deadline, an override's or a delegation's end) is data for people: no rule compares it. What ends, ends
 // by an `expiry` record.
-const SCHEMA = { record: 'treaty-record/1', pin: 'treaty-pin/1' };
+const { CARD_SCHEMA, TERM_ENUMS, TERM_SHAPES } = require('./terms.cjs');
+
+const SCHEMA = { record: 'treaty-record/1', pin: 'treaty-pin/1', card: CARD_SCHEMA };
 
 const ENUMS = {
+  ...TERM_ENUMS,
   recordSchema: [SCHEMA.record],
   pinSchema: [SCHEMA.pin],
+  level: [1, 2, 3], // 1: a promise to the outside, 2: what the module depends on, 3: inside one repository
   recordType: ['contract-revision', 'reliance', 'proposal', 'approval', 'rejection', 'abstention', 'ownership', 'verification', 'expiry', 'acceptance', 'membership'],
-  termKind: ['identity', 'writers', 'value', 'update', 'lifecycle', 'decision'],
-  side: ['provider', 'consumer'],
-  identityOwner: ['provider', 'consumer', 'shared'],
-  writer: ['provider', 'consumer', 'both', 'nobody'],
-  rounding: ['none', 'half-up', 'half-even', 'down', 'up'],
-  omitted: ['keeps', 'clears', 'refused'],
-  deletion: ['hard', 'soft', 'never'],
-  retention: ['none', 'bounded', 'forever'],
   revisionStatus: ['active', 'withdrawn'],
   ownershipKind: ['transfer', 'receipt', 'delegation'],
   delegable: ['reliance', 'approval', 'rejection', 'abstention', 'acceptance'], // what a delegation's scope may name: never `ownership`, so a delegate lends nothing on
@@ -32,6 +28,7 @@ const ENUMS = {
 };
 
 const SHAPES = {
+  ...TERM_SHAPES,
   // the envelope: `signed` is what the signature and the record's id cover; `key` is the signer's raw public key, `signature` its Ed25519
   // signature
   Record: { signed: 'Signed', key: 'str', signature: 'str' },
@@ -53,19 +50,8 @@ const SHAPES = {
   Source: { host: 'gitHost?', owner: 'hostName?', repo: 'hostName?', commit: 'commit', path: 'recordsPath', digest: 'address' },
   Accepted: { by: 'str', at: 'utc' },
 
-  // a term: one statement of meaning, with its own stable id; `check` names an executable check, it never carries a command
-  Term: { id: 'id', kind: 'termKind', says: 'obj', text: 'msg', check: 'Check?' },
-  Check: { name: 'id', runsAt: 'side' },
-  // what each kind says (`says`), exactly these keys (contracts/record refuses any other), by the name `<kind>-term`
-  'identity-term': { owner: 'identityOwner' },
-  'writers-term': { writer: 'writer' },
-  'value-term': { unit: 'word', scale: 'int', rounding: 'rounding' }, // scale 2: the integer 1234 means 12.34
-  'update-term': { omitted: 'omitted' },
-  'lifecycle-term': { deletion: 'deletion', retention: 'retention' },
-  'decision-term': { key: 'word' },
-
-  // the bodies, by record type
-  'contract-revision': { name: 'msg', provider: 'id', repository: 'msg?', path: 'msg?', status: 'revisionStatus', terms: 'Term[]', decisions: 'word[]' },
+  // the bodies, by record type; a revision's `level` is its card's, outside its address like its name (one signed with no card: null)
+  'contract-revision': { name: 'msg', provider: 'id', repository: 'msg?', path: 'msg?', status: 'revisionStatus', level: 'level?', terms: 'Term[]', decisions: 'word[]' },
   reliance: { consumer: 'id', assumptions: 'Assumption[]' },
   Assumption: { id: 'id', term: 'id', kind: 'termKind', says: 'obj' },
   proposal: { revision: 'address', replaces: 'address?', deadline: 'utc', affected: 'id[]', approvers: 'id[]' },
@@ -94,7 +80,7 @@ const SHAPES = {
   membership: { change: 'membershipChange', seat: 'id', kind: 'seatKind', key: 'str' },
 };
 
-const REFUSE = { Record: 'record-envelope-malformed', Trust: 'trust-malformed', Pin: 'contract-pin-invalid' };
+const REFUSE = { Record: 'record-envelope-malformed', Trust: 'trust-malformed', Pin: 'contract-pin-invalid', Card: 'card-malformed' };
 
 // Who may write each type: the role its author holds under the policy the record carries. `owner` is an owner of the party the body names
 // in `of`; `person`: a service seat (a CI, an AI) may propose and verify, only a person answers or hands over (design section 6).

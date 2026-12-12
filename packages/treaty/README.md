@@ -7,9 +7,23 @@ file, clock or network and runs nothing.
 
 A **contract** is what one repository PROVIDES to others: a set of **terms**. A term says one thing about meaning, in a small closed vocabulary
 plus one bounded line of text: who owns a thing's identity, who may write it, what a value means (unit, scale, rounding), what an omitted field
-does, what deletion means, or a reference to a binding decision. What it says is exactly the keys of its kind: a record whose term holds
-any other key is refused (`term-malformed`). A term has its own id for life. A contract and every party have opaque ids;
+does, what deletion means, or a reference to a binding decision; and seven typed kinds that describe the wire between two modules and never
+where the code is: `http-route` { method, path, request, response, errors (status codes) }, `http-call` { service, operation, version?, request, response, headers?, idempotency? }, `webhook`
+{ direction, path?, events, signature?, idempotency?, fields }, `event` { name, publisher, fields }, `data` { store, name, fields },
+`export` { module, name, signature } and `cli` { command, args, format, output, exits }. A field on the wire is { name (a dot path), type, required }; a term may name a `schema` file by
+{ path, digest } in place of its lists of fields (a path of the repository: from its root, with `/`, no dot step, nothing under `.git`
+or `.treaty`), and the file is never copied. A term that leaves a list of fields out names a schema, and names no field twice: a
+card's term and a signed one owe the same. What a term says is exactly the keys of its kind (one marked `?`
+may be left out): a record whose term holds any other key is refused (`term-malformed`). A term has its own id for life. A contract and every party have opaque ids;
 a name, a repository and a path are attributes that may change.
+
+A **card** (`contract-card/1`) is one contract of one module as a person reads and signs it, before any record exists: { card, module,
+contract, level, side, with, scope, terms }, exactly these keys. `level` is 1 (a promise to the outside), 2 (what the module depends on)
+or 3 (inside one repository); `side` is `provides` or `expects`; `scope` is the globs of the module's code, each a path of the
+repository whose first step is a name (`**` alone crosses every plan, `./x` and `/x` cross none: refused). `contractCard(card)` hands a
+card back or refuses it naming the field (`card-malformed`, or a term's own refusal with the term's id); `cardSize` says its lines and bytes against
+what a person reads at a glance (40 lines or their bytes at 140 a line, 15 cards a module) and `cardsByLevel` groups by level. A revision carries its card's `level`
+outside its address, and a reading says it (null where a revision says none).
 
 A **consumer** registers a **reliance**: what it assumes, term by term. It keeps a **pin**: the contract id, the address of the revision it
 accepted, the ids of the terms it relies on. Never "latest", never a range.
@@ -45,7 +59,7 @@ and an override still covers: late is visible to whoever has a clock, and never 
 ## What is hashed and what is signed
 
 ```
-revision address = sha256( canonical JSON of { contract, decisions (sorted), terms (sorted by id: id, kind, says, text, check) } )
+revision address = sha256( canonical JSON of { contract, decisions (sorted), terms (sorted by id: id, kind, says, text, check, and schema where a term names one; in `says` a list is a set and a null key is no key) } )
                    -> what was MEANT. A name, an owner, a status, a time, a signature can change without changing it. This is what a pin holds.
 record id        = sha256( canonical JSON of `signed` )
                    -> what was SAID, by whom, standing on what. This is what `predecessors` and an answer's `proposal` hold.

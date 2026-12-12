@@ -17,6 +17,12 @@ const TERMS = {
   retry: { id: 'tm-retry', kind: 'update', says: { omitted: 'keeps' }, text: 'a webhook is sent again up to 5 times and a repeat keeps what the first wrote' },
 };
 
+/** A module's contract card with one event term, unless `change` says otherwise. */
+const contractCardOf = (change = {}) => ({ card: treaty.SCHEMA.card, module: 'payments', contract: 'payment-completed', level: 3, side: 'provides',
+  with: 'warehouse, notifications', scope: ['src/payments/**'], terms: [{ id: 'event.payment-completed', kind: 'event',
+    says: { name: 'payment.completed', publisher: 'payments', fields: [{ name: 'orderId', type: 'string', required: true }] },
+    text: 'Warehouse reserves stock from this event.' }], ...change });
+
 /** A provider module's contract file: each `revise(terms)` appends a revision, its proposal, the owner's approval and the acceptance,
  * and answers the file as it then is: { bytes, digest, revision, terms }. `trust`: the anchor a consumer types for it. */
 function providerOf(module = 'pricing', contract = 'ct-price', seat = 'emma') {
@@ -65,4 +71,4 @@ function pinnedWorld({ pins = {}, trust = null, objects = {}, hosted = {}, files
   return Object.assign(io, { asked });
 }
 
-module.exports = { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld };
+module.exports = { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf };

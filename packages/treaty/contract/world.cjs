@@ -41,8 +41,8 @@ function treatyWorld({ lightAdditions = false } = {}) {
     treaty.seal({ schema: treaty.SCHEMA.record, type, organisation: ORG, contract, author, time, predecessors, policy: carried, body }, pair);
   /** "Seat `seat` gains | retires the key of `pair`", said by the membership administrator unless a test says otherwise. */
   const membership = (change, seat, pair, { author = 'ida', kind = 'person', ...rest } = {}) => record('membership', author, { change, seat, kind, key: pair.publicKey }, rest);
-  const revision = (terms, { author = 'ada', replaces = null, status = 'active', decisions = [], name = 'offers', provider = PARTY.provider, ...rest } = {}) =>
-    record('contract-revision', author, { name, provider, repository: null, path: null, status, terms, decisions }, { predecessors: ids([replaces]), ...rest });
+  const revision = (terms, { author = 'ada', replaces = null, status = 'active', level = 3, decisions = [], name = 'offers', provider = PARTY.provider, ...rest } = {}) =>
+    record('contract-revision', author, { name, provider, repository: null, path: null, status, level, terms, decisions }, { predecessors: ids([replaces]), ...rest });
   const ownership = (kind, author, body, rest) => record('ownership', author, { kind, scope: [], expires: null, authorisedBy: author, ...body }, rest);
   /** "The provider role of this contract goes from `party` to `to`", said by an owner of `party` (ada, of the provider) unless a test says otherwise. */
   const transfer = (to, { party = PARTY.provider, author = 'ada', expires = null, ...rest } = {}) => ownership('transfer', author, { party, from: party, to, expires }, rest);

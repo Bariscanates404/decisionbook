@@ -11,12 +11,13 @@ const { host: { SHELL_TOOLS, WRITE_TOOLS } } = require('@atlasbound/kit');
 // verbs setup allows without a prompt (`freeAlone`: only typed alone),
 // setup's next steps, its plain name, the store its team commits, the gate it runs, the module
 // row an add-on brings (`module`: one of its packages holds it), the config keys its hooks read (`hookConfig`: a hook process hands those
-// on), how `debug trace` says its rows (`trace`), and the paths in the product's store its team commits (`teamFiles`: the ignore block
-// leaves them to git, uninstall leaves them), and its records only its own verbs write (`sealed`: the port asks before a session's write).
+// on), how `debug trace` says its rows (`trace`), the store paths its team commits (`teamFiles`), its records only its own verbs write
+// (`sealed`: asked), the person's key files in the home store and the trust lists no session touches (`keys`, `trustFiles`: refused).
 const SHAPES = {
   Manifest: { hooks: 'HookDecl[]?', commands: 'CommandDecl[]?', mcp: 'McpDecl?', sessionWrites: 'str[]?', verbs: 'VerbDecl[]?',
     provides: 'str{}?', needs: 'obj?', free: 'str[]?', freeAlone: 'str[]?', next: 'NextDecl[]?', plain: 'str?', teamStore: 'str?',
-    gate: 'GateDecl?', module: 'ModuleRow?', hookConfig: 'word[]?', trace: 'TraceDecl?', teamFiles: 'str[]?', sealed: 'str[]?' },
+    gate: 'GateDecl?', module: 'ModuleRow?', hookConfig: 'word[]?', trace: 'TraceDecl?', teamFiles: 'str[]?', sealed: 'str[]?',
+    keys: 'str[]?', trustFiles: 'str[]?' },
   // facet: a ref field said with its name, counted apart by --tally; ref: ref fields said as their values; counts: name -> [word before,
   // divisor, decimals, word after], said once in that unit
   TraceDecl: { facet: 'word?', ref: 'word[]?', counts: 'obj?' },
@@ -64,20 +65,19 @@ const REFUSE = { Manifest: 'manifest-invalid', HookDecl: 'manifest-invalid', Com
   Payload: 'hook-input-invalid', Config: 'config-invalid', Analytics: 'config-invalid', HookConfig: 'config-invalid', Modules: 'manifest-invalid',
   ModuleRow: 'manifest-invalid' };
 
-// One row per host event a package may attach to. `on`: the payload field a matcher reads. `blocks`: the verdicts the host is told (only
-// the pre-edit gate blocks a write, only a Stop or a SubagentStop decision blocks completion). `context`: whether the event carries
-// additionalContext.
-// `person`: its payload carries the person's words, or (Stop) what the AI's last message showed them, which their reply then takes or
-// sets aside: only the host's own call of it is heard (adapters/hook) and no shell command may name it (steps/person).
+// One row per host event a package may attach to. `on`: the payload field a matcher reads. `blocks`: the verdicts the host is told (a
+// pre-edit gate blocks a write, a Stop or SubagentStop completion). `context`: whether it carries additionalContext. `host`: only the
+// host's own call is heard (adapters/hook), no shell command may name it (steps/person): the person's words, what the AI's last message
+// showed them (Stop), or how a command ended (a tool's end: a plan's checks and a bound test count it as a run).
 const EVENTS = {
   SessionStart: { on: 'source', blocks: [], context: true, keeps: ['resume'] }, // keeps: a start that restores the transcript; any other begins anew
-  UserPromptSubmit: { on: null, blocks: [], context: true, person: true },
+  UserPromptSubmit: { on: null, blocks: [], context: true, host: true },
   PreToolUse: { on: 'tool_name', blocks: ['deny', 'ask'], context: true },
-  PostToolUse: { on: 'tool_name', blocks: [], context: true },
-  Stop: { on: null, blocks: ['deny'], context: false, person: true },
+  PostToolUse: { on: 'tool_name', blocks: [], context: true, host: true },
+  Stop: { on: null, blocks: ['deny'], context: false, host: true },
   PreCompact: { on: 'trigger', blocks: [], context: false }, // never blocks a compaction; the reply is silence
   PostModelSwitch: { on: null, blocks: [], context: false }, // the model a session switched to (the host's own switches too)
-  PostToolUseFailure: { on: 'tool_name', blocks: [], context: false }, // a tool that failed: a shell command's exit other than 0
+  PostToolUseFailure: { on: 'tool_name', blocks: [], context: false, host: true }, // a tool that failed: a shell command's exit other than 0
   SubagentStart: { on: 'agent_type', blocks: [], context: true }, // a subagent begins: what it is handed before its first prompt
   SubagentStop: { on: 'agent_type', blocks: ['deny'], context: false }, // a subagent ended: its last message, read; a deny keeps it working (a stop gate)
 };
@@ -87,7 +87,8 @@ const ENUMS = { event: Object.keys(EVENTS), verdict: VERDICTS, by: ['person'], i
   placeKind: ['command', 'skill', 'agent'] };
 // The port's own row, wired whatever module is on: an AI's shell command meets the gate of the verbs only a person runs (steps/person),
 // and a shell or write tool (kit's tables) the seal of the product's own files (steps/sealed).
-const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS)].join('|'), timeout: 10 };
+const READ_TOOLS = ['Read', 'Grep', 'Glob']; // a read the port sees: one of a person's signing key files is refused (steps/keysealed)
+const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), ...Object.keys(WRITE_TOOLS), ...READ_TOOLS].join('|'), timeout: 10 };
 // THE times of one hook call, in ms, each written once: every wait of the call is counted on its one deadline (adapters/deadline).
 // `spare`: the deadline is this long before the host's timeout of the event, so the answer is out in time; a child a cut handler
 // left is awaited `stopShare` of it past the deadline. `cutSpare`, `cutLeast`: a handler is cut this long before its own row's

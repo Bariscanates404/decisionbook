@@ -33,7 +33,7 @@ test('a file whose bytes, records and accepted revision are the pinned ones is v
   const bytes = bytesOf([...records, ...later]);
   const read = treaty.fileReading(bytes, w.trust, { pin: pinFor(bytes, second, ['tm-price']) });
   assert.deepEqual({ ...read, terms: read.terms.map((term) => term.id) }, { code: 'contract-verified', why: null, digest: addressOf(bytes),
-    revision: treaty.revisionMeaning(second).address, terms: ['tm-price', 'tm-writer', 'tm-gone'],
+    revision: treaty.revisionMeaning(second).address, level: 3, terms: ['tm-price', 'tm-writer', 'tm-gone'],
     line: [first, second].map((one) => ({ revision: treaty.revisionMeaning(one).address, terms: one.signed.body.terms, status: 'active' })) });
 });
 

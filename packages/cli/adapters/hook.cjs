@@ -105,7 +105,7 @@ function askedFor(deadline, event, payload, lost) {
  * judge it and the notes so far; the trace's row of what the host sent is written. A payload, a config or an install record that
  * cannot be read is a gate that formed no verdict: no handler runs, it asks like the failure path, and both rows are written. */
 async function callInputs(io, event, text, { payload, why, from }) {
-  const caller = hostCall(io, event); // a call that carries the person's words is heard only from the host: else no handler runs
+  const caller = hostCall(io, event); // a call of an event marked `host` is heard only from the host: else no handler runs
   const ref = { event, session: (payload && payload.session_id) || null };
   const { manifests, problems, unread: setup } = await wiredOf(io);
   const deadline = deadlineOf(io.clock, core.portRows(manifests), event, from);

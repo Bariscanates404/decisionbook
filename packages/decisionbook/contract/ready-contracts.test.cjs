@@ -68,7 +68,7 @@ test('a write that first plans a file under a pin reads it and shows its frame, 
   const key = treaty.pinKey(pin);
   assert.deepEqual([made.out.state.ready, reads, framed(made)], [true, [commitOf(1), commitOf(1)], FRAME.join('\n')], 'READY reads fresh and shows each line of the frame once');
   assert.deepEqual(made.out.state.relied, [{ pin: PIN, consumer: { module: 'booking' }, provider: { repository: null, module: 'pricing' }, contract: 'ct-price', source: pin.source, revision: first.revision, state: 'verified', code: 'contract-verified', why: null, via: 'git', access: 'not-checked', next: null,
-    terms: [{ id: 'tm-minor-units', kind: 'value', says: TERMS.minor.says, text: TERMS.minor.text }] }]);
+    level: null, terms: [{ id: 'tm-minor-units', kind: 'value', says: TERMS.minor.says, text: TERMS.minor.text }] }]);
   assert.deepEqual(readyRecords(io, id).map((record) => record.relied), [[{ pin: PIN, key, commit: commitOf(1), revision: first.revision }]]);
   const [{ at, terms, ...receipt }] = receipts(io); // per relied term: the revisions where it stands as now, first read here when
   assert.deepEqual([typeof at, terms['tm-minor-units'].revisions, terms['tm-minor-units'].since < at, receipt], ['string', [first.revision], true, { v: 1, t: 'relied', revision: first.revision, plan: id, pin: PIN, key, ok: true, code: 'contract-verified', why: null, via: 'git', session: null }]);

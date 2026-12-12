@@ -2,30 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// `decisionbook contract ...`, the verbs that look (ADR I-34): the pins as a list, a reading with its relied terms, every pin checked with
-// an exit code, what moved between a pin and another version of its file, the offline switch. Each reads through steps/relied; none writes
+// `decisionbook contract ...`, verbs that look (ADR I-34; the list and show are steps/contractviews): every pin checked with an exit
+// code, what moved between a pin and another version of its file, the offline switch. Each reads through steps/relied; none writes
 // a pin, a receipt or the work tree; a refusal never says back a typed address or a file's words.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS } } = require('@atlasbound/kit');
+const { errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { VERIFIED, SAID: shown } = require('../contracts/reading.cjs');
-const { pinsHere, pinsAsked, placeAsked, termsSaid, createReader, readingsCounted, isOffline, keepOffline } = require('./relied.cjs');
-const { readerOf, pinsRead } = require('./contract.helpers.cjs');
-
-async function contractList(_args, io) {
-  const pins = pinsHere(io).map(({ name, pin, key }) => (pin ? { ...pin, name, key } : { name, key, code: treaty.READ.pinInvalid }));
-  const out = { code: 'contracts-listed', depth: 'direct', offline: isOffline(io), pins };
-  return { out, code: out.code, n: { pins: pins.length } };
-}
-
-async function contractShow(args, io) {
-  const { rest, flags } = args;
-  const loose = Boolean(flags.source || flags.local);
-  if (loose ? !FORMS.name.test(String(flags.contract)) : !rest.length && !flags.plan) throw fail('plan-args', WORDS.usage.contractShow);
-  const read = loose ? [await readerOf(io, flags).loose(placeAsked(flags), flags.contract)] : await pinsRead(io, args);
-  const readings = read.map((made) => made.shown);
-  return { out: { code: 'contract-shown', readings }, code: 'contract-shown', ...readingsCounted(readings) };
-}
+const { pinsAsked, placeAsked, termsSaid, createReader, readingsCounted, keepOffline } = require('./relied.cjs');
+const { pinsRead } = require('./contract.helpers.cjs');
 
 async function contractCheck(args, io) {
   const readings = (await pinsRead(io, args)).map((read) => read.reading);
@@ -56,4 +41,4 @@ async function contractOffline({ rest: [word] }, io) {
   return { out: { code: 'contract-offline-set', offline: word === 'on' }, code: 'contract-offline-set', n: {} };
 }
 
-module.exports = { contractList, contractShow, contractCheck, contractDiff, contractOffline };
+module.exports = { contractCheck, contractDiff, contractOffline };

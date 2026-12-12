@@ -57,8 +57,7 @@ async function typedOrRefused(ask, info = '') {
 /** The verbs of this install only a person may run, as a person reads them: `modules off`, `protect --none`. */
 const personRows = (verbs) => verbs.filter((row) => row.by === 'person').map((row) => [...row.words, ...(row.when ?? [])].join(' '));
 
-/** The port's gate of a shell command: one whose text names a verb only a person runs is denied, with the command the person types;
- * null for any other event or command. One coded trace row per denial. */
+/** The port's gate of a shell command: one naming a verb only a person runs is denied, with the command they type; else null. */
 function shellRefused(io, event, payload) {
   const command = event === PORT_GATE.event && Object.hasOwn(SHELL_TOOLS, payload.tool_name) ? (payload.tool_input || {}).command : null;
   if (typeof command !== 'string') return null;
@@ -66,19 +65,20 @@ function shellRefused(io, event, payload) {
   const row = shell.verbNamed(command, names, [HOST_ONLY, ...io.catalog.verbs.filter((one) => one.by === 'person')]);
   if (!row) return null;
   const [code, whose] = row === HOST_ONLY ? ['hook-only-host', 'host-only'] : ['person-only-shell', 'person-only'];
-  const typed = [PRODUCT, ...row.words, ...(row.when ?? []).slice(0, 1)].join(' ');
+  const typed = [PRODUCT, ...row.words, ...(row.when ?? []).filter((one) => row !== HOST_ONLY // the hook event it names
+    || shell.verbNamed(command, names, [{ ...row, when: [one] }])).slice(0, 1)].join(' ');
   io.trace.event(io.run, 'cli.verb', { code, msg: row.words.join(' ') });
   return { verdict: 'deny', pkg: 'cli', key: `cli.${whose}`, reason: `atlasbound: ${whose}: \`${typed}\`: ${shortOf(code)}` };
 }
-// the hook verb with an event that carries the person's words (contracts/shapes EVENTS `person`): the host's alone to call
-const HOST_ONLY = { words: ['hook'], when: Object.keys(EVENTS).filter((event) => EVENTS[event].person) };
+// the hook verb with an event only the host's own call of is heard (contracts/shapes EVENTS `host`): the host's alone to call
+const HOST_ONLY = { words: ['hook'], when: Object.keys(EVENTS).filter((event) => EVENTS[event].host) };
 
 const HEARD = { 'host-socket': 'hook-host-call', unjudged: 'hook-host-unjudged' }; // the trace's code of a call that is heard
-/** Whether the port hears this hook call. One that carries the person's words is heard only when the AI host itself made it (kit's
+/** Whether the port hears this hook call. One of an event marked `host` is heard only when the AI host itself made it (kit's
  * one answer over the kernel's word on who holds the call's output); a replay hands no caller and is heard, as every other event.
  * -> { heard, codes: the trace's, plain: the reply's line when it is not heard } */
 function hostCall(io, event) {
-  const caller = Object.hasOwn(EVENTS, event) && EVENTS[event].person ? io.proc.callerOf() : null;
+  const caller = Object.hasOwn(EVENTS, event) && EVENTS[event].host ? io.proc.callerOf() : null;
   if (caller === null) return { heard: true, codes: {}, plain: [] };
   const { host, why } = hostCalled(caller);
   const code = HEARD[why] || 'hook-not-host';

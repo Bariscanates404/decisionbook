@@ -55,7 +55,7 @@ function placeAsked({ source, local, path }, pathElse) {
 
 /** The terms of a verified judgement as data, `relied` ones only where a pin names them. */
 const termsSaid = (judged, relied = null) => judged.terms.filter((term) => !relied || relied.includes(term.id))
-  .map(({ id, kind, says, text }) => ({ id, kind, says, text }));
+  .map(({ id, kind, says, text, schema }) => ({ id, kind, says, text, ...(schema && { schema }) }));
 
 /** This clone's receipts -> { rows, of }: the newest receipt rows, and (plan) => { <pin key>: its latest receipt for that plan }. */
 function receiptsHere(io) {
@@ -100,7 +100,7 @@ function createReader(io, { offline = isOffline(io) } = {}) {
     return got.bytes ? { ...treaty.fileReading(got.bytes, jsonOrNull(trust), asked), via: got.via } : got;
   }
   const said = (one, reading, judged) => ({ one, reading, judged,
-    shown: reading.code === READ.verified ? { ...reading, terms: termsSaid(judged, one?.pin.terms) } : reading });
+    shown: reading.code === READ.verified ? { ...reading, level: judged.level, terms: termsSaid(judged, one?.pin.terms) } : reading });
   async function pin(one) {
     const judged = one.pin ? await file(one.pin.source, { pin: one.pin }) : { code: READ.pinInvalid };
     return said(one, pinReading(one, judged), judged);

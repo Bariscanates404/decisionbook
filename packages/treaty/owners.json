@@ -3,9 +3,9 @@
     "name": "treaty"
   },
   "caps": {
-    "pipeline": 1170,
+    "pipeline": 1310,
     "debug": 0,
-    "tests": 1482
+    "tests": 1668
   },
   "traceAs": {}
 }

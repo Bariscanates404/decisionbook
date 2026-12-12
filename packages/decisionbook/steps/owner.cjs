@@ -6,16 +6,18 @@
 // a contract a module here provides, a consumer's pin. Each writes its file whole (and .gitattributes' line once) and commits nothing; the
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS, originOwner }, sign, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, source: { FORMS }, sign, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
-const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
-  acceptAsked, pinAsked, acceptedAs } = require('../contracts/signing.cjs');
-const { personOf } = require('./here.cjs');
+const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText, revisionSame,
+  saysAlready, publishedAs, providedFile, acceptAsked, pinAsked, acceptedAs } = require('../contracts/signing.cjs');
+const { personOf, hereAdd } = require('./here.cjs');
+const { files: { yes: YES }, rows: { yes: KIND } } = require('../contracts/home.json');
 const { pinsHere, placeAsked, createReader, AS_DATA } = require('./relied.cjs');
 const { keepExact, treatyWrite } = require('./attributes.cjs');
-const { KEY, keySaid, anchorHere } = require('./owner.helpers.cjs');
+const { KEY, keySaid, anchorHere, signerHere } = require('./owner.helpers.cjs');
+const { organisationOf } = require('./contractorigin.cjs');
+const { cardToSign } = require('./contractcards.cjs');
 
 const { LAYOUT } = treaty;
 
@@ -34,37 +36,30 @@ async function contractTrust({ flags }, io) {
   if (!asked) throw fail('plan-args', WORDS.usage.contractTrust);
   const trust = anchorWith(anchorHere(io), asked);
   treatyWrite(io, LAYOUT.trust, `${JSON.stringify(trust, null, 2)}\n`);
-  const out = { code: 'trust-kept', seats: Object.keys(trust.seats).length, policies: trust.policies.length };
+  if (asked.key) hereAdd(io, YES, { kind: KIND.trust, seat: asked.seat, key: asked.key }); // this person trusted it, here (contracttrust)
+  const out = { code: 'contract-trust-kept', seats: Object.keys(trust.seats).length, policies: trust.policies.length };
   return { out, code: out.code, n: {} };
 }
 
-/** What a publish was asked: the module, the contract, its file, and the terms in the person's own file that `--terms` names. */
+/** What a publish was asked: the module, the contract, its file, and of the card in the person's own file that `--terms` names (one
+ * this module provides, steps/contractcards) the terms and the level. */
 function publishAsked({ rest: [module, contract], flags }, io) {
-  const file = String(flags.path ?? `${LAYOUT.provided}/${module}/${contract}.jsonl`);
-  const terms = jsonOrNull(io.typed(String(flags.terms)) ?? '');
-  if (![module, contract].every(isPlainName) || !FORMS.recordsPath.test(file) || !Array.isArray(terms)) {
-    throw fail('plan-args', WORDS.usage.contractPublish);
-  }
-  return { module, contract, file, terms, name: String(flags.name ?? contract) };
-}
-/** This device's key with its seat, read to sign; none made yet is the refusal that says so. */
-function signerHere(io) {
-  const said = io.home.exists(KEY.pem) ? keySaid(io) : null;
-  if (!said) throw fail('contract-key-missing', WORDS.contract.keyFirst);
-  return { ...said, privateKey: io.home.readText(KEY.pem, { noLink: true }) };
+  const file = String(flags.path ?? providedFile({ module, contract }));
+  const typed = [module, contract].every(isPlainName) && FORMS.recordsPath.test(file) && typeof flags.terms === 'string';
+  if (!typed) throw fail('plan-args', WORDS.usage.contractPublish);
+  const { terms, level } = cardToSign(io, flags.terms, { module, contract });
+  return { module, contract, file, terms, level, name: String(flags.name ?? contract) };
 }
 /** This repository's trust anchor, which must vouch for the policy the signer's records carry: { trust, policy: its address }. */
 function vouchedHere(io, seat, module) {
   const trust = anchorHere(io);
   const policy = hash.address(signerPolicy(seat, module));
   const vouch = `${WORDS.call} contract trust --policy ${policy}`;
-  if (!trust.policies.includes(policy)) {
-    throw Object.assign(fail('contract-policy-untrusted', WORDS.contract.unvouched), { routes: [vouch] });
-  }
+  if (!trust.policies.includes(policy)) throw Object.assign(fail('contract-policy-untrusted', WORDS.contract.unvouched), { routes: [vouch] });
   return { trust, policy };
 }
-/** The contract file as it stands, which must read as verified to be appended to: its text, the address of the revision a publish
- * replaces and that revision's record (both null for a new file). */
+/** The contract file as it stands, which must read as verified to be appended to: its text, the accepted revision a publish replaces
+ * (`stood`: its address and level, both null for a new file) and that revision's record. */
 function fileStanding(io, { file, contract }, trust) {
   const text = io.fs.readText(file, AS_DATA) ?? '';
   const before = text ? treaty.fileReading(Buffer.from(text, 'utf8'), trust, { contract }) : null;
@@ -72,25 +67,24 @@ function fileStanding(io, { file, contract }, trust) {
   if (before && before.code !== VERIFIED) {
     throw unreadFail(text.includes('\r\n') ? { ...before, next: filled(WORDS.contract.lineEnds, { file }) } : before);
   }
-  return { text, replaces: before ? before.revision : null, head: before ? headRecord(text, before.revision) : null };
+  return { text, stood: before ?? { revision: null, level: null }, head: before ? headRecord(text, before.revision) : null };
 }
 
 async function contractPublish(args, io) {
   const asked = publishAsked(args, io);
   const keys = signerHere(io);
   const { trust, policy } = vouchedHere(io, keys.seat, asked.module);
-  const { text, replaces, head } = fileStanding(io, asked, trust);
-  const organisation = head ? head.signed.organisation : originOwner(await io.git.origin());
+  const { text, stood, head } = fileStanding(io, asked, trust);
+  const { organisation, onDisk } = head ? { organisation: head.signed.organisation } : organisationOf(await io.git.origin());
   if (!organisation) throw unreadFail({ code: 'contract-origin-missing' });
   const made = revisionSigned({ ...asked, organisation, time: secondOf(io.clock.now()), head }, keys);
   const grown = grownText(text, made.records);
-  // the WHOLE file, as a consumer reads it
-  const judged = treaty.fileReading(Buffer.from(grown, 'utf8'), trust, { contract: asked.contract });
+  const judged = treaty.fileReading(Buffer.from(grown, 'utf8'), trust, { contract: asked.contract }); // the WHOLE file, as read
   if (judged.code !== VERIFIED) throw unreadFail(judged);
-  if (judged.revision !== made.address || made.address === replaces) throw unreadFail({ code: 'contract-revision-same' });
+  if (judged.revision !== made.address || saysAlready(stood, made.address, asked.level)) throw revisionSame(asked.file, judged.revision);
   treatyWrite(io, asked.file, grown);
-  const out = { code: 'contract-published', module: asked.module, contract: asked.contract, file: asked.file, revision: made.address,
-    replaces, records: 4, digest: judged.digest, policy, next: filled(WORDS.contract.publishedNext, asked) };
+  const signed = { revision: made.address, replaces: stood.revision, digest: judged.digest, policy, seat: keys.seat, key: keys.publicKey };
+  const out = publishedAs(asked, onDisk ? { ...signed, onDisk } : signed); // onDisk: the name signed, and said
   return { out, code: out.code, n: { terms: asked.terms.length } };
 }
 

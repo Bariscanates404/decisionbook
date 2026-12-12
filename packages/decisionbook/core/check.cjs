@@ -19,10 +19,12 @@ function proofCommands(v) {
   return [...new Set([...checks, ...(v.method.method.done.also ?? [])].map(commandSpelled))];
 }
 
+/** The newest `times` runs kept for `command` on `tree`, oldest first: THE reading of what a run proves (one on another tree: nothing). */
+const newestRuns = (runs, command, tree, times = 1) => runs.filter((run) => run.command === command && run.tree === tree).slice(-times);
 /** The commands of `needed` whose newest `times` runs on `tree` (`runs`: { command, green, tree } in the order kept) are not all green
  * (`times`: the method's done.runs, else one). */
 const notGreen = (needed, runs, tree, times = 1) => needed.filter((command) => {
-  const newest = runs.filter((run) => run.command === command && run.tree === tree).slice(-times);
+  const newest = newestRuns(runs, command, tree, times);
   return newest.length < times || newest.some((run) => run.green !== true);
 });
 /** The commands of `needed` that went red and green on `tree`: a flake, never a pass. */
@@ -50,5 +52,5 @@ const browserNeed = (v, ui) => (!browserAsked(v, ui) ? null : (browserWaived(v) 
 /** How a close's browser proof stood, for its trace: proven, said none, or still owed; none asked: no code. */
 const browserCodes = (need, owed) => (need ? { [`browser-${need === 'none' ? 'none' : (owed.includes(BROWSER) && 'owed') || 'proven'}`]: 1 } : {});
 
-module.exports = { commandSpelled, proofCommands, notGreen, flaky, flakesOf, runsAsked, browserAsked, browserNamed, browserNeed,
+module.exports = { commandSpelled, proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserAsked, browserNamed, browserNeed,
   browserCodes, BROWSER };

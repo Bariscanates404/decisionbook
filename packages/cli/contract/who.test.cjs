@@ -103,7 +103,7 @@ test('an act that takes a protection away waits for its typed phrase at a plain 
   assert.ok(under(TYPERS[0][0], ['telemetry', 'on'], 'turn on telemetry\n').err.startsWith('atlasbound: person-wrapped: telemetry on (found: tmux'),
     'an act that sends something off this machine is grave too');
   const { acts, grave } = JSON.parse(run(OPEN.bin, ['debug', 'who', '--json', '--target', repo], { env: TTY }).out);
-  assert.deepEqual(grave.map((row) => row.phrase), ['turn off', 'uninstall', 'turn on telemetry', 'drop kept line', 'protect'], 'the phrases, for whoever types one');
+  assert.deepEqual(grave.map((row) => row.phrase), ['turn off', 'uninstall', 'turn on telemetry', 'drop kept line', 'protect', 'confirm bound test'], 'the phrases, for whoever types one');
   assert.deepEqual([acts.length, acts[0].verb, acts[0].ended, acts[0].who, acts[0].above], [5, 'telemetry on: tmux at this terminal', 'person-wrapped', 'terminal',
     '-zsh < sh < tmux'],
     'the last runs of a person\'s verbs: what, how it ended, who the product took the sender for and what stood above');

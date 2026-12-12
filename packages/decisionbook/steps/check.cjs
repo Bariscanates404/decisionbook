@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE keeper of a plan's proof (core/check): PostToolUse and PostToolUseFailure of a shell command whose text, as one spelling, is a
-// command the READY plan of the branch must see green keep a row in the person's home for that plan: the command, green (it exited 0)
-// or red, and the tree it ran on (each file the plan's work changed since its head, with its bytes). The product runs nothing; a command
-// left running in the background has no exit here and counts nothing; any edit after a run changes the tree, so the run proves no more.
+// THE keeper of a plan's proof (core/check): the end of a shell command the branch's READY plan must see green keeps a row in the
+// person's home: the command, green or red, and the tree it ran on (the files the work changed, with their bytes). The product runs
+// nothing; a command left in the background counts nothing; an edit after a run changes the tree, so the run proves no more.
 // A `gh issue create` from a finding's built body that printed its issue's address keeps that issue for its check (core/issuegate).
 const { rows: { session: ROW } } = require('../contracts/home.json');
-const { commandSpelled, proofCommands, notGreen, flaky, flakesOf, runsAsked, browserNamed, browserNeed, browserCodes,
+const { commandSpelled, proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserNamed, browserNeed, browserCodes,
   BROWSER } = require('../core/check.cjs');
 const { SHOT } = require('../core/screen.cjs');
 const { RUNNER } = require('./screen.cjs');
@@ -20,6 +19,9 @@ const { hereRows, sessionAdd } = require('./here.cjs');
 const { issueOpenedBy } = require('../core/issuegate.cjs');
 const { shellRead } = require('./shell.helpers.cjs');
 const { proofTree, keepRun, movedSince } = require('./tree.cjs');
+const { contractsOwed, contractsBound, testRunKept } = require('./contractowed.cjs');
+const { trustSince } = require('./contracttrust.cjs');
+const { sinceHead } = require('../core/close.cjs');
 const store = require('./store.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { findingOf, findingAgain } = require('./bug.cjs');
@@ -47,17 +49,25 @@ function issueKept(event, io) {
 }
 
 /** A shell command's end (PostToolUse: it exited 0; PostToolUseFailure: it did not): kept where it is a command the branch's READY plan
- * must see green. */
+ * must see green, or (steps/contractowed, which keeps such a run by itself too) the command of a test bound to a contract's term. */
 async function commandEnded(event, io) {
   const opened = issueKept(event, io);
   if (opened) return opened;
   const command = commandSpelled(event.tool_input?.command);
-  const view = command && exited(event) && await store.branchReady(io);
-  if (!view || !proofCommands(view).includes(command)) return { out: { code: 'check-other' }, code: 'check-other' };
-  const green = event.hook_event_name === 'PostToolUse';
-  keepRun(io, view.id, { command, green }, await proofTree(io, view));
-  const code = green ? 'check-green' : 'check-red';
-  return { out: { code, plan: view.id }, code };
+  const ran = command && exited(event) ? { command, green: event.hook_event_name === 'PostToolUse' } : null;
+  const kept = ran ? await runKept(io, ran, event.cwd) : null;
+  if (!kept) return { out: { code: 'check-other' }, code: 'check-other' };
+  const code = ran.green ? 'check-green' : 'check-red';
+  return { out: { code, plan: kept.plan }, code, n: { tests: kept.tests } }; // n.tests: the bound tests it ran for (the trace's own count)
+}
+// a run kept: for the bound tests it is the command of (run from the root, plan or no plan), and for the branch's READY plan where it is
+// a command of its method or of a bound test (its work may come to owe that one) -> { plan, tests }; nothing kept: null
+async function runKept(io, ran, cwd) {
+  const tests = await testRunKept(io, ran, cwd);
+  const view = await store.branchReady(io);
+  const plan = view && (tests || proofCommands(view).includes(ran.command)) ? view.id : null;
+  if (plan) keepRun(io, plan, ran, await proofTree(io, view));
+  return plan || tests ? { plan, tests } : null;
 }
 
 /** PostToolUse of a browser tool (a browser MCP): which tool ran, traced. It keeps no proof: a plan's browser proof is kept at the screen
@@ -69,30 +79,37 @@ function browserUsed(event) {
   return { out: { code: 'browser-call', ...(own && { context: WORDS.browserSelf }) }, code: 'browser-call', codes: tool };
 }
 
-/** What plan `view` must still see green on the tree its work stands on now: { owed: [command], said, codes, tree, files, moved }; owed
- * is none where it is proven or its method asks no proof; a browser proof its method asks of this work is owed as BROWSER, said in
- * words; `moved`: the files that changed the tree since the newest run kept, in words (a refusal says them). */
-async function proofOwed(io, view) {
-  if (!proofCommands(view).length && !browserNamed(view)) return { owed: [], named: [], said: '', codes: {}, tree: null, files: 0, moved: '' };
+/** What plan `view` must still see green on the tree its work stands on now: { owed, named, said, codes, tree, files, moved }. Owed:
+ * its method's commands, the bound tests of the contracts the files its work changed cross (steps/contractowed) and `also` (commands a
+ * caller wants judged the same way), each not proven on this tree; a browser proof its method asks, as BROWSER; and what holds it in
+ * words (a card that is none, a binding file that does not read). `moved`: the files that moved the tree since the newest run kept. */
+async function proofOwed(io, view, also = []) {
+  const asked = proofCommands(view).length || browserNamed(view) || also.length || contractsBound(io);
+  if (!asked) return { owed: [], named: [], said: '', codes: {}, tree: null, files: 0, names: [], moved: '' };
   const proof = await proofTree(io, view);
   const { tree, files, names } = proof;
+  const contracts = contractsOwed(io, names, (await trustSince(io, sinceHead(view))).added); // a key the work added signs nothing
+  const needed = [...new Set([...proofCommands(view), ...contracts.commands, ...also])];
   const need = browserNeed(view, seamsOf({ names, rows: [] }).ui);
   const rows = hereRows(io, fileFor.proof(view.id));
   const runs = runsAsked(view);
   // a method that asks repeated runs holds a flake on this tree as unproven, whatever its newest runs say
-  const flakes = runs > 1 ? flaky(proofCommands(view), rows, tree) : [];
-  const owed = [...new Set([...flakes, ...notGreen(proofCommands(view), rows, tree, runs),
-    ...notGreen(need === BROWSER ? [BROWSER] : [], rows, tree)])];
-  const named = owed.map((one) => (one === BROWSER ? WORDS.browserOwed : ownedSaid(one, { runs, flakes, rows, tree })));
-  return { owed, named, said: named.join(' ; '), codes: browserCodes(need, owed), tree, files, moved: movedSince(io, view.id, proof) };
+  const flakes = runs > 1 ? flaky(needed, rows, tree) : [];
+  const owed = [...new Set([...flakes, ...notGreen(needed, rows, tree, runs),
+    ...notGreen(need === BROWSER ? [BROWSER] : [], rows, tree), ...contracts.held])];
+  const said = (one) => (contracts.held.includes(one) ? one : ownedSaid(one, { runs, flakes, rows, tree, tests: contracts.commands }));
+  const named = owed.map((one) => (one === BROWSER ? WORDS.browserOwed : said(one)));
+  return { owed, named, said: named.join(' ; '), codes: browserCodes(need, owed), tree, files, names, moved: movedSince(io, view.id, proof) };
 }
 // how an owed command is said: a flake, or the green runs in a row the method asks and how many it has (its newest runs on the tree
-// up to a red); one run asked: the command as it is
-const ownedSaid = (command, { runs, flakes, rows, tree }) => {
+// up to a red); one run asked: the command as it is; a contract's bound test (`tests`) is said as one, so a session and the trace tell
+// a close a contract holds from one its method holds
+const ownedSaid = (command, { runs, flakes, rows, tree, tests }) => {
   if (flakes.includes(command)) return filled(WORDS.proofFlaky, { command, runs });
-  const newest = rows.filter((run) => run.command === command && run.tree === tree).reverse();
+  const newest = newestRuns(rows, command, tree, rows.length).reverse();
   const red = newest.findIndex((run) => run.green !== true);
-  return runs > 1 ? filled(WORDS.proofRuns, { command, runs, seen: red < 0 ? newest.length : red }) : command;
+  const told = runs > 1 ? filled(WORDS.proofRuns, { command, runs, seen: red < 0 ? newest.length : red }) : command;
+  return tests.includes(command) ? filled(WORDS.contractTests.owed, { command: told }) : told;
 };
 
 /** How many times a check command of plan `view` went red and green on one tree over its work (its proof rows): the flakes its close

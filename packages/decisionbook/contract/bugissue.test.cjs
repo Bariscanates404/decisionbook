@@ -152,7 +152,7 @@ test('an issue read back is checked against its finding; a pass marks it issued,
   assert.equal(shown.plan, plan);
   await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-uncommitted' }, 'its record changed since the commit');
   issueGit(dir, 'config', 'remote.origin.url', '/srv/git/shop.git');
-  await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-host' }, 'a local folder as origin: no link a reader opens');
+  await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-host', message: /shop\.git: not a GitHub.*bug show \S+ prints/u });
 });
 
 test('a kept file that became a link is its finding\'s problem at a turn\'s end and in show, never a throw', async () => {

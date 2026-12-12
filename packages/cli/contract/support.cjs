@@ -292,10 +292,10 @@ function typedInput(bin, args, { input, ai }) {
  * before: no terminal, unless the test's own env brings one. */
 const callerEnv = (bin, args, { env, ai, cwd }) => cleanEnv({ ...repoHome(args, cwd), ...(!ai && personsVerb(bin, args) ? typedYes(env).env : env) });
 
-// A hook call that carries the person's words is heard only from the AI host (the port asks who holds its output's other end), so
-// a test sends one through the stand-in host; `ai: true` sends it as an AI's shell would, for the tests of the refusal.
+// A hook call of an event only the host may make (the person's words, a turn's end, a tool's end) is heard only from the AI host (the
+// port asks who holds its output's other end), so a test sends one through the stand-in host; `ai: true` sends it as an AI's shell would.
 const HOST = path.join(__dirname, 'claude', 'host.cjs');
-const PERSONS_HOOK = /hook (UserPromptSubmit|Stop)\b/; // the events only the host is heard on (contracts/shapes EVENTS `person`)
+const PERSONS_HOOK = /hook (UserPromptSubmit|Stop|PostToolUse|PostToolUseFailure)\b/; // the events only the host is heard on (contracts/shapes EVENTS `host`)
 const viaHost = (program, args, forged) => !forged && PERSONS_HOOK.test([program, ...args].join(' '));
 const asHost = (program, args, forged) => (viaHost(program, args, forged) ? [process.execPath, [HOST, program, ...args]] : [program, args]);
 /** The env of such a run: the stand-in itself runs with no node option (a test's preload is the call's, not the host's). */

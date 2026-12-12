@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The one decision that may block completion: git sees every write. A protected file no plan records blocks it; so does a plan of the
-// session held by a contract this machine could not get, until the last message to the person names it; so does, once per state of the
-// work tree, the session's READY plan with work no close records (steps/close); so does, at every end, a finding gate (steps/finding).
-// The start is kept under the person's home.
+// The one decision that may block completion: git sees every write; the start is kept under the person's home. A protected file no plan
+// records blocks it; so does a plan held by a contract this machine could not get, until the last message names it; once per state of
+// the work tree, the session's READY plan with work no close records (steps/close); at every end, a finding gate (steps/finding).
 const { paths: { repoRel }, host: { mainTurns } } = require('@atlasbound/kit');
 const { reads: { transcriptBytes: TRANSCRIPT_BYTES } } = require('../contracts/bounds.json');
 const { orRefused } = require('../base/refusal.cjs');
-const { isGuarded } = require('../core/gate.cjs');
 const { pinsUnread, relayOwed } = require('../core/pins.cjs');
 const { relayLines } = require('../core/text/contract.cjs');
 const { stopVerdict, unclosedVerdict, unprovenVerdict, reviewFixVerdict } = require('../core/stop.cjs');
+const { sessionWork } = require('../core/sessionwork.cjs');
 const { reviewFixed } = require('../core/review.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { hereKeep, keptStart, worksOn } = require('./here.cjs');
@@ -57,11 +56,11 @@ async function stopCheck(event, io) {
   return unclosedVerdict(at.id, said.n);
 }
 
-// what holds the turn's end on the work of the plan `at` stands on, each said once: where its method asks, its checks not green on this
-// tree; then a review that asked for a fix (once for each fix it asked); none: null
+// what holds the turn's end on the work of the plan `at` stands on, each said once: where its method asks and this session changed a
+// file, its checks not green on this tree; then a review that asked for a fix (once for each fix it asked); none: null
 async function workHeld(io, at, n) {
-  const proof = await proofOwed(io, at.view);
-  if (proof.owed.length && proof.files && proof.tree !== at.kept.proofTold) {
+  const proof = n.moved ? await proofOwed(io, at.view) : null; // a session that changed nothing (moved) owes no plan's checks
+  if (proof?.owed.length && proof.files && proof.tree !== at.kept.proofTold) {
     hereKeep(io, fileFor.close(at.id), { ...at.kept, proofTold: proof.tree });
     return unprovenVerdict(at.id, proof.named, n);
   }
@@ -71,20 +70,17 @@ async function workHeld(io, at, n) {
   return reviewFixVerdict(at.id, fixed, n);
 }
 
-// files changed at the start that git's status still names with the same bytes are not this session's; no start kept: n.kept says so
+// what the session changed (core/sessionwork) against the plans that record it; no start kept: n.kept says so
 async function unrecorded(event, io) {
   const { config, off } = guardedPolicy(io);
   if (off) return { out: verdictBy('stop', off), code: off };
   const kept = keptStart(io, event.session_id);
-  const dirty = (kept && kept.dirty) || {};
-  const since = (kept && (await io.git.commits(kept.head))) || []; // null: a lost start
-  const committed = since.flatMap((c) => c.files).filter((key) => isGuarded(config, key));
-  const now = await changedNow(io, config);
-  const changed = [...new Set([...committed, ...Object.keys(now)])];
-  const moved = changed.filter((key) => !(Object.hasOwn(dirty, key) && Object.hasOwn(now, key) && dirty[key] === now[key]));
+  const commits = (kept && (await io.git.commits(kept.head))) || []; // null: a lost start
+  const mine = commits.length ? (await io.git.me()).mail : null; // whose a commit is, asked only where one was made
+  const { changed, moved, theirs } = sessionWork({ dirty: kept?.dirty ?? {}, commits, mine, now: await changedNow(io, config), config });
   const [views, branch] = moved.length || io.home ? [store.readWeb(io, { config }).views, await io.git.branch()] : [[], null];
   const relay = unrelayed(io, event, views.filter((v) => v.branch === branch)); // a repeat too: a hold that stands is no stop-clean
-  return stopVerdict({ kept: Boolean(kept), changed, moved, views, branch, again: event.stop_hook_active === true, relay });
+  return stopVerdict({ kept: Boolean(kept), changed, moved, theirs, views, branch, again: event.stop_hook_active === true, relay });
 }
 
 /** The AI's last text in the host's transcript at `rel`: under the person's home only, its last MiB; none there: undefined. */

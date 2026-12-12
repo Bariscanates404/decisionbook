@@ -35,6 +35,7 @@ const REFUSALS = [
   ['verification-unfounded', 'a verification names a revision before it by address, a term of it, the check that term names, and a consumer exactly when that check runs at the consumer'],
   ['withdrawal-unanchored', 'a withdrawal names the revision it withdraws as its predecessor'],
   ['trust-malformed', 'the trust anchor is not seats with keys, the seats that administer membership and the policies it vouches for'],
+  ['card-malformed', 'the card is not exactly the keys of contract-card/1, each in its form, with a scope and a term at least'],
 ];
 
 // what reading a contract file at a pinned commit ends as once its bytes are in hand, the first that applies; and why a file is none,

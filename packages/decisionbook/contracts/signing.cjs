@@ -38,6 +38,8 @@ function anchorWith(held, { seat, key, kind, policy }) {
   return { ...held, seats: { ...held.seats, [seat]: { ...known, keys: [...new Set([...known.keys, key])] } } };
 }
 
+/** Where the contract file a module provides lies in its repository, unless its owner types another path. */
+const providedFile = ({ module, contract }) => `${LAYOUT.provided}/${module}/${contract}.jsonl`;
 /** The policy every record of a provider's own revision carries: its seat proposes and owns the module, nothing is escalated. */
 const signerPolicy = (seat, module) => ({ proposers: [seat], owners: { [module]: [seat] }, escalation: [], lightAdditions: false });
 /** The accepted revision record in a verified file's text: the last one whose meaning is `revision`. */
@@ -46,11 +48,11 @@ const headRecord = (text, revision) => text.split('\n').filter(Boolean).map(trea
 /** The four records of one revision as `keys` ({ seat, publicKey, privateKey }) signs them: the revision, its proposal naming only
  * the provider party, the owner's approval, the acceptance. `head`: the accepted revision record it replaces, or null. Terms that
  * are no revision's are refused as a file that holds them would be. -> { records, address } */
-function revisionSigned({ module, contract, name, terms, organisation, time, head }, keys) {
+function revisionSigned({ module, contract, name, level, terms, organisation, time, head }, keys) {
   const before = head ? [head] : [];
   const common = { schema: treaty.SCHEMA.record, organisation, contract, author: keys.seat, time, policy: signerPolicy(keys.seat, module) };
   const sealed = (type, body, earlier) => treaty.seal({ ...common, type, predecessors: earlier.map(treaty.recordId), body }, keys);
-  const said = { name, provider: module, repository: null, path: null, status: 'active', terms, decisions: [] };
+  const said = { name, provider: module, repository: null, path: null, status: 'active', level, terms, decisions: [] };
   const revision = sealed('contract-revision', said, before);
   orRefused(() => treaty.recordFromText(canonical(revision)), unreadAs(READ.invalid));
   const address = treaty.revisionMeaning(revision).address;
@@ -64,6 +66,14 @@ function revisionSigned({ module, contract, name, terms, organisation, time, hea
 /** A contract file's text with `records` appended, each its own canonical line. */
 const grownText = (text, records) => [text && !text.endsWith('\n') ? `${text}\n` : text,
   ...records.map((record) => `${canonical(record)}\n`)].join('');
+/** Does the accepted revision (`stood`) already say what a publish would sign: the same terms, by their address, at the same level. */
+const saysAlready = (stood, address, level) => stood.revision === address && stood.level === level;
+/** The refusal of a publish whose card says what the accepted revision of `file` already says: that revision and the file, named. */
+const revisionSame = (file, revision) => unreadFail({ code: 'contract-revision-same', why: filled(WORDS.contract.sameRevision, { file, revision }) });
+/** What `contract publish` answers: what was signed (`asked`: module, contract, file, level), the revision and what it replaces, the
+ * digest a consumer names, and the three values a consumer's owner trusts the signer with (seat, key, policy). Never a term's words. */
+const publishedAs = ({ module, contract, file, level }, signed) => ({ code: 'contract-published', module, contract, file, level, records: 4,
+  ...signed, next: filled(WORDS.contract.publishedNext, { file }) });
 
 /** The flags of `contract accept`, read once: where the pin's file lies (source | local, path), the digest and revision it must have, the
  * terms typed, and the parts a new pin is made of; a name or a part missing: plan-args. */
@@ -107,4 +117,5 @@ function acceptedAs(name, held, pin) {
 }
 
 module.exports = { isPlainName, secondOf, unreadFail, anchorOf, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
+  revisionSame, saysAlready, publishedAs, providedFile,
   acceptAsked, pinAsked, acceptedAs };

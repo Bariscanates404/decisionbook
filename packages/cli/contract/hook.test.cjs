@@ -46,7 +46,7 @@ test('[I-1] one port process per event while three packages declare PreToolUse, 
 
 test('[I-1] a tool no handler declares starts no port process; a regex declaration still reaches its tool', () => {
   const { repo } = wired(THREE);
-  assert.deepEqual(portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Read')), []);
+  assert.deepEqual(portOf(commandsFor(readSettings(repo), 'PreToolUse', 'WebFetch')), [], 'Read, Grep and Glob are the port\'s own: its key seal');
   assert.equal(portOf(commandsFor(readSettings(repo), 'PreToolUse', 'NotebookEdit')).length, 1);
   assert.deepEqual(portOf(commandsFor(readSettings(repo), 'Stop', 'x')), [], 'no declared handler, no row');
 });

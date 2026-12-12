@@ -5,6 +5,7 @@
 // Treaty's helper module: the small pure pieces two or more treaty files share, so no rule file grows its own copy. Nothing here decides.
 // What a rule asks of the history's ORDER (the records of a type, the answers to a proposal, what has ended) is in contracts/reading.
 const { canonical: { canonical }, errors: { isFail } } = require('@atlasbound/kit');
+const { saysMeaning } = require('./terms.cjs');
 
 /** obj[key] only when it is the object's own: an id from a record may be a name every object has (`constructor`). */
 const own = (obj, key) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
@@ -20,6 +21,7 @@ function orWhy(made) {
 /** A refusal: a code of contracts/codes and the NAME of the field it is about, never what the field held. */
 const refusalOn = (code, field) => ({ code, field });
 const ascending = (list) => [...list].sort();
+const namedTwice = (ids) => new Set(ids).size !== ids.length;
 const uniqueSorted = (list) => ascending(new Set(list));
 const recordType = (record) => record.signed.type;
 const recordBody = (record) => record.signed.body;
@@ -45,8 +47,9 @@ const providerLine = (history, contract) => own(history.providers, contract) || 
 /** The delegations of a contract that are live where the history ends, as { record, party, to, scope } (core/ownership). */
 const liveDelegations = (history, contract) => own(history.delegations, contract) || [];
 
-/** A term as its meaning: what the revision address covers of it. An absent check and a null one are the same. */
-const termMeaning = ({ id, kind, says, text, check }) => ({ id, kind, says, text, check: check ?? null });
+/** A term as its meaning, what the revision address covers of it: an absent check, schema or key of `says` is the same as a null one. */
+const termMeaning = ({ id, kind, says, text, check, schema }) =>
+  ({ id, kind, says: saysMeaning(says), text, check: check ?? null, ...(schema && { schema }) });
 const revisionTerms = (revision) => (revision ? recordBody(revision).terms : []);
 const termsById = (revision) => new Map(revisionTerms(revision).map((term) => [term.id, term]));
 
@@ -80,5 +83,5 @@ const speaksFor = ({ type, author, policy }, party, lent) =>
   (own(policy.owners, party) || []).includes(author)
     || lent.some((row) => row.party === party && row.to === author && row.scope.includes(type));
 
-module.exports = { own, orWhy, refusalOn, ascending, uniqueSorted, recordType, recordBody, referred, statedEnd, providerLine,
+module.exports = { own, orWhy, refusalOn, ascending, namedTwice, uniqueSorted, recordType, recordBody, referred, statedEnd, providerLine,
   liveDelegations, termMeaning, termsById, termDelta, delta, reliedMoved, reliedAfter, standingApprovers, speaksFor };

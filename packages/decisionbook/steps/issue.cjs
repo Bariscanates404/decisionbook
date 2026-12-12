@@ -40,7 +40,7 @@ async function issueGround(io, id) {
   const { plan, bug } = findingGround(io, id);
   const url = await io.git.origin();
   const origin = originOf(url);
-  if (!origin) throw fail('evidence-host', filled(W.host, { origin: url ?? W.noOrigin }));
+  if (!origin) throw fail('evidence-host', filled(W.host, { origin: url ?? W.noOrigin, id }));
   const held = await findingHeld(io, plan, id);
   if (held.dirty || !held.commit) throw fail('evidence-uncommitted', filled(W.commitFirst, { id, keys: held.keys.join(' ') }));
   const folder = evidenceFolder(plan, id);

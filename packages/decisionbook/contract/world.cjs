@@ -42,7 +42,8 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   const git = { branch: async () => state.branch, head: async () => state.head, origin: async () => origin,
     commits: async (base) => state.commits.filter((c) => !base || c.after === base), shared: async () => [], // no other branch
     under: async () => true, filesOf: async (sha) => state.commits.find((c) => c.sha === sha)?.files ?? [],
-    changedLines: async () => state.diff ?? '', // the work's `git diff -U0` a test hands (steps/seam); none: no changed line
+    changedSince: async (base) => [...new Set([...state.commits.filter((c) => !base || c.after === base).flatMap((c) => c.files ?? []), ...(state.merged ?? [])])], // git diff base HEAD: `state.merged`, what a merge brought in
+    changedLines: async () => state.diff ?? '', fileAt: async () => ({ missing: 'file' }), // a test's `git diff -U0` (none: no line); no commit holds a file
     lsFiles: async () => [...state.tracked.map((key) => ({ key, disk: key })), ...Object.entries(state.gitlinks ?? {}).map(([key, sha]) => ({ key, disk: key, sha }))],
       tracked: async (keys) => state.tracked.filter((key) => keys.some((k) => key.startsWith(k))),
     // the keys git would show: each but the ones a test says the repository ignores (state.ignored)

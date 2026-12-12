@@ -1,8 +1,8 @@
 # Guide: DecisionBook and Handoff
 
 The README is the short version. This guide is the long one: [getting started](#getting-started),
-[teams and git](#teams-and-git), [privacy](#privacy), [settings](#settings), [troubleshooting](#troubleshooting),
-[FAQ](#faq), [why](#why), and the [record format](#record-format).
+[teams and git](#teams-and-git), [contracts between modules](#contracts-between-modules), [privacy](#privacy),
+[settings](#settings), [troubleshooting](#troubleshooting), [FAQ](#faq), [why](#why), and the [record format](#record-format).
 
 Every command below prints its own help: `atlasbound <command> --help`, and `atlasbound help --all` lists them all.
 
@@ -29,8 +29,9 @@ Every command below prints its own help: `atlasbound <command> --help`, and `atl
     atlasbound setup
 
 Setup needs a git repository; outside one it says so and changes nothing. It wires ten hooks, five slash commands
-(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), four skills you can also load by typing a slash
-and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook-e2e`, `decisionbook-issue`) and four agents
+(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), five skills you can also load by typing a slash
+and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook-e2e`, `decisionbook-issue`,
+`decisionbook-contracts`) and four agents
 (review, bug hunt, its lens worker, capture) into this repository's local Claude Code settings,
 adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)), and asks you what to
 protect. A file of your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup
@@ -263,9 +264,141 @@ edit (`plan-unmerged`) until you resolve the merge in git (keep each record line
 recommend one line in the repository's `.gitattributes`, committed: `.decisionbook/*.jsonl merge=union`. Each record is one
 line, so git then keeps both sides' lines with no markers, and the rules above show any disagreement they carry.
 
-**A contract between modules, step by step.** A module that relies on what another module promises pins one version of
-that module's contract file, and a plan that touches the pinned paths is READY only after that contract was read and
-verified on your machine. The steps, each under `atlasbound decisionbook contract`, in order:
+**Mixed versions.** A teammate on an older version may read newer records differently; CHANGELOG.md says where (a 0.27.1
+reader refuses a contract record that holds a kind new in 0.28).
+Upgrade together where you can, and run `atlasbound update` in each repository after an upgrade.
+
+## Contracts between modules
+
+**What a contract is.** A contract is a structure at a module's edge that someone outside the module relies on, or that the module
+relies on from someone outside: an API, a webhook, an event, a table or file another party reads, an exported function. Your AI
+breaks things there most, because the other side is in another folder, another repository or another company. A contract writes
+the structure down once, so a change to it is seen before it ships.
+
+**What it is not.** A function inside one module, a private table, log text, styles and a UI component only one user sees are
+not contracts. A module has about 3 to 15 contracts, never one per route.
+
+**Three levels.**
+
+1. A promise to the outside (customers, partners): a public API, an outgoing webhook, a CLI, a stored file format.
+2. A dependence on a service another company runs: your calls to a payment provider, its incoming webhook, an e-mail provider.
+3. An inside boundary between modules or teams of your company: an internal event, a call to a sibling service (through its client
+   library or plain HTTP), a table another service reads, an exported function another package imports.
+
+**The card.** One contract is one file, `contracts/<module>/<contract>.card.json`, 20 to 40 lines. Your AI writes it as a draft;
+you sign it. `level` is 1, 2 or 3; `side` is `provides` (others expect it of you) or `expects` (you expect it of an outside party);
+`scope` lists the globs of the module's code, so work that changes a file there owes the contract's bound tests; `with` names the
+other side in words.
+
+    { "card": "contract-card/1", "module": "payments", "contract": "payment-completed",
+      "level": 3, "side": "provides", "with": "warehouse, notifications",
+      "scope": ["src/payments/**"],
+      "terms": [
+        { "id": "event.payment-completed", "kind": "event",
+          "says": { "name": "payment.completed", "publisher": "payments",
+            "fields": [ { "name": "orderId", "type": "string", "required": true },
+                        { "name": "amount", "type": "integer", "required": true } ] },
+          "text": "Warehouse reserves stock and notifications sends the receipt from this event." },
+        { "id": "repeats", "kind": "decision", "says": { "key": "payments.event.repeats" },
+          "text": "Delivered at least once; a consumer must accept a repeat." } ] }
+
+A term describes what crosses the wire and never where the code is, so a card stays true through a refactor and does not name the
+language the code is written in. Each term is one of seven typed kinds, each with exactly its own keys: `http-route` (method, path,
+request, response, errors), `http-call` (service, operation, version, request, response, headers, idempotency), `webhook`
+(direction, path, events, signature, idempotency, fields), `event` (name, publisher, fields), `data` (store, name, fields), `export`
+(module, name, signature) and `cli` (command, args, format, output, exits: a command-line tool's arguments as typed, its output and
+its exit codes). A `decision` term holds a
+statement no typed kind can, such as a delivery guarantee; nothing compares it with the code. A field is a name (a dot path), a
+type (`string`, `integer`, `number`, `boolean`, `timestamp`, `object` or `array`) and `required`. A schema file you already have
+(OpenAPI, JSON Schema, protobuf, Prisma) is referenced by its path and never copied; the card keeps its digest, and `contract check`
+says `schema moved` when the file changes.
+
+**Find and add contracts with your AI.** Say "Create the contracts for the payments module." or type `/decisionbook contracts payments`.
+The AI asks one question to fix the module's scope, reads the edges in both directions (what comes in and what goes out), leaves out
+what is no contract and says so, and lists the contracts by level with the file and line each rests on and a short list of what it is
+not sure of. It shows every card whole, checks each with `atlasbound decisionbook contract draft <card file>` and asks "I will add them
+in this form, OK?". Nothing is written into your repository before your yes. To add one contract, say "Add a contract: shipping posts
+/webhooks/shipping with orderId, status and a time", or type `/decisionbook add contract` and your words: the AI turns them into one
+card, asks only what the words lack, shows it and asks again before it writes.
+
+**Tests, and `contract check`.** A card on paper catches nothing; a test that runs does. The AI offers one test for every typed term,
+written in your repository's own test runner and language and named by the term id. It proves each test once: it breaks the term in
+the code, sees the test fail, restores the code and sees it pass. Then it proposes the test for the term with
+`atlasbound decisionbook contract test <card file | pin> <term id> --command "<one line>" --file <test file>[,<file>...]`. The command
+is the runner's own, one line, for that one test, run from the repository's root; one of its words is the test file's path, and
+nothing in AtlasBound knows your framework. `--file` names the test file first, then, comma-separated, every other file its run reads
+(a shared helper, a fixture, the runner's config). No rule over a command's words can tell a test runner from `echo`, so the binding
+counts only once you read it and confirm it in your own terminal: `atlasbound decisionbook contract confirm <card file | pin> [<term id>]`.
+It shows each binding (its command, every file it covers, a plain warning where the command cannot fail, such as `true ...` or
+`... || true`) and asks you for each, or once for all with `--all`. Your yes is SIGNED with your contract key (the one `contract
+key` made for `publish`; make it first, and trust it once with `contract trust --seat <you> --key <key>`), over the exact command,
+the card or pin file and every covered file with its digest: the test file, the files `--file` named, and the runner's own files
+the table in DecisionBook's `contracts/runners.json` lists for the command's runner (the first word after any `NAME=value` and
+`env`), each by its exact name in its folder's listing and signed as absent where it is not there (one that appears later reads
+`test changed`): `package.json`, `.npmrc` and the lockfiles for node, npm, npx, yarn, pnpm and bun; `GNUmakefile`,
+`makefile` and `Makefile` for make; `pyproject.toml`, `setup.cfg`, `pytest.ini`, `tox.ini` and every `conftest.py` from the test's
+folder up for pytest and python3; the Go, Cargo, Ruby (bundle, rake), Maven and Gradle equivalents. A runner the table does not list
+covers none of its own files: name them with `--file`. A one-line `node -e` or `python3 -c` gets the same warning as `true`. A confirmation counts only where its signature verifies against a
+person's seat in `.treaty/trust.json` and covers the row's own command: a row someone rewrote by hand, by script or in a commit
+reads `bound, not confirmed`. A later change of any covered file reads `test changed` (the card or pin: `contract changed`) until
+you confirm again; line ends are not content, so a Windows checkout reads the same. A file the run reads that you did not name and
+that is no manifest of the list (an imported module, a fixture under another name, a `node_modules` package) is not covered. AtlasBound runs nothing itself: when the AI session runs a bound
+command, its green or red is kept with the files it ran on, from the AI host's own report of the command's end (a report piped into
+the hook from the AI's shell is not heard, and the shell gate denies that command; on macOS the host's call is told apart, on other
+systems this is a named limit). `atlasbound decisionbook contract check` then shows each term as `verified` (you confirmed it and
+its test ran green on the contract's files as they are), `broken` (red), `not run` (no run on these files), `bound, not confirmed`,
+`test changed`, `contract changed`, `no test` (a `decision` term, or one with no test yet), `schema moved`, `bound twice` (a merge
+joined two bindings) or `stale` (a pin moved since its test was bound). It ends non-zero on `broken`, `schema moved`, `test changed`
+and `contract changed`. `verified` does not say that the test can fail: only a term broken once and seen red shows that. Until you
+sign, a bound test protects nothing, red or green: the check's last line counts the bound terms not confirmed and names
+`contract confirm <card|pin> --all`.
+
+**In CI.** Runs are kept on the machine that ran them, so on a CI runner or a fresh clone a plain `contract check` says `not run`
+for every bound term. Add `atlasbound decisionbook contract check --run` to CI: it runs each bound command whose signed confirmation
+verifies, once,
+from the repository's root through `sh -c` (on Windows a `sh` must be on PATH), hands it PATH, HOME and a few locale variables
+(`--env <name,...>` names more), stops it after 600 seconds by killing its process group, and judges on those runs. It exits 1 on
+a broken term, a bound term not verified (not confirmed, not run, stale, bound twice), a typed term of a level-1 card with no test,
+and everything the plain check fails on. It runs no command without a signature of a trusted seat over that very command. It is
+refused where an AI session marks its processes (or an AI host stands above the terminal): there the session runs the bound command
+and the AI host reports its end; a session that strips its marks gets the commands' real exits and keeps nothing. Its PATH holds no
+folder of the repository, so write a runner from `node_modules/.bin` as `npx jest ...` or `npm test -- ...`. CI trusts the seats
+.treaty/trust.json names: a change to that file is a change of who is trusted. So the check names, for each confirmed term, the seat
+and the head of the key that signed it, and says `TRUST CHANGED` where .treaty/trust.json differs from its base (`--base <commit>`,
+else the plan's start with `--plan`, else HEAD); a term signed with a key added since that base reads `unconfirmed (key added in this
+work)` and fails. A key you added yourself with `contract trust` on this machine is the exception there: your home folder keeps that
+you did, so your own confirmations count at once, the first plan's close included. That holds without `--base`; a base named on the command
+line decides alone. In CI, give the branch it merges into: `contract check --run --base origin/main`. So the order is: `contract
+trust`, commit .treaty/trust.json and merge it to main, and only then do confirmations signed with that key count in CI.
+
+A plan's work that changes a file in a card's scope or under a pin's paths, the card or pin itself, or a bound test file (what
+differs from the plan's start, a merge included) cannot close until every bound test of that contract ran green on what it ships
+and you confirmed each binding over its files as they are, whatever its method; `contract check --plan <id>` lists what a plan
+owes. A term with no bound test owes nothing: `no test` is said, not held. The end of a turn tells the session once for each state of
+its work, and a work with no plan is held by nothing: run `contract check` to see it. In CI the tests are ordinary tests of your
+repository, and `contract check --run` (above) runs the bound ones and fails on a break.
+
+A term is bound once by the AI, and the binding is its proposal. Confirming, changing or removing a binding is yours:
+`contract confirm` above and `atlasbound decisionbook contract unbind <card file | pin> <term id>`, typed in your own terminal. A
+row rewritten by hand, by a script or in a commit reads `bound, not confirmed` unless it carries a signature of a person's seat
+`.treaty/trust.json` trusts; the check shows the seat and key of every signature and every key added since the base, and a key added in
+the work signs nothing.
+
+**What these checks are for.** They stop an AI session from passing a broken contract by mistake or by a shortcut: rebinding a
+term, editing the bound test or a runner file, rewriting or forging a row, adding a key to `.treaty/trust.json`. Each is refused at the
+gate, or shown by `contract check` and caught in CI by `contract check --run --base origin/main`. They are not a wall against a
+session that deliberately runs code to read your key file: a program run as you can read what you can read. The gate refuses a
+call whose text holds your key folder's path (`~/.atlasbound/treaty`, in the spellings a person types: `~`, `$HOME`, quotes, `//`,
+case), a Read whose path resolves into it, a recursive read (a Grep, `find`, `grep -r`, `rg`, `tar`, a copy's sources) from it or a
+folder above it, and a write of `.treaty/trust.json` by a write tool or by any command of a shell line that names it and is not a reader
+(`cat`, `head`, `tail`, `less`, `grep`, `rg`, `wc`, `jq`, `diff`, `ls`, `git diff`, `git log`, `git show`, `git blame`). It does not
+see a path built in code, a link to the folder made first, or a `cd` into it followed by a relative read. A passphrase-protected
+key is planned. Review a change to `.decisionbook/contract-tests.ndjson` and to `.treaty/trust.json` like code.
+
+**Signing is yours.** Five steps, each under `atlasbound decisionbook contract`; `key`, `trust`, `publish` and `accept` (and
+`confirm` and `unbind` above) are typed by a person in their own terminal and are refused in an AI session. The AI prints the lines for you and never runs them. A card
+with `side` `expects` (a level 2 contract with an outside service) is committed and tested, not published: nobody on the other side
+reads your signature.
 
 1. **Key** (the provider, once per device): `contract key --seat <id>` makes this device's signing key in your home folder
    and prints its public half.
@@ -273,7 +406,7 @@ verified on your machine. The steps, each under `atlasbound decisionbook contrac
    which policy a repository trusts, in `.treaty/trust.json`; commit it with `.gitattributes`. The provider runs both in its
    own repository before the first publish: a publish that lacks the policy is refused and prints the line to run. The owner
    of the consumer's repository runs both there, with the seat, key and policy the provider gives.
-3. **Publish** (the provider): `contract publish <module> <contract> --terms <file>` signs a revision and appends it to the
+3. **Publish** (the provider): `contract publish <module> <contract> --terms <card file>` signs a revision and appends it to the
    contract file, and prints its digest and revision. Commit the file and push.
 4. **Offer** (the provider): give the consumer the link of the contract file at that commit, with the digest and the
    revision. `contract show --source <link>` reads and verifies it and shows its terms; anyone may run it.
@@ -281,11 +414,34 @@ verified on your machine. The steps, each under `atlasbound decisionbook contrac
    `.treaty/pins/<pin>.json` for exactly that version, after it was read and verified here. A first pin also names
    `--consumer <module> --paths <glob,...> --provider-module <module> --contract <id>`. Commit the pin.
 
-`key`, `trust`, `publish` and `accept` are typed by a person in their own terminal and are refused in an AI session.
-`atlasbound decisionbook contract` lists this repository's pins, and `contract check` reads and verifies each one.
+`--source` is a link to a host such as GitHub. Where the remote is a local folder or has no web link, fetch the provider's clone
+into the consumer's, then give `--local <commit> --path <file>` in place of `--source` to `contract show`, `contract diff` and
+`contract accept`: the file is read from your own git objects.
 
-**Mixed versions.** A teammate on an older version may read newer records differently; CHANGELOG.md says where.
-Upgrade together where you can, and run `atlasbound update` in each repository after an upgrade.
+**What the provider hands the consumer.** Three values for trust: the seat, its public key and the policy address. Three for accept:
+the link (or the commit and the path), the digest and the revision. `contract publish` prints all of them at the provider's
+terminal; an AI session may not read `.treaty/`, so the provider copies them from there.
+
+**Where the files live.** The cards are yours and committed: `contracts/<module>/<contract>.card.json`. The bindings of tests to
+terms are committed too: `.decisionbook/contract-tests.ndjson`, one row a line (with your signed confirmation once you confirmed
+it: your seat, the signature, and the files it covers with their digests), and a line in `.gitattributes` that lets two branches
+merge it; an AI session's own write there is asked of you, or refused
+where no one is asked. `publish` writes the signed
+revisions to `.treaty/provided/<module>/<contract>.jsonl`, `accept` writes the pin to `.treaty/pins/<pin>.json`, and `trust` writes
+`.treaty/trust.json`; commit all of them. An AI session's tools and shell commands that name a file under `.treaty/` to write it are
+asked of you or refused, and a write of .treaty/trust.json is always refused; a program that builds the path is not seen.
+
+**A pin never moves.** When the provider publishes a new revision, the consumer's pin still holds the old one and `contract check`
+still says it holds. Run `contract diff <pin> --source <link>` (or `--local <commit> --path <file>`) to see what changed, then run
+`contract accept` again with the new digest and revision.
+
+**Who uses my contract.** `atlasbound decisionbook contract show <module>/<contract>` shows a card with the pins in this same
+repository that rely on it. A consumer in another repository is not visible from the provider's: the provider hears of it from
+that repository's owner.
+
+**The list.** `atlasbound decisionbook contract` lists the cards and the pins by level. A card is a draft, published, or changed
+since it was published (its terms or its level are no longer what the accepted revision says: publish it again). A pin whose
+provider is in another repository is listed apart, and `contract show <pin>` says its level from the signed record.
 
 ## Privacy
 
