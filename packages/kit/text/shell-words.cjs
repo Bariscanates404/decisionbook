@@ -68,10 +68,12 @@ function cdTo(at, args) {
   else at.lost = true;
 }
 
-/** What the reader saw, for debug: each command's words as written (`literal` false where one expands) and its redirections. */
-const readWords = (command) => commandsOf(lex(String(command ?? ''))).filter((cmd) => !cmd.mark).map(({ words, redirs }) => ({
+/** What the reader saw: each command's words as written (`literal` false where one expands) and its redirections, then the commands
+ * its words and targets run first ($( ), backticks, <( ), >( ), an unquoted heredoc's), read the same way. */
+const readWords = (command) => commandsOf(lex(String(command ?? ''))).filter((cmd) => !cmd.mark).flatMap(({ words, redirs }) => [{
   words: words.map((w) => ({ word: spelled(w), literal: w.literal })),
-    redirs: redirs.map(({ op, target }) => ({ op, word: target ? spelled(target) : null })) }));
+  redirs: redirs.map(({ op, target }) => ({ op, word: target ? spelled(target) : null })) },
+...[...words, ...redirs.map((one) => one.target ?? {})].flatMap((one) => one.subs ?? []).flatMap(readWords)]);
 
 /** The words a command in `lang` hands each program it runs (literal, no option, a `<` file too), each with the folders a `cd` before it
  * moved to: what it may read, whatever program reads it; the caller keeps the ones that are files. After a cd no one can follow, no word

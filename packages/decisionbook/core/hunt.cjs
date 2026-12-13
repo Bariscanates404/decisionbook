@@ -17,6 +17,7 @@ const { WORDS } = require('../contracts/codes.cjs');
 const { AT, AT_SOURCE, tallyOf, needsUnmet, fieldsNeed, findingFields, productRow, unreached } = require('./hunt.helpers.cjs');
 const { saysWhy } = require('../contracts/bug.cjs');
 const { e2eRow, e2eWhole } = require('./e2e.cjs');
+const { answerRows } = require('./answer.cjs');
 const { bugNamed } = require('./unrecorded.cjs');
 const { e2e: { foundBy: E2E_FOUND_BY } } = require('../contracts/method.json');
 
@@ -35,11 +36,9 @@ const BLOCKED = 'blocked:'; // a finding not run: this word, then why (contracts
 const REACH = new RegExp(`^(from:${AT_SOURCE}|cli:\\S.*|http:[A-Z]+\\s+/\\S*|none)$`, 'u');
 const SHOT = /\bshot:\S+/u;
 const NO_BROWSER = /\bbrowser-none\b/u;
-// a row: its tag, a colon, its fields; read too behind a list mark (`- `, `1. `) and inside bold or backticks, as answers write lists
-const LINE = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?[*_`]*(LENS|MUTANT|FINDING|DROPPED|TREE|VERDICT|ASSERT|ORACLE|HOUSE)[*_`]*\s*:[*_`]*\s*(.*?)[*_`\s]*$/u;
+const TAGS = ['LENS', 'MUTANT', 'FINDING', 'DROPPED', 'TREE', 'VERDICT', 'ASSERT', 'ORACLE', 'HOUSE'];
+const ONCE = ['TREE', 'VERDICT']; // said once; said again is a problem, and the first counts
 const LIMIT = 12;
-// a row's fields part at each `|`; one inside a field (a shell pipe, `||`) is written `\|`
-const PIPE = /(?<!\\)\|/u;
 const UNREACHED = 'a product finding needs a reachable input: "from:<file:line>" of the code that passes such a value, or "cli:<command>" or '
   + '"http:<method> <path>" of the entry that takes it; a claim on data the code never writes is test-note or code-hygiene, never a product '
   + 'bug (left so, it is kept as a MINOR test-note)';
@@ -87,30 +86,29 @@ const KEEP = {
 
 // the answer's rows, each kept by its tag or counted as a problem (a FINDING or DROPPED row that does not hold is unverified; a product
 // finding on an input no code passes is a problem, and kept as a test note where it holds otherwise); `e2e`: the plan's end-to-end part
-function answerRows(message, e2e) {
+function huntRows(message, e2e) {
   const into = { lenses: [], mutants: [], findings: [], dropped: [], tree: null, said: null, problems: [], unverified: 0, lost: 0,
     asserts: [], uncovered: [], house: [] };
-  String(message ?? '').split('\n').forEach((raw, i) => lineInto(into, raw, i, e2e));
+  const { rows, twice } = answerRows(message, TAGS, ONCE);
+  rows.forEach((row) => lineInto(into, row, e2e));
+  twice.forEach(({ tag, line }) => into.problems.push(`line ${line} ${tag}: said again; an answer says it once, and its first counts`));
   return into;
 }
-// one line of the answer (`i`: its index): an end-to-end row judged by core/e2e where the plan writes such tests (none: no answer of it),
-// a row of the hunt's own kept or said; any other line is no answer
-function lineInto(into, raw, i, e2e) {
-  const [, tag, rest] = LINE.exec(raw) ?? [];
-  if (!tag) return;
-  const c = rest.split(PIPE).map((one) => one.trim().replace(/\\\|/gu, '|'));
+// one row of the answer (core/answer): an end-to-end row judged by core/e2e where the plan writes such tests (none: no answer of it), a
+// row of the hunt's own kept or said
+function lineInto(into, { tag, fields: c, line }, e2e) {
   const e2eWrong = e2eRow(tag, c, into, e2e);
-  if (e2eWrong?.length) into.problems.push(`line ${i + 1} ${tag}: ${e2eWrong.join('; ')}`);
+  if (e2eWrong?.length) into.problems.push(`line ${line} ${tag}: ${e2eWrong.join('; ')}`);
   else if (!CHECK[tag]) KEEP[tag]?.(c, into);
-  else if (!e2eWrong && !(tag === 'MUTANT' && c[0] === 'none')) rowInto(into, tag, c, i);
+  else if (!e2eWrong && !(tag === 'MUTANT' && c[0] === 'none')) rowInto(into, tag, c, line);
 }
-// one row of the answer (`i`: its index) kept by its tag where it holds, else a problem said; an unreached finding is both. A FINDING
+// one row of the answer (`line`: its number) kept by its tag where it holds, else a problem said; an unreached finding is both. A FINDING
 // whose form did not read, unless it plainly says MINOR, is `lost`: what it found is not known, so the answer is no pass
-function rowInto(into, tag, c, i) {
+function rowInto(into, tag, c, line) {
   const form = tag === 'FINDING' ? formUnmet(c) : [];
   const wrong = [...form, ...CHECK[tag](c)];
   const said = [...wrong, ...(tag === 'FINDING' && unreached(c) ? [UNREACHED] : [])];
-  if (said.length) into.problems.push(`line ${i + 1} ${tag}: ${said.join('; ')}`);
+  if (said.length) into.problems.push(`line ${line} ${tag}: ${said.join('; ')}`);
   if (!wrong.length) KEEP[tag](c, into);
   else into.unverified += Number(tag === 'FINDING' || tag === 'DROPPED');
   into.lost += Number(form.length > 0 && c[0] !== 'MINOR');
@@ -162,7 +160,7 @@ const huntVerdict = (fix, rows) => (fix || rows.lost || rows.said === 'FIX' ? 'f
  * more: problems past the first few, verdict: pass | fix (the product's own, from the rows that hold; fix too where a finding's row did
  * not read, and wherever the answer itself says FIX: its own FIX is never turned into a pass), hunt: its record part, n, codes } */
 function huntRead(message, { mandatory = [], e2e, issued = [] }) {
-  const rows = answerRows(message, e2e);
+  const rows = huntRows(message, e2e);
   const kept = rows.findings.filter((one) => one.verified === 'reproduced' && !one.moved);
   const tests = e2eWhole(rows, e2e);
   // a finding whose record is issued asks no fix of a plan that writes end-to-end tests: the product's fix is another plan's work

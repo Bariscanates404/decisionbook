@@ -2,37 +2,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// steps/keysealed's helper module, two checks over a call. The text check: any text the call carries, made plain (the home's spellings
-// expanded, `//` and `/./` collapsed, quotes and backslashes dropped, case folded), that holds the key folder's path or its name under
-// the product's store, reaches the key. The walk check: a shell command's glob that could match a key file, or its recursive read (find,
-// grep -r, rg, tar, zip, a copy's sources: never its destination) whose root is the key folder or a folder above it, reads the folder
-// that holds the key. A read tool meets the host's own deny rule (core/permissions denyOf). These stop a shortcut, not a program that
-// builds the path in its code.
-const { paths: { resolveFrom }, glob: { globsOf }, host: { SHELL_TOOLS, WRITE_TOOLS } } = require('@atlasbound/kit');
+// steps/keysealed's helper module, checks over a call; a shell line's commands and words are kit's shell reader's (readWords). The text
+// check: any text the call carries, made plain (the home's spellings expanded, `//` and `/./` collapsed, quotes and backslashes dropped,
+// case folded), that holds the key folder's path or its name under the product's store, reaches the key. The expansion check: a word the
+// shell expands (a glob, a brace, a bracket, a variable) whose literal start leads to the key folder may read it. The walk check: a
+// recursive read (find, grep -r, rg, tar, zip, a copy's sources: never its destination) whose root is the key folder or a folder above
+// it reads the folder that holds the key. A read tool meets the host's own deny rule (core/permissions denyOf). These stop a shortcut,
+// not a program that builds the path in its code, nor a variable that holds the whole path from another line.
+const { paths: { resolveFrom }, host: { SHELL_TOOLS, WRITE_TOOLS }, text: { shell: { readWords, spelledOf, expandsTo } } } =
+  require('@atlasbound/kit');
 
-const HOME_SPELLINGS = ['${HOME%/}', '${HOME}', '$HOME', '~']; // the longest first, so `${HOME}` is not read as `$HOME` and `{}`
-const QUOTES = ['"', "'", '\\'];
-const SEGMENT_ENDS = ['&&', '||', ';', '|', '\n']; // where one command of a shell line ends and the next begins
 const COPIES = ['cp', 'mv', 'rsync', 'scp']; // the last word is the destination: what they write, never what they read
 const WALKERS = ['find', 'rg', 'ag', 'fd', 'tar', 'zip', ...COPIES]; // they descend from a folder named among their sources
 
-/** The commands of a shell line, each as its words (quotes dropped). */
-const shellCommandsOf = (line) => SEGMENT_ENDS.reduce((parts, end) => parts.flatMap((part) => part.split(end)), [String(line)])
-  .map((part) => part.split('\t').join(' ').split(' ').map((word) => QUOTES.reduce((one, mark) => one.split(mark).join(''), word))
-    .filter(Boolean)).filter((words) => words.length);
-
-/** The checks for one person: `home`, the key `folder` (absolute) and its files' `names`, `cwd` the folder a relative path is read from. */
-function keyReach({ home, folder, names, cwd }) {
+/** The checks for one person: `home`, the key `folder` (absolute), `cwd` the folder a relative path is read from. */
+function keyReach({ home, folder, cwd }) {
   const key = folder.toLowerCase();
-  // a text as the text check reads it: the home's spellings expanded, quotes and backslashes dropped, `//` and `/./` collapsed, case folded
-  const plainOf = (text) => {
-    const homed = HOME_SPELLINGS.reduce((line, spelling) => line.split(spelling).join(home),
-      QUOTES.reduce((line, mark) => line.split(mark).join(''), String(text)));
-    let collapsed = homed;
-    while (collapsed.includes('//') || collapsed.includes('/./')) collapsed = collapsed.split('//').join('/').split('/./').join('/');
-    return collapsed.toLowerCase();
-  };
-  const files = names.map((name) => `${key}/${name.toLowerCase()}`);
+  const plainOf = (text) => spelledOf(text, home).toLowerCase(); // as the checks compare it: case folded
   const steps = key.slice(home.length + 1).split('/'); // the store's folder in the home, then the key folder under it
   const store = steps[0];
   const sub = steps.slice(1).join('/');
@@ -43,14 +29,12 @@ function keyReach({ home, folder, names, cwd }) {
   const sources = (words) => (COPIES.includes(words[0]) ? words.slice(1, -1) : words.slice(1)).filter((word) => !word.startsWith('-'));
   const plainHolds = (plain) => plain.includes(key) || plain.includes(`${store}/${sub}`)
     || (plain.includes(store) && plain.includes(`${sub}/key`)); // `cd <store> && cat <sub>/key...`
-  const walks = (line) => shellCommandsOf(line).some((words) => (WALKERS.includes(words[0]) || recursiveGrep(words))
+  const commands = (line) => readWords(line).map((one) => one.words.map((word) => word.word));
+  const walks = (line) => commands(line).some((words) => (WALKERS.includes(words[0]) || recursiveGrep(words))
     && sources(words).some(above));
-  // a shell word with wildcards that could match a key file
-  const globbed = (word) => ['*', '?', '['].some((char) => word.includes(char)) && files.some((file) => globsOf([at(word)]).test(file));
-  const shellGlobs = (line) => shellCommandsOf(line).some((words) => words.some(globbed));
   return {
     texts: (texts) => texts.some((text) => plainHolds(plainOf(text))),
-    globs: shellGlobs,
+    globs: (line) => expandsTo(line, key, { home, cwd }), // `~/$A$B/...`, `~/.[a]t...` expand to the key folder
     descends: walks, // a shell line's recursive read from the key folder or above it
   };
 }
@@ -64,4 +48,4 @@ function judgedTexts(payload) {
   return Object.hasOwn(WRITE_TOOLS, payload.tool_name) ? [String(input[WRITE_TOOLS[payload.tool_name]] ?? '')] : textsOf(input);
 }
 
-module.exports = { keyReach, shellCommandsOf, judgedTexts };
+module.exports = { keyReach, judgedTexts };

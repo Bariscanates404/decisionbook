@@ -14,7 +14,7 @@ const LINK_MODE = '120000';
 const CAP_BYTES = 256 * 1024 * 1024; // the listing's own limit: about 2.4 M files of 60-byte paths; past it is `git-failed`
 // No read dials a planted promisor (no lazy fetch; no transport for an older git) or takes the index lock a SIGKILL would strand.
 const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_OPTIONAL_LOCKS: '0' });
-const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false'];
+const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false', 'core.quotePath=false'];
 const FILTER_KEY = /^filter\.(.*)\.[^.]+$/;
 const LIST_CONFIG = ['config', '--name-only', '-z', '--list']; // this verb fires nothing (measured verb by verb)
 const LOG = ['log', '--no-merges', '-z', '--numstat', `--format=${RS}%H${US}%aE${US}%s${US}%b${US}`];
@@ -118,7 +118,7 @@ const historyOf = ({ git, line, head, resolves, since }) => ({
   lastCommit: async (keys) => (keys.length && (await head()) && (await line(['log', '-1', '--format=%H', '--', ...keys]))) || null,
   onRemote: async (sha) => Boolean(await line(['for-each-ref', '--contains', sha, '--count=1', '--format=%(refname)', 'refs/remotes'])),
   changedLines: async (base, keys) => (keys.length && (await resolves(base))
-    ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', base, '--', ...keys]) : ''),
+    ? git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '--inter-hunk-context=0', base, '--', ...keys]) : ''),
   changedSince: (base) => since(base, async () => fieldsOf(await git(base ? ['diff', '--name-only', '-z', '--no-renames', base, 'HEAD']
     : ['ls-tree', '-r', '-z', '--name-only', 'HEAD']))),
 });

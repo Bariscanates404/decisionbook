@@ -1,4 +1,4 @@
-# Guide: DecisionBook and Handoff
+# Guide: DecisionBook
 
 The README is the short version. This guide is the long one: [getting started](#getting-started),
 [teams and git](#teams-and-git), [contracts between modules](#contracts-between-modules), [privacy](#privacy),

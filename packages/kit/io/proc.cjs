@@ -7,7 +7,7 @@
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const { StringDecoder } = require('node:string_decoder');
-const { realOf } = require('./fs.cjs');
+const { createFs, realOf } = require('./fs.cjs');
 const { windowsProgram } = require('../base/paths.cjs');
 const { thrownCode } = require('../base/errors.cjs');
 
@@ -146,6 +146,13 @@ function killAllNow() {
 
 const pid = () => process.pid;
 
-const alive = (target) => [null, 'EPERM'].includes(thrownCode(() => process.kill(target, 0))); // EPERM: there, and not ours to signal
+// Linux answers kill(id, 0) for a THREAD id too; its /proc status names its process (Tgid). An unreadable status (hidepid, an ended
+// process) proves no thread: the id stays alive.
+function isThread(target) {
+  const read = [];
+  thrownCode(() => read.push(createFs('/proc').readText(`${target}/status`)));
+  return (read[0] || '').split('\n').some((row) => row.startsWith('Tgid:') && Number(row.slice(5)) !== target);
+}
+const alive = (target) => [null, 'EPERM'].includes(thrownCode(() => process.kill(target, 0))) && !isThread(target); // EPERM: there, and not ours to signal
 
 module.exports = { run, startDetached, stopAll, killAllNow, alive, pid, DEFAULTS };

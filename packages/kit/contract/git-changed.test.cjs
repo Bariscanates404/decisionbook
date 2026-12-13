@@ -55,3 +55,26 @@ test('changedSince names what a merge brought in and what it changed itself; an 
     kit.testing.trash(dir);
   }
 });
+
+test('changedLines names a file as a/b-prefixed and unquoted, whatever diff.noprefix, diff.mnemonicPrefix or quotePath say', async () => {
+  const dir = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'kit-prefix-'));
+  try {
+    mergeRepoGit(dir, 'init', '-q', '-b', 'trunk');
+    mergeRepoGit(dir, 'config', 'user.email', 'kit@example.invalid');
+    mergeRepoGit(dir, 'config', 'user.name', 'kit');
+    const files = ['e2e/cart.spec.ts', 'e2e/ödeme.spec.ts'];
+    files.forEach((file) => writeIn(dir, file, 'a\n'));
+    mergeRepoGit(dir, 'add', '-A');
+    mergeRepoGit(dir, 'commit', '-qm', 'base');
+    files.forEach((file) => writeIn(dir, file, 'b\n'));
+    const port = createGit({ proc, root: dir, env: env.pick(['PATH', 'HOME']) });
+    const named = async () => (await port.changedLines('HEAD', files)).split('\n').filter((row) => row.startsWith('+++ '));
+    for (const setting of ['diff.noprefix', 'diff.mnemonicPrefix']) {
+      mergeRepoGit(dir, 'config', setting, 'true');
+      assert.deepEqual(await named(), files.map((file) => `+++ b/${file}`), setting);
+      mergeRepoGit(dir, 'config', '--unset', setting);
+    }
+  } finally {
+    kit.testing.trash(dir);
+  }
+});

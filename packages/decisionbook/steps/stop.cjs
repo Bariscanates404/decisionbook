@@ -73,7 +73,7 @@ async function workHeld(io, at, n) {
 // what the session changed (core/sessionwork) against the plans that record it; no start kept: n.kept says so
 async function unrecorded(event, io) {
   const { config, off } = guardedPolicy(io);
-  if (off) return { out: verdictBy('stop', off), code: off };
+  if (off) return { out: verdictBy('stop', off), code: off, n: {} }; // nothing counted: what changed is not known
   const kept = keptStart(io, event.session_id);
   const commits = (kept && (await io.git.commits(kept.head))) || []; // null: a lost start
   const mine = commits.length ? (await io.git.me()).mail : null; // whose a commit is, asked only where one was made

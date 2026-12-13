@@ -21,17 +21,17 @@ const { browserAsked } = require('./check.cjs');
 const { scopeOf } = require('./fold.cjs');
 const { e2ePack } = require('./e2e.cjs');
 const { readResearch } = require('./ready.cjs');
+const { answerRows } = require('./answer.cjs');
 
 const HUNT = METHOD.bugHunt.step;
 
-const LINE = /^\s*(FINDING|DECISION|VERDICT)\s*:\s*(.+?)\s*$/u;
-
-/** The agent's answer, as its lines say it: { verdict: pass | fix | null (no VERDICT line: no answer), important, minor, kept, broken }. */
+/** The agent's answer, as its rows say it (core/answer): { verdict: pass | fix | null (no VERDICT line, or a second one: no answer),
+ * important, minor, kept, broken }. */
 function reviewRead(message) {
-  const rows = String(message ?? '').split('\n').map((line) => LINE.exec(line)).filter(Boolean)
-    .map(([, kind, rest]) => [kind, rest.split('|').map((part) => part.trim().toLowerCase())]);
-  const said = (kind, at, word) => rows.filter(([one, parts]) => one === kind && parts[at] === word).length;
-  const verdict = rows.filter(([kind]) => kind === 'VERDICT').map(([, [word]]) => word).at(-1);
+  const { rows, twice } = answerRows(message, ['FINDING', 'DECISION', 'VERDICT'], ['VERDICT']);
+  const words = rows.map(({ tag, fields }) => [tag, fields.map((part) => part.toLowerCase())]);
+  const said = (kind, at, word) => words.filter(([one, parts]) => one === kind && parts[at] === word).length;
+  const verdict = twice.length ? null : words.find(([kind]) => kind === 'VERDICT')?.[1][0];
   return { verdict: ['pass', 'fix'].includes(verdict) ? verdict : null, important: said('FINDING', 0, 'important'),
     minor: said('FINDING', 0, 'minor'), kept: said('DECISION', 1, 'kept'), broken: said('DECISION', 1, 'broken') };
 }

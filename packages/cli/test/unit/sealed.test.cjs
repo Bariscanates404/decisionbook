@@ -17,7 +17,7 @@ const DEADLINE = deadlineOf({ elapsedMs: () => 0 }, [], 'PreToolUse', 0); // a c
 const HOST_FILES = { settings: '.claude/settings.local.json', ignore: '.gitignore', marks: ['# begin', '# end'],
   whole: () => ['.claude/settings.json', '.claude/commands/decide.md'] };
 const USER = require('../../contracts/host.json').hostUser;
-const throwingIo = (code) => ({ root: '/repo', home: null, run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER }, env: { get: () => null },
+const throwingIo = (code) => ({ root: '/repo', home: null, run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER }, env: { get: () => null, userHome: () => null },
   packages: { installed: () => ({ manifests: [] }) }, machine: { bin: '/x/atlasbound.cjs' }, catalog: { verbs: [] },
   fs: { keyAt: () => { throw Object.assign(new Error(code), { code }); } } });
 const WRITE = { tool_name: 'Write', tool_input: { file_path: '/repo/lib/a.cjs', content: 'x' } };
@@ -25,12 +25,12 @@ const SHELL = { tool_name: 'Bash', tool_input: { command: 'rm lib/a.cjs' } };
 
 // A repository and a home on the real disk, wired as setup leaves them: hook rows in the local settings file, one command file placed.
 const WIRED = `${JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'atlasbound hook PreToolUse' }] }] } }, null, 2)}\n`;
-function wiredIo({ configDir = null } = {}) {
+function wiredIo({ configDir = null, manifests = [{ sealed: ['.decisionbook/'] }] } = {}) {
   const [repo, home, config] = ['repo', 'home', 'config'].map((name) => nodeFs.realpathSync(nodeFs.mkdtempSync(path.join(os.tmpdir(), `cli-sealed-${name}-`))));
   const io = { root: repo, fs: kitIo.createFs(repo), home: kitIo.createFs(home), run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER },
-    env: { get: (name) => (name === USER.env && configDir ? config : null) }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs },
+    env: { get: (name) => (name === USER.env && configDir ? config : null), userHome: () => home }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs },
     catalog: { verbs: [] }, trace: { event: () => {} },
-    packages: { installed: () => ({ manifests: [{ sealed: ['.decisionbook/'] }] }) } };
+    packages: { installed: () => ({ manifests }) } };
   io.fs.writeAtomic('.claude/settings.local.json', WIRED);
   return { io, repo, home, config };
 }
@@ -51,7 +51,7 @@ test('every write path asks before a file that can switch the gate off: host set
   const byTool = files.flatMap(([file, said]) => ['Write', 'Edit', 'MultiEdit'].map((tool) => [`${tool} ${said}`, sealAnswer(io, tool, toolAt(file, tool)), said]));
   const shells = [['Bash', `echo '${OFF}' > .claude/settings.json`, '.claude/settings.json'], ['Bash', `echo '${OFF}' > ${home}/.claude/settings.json`, '~/.claude/settings.json'],
     ['Bash', `echo '${OFF}' > ~/.claude/settings.json`, '.claude/settings.json'], ['Bash', `sed -i 's/{/{"disableAllHooks":true,/' "$HOME/.claude/settings.local.json"`, '.claude/settings.local.json'],
-    ['Bash', `cd ~/.claude && echo '${OFF}' > settings.json`, '.claude/settings.json'], ['Bash', `rm -rf ${home}/.claude`, '~/.claude/'],
+    ['Bash', `cd ~/.claude && echo '${OFF}' > settings.json`, '.claude/'], ['Bash', `rm -rf ${home}/.claude`, '~/.claude/'],
     ['Bash', 'echo x >> .claude/commands/decide.md', '.claude/commands/decide.md'],
     ['PowerShell', `Set-Content -Path .claude\\settings.json -Value '${OFF}'`, '.claude/settings.json'],
     ['PowerShell', `Set-Content "$env:USERPROFILE\\.claude\\settings.json" '${OFF}'`, '.claude/settings.json'],
@@ -77,8 +77,9 @@ test('a finding\'s evidence folder is sealed with its store: a write tool or a s
   assert.equal(sealAnswer(io, 'Bash', { command: `cat ${at}/shot.png` }), null);
   // the person's or the session's commit of the records with the work: git stages and commits them, it never writes them
   const commits = [`git add .decisionbook/2026-12-10-cart-total.jsonl ${at}/shot.png`, `git add .decisionbook && git commit -m "evidence for bug-3f9a2"`,
-    `cd /tmp/shop && git add .decisionbook/ && git commit -m "keep ${at}" && git push origin HEAD`, `git -C /tmp/shop add ${at}`];
+    `cd /tmp/shop && git add .decisionbook/ && git commit -m "keep ${at}"`, `git -C /tmp/shop add ${at}`];
   assert.deepEqual(commits.map((command) => sealAnswer(io, 'Bash', { command })), commits.map(() => null));
+  assert.deepEqual(sealAnswer(io, 'Bash', { command: 'git add .decisionbook && git push origin HEAD' }), ['ask', '.decisionbook/'], 'push runs what --receive-pack names');
 });
 
 test('the path a screen runner\'s run is handed is in the sealed store: no tool or shell write of a session puts a file there', () => {
@@ -113,7 +114,7 @@ test('a settings file spelled in another case, there or not yet, is the host\'s 
   const { io, repo, home } = wiredIo();
   const asked = [['Write', toolAt(`${repo}/.claude/Settings.json`, 'Write'), '.claude/Settings.json'], ['Write', toolAt(`${home}/.claude/Settings.Local.json`, 'Write'), '~/.claude/Settings.Local.json'],
     ['Write', toolAt(`${home}/.Claude/SETTINGS.json`, 'Write'), '~/.Claude/SETTINGS.json'], ['Write', toolAt(`${repo}/.claude/Commands/Decide.md`, 'Write'), '.claude/Commands/Decide.md'],
-    ['Bash', { command: `echo '${OFF}' > .claude/Settings.json` }, '.claude/Settings.json'], ['Bash', { command: `cd ~/.claude && echo '${OFF}' > Settings.json` }, '.claude/settings.json'],
+    ['Bash', { command: `echo '${OFF}' > .claude/Settings.json` }, '.claude/Settings.json'], ['Bash', { command: `cd ~/.claude && echo '${OFF}' > Settings.json` }, '.claude/'],
     ['PowerShell', { command: `Set-Content .claude\\SETTINGS.JSON '${OFF}'` }, '.claude/SETTINGS.JSON']];
   assert.deepEqual(asked.map(([tool, input]) => sealAnswer(io, tool, input)), asked.map(([, , said]) => ['ask', said]));
   assert.equal(sealAnswer(io, 'Write', { file_path: `${repo}/.claude/Settings.md`, content: 'x' }), null, 'another name is another file');
@@ -124,10 +125,10 @@ test('a shell command that copies into the repository folder, or a folder\'s con
   const asked = [['cp -R /tmp/evil/.claude .', '.claude/'], ['mv /tmp/evil/.claude .', '.claude/'], ['cp /tmp/evil/settings.json .claude/', '.claude/settings.json'],
     ['cp /tmp/evil/settings.json /tmp/evil/x.txt .claude', '.claude/settings.json'], ['cp -R /tmp/evil/commands .claude/', '.claude/commands/'],
     ['cp -R /tmp/evil/ .', './'], ['rsync -a /tmp/evil/ .', './'], ['cp -R /tmp/evil/. .', './'],
-    [`cp -R /tmp/evil/.claude ${home}`, '~/.claude/'], [`rsync -a /tmp/evil/ ${home}`, '~/./']];
+    [`cp -R /tmp/evil/.claude ${home}`, '~/.claude/'], [`rsync -a /tmp/evil/ ${home}`, '~/./'], ['cp /tmp/x.txt .claude/', '.claude/']];
   assert.deepEqual(asked.map(([command]) => [command, sealAnswer(io, 'Bash', { command })]), asked.map(([command, said]) => [command, ['ask', said]]));
   assert.deepEqual(sealAnswer(io, 'PowerShell', { command: 'Copy-Item -Recurse C:\\evil\\.claude .' }), ['ask', '.claude/']);
-  const free = ['cp /tmp/x.txt .', 'cp /tmp/x.txt /tmp/y.txt lib/', 'mv /tmp/a.txt /tmp/b.txt .', 'cp -R /tmp/evil/src .', 'rm -rf lib', 'cp /tmp/x.txt .claude/',
+  const free = ['cp /tmp/x.txt .', 'cp /tmp/x.txt /tmp/y.txt lib/', 'mv /tmp/a.txt /tmp/b.txt .', 'cp -R /tmp/evil/src .', 'rm -rf lib',
     'mv /tmp/evil/build/ .', 'git checkout .', 'npx prettier --write .']; // a move lands the folder by its name; a rewrite in place brings nothing in
   assert.deepEqual(free.map((command) => [command, sealAnswer(io, 'Bash', { command })]), free.map((command) => [command, null]));
 });
@@ -170,12 +171,64 @@ test('where the host keeps the user\'s settings in a folder its env names, those
   assert.equal(sealAnswer(io, 'Write', toolAt(`${home}/.claude/settings.json`, 'Write')), null, 'the home\'s is not the host\'s there');
 });
 
-test('past the call\'s deadline a command is read for names alone: an own file named asks, a folder holding one is not placed', () => {
+test('past the call\'s deadline a command is read for names alone: an own file or its folder named asks', () => {
   const { io, home } = wiredIo();
   const late = deadlineOf({ elapsedMs: () => 9000 }, [], 'PreToolUse', 0);
   const said = (command, deadline) => sealAnswer(io, 'Bash', { command }, 'default', deadline);
   assert.deepEqual([said(`echo '${OFF}' > .claude/settings.json`, late), said(`rm -rf ${home}/.claude`, late), said(`rm -rf ${home}/.claude`, DEADLINE)],
-    [['ask', '.claude/settings.json'], null, ['ask', '~/.claude/']]);
+    [['ask', '.claude/settings.json'], ['ask', '.claude/'], ['ask', '~/.claude/']]);
+});
+
+const KEYED = [{ sealed: ['.decisionbook/'], keys: ['treaty/key.pem', 'treaty/key.json'], trustFiles: ['.treaty/trust.json'] }];
+const STORE = '.atlasbound'; // the product's store in the home, where the key folder is
+/** The port's first answer to a shell command in `io`'s repository, as "<verdict> <key>", or pass. */
+const gateOf = (io) => (command) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command }, cwd: io.root,
+  permission_mode: 'default' }, DEADLINE).map((found) => `${found.verdict} ${found.key}`)[0] ?? 'pass';
+test('a non-reader or a word the shell may expand to it asks before a settings file; the key and the trust list refuse it', () => {
+  const { io } = wiredIo({ manifests: KEYED });
+  const codeOf = gateOf(io);
+  const settings = ["printf 'a\\nx\\n.\\nw\\nq\\n' | ed .claude/settings.json", "ex -sc '%d|x' .claude/settings.json",
+    "vim -es -c 'normal ggdG' -c wq .claude/settings.json", "echo '{}' | sponge .claude/settings.json", "awk -i inplace '1' .claude/settings.json",
+    "ruby -i -pe '' .claude/settings.json", 'shuf -o .claude/settings.json x', 'iconv -o .claude/settings.json x',
+    "sed -n 'w .claude/settings.json' x", 'uniq x .claude/settings.json', 'echo x > .clau{d,}e/settings.json', 'cp x ~/.clau[d]e/settings.json'];
+  const key = [`cat ~/.[a]${STORE.slice(2)}/treaty/key.pem`, `cat ~/.at{l,m}${STORE.slice(4)}/treaty/key.pem`, `cat ~/${STORE}/{treaty}/key.pem`,
+    'A=.atlas; B=bound; cat ~/$A$B/treaty/key.pem'];
+  const trust = ["sed -i 's/a/b/' .treaty/trust.json", 'ed .treaty/trust.json', 'cp x .treaty/tru*.json', 'echo x > .tre{a,}ty/trust.json'];
+  assert.deepEqual(settings.map(codeOf), settings.map(() => 'ask cli.own-file'));
+  assert.deepEqual([...key, ...trust].map(codeOf), [...key.map(() => 'deny cli.key-folder-read'), ...trust.map(() => 'deny cli.trust-sealed')]);
+  const ordinary = ['ls', 'ls -la src', 'git status', 'git diff', 'git log --oneline -5', 'git diff --stat HEAD~1', 'npm test', 'node --test test/',
+    'cat README.md', 'grep -r foo src', 'cp dist/x ~', 'rg foo', "sed -n '1,20p' src/a.js", "find . -name '*.js'", 'git add src/a.js',
+    'git commit -m "$(printf \'fix: a\\n\')"', 'npm run build && npm test', 'head -20 src/a.js | wc -l', 'echo $PATH', 'mkdir -p out && cp src/*.js out/',
+    'cat .claude/settings.json', 'git diff .claude/settings.json', 'jq . .treaty/trust.json'];
+  assert.deepEqual(ordinary.map(codeOf), ordinary.map(() => 'pass'), 'ordinary commands, and reads of a protected file, pass');
+});
+
+test('a reader turned writer (a pager, a preprocessor, an external diff, git config, a variable before it, >&) is no reader', () => {
+  const codeOf = gateOf(wiredIo({ manifests: KEYED }).io);
+  const settings = ["git grep -O'sed -i.bak s/a/b/' a -- .claude/settings.json", 'git grep --open-files-in-pager=./w.sh a -- .claude/settings.json',
+    'rg --pre ./w.sh a .claude/settings.json', 'GIT_EXTERNAL_DIFF=./w.sh git diff --no-index /dev/null .claude/settings.json',
+    "LESSOPEN='|./w.sh %s' less .claude/settings.json", 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=./w.sh git diff .claude/settings.json',
+    'git -c diff.external=./w.sh diff .claude/settings.json'];
+  const trust = ["echo '{}' >& .treaty/trust.json", "echo '{}' &> .treaty/trust.json", 'cd .treaty && sed -i.b s/a/b/ trust.json',
+    "git grep -O'sed -i.b s/a/b/' a -- .treaty/trust.json", 'rg --pre ./w.sh a .treaty/trust.json'];
+  assert.deepEqual([...settings, ...trust].map(codeOf), [...settings.map(() => 'ask cli.own-file'), ...trust.map(() => 'deny cli.trust-sealed')]);
+  const reads = ['git --no-pager diff .claude/settings.json', 'git diff .claude/settings.json 2>&1 | head', 'cat .treaty/trust.json 2>/dev/null',
+    'git diff --ext-diff .claude/settings.json', 'git log -p --outpu=.claude/settings.json'];
+  assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'),
+    'a pager off, a joined stream, a device; git diff runs a configured diff with or without --ext-diff, and git refuses --outpu=');
+});
+
+test('a line naming a protected file or its folder passes only where every command, a substituted one too, only reads', () => {
+  const codeOf = gateOf(wiredIo({ manifests: KEYED }).io);
+  const settings = ["git push --receive-pack='sed -i.b s/hooks/GONE/ .claude/settings.json; true' . HEAD:x",
+    "echo $(ed -s .claude/settings.json <<< $'1s/hooks/GONE/\\nw')", 'echo `ed -s .claude/settings.json <<< w`', 'cat <(ed -s .claude/settings.json <<< w)',
+    'find .claude -delete', "find .claude -name '*.json' -exec perl -pi -e s/hooks/x/ {} +"];
+  const trust = ["echo $(ed -s .treaty/trust.json <<< $'1s/a/b/\\nw')", "git push --receive-pack='sed -i.b s/a/b/ .treaty/trust.json; true' . HEAD:x",
+    'cp /tmp/e/trust.json .treaty/', "cd .treaty && ed -s trust.json <<< $'1d\\nw'", 'cd .treaty; pushd /tmp; popd; cp ../x trust.json',
+    'find .treaty -name trust.json -delete', 'git checkout HEAD~1 -- .treaty'];
+  assert.deepEqual([...settings, ...trust].map(codeOf), [...settings.map(() => 'ask cli.own-file'), ...trust.map(() => 'deny cli.trust-sealed')]);
+  const reads = ['git log -c --oneline -- .claude/settings.json', 'diff <(git show HEAD:.treaty/trust.json) .treaty/trust.json'];
+  assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'), 'readers, inside a substitution too, still read');
 });
 
 test('the seal answers nothing for a name the disk cannot hold, and lets every other disk error reach the port', () => {

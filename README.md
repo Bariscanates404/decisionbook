@@ -23,7 +23,7 @@ the next agent. Handoff comes with it. DecisionBook is the first product of [Atl
 
 ![A real Claude Code session with DecisionBook on a demo repository with a fictional team: the person hands over the issue in one plain line; Claude reads the issue and its comments, records the decisions already made there under Emma's (BA) and Olivia's (PM) names with links to their comments, and asks only what is still missing, each with its proposal; the record is shown; the person answers in one message and the plan is READY and frozen; the build runs from the plan and the tests pass; nothing is committed.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/team-question-to-the-ba.gif)
 
-| [![A real Claude Code session with DecisionBook and Handoff on a demo repository with a fictional team: Mark hands over the issue in one plain line; Claude reads the issue and its comments, looks at what the code does today, and asks only what is still open; one numbered message from Mark carries every answer: Emma's (BA) answers pasted from the team chat, what Olivia (PM) said passed on in his own words, and "go with your proposals"; Claude runs the record command, Claude Code's permission prompt asks to record Olivia's words as hers, and he allows it; the plan is READY and frozen, with who decided what; because it is a big job, /handoff, /clear and /resume-handoff start a fresh context, which asks before building; Claude shows the record, each decision with who made it, the Olivia line saying it was allowed on the prompt; the build runs from the frozen plan and the tests pass; nothing is committed.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-long-job.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/demo.gif) | [![A real Claude Code session with DecisionBook on a demo repository with a fictional team: Lee reports a bug, a coupon larger than the order gives a negative total; Claude reads the code and its tests, finds the commit that dropped the earlier rule, and quotes what was decided before: Emma's rule, from the earlier plan; it writes a fix plan that keeps that rule, fixes the code with a test, closes the plan and prints one commit command, as 0.25.4 did; the record then shows the rule as Emma's, relayed by Mark.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-bug-fix-from-history.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/bug-fix-from-history.gif) | [![An explainer built from short clips of real sessions: the problem (agents read the code but not why it is that way), what DecisionBook keeps and where, how it works in five steps (research, questions with proposals, your answers in your words and a READY plan, building from the plan, /handoff, /clear and /resume-handoff), the three levels, how to install and start, and what it does not do.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-explainer.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/explainer.gif) |
+| [![A real Claude Code session with DecisionBook on a demo repository with a fictional team: Mark hands over the issue in one plain line; Claude reads the issue and its comments, looks at what the code does today, and asks only what is still open; one numbered message from Mark carries every answer: Emma's (BA) answers pasted from the team chat, what Olivia (PM) said passed on in his own words, and "go with your proposals"; Claude runs the record command, Claude Code's permission prompt asks to record Olivia's words as hers, and he allows it; the plan is READY and frozen, with who decided what; because it is a big job, /handoff, /clear and /resume-handoff start a fresh context, which asks before building; Claude shows the record, each decision with who made it, the Olivia line saying it was allowed on the prompt; the build runs from the frozen plan and the tests pass; nothing is committed.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-long-job.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/demo.gif) | [![A real Claude Code session with DecisionBook on a demo repository with a fictional team: Lee reports a bug, a coupon larger than the order gives a negative total; Claude reads the code and its tests, finds the commit that dropped the earlier rule, and quotes what was decided before: Emma's rule, from the earlier plan; it writes a fix plan that keeps that rule, fixes the code with a test, closes the plan and prints one commit command, as 0.25.4 did; the record then shows the rule as Emma's, relayed by Mark.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-bug-fix-from-history.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/bug-fix-from-history.gif) | [![An explainer built from short clips of real sessions: the problem (agents read the code but not why it is that way), what DecisionBook keeps and where, how it works in five steps (research, questions with proposals, your answers in your words and a READY plan, building from the plan, /handoff, /clear and /resume-handoff), the three levels, how to install and start, and what it does not do.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-explainer.jpg)](https://github.com/Bariscanates404/decisionbook/blob/main/docs/explainer.gif) |
 |---|---|---|
 | **A long job**: you hand it over, it asks first, a fresh context, then the build | **A bug fixed from its history**: the earlier decision, in her own words, and the commit that broke it | **The whole flow** (about 2 minutes): what DecisionBook keeps and how to use it |
 
@@ -275,7 +275,7 @@ researched.
 
 A long task on **Mastodon** (Ruby on Rails): one large feature, Opus 5.5, 22 decisions the task text leaves open, 94 hidden
 tests, and the context cleared several times in each run. We compared Claude alone, Claude with one paragraph in
-`CLAUDE.md` that tells it to ask before coding, and Claude with DecisionBook and Handoff. A script supplied the developer's
+`CLAUDE.md` that tells it to ask before coding, and Claude with DecisionBook. A script supplied the developer's
 answers from a prepared list. These are two runs of the same sealed task, not a general benchmark; session costs are
 estimates at list prices, not subscription charges. The runs used an earlier build; the way answers are recorded has changed
 since.
@@ -284,10 +284,10 @@ since.
 |---|---|---|---|---|---|---|---|
 | 1 | Claude alone | 64 | 0 | – | – | – | 13.04 USD |
 | 1 | Claude + one paragraph | 84 | 13 | 8 decisions, 15 times | 12 of 13 | 1 | 24.04 USD |
-| 1 | with DecisionBook + Handoff | 83 | 10 | 0 | 10 of 10 | 0 | 26.18 USD |
+| 1 | with DecisionBook | 83 | 10 | 0 | 10 of 10 | 0 | 26.18 USD |
 | 2 | Claude alone | 70 | 0 | – | – | – | 13.27 USD |
 | 2 | Claude + one paragraph | 82 | 11 | 8 decisions, 15 times | 10 of 11 | 1 | 22.92 USD |
-| 2 | with DecisionBook + Handoff | 84 | 14 | 0 | 12 of 14 | 2 | 17.79 USD |
+| 2 | with DecisionBook | 84 | 14 | 0 | 12 of 14 | 2 | 17.79 USD |
 
 In these runs both asking arms passed more hidden tests than Claude alone. Their scores were close; two runs are not
 enough to show a quality difference or an equivalence. In each run the paragraph arm asked eight answered decisions again,
@@ -347,7 +347,9 @@ Release 0.26.0 was run on macOS from its packed package with no model: a clean i
 0.26.0. Release 0.27.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.26.1.
 Release 0.27.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.0.
 Release 0.28.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.1.
-This release, 0.28.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.0.
+Release 0.28.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.0.
+Release 0.28.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
+This release, 0.28.3, was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -406,7 +408,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.28.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.28.3`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

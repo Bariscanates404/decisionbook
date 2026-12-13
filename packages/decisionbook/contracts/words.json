@@ -264,7 +264,7 @@
     ["review-pack", "the review agent was handed the pack of the branch's READY plan as its context"],
     ["review-not-run", "a review step's agent began where the plan's method does not run that step now (its when, or a small fix): it was told why, and nothing it answers is kept"],
     ["review-none", "the review agent began or ended where no plan of the branch is READY, or where its method names no agent's step of that agent's id: nothing was handed or kept"],
-    ["review-unread", "the review agent's last message holds no VERDICT line, or no plan of the branch is READY: nothing was kept"],
+    ["review-unread", "the review agent's last message holds no VERDICT line or says it twice, or no plan of the branch is READY: nothing was kept"],
     ["review-pass", "the review agent passed the work of the READY plan on the tree it read; the product kept it"],
     ["review-fix", "the review agent asked for a fix of the READY plan's work; the product kept it: the IMPORTANT findings go back to the builder, then the review runs again on the new work (after its rounds, ask the person)"],
     ["close-unreviewed", "this plan's development method closes it only after each review step it names passed on the work it ships, and these have not: an agent's step, run the agent of its step (decisions-diff: decisionbook-review; bug-hunt: decisionbook-bug-hunt) with the model and effort the step names (the Agent tool's model and effort; it reads the plan itself and the product keeps its answer); one whose rounds asked for fixes, and a person's, ask the person to look at the work and record their words as a decision of key review.person; atlasbound decisionbook review <id> shows each step; nothing was written"],

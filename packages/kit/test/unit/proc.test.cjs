@@ -226,6 +226,18 @@ test('proc.alive: a process we may not signal is alive; a value that is no pid n
   assert.equal(proc.alive(Number.NaN), false);
 });
 
+test('proc.alive: a thread id of a live process is no process (Linux answers kill(tid, 0) for it)', { skip: process.platform !== 'linux' }, () => {
+  const threads = nodeFs.readdirSync('/proc/self/task').map(Number).filter((id) => id !== process.pid);
+  assert.ok(threads.length > 0, 'node always runs helper threads');
+  assert.deepEqual(threads.filter((id) => proc.alive(id)), []);
+  assert.equal(proc.alive(process.pid), true);
+});
+
+test('proc.alive: an unreadable /proc status leaves the id alive', (t) => {
+  const open = t.mock.method(nodeFs, 'openSync', () => { throw Object.assign(new Error('open'), { code: 'EPERM' }); });
+  assert.deepEqual([proc.alive(process.pid), open.mock.callCount()], [true, 1]);
+});
+
 test('ancestry: this process\'s ancestors up to the root and who leads its session; null with no listing or a parent not listed', () => {
   const rows = (self, shell) => [`  ${process.pid} ${process.ppid} ${self} node x`, `  ${process.ppid}   500 ${shell} -zsh`,
     '  500    77 Ss  login -pfl dev /bin/bash -c exec', '   77     1 S   /Applications/Terminal.app/Contents/MacOS/Terminal', '    1     0 Ss  /sbin/launchd',

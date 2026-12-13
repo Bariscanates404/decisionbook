@@ -73,6 +73,17 @@ test('a session that changed nothing is not held for the checks a READY plan owe
   assert.deepEqual([quiet.code === 'stop-unproven', (await turnEnds(io)).code], [false, 'stop-unproven']);
 });
 
+test('a turn\'s end says the unclosed plan where no path is protected or the policy is torn', async () => {
+  for (const [policy, after] of [['{}', 'gate-off'], ['{ torn', 'policy-unreadable']]) {
+    const io = bookWorld({ files: { [FILE]: 'a\n' } });
+    await readyOne(io, { plans: ['src/report/**'] });
+    io.fs.writeAtomic(FILE, 'b\n');
+    io.state.changed = [FILE];
+    io.fs.writeAtomic('.decisionbook/config.json', policy);
+    assert.deepEqual([(await turnEnds(io)).code, (await turnEnds(io)).code], ['stop-unclosed', after], `${policy}: said once`);
+  }
+});
+
 /** A plan of the `proven` method, its work committed, and `greens`: both its commands run green on the work as it stands (`proven`: now). */
 async function provenWork(files = {}, proven = true) {
   const io = bookWorld({ files: { [FILE]: 'a\n', '.decisionbook/methods/proven.json': PROVEN, ...files } });

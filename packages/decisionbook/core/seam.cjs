@@ -15,7 +15,7 @@ const TABLE = SEAMS.seams.map((one) => ({ ...one, line: patternOf(one.line), fil
 
 // a header line of a diff moves where the next changed lines are: the file before (`was`) and after (`now`), the hunk's first numbers
 const HEADS = [[/^diff --git /u, (at) => ({ ...at, was: null, now: null })],
-  [/^--- (?:a\/)?(.*)$/u, (at, m) => ({ ...at, was: m[1] })], [/^\+\+\+ (?:b\/)?(.*)$/u, (at, m) => ({ ...at, now: m[1] })],
+  [/^--- (?:a\/)?(.*?)\t?$/u, (at, m) => ({ ...at, was: m[1] })], [/^\+\+\+ (?:b\/)?(.*?)\t?$/u, (at, m) => ({ ...at, now: m[1] })],
   [/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u, (at, m) => ({ ...at, old: Number(m[1]), new: Number(m[2]) })]];
 
 /** The changed lines of a `git diff -U0` text: [{ file, line, text }] (an added line by its new number, a removed one by its old). */

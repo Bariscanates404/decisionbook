@@ -5,11 +5,13 @@
 // The port's seal of the product's own files, wired whatever module is on (and steps/keysealed's refusals). A write into the store is
 // refused (kit's seal, STORE_SEALED). What setup wrote for the host (settings hooks and permissions, the .gitignore block, command
 // files) and the records a manifest seals change only through the product, and the host's other settings files can switch every
-// hook off: a write tool or shell command that changes one (or names one, its write unplaced) asks the person, refused where no one
-// is asked. A name is one file in any case (a case-folding disk opens `Settings.json` as the host's); a copy is judged where it lands.
-// Named limit: a path its text never holds; a patch git reads from its standard input is asked, its names unseen.
+// hook off: a write tool or shell command that changes one (or a line that names one or its folder, or a word the shell may expand to
+// one, and does not only read) asks the person, refused where no one is asked. A name is one file in any case (a case-folding disk opens
+// `Settings.json` as the host's); a copy is judged where it lands. Named limit: a variable that holds the whole path from another
+// line; a patch git reads from its standard input is asked, its names unseen.
 const { paths: { resolveFrom, folderAfter, dirOf, nameOf }, host: { WRITE_TOOLS, SHELL_TOOLS }, person: { asksPerson },
-  store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
+  store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { shell: { writtenBy, readWords,
+  lineReadsOnly, spelledOf, expandsFrom } } } = require('@atlasbound/kit');
 const { changesOwn } = require('../core/sealed.cjs');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
@@ -34,10 +36,11 @@ function namesHeld(io) {
 
 /** THE rows of the seal, by the disk each is on (a folder's key ends in `/`). In the repository: the settings file and the .gitignore
  * block it shares with the person (`kind`: only a change of the product's entries asks), and what any write of asks: each installed
- * package's sealed records, the host's other settings file and each command file this install placed. Where the host keeps
- * the user's own files: both settings files. -> `at(host)`: the row a path is in any case, with its text; `holds(host, rooted)`: the
- * folder written that holds one (a folder above one; `rooted`: the disk's own folder too); `named(command)`: the first a command's text
- * names, by its whole key or by its folder and its name (a `cd` the reader lost). Each is said as the person reads the file. */
+ * package's sealed records, the host's other settings file and each command file this install placed; where the host keeps the user's
+ * own files, both settings files. -> `at(host)`: the row a path is in, any case, with its text; `holds(host, rooted)`: the folder written
+ * that holds one (`rooted`: the disk's own folder too); `named(command, at)`: the first a command's text names, else the first folder
+ * that holds one it names (a command may reach all it holds: `find .claude -delete`, a lost `cd`), else one a word the shell expands
+ * may lead to (kit's expandsFrom, `at` { home, cwd }), as the person reads the file. */
 function ownFiles(io) {
   const { settings, ignore, marks, whole } = io.host.ownFiles;
   const user = userHost(io);
@@ -49,8 +52,10 @@ function ownFiles(io) {
     return key === null ? found : pick(disk, key);
   }, null);
   const fold = (key) => key.toLowerCase(); // a name is the same file in any case
-  const names = (text, key) => text.includes(key.replace(/\/$/, ''))
-    || (!key.endsWith('/') && dirOf(key) !== '' && text.includes(dirOf(key)) && text.includes(nameOf(key)));
+  const toward = (start) => on(start, (disk, key) => disk.files.map((file) => file.key).filter((one) => fold(one).startsWith(fold(key)))
+    .map(disk.said)[0] ?? null); // the first file a shell word may expand to, from its literal start
+  const nameIn = (texts, folder) => disks.flatMap((disk) => disk.files.map((file) => (folder ? dirOf(file.key) : file.key))
+    .filter((key) => key && texts.some((text) => text.includes(fold(key)))).map((key) => disk.said(folder ? `${key}/` : key)))[0];
   return {
     at: (host) => on(host, (disk, key) => {
       const file = disk.files.find((one) => (one.key.endsWith('/') ? fold(key).startsWith(fold(one.key)) : fold(key) === fold(one.key)));
@@ -58,10 +63,10 @@ function ownFiles(io) {
     }),
     holds: (host, rooted) => on(host, (disk, key) => (disk.files.some((file) => key === '' || fold(file.key).startsWith(`${fold(key)}/`))
       ? disk.said(`${key || '.'}/`) : null), rooted),
-    named: (command) => {
-      const text = fold(command.replace(/\\/g, '/')); // folded once, whatever the files: a wide line costs one pass, not one a file
-      const said = disks.flatMap((disk) => disk.files.filter((file) => names(text, fold(file.key))).map((file) => disk.said(file.key)));
-      return said[0] ?? null;
+    named: (command, at) => { // folded once: as written (a Windows `\` is a folder's), as sh opens it (quotes, backslashes dropped)
+      const texts = [command.replace(/\\/g, '/'), spelledOf(command, null)].map(fold);
+      return nameIn(texts, false) ?? nameIn(texts, true) ?? readWords(command).flatMap((one) => [...one.words, ...one.redirs])
+        .map((word) => expandsFrom(word.word ?? '', at)).filter(Boolean).map(toward).find(Boolean) ?? null;
     },
   };
 }
@@ -78,21 +83,24 @@ function byWriteTool(io, payload, own) {
 function byShell(io, payload, own, deadline) {
   const { past } = deadline.read(); // the port's own read of the command: a share of the call's deadline
   const command = String(payload.tool_input.command);
+  const cwd = payload.cwd || io.root;
   // the script a command runs is read with it (`sh x.sh`, `npm run x`): what it writes is judged as if it were typed
-  const read = writtenBy(command, past, { lang: SHELL_TOOLS[payload.tool_name], ...scriptReaders(io, payload.cwd || io.root, past) });
-  const store = sealedByShell(io, command, read, payload.cwd || io.root);
+  const read = writtenBy(command, past, { lang: SHELL_TOOLS[payload.tool_name], ...scriptReaders(io, cwd, past) });
+  const store = sealedByShell(io, command, read, cwd);
   if (store) return { code: 'STORE_SEALED', file: store };
   // a write reaches the path itself; a copy, each source's name under it or (none named) the folder its contents fill; else what it holds
   const held = (file) => own.at(file)?.said ?? own.holds(file);
   const under = (host, from) => from.map((source) => held(resolveFrom(host, nameOf(source.replace(/\\/g, '/'))))).find(Boolean);
   const reached = (host, from) => own.at(host)?.said ?? (from?.length ? under(host, from) : own.holds(host, Boolean(from)));
   // each write placed while the time lasts; past it, the text is read for the names alone
-  const said = read.writes.map((write) => (past() ? null : [folderAfter(write.cd, payload.cwd || io.root, past), write]))
+  const said = read.writes.map((write) => (past() ? null : [folderAfter(write.cd, cwd, past), write]))
     .map((at) => at && at[0] !== null && reached(resolveFrom(at[0], at[1].path), at[1].from)).find(Boolean);
   if (said) return { code: 'own-file', file: said };
-  const named = read.unplaced || past() ? own.named(command) : null;
+  // a line naming one or its folder (or a word the shell may expand to one) asks, past the time too, unless it only reads (lineReadsOnly)
+  const named = own.named(command, { home: io.env.userHome(), cwd });
+  const writes = named && (past() || !lineReadsOnly(command, read));
   // a patch git reads from its standard input shows no name (`unseen`): it may write any file under the top, a host settings file too
-  const file = named ?? (read.unseen ? own.holds(io.root, true) : null);
+  const file = (writes ? named : null) ?? (read.unseen ? own.holds(io.root, true) : null);
   return file ? { code: 'own-file', file } : null;
 }
 

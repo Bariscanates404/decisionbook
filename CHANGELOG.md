@@ -2,6 +2,55 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.28.3
+
+Fixes to 0.28.2.
+
+- Fixed: where your repository protects no path (as it does until you choose one with `atlasbound protect`), or its policy file does not
+  read, the check at the end of each reply failed under a READY plan and showed only `no verdict formed by decisionbook.stop` (since
+  0.28.0). So the AI was not told to close a plan with work left uncommitted, nor to make the fixes a review asked for. It is told both
+  again. Checks that the plan's method asks for and that are not green are said there by the close, not at the end of a reply.
+- Fixed: changed lines were read under a wrong file name or line number, and the check that a plan's known failures stay known passed
+  without looking at them, when your git settings write `i/`, `w/` before a name (`diff.mnemonicPrefix`), when they leave the prefix out
+  (`diff.noprefix`) and the file is under a top folder named `a` or `b`, for a file name with a letter outside ASCII or with a space,
+  and when they join hunks with context lines (`diff.interHunkContext`). Names with a quote, a tab, a newline or a backslash are still
+  not read.
+- Fixed: on Linux, a number that now belongs to a thread of another running program no longer reads as a running program, so a lock
+  left by a program that was killed is no longer taken for a held one because of that thread's number.
+
+## 0.28.2
+
+Fixes to 0.28.1. After you install it, run `atlasbound update` in each repository.
+
+- Fixed: a shell command that changes a Claude Code settings file with a program AtlasBound has no row for (`ed`, `ex`, `vim -es`,
+  `sponge`, `awk -i inplace`, `ruby -i`, `shuf -o`, `iconv -o`, `sed 'w file'`, `uniq in out`, `base64 -o`) asks you first, as
+  every other write does (where no one can be asked, as in bypassPermissions, it is refused), also inside `$( )`, backticks or `<( )`.
+  A line that names a settings file or its `.claude` folder, or a repository's trust list or its `.treaty` folder, now passes only
+  when every command in it, one inside `$( )`, backticks or `<( )` too, is on AtlasBound's read-only list (`cat`, `grep`, `jq`,
+  `git diff`, `git log` and the like, and `git add`, `git commit`, `cd`, which change no file of your work tree), with no variable set
+  before it and nothing it writes (a redirection to a file, `>& file` too, git's `--output`, `git -c`); else it asks for a settings
+  file and is refused for the trust list. Not on the list: `rg`, `git grep`, `less`, `more` (a preprocessor, a pager or a log file can
+  write), `find` (`-exec`, `-delete`) and `git push` (`--receive-pack` runs a program). So `mkdir -p .claude/agents` or
+  `git add .claude && git push` now asks you, and `find .treaty` or a push in the same line as a `.treaty` name is refused: run
+  such a line yourself, or split the push into its own line.
+- Fixed: more spellings the shell expands are judged as the file they lead to: a glob, brace, bracket or variable in a word whose
+  start leads to a settings file (`.clau{d,}e/settings.json`), your signing key folder (`~/.[a]tlas...`, `~/$A$B/...`) or a
+  repository's trust list (`.treaty/tru*.json`): asked for a settings file, refused for the key folder and the trust list.
+- Known limits of these guards: they read the text of a command and are no sandbox, so a command written to hide a name can still
+  reach the file. Not seen: a word that is expanded where the protected name begins (a glob, brace, variable, command or `$'...'`),
+  an expanded word after the line's own `cd`, a name inside a trust list folder an earlier command moved to, a file found by its base
+  name (`find . -name`), a variable that holds the whole path from another line, and a path a program builds in its own text. Your key
+  is locked with your passphrase; review a change to the trust list or the settings like code.
+- As designed: a glob whose fixed start is your home (`cat ~/.*rc`) is refused as if it reached the key folder; `sort` of a settings
+  file is asked; a line that names none of these files or folders is not judged by them, even where it rewrites the whole work tree
+  (`git checkout .`, `git reset --hard`, `git stash pop`, `tar xf`, `patch` or `git apply` of a file from elsewhere); `git commit` runs
+  your repository's own hooks, as always; a name that merely starts like a protected folder (`.claude-plugin`, `~/.claude.json`)
+  counts as it.
+- Fixed: the bug hunt and the review agents' answers are read by one reader; a VERDICT or TREE said twice is named (in a review, no
+  answer), never the last one kept.
+- Fixed (for those who build AtlasBound): the release's secret scan reads a file saved as UTF-16 as its text, and the growth checks
+  stop with the reason when the base they compare with cannot be read; `--no-base` checks without one.
+
 ## 0.28.1
 
 Fixes to 0.28.0. After you install it, run `atlasbound update` in each repository: it places the changed skill and settings.

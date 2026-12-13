@@ -32,8 +32,9 @@ module.exports = {
   said: { ...require('./text/said.cjs'), ...require('./text/said-words.cjs') },
   repo: require('./repo/file-role.cjs'),
   text: { lines: require('./base/text.cjs'), safe: require('./text/safe.cjs'), secrets: require('./text/secrets.cjs'),
-    shell: { ...require('./text/shell.cjs'), ...require('./text/shell-named.cjs') } },
+    shell: { ...require('./text/shell.cjs'), ...require('./text/shell-named.cjs'), ...require('./text/shell-reads.cjs') } },
   debug: { load: require('./debug/load.cjs'), render: require('./debug/render.cjs') },
+  time: { isoAt: require('./io/clock.cjs').isoAt }, // pure: a moment in ms written as an ISO time, for code that is handed no clock
   io: { createFs, scratch, createGit, createTrace, createTracker, clock: require('./io/clock.cjs'), env: require('./io/env.cjs'),
     proc: { ...require('./io/proc.cjs'), ...require('./io/ps.cjs') }, ghEnv: GH_ENV, ghEnvOn },
   get testing() {
