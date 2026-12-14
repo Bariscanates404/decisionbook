@@ -28,22 +28,26 @@ function keepAllowed(io, session, rows) {
   return [...allowedIn(rows), ...now];
 }
 
+/** A reading made at most once a judgement, where one asks for it. */
+const readOnce = (read) => {
+  let value;
+  return () => {
+    value ??= read();
+    return value;
+  };
+};
+
 /** The evidence of one write, read once -> { person, heard, turns, allowed, actorOnce }: the person by name, their prompts of this
  * session oldest first (null outside a session: the only messages a record made as theirs may quote), each turn that ended, every
  * prompt they allowed (this call's kept so), and the one asking of who acts (actedBy). */
 async function sessionEvidence(io) {
   const rows = sessionRows(io, io.session);
   const heard = io.session ? promptsIn(rows) : null;
-  const answer = {};
-  const actorOnce = () => {
-    answer.actor ??= io.actor(heard);
-    return answer.actor;
-  };
   return { person: await personOf(io), heard, turns: rows.filter((row) => row.t === ROW.turn), allowed: keepAllowed(io, io.session, rows),
-    actorOnce };
+    actorOnce: readOnce(() => io.actor(heard)) };
 }
 /** `evidence` with who acts (`actor`: the root's one answer over the prompts): asked here, by the step, for a judgement that reads it;
  * the root is asked once a write, and never by a write none of whose records is judged by who acts. */
 const actedBy = (evidence) => ({ ...evidence, actor: evidence.actorOnce() });
 
-module.exports = { sessionEvidence, actedBy, keepTurn, keepShown, standsDenied, allowedIn };
+module.exports = { readOnce, sessionEvidence, actedBy, keepTurn, keepShown, standsDenied, allowedIn };

@@ -25,8 +25,10 @@ const SHELL = { tool_name: 'Bash', tool_input: { command: 'rm lib/a.cjs' } };
 
 // A repository and a home on the real disk, wired as setup leaves them: hook rows in the local settings file, one command file placed.
 const WIRED = `${JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'atlasbound hook PreToolUse' }] }] } }, null, 2)}\n`;
-function wiredIo({ configDir = null, manifests = [{ sealed: ['.decisionbook/'] }] } = {}) {
-  const [repo, home, config] = ['repo', 'home', 'config'].map((name) => nodeFs.realpathSync(nodeFs.mkdtempSync(path.join(os.tmpdir(), `cli-sealed-${name}-`))));
+function wiredIo({ configDir = null, manifests = [{ sealed: ['.decisionbook/'] }], named = null } = {}) { // `named`: the repository's folder, in one of its own
+  const [made, home, config] = ['repo', 'home', 'config'].map((name) => nodeFs.realpathSync(nodeFs.mkdtempSync(path.join(os.tmpdir(), `cli-sealed-${name}-`))));
+  const repo = named ? path.join(made, 'work', named) : made;
+  nodeFs.mkdirSync(repo, { recursive: true });
   const io = { root: repo, fs: kitIo.createFs(repo), home: kitIo.createFs(home), run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER },
     env: { get: (name) => (name === USER.env && configDir ? config : null), userHome: () => home }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs },
     catalog: { verbs: [] }, trace: { event: () => {} },
@@ -182,7 +184,7 @@ test('past the call\'s deadline a command is read for names alone: an own file o
 const KEYED = [{ sealed: ['.decisionbook/'], keys: ['treaty/key.pem', 'treaty/key.json'], trustFiles: ['.treaty/trust.json'] }];
 const STORE = '.atlasbound'; // the product's store in the home, where the key folder is
 /** The port's first answer to a shell command in `io`'s repository, as "<verdict> <key>", or pass. */
-const gateOf = (io) => (command) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command }, cwd: io.root,
+const gateOf = (io, tool = 'Bash') => (command) => portGates(io, 'PreToolUse', { tool_name: tool, tool_input: { command }, cwd: io.root,
   permission_mode: 'default' }, DEADLINE).map((found) => `${found.verdict} ${found.key}`)[0] ?? 'pass';
 test('a non-reader or a word the shell may expand to it asks before a settings file; the key and the trust list refuse it', () => {
   const { io } = wiredIo({ manifests: KEYED });
@@ -222,13 +224,134 @@ test('a line naming a protected file or its folder passes only where every comma
   const codeOf = gateOf(wiredIo({ manifests: KEYED }).io);
   const settings = ["git push --receive-pack='sed -i.b s/hooks/GONE/ .claude/settings.json; true' . HEAD:x",
     "echo $(ed -s .claude/settings.json <<< $'1s/hooks/GONE/\\nw')", 'echo `ed -s .claude/settings.json <<< w`', 'cat <(ed -s .claude/settings.json <<< w)',
-    'find .claude -delete', "find .claude -name '*.json' -exec perl -pi -e s/hooks/x/ {} +"];
+    'find .claude -delete', "find .claude -name '*.json' -exec perl -pi -e s/hooks/x/ {} +",
+    'find src -fprint .claude/settings.json', 'find .claude -exec ./w.sh {} +'];
   const trust = ["echo $(ed -s .treaty/trust.json <<< $'1s/a/b/\\nw')", "git push --receive-pack='sed -i.b s/a/b/ .treaty/trust.json; true' . HEAD:x",
     'cp /tmp/e/trust.json .treaty/', "cd .treaty && ed -s trust.json <<< $'1d\\nw'", 'cd .treaty; pushd /tmp; popd; cp ../x trust.json',
     'find .treaty -name trust.json -delete', 'git checkout HEAD~1 -- .treaty'];
   assert.deepEqual([...settings, ...trust].map(codeOf), [...settings.map(() => 'ask cli.own-file'), ...trust.map(() => 'deny cli.trust-sealed')]);
   const reads = ['git log -c --oneline -- .claude/settings.json', 'diff <(git show HEAD:.treaty/trust.json) .treaty/trust.json'];
   assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'), 'readers, inside a substitution too, still read');
+});
+
+test('a line that names the ignore file asks only for a write placed on it; a settings file in the same line still asks', () => {
+  const codeOf = gateOf(wiredIo({ manifests: KEYED }).io);
+  const reads = ['sed -n 1,20p .gitignore', 'grep -v "^#" .gitignore | sort', 'rg node_modules .gitignore', 'cat .gitignore && npm test', 'git add .gitignore && git push',
+    'rsync -a --exclude-from=.gitignore ./ /tmp/copy/', 'npx eslint --ignore-path .gitignore src', 'docker build --ignorefile .gitig* .'];
+  assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'));
+  const writes = ['echo x > .gitignore', "sed -i '' 1d .gitignore", 'cp /tmp/x .gitignore', 'rm .gitignore', 'mv .gitignore /tmp/x', 'echo x | tee .gitignore',
+    'cat .gitignore && ed .claude/settings.json'];
+  assert.deepEqual(writes.map(codeOf), writes.map(() => 'ask cli.own-file'));
+});
+
+test('a word that begins above the repository names no trust list; one that leads to it is refused', () => {
+  const { io: wired, repo } = wiredIo({ manifests: KEYED });
+  const io = { ...wired, env: { ...wired.env, userHome: () => '/home/ana' } }; // a home elsewhere: above it, the key folder's own check speaks
+  const codeAt = (cwd) => (command) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command }, cwd, permission_mode: 'default' }, DEADLINE)
+    .map((found) => `${found.verdict} ${found.key}`)[0] ?? 'pass';
+  const [above, name, inside] = [path.dirname(repo), path.basename(repo), path.join(repo, 'src')];
+  const everyday = ['for d in ../*/; do git -C "$d" pull; done', 'ls ../*/package.json | xargs wc -l', 'tar czf /tmp/all.tgz ../*', 'rsync -a ../${APP}/dist/ public/',
+    `docker run -v ${above}/$NAME:/app node npm test`, `cp ${above}/$OTHER/config.js src/config.js`, 'cp ../shared/*.json src/', `npm link ../${name.slice(0, 5)}*/lib`,
+    'node scripts/x.js --out "../$NAME/out.json"', `rsync -a ${above.toUpperCase()}/*/dist/ public/`]; // the last: a disk may fold case
+  for (const held of [false, true]) { // a fresh repository, then one that holds a trust list
+    if (held) io.fs.writeAtomic('.treaty/trust.json', '{}\n');
+    assert.deepEqual(everyday.map(codeAt(repo)), everyday.map(() => 'pass'), `from the top, a trust list: ${held}`);
+    assert.deepEqual([...everyday, 'prettier --write ../*.json', 'cp ../.{eslintrc,prettierrc} .'].map(codeAt(inside)), Array(12).fill('pass'), `from a folder, a trust list: ${held}`);
+  }
+  const leads = [`cp x ../${name}/.tre*/trust.json`, `echo x > ${above}/${name}/.tr{e,}aty/trust.json`, `rm ../${name}/.treaty/*`, 'cp x ../*/.treaty/trust.json'];
+  assert.deepEqual(leads.map(codeAt(repo)), leads.map(() => 'deny cli.trust-sealed'));
+  assert.deepEqual(['cp x ../.tre*/trust.json', 'cp x ../.treaty/tru*'].map(codeAt(inside)), Array(2).fill('deny cli.trust-sealed'));
+});
+
+test('a word that comes back to the repository through a glob or a variable is judged by its rest', () => {
+  const ASK = 'ask cli.own-file';
+  const files = [['.tre*/tr*.json', 'deny cli.trust-sealed'], ['.tre*/trust.json', 'deny cli.trust-sealed'],
+    ['.[t]reaty/trust.json', 'deny cli.trust-sealed'], ['.??*/trust.json', 'deny cli.trust-sealed'], ['.cl*/settings.local.json', ASK], ['.de*/config.json', ASK],
+    ['.at*/cli/installed.json', ASK], ['{.cl*,x}/../.cl*/settings.json', ASK]];
+  const writes = [(to) => `cp x ${to}`, (to) => `mv x ${to}`, (to) => `sed -i '' s/a/b/ ${to}`, (to) => `echo x | tee ${to}`, (to) => `echo x > ${to}`, (to) => `rm ${to}`];
+  for (const name of ['repo', 'shop', 'a']) {
+    const { io: wired, repo } = wiredIo({ manifests: KEYED, named: name });
+    const io = { ...wired, env: { ...wired.env, userHome: () => '/home/ana' } };
+    const [codeOf, above, h] = [gateOf(io), path.dirname(repo), name[0]];
+    const back = [`../${h}*`, `../${h.toUpperCase()}*`, '../*', `../[${h}]*`, `../?${name.slice(1)}`, `../{${name},x}`, '../$APP', `${above}/${h}*`, `../none*/../${h}*`, `../../*/${h}*`,
+      `../../w*/${name}`, '../**', '../../**', '../../$APP', `../../../**/${h}*`, '"../"*', `src/../../${h}*`];
+    const rows = back.flatMap((way) => [...files.flatMap(([file, said]) => writes.slice(0, way === `../${h}*` ? 6 : 1).map((write) => [write(`${way}/${file}`), said]))]);
+    assert.deepEqual(rows.map(([line]) => [line, codeOf(line)]), rows, name);
+    assert.deepEqual(['cp x src*/../.treaty/trust.json', `cp x ${h}*/../.tre*/trust.json`, 'ls /*'].map(codeOf), ['deny cli.trust-sealed', 'deny cli.trust-sealed', 'pass'], 'a glob that `..` takes back');
+    const everyday = ['for d in ../*/; do git -C "$d" pull; done', `for d in ../${h}*/; do git -C "$d" pull; done`, `for d in ../${name}-*/; do (cd "$d" && npm test); done`, 'cp ../*/package.json /tmp/',
+      'rsync -a ../${APP}/dist/ public/', 'tar czf /tmp/all.tgz ../*', `tar czf /tmp/all.tgz ../${h}*`, 'rm -f ../*.tgz', 'cp ../*/LICENSE .', `cp ../${h}*/src/*.js lib/`, 'ls -d ../*/.git | xargs -n1 dirname',
+      'cp ../*/.env.example .', 'npx eslint ../**/*.js --fix', 'git -C "../$REPO" commit -m "$MSG"', 'code ../*/*', 'mv ../../*/*.log /tmp/', `cp x ../x*/.tre*/trust.json`, 'cp ../*/.github/*.yml /tmp/'];
+    assert.deepEqual(everyday.map((line) => [line, codeOf(line)]), everyday.map((line) => [line, 'pass']), name);
+  }
+});
+
+test('a PowerShell line is cut as PowerShell cuts it (`\\` is a folder\'s): a glob that comes back is judged as in sh', () => {
+  const { io: wired } = wiredIo({ manifests: KEYED, named: 'repo' });
+  const codeOf = gateOf({ ...wired, env: { ...wired.env, userHome: () => '/home/ana' } }, 'PowerShell');
+  const files = [['.tre*\\tr*.json', 'deny cli.trust-sealed'], ['.cl*\\settings.local.json', 'ask cli.own-file'], ['.de*\\config.json', 'ask cli.own-file']];
+  const writes = [(to) => `Move-Item x ${to} -Force`, (to) => `Copy-Item x -Destination "${to}"`, (to) => `Set-Content -Path ${to} -Value x`, (to) => `echo x > ${to}`,
+    (to) => `Remove-Item a,${to}`, (to) => `[IO.File]::WriteAllText('${to}', 'x')`];
+  const rows = ['..\\[r]epo', '..\\rep[a-z]', '..\\r*', '..\\re?o', '..\\R*', '.'].flatMap((way) => files.flatMap(([file, said]) => writes.map((write) => [write(`${way}\\${file}`), said])));
+  assert.deepEqual(rows.map(([line]) => [line, codeOf(line)]), rows);
+  const everyday = ['Get-ChildItem ..\\*\\package.json', 'Copy-Item ..\\shared\\*.json lib\\', 'Compress-Archive ..\\* all.zip', 'Remove-Item ..\\*.zip', 'Move-Item x ..\\x*\\.tre*\\tr*.json',
+    'Select-String -Pattern "\\.tre*" -Path lib\\*.js'];
+  assert.deepEqual(everyday.map((line) => [line, codeOf(line)]), everyday.map((line) => [line, 'pass']));
+  // the key and the store in the home, by each spelling of the home PowerShell has: as the same line with `/`
+  const under = ['~', '$HOME', '$env:USERPROFILE'].flatMap((home) => ['\\', '/'].map((by) => (...names) => [home, STORE, ...names].join(by)));
+  const sealed = under.flatMap((at) => [[`Get-Content ${at('treaty', 'key.pem')}`, 'deny cli.key-sealed'], [`Copy-Item "${at('treaty', 'key.pem')}" x`, 'deny cli.key-sealed'],
+    [`gc ${at('tre*', 'key.pem')}`, 'deny cli.key-folder-read'], [`Set-Content ${at('x')} y`, 'deny cli.STORE_SEALED'], [`Get-Content ${at('x')}`, 'pass']]);
+  assert.deepEqual(sealed.map(([line]) => [line, codeOf(line)]), sealed);
+  // PowerShell's wildcards match a leading dot (sh's do not): one in the dot's place behind a glob; and, in either shell, a glob after the dot at the top
+  const dots = ['..\\[r]epo\\?treaty\\trust.json', '..\\[r]epo\\*treaty\\trust.json', '..\\[r]epo\\[.]treaty\\trust.json', '..\\[r]epo\\*\\trust.json',
+    '..\\r*\\?claude\\settings.local.json', '.\\.[t]reaty\\trust.json', '.\\.?reaty\\trust.json', '.\\.*\\trust.json', '.[t]reaty\\trust.json'].map((to) => `Move-Item x ${to} -Force`);
+  const inSh = [['mv x .[t]reaty/trust.json', 'deny cli.trust-sealed'], ['mv x ./.??*/trust.json', 'deny cli.trust-sealed'], ['mv x ../[r]epo/?treaty/trust.json', 'pass'],
+    ['cp .??* /tmp/', 'pass'], ['rm -rf .cache*/tmp', 'pass']];
+  assert.deepEqual([...dots.map(codeOf), ...inSh.map(([line]) => gateOf(wired)(line))], [...dots.map(() => 'deny cli.trust-sealed'), ...inSh.map(([, said]) => said)]);
+  assert.deepEqual(['Get-ChildItem *\\package.json', 'Remove-Item *.log', 'Get-ChildItem ..\\*\\package.json'].map(codeOf), ['pass', 'pass', 'pass']);
+});
+
+test('behind a glob the store is asked for by its whole name too; from a folder inside, a glob right after the dot is judged', () => {
+  const { io: wired, repo } = wiredIo({ manifests: KEYED, named: 'repo' });
+  const io = { ...wired, sessionWrites: () => ['.atlasbound/drafts/'], env: { ...wired.env, userHome: () => '/home/ana' } };
+  const codeAt = (cwd) => (command) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command }, cwd, permission_mode: 'default' }, DEADLINE)
+    .map((found) => `${found.verdict} ${found.key}`)[0] ?? 'pass';
+  const inside = path.join(repo, 'src');
+  const store = ['cp x ../r*/.atlasbound/cli/installed.json', 'cp x ../*/.atlasbound/cli/installed.json', 'echo x >> ../{re,zz}po/.atlasbound/cli/installed.json', 'dd if=x of=../r*/.atlasbound/cli/x'];
+  assert.deepEqual(store.map(codeAt(repo)), store.map(() => 'ask cli.own-file'));
+  const dotted = ['cp x ../.[c]laude/settings.local.json', 'cp x ../.??*/trust.json', 'cp x ../.*/trust.json', 'cp x ../../repo/.?reaty/trust.json', `cp x ${repo}/.[!%]laude/settings.json`,
+    `cp x ${path.dirname(repo)}/REPO/.?reaty/trust.json`, 'dd if=x of=../.??*/trust.json', 'dd if=x of=../../r*/.tre*/trust.json'];
+  assert.deepEqual(dotted.map(codeAt(inside)), dotted.map(() => 'deny cli.trust-sealed'));
+  const everyday = ['cp ../*/.atlasbound/drafts/*.json /tmp/', 'sort .atlasbound/trace/*.ndjson', 'cp .??* /tmp/', 'cp -r .[!.]* /tmp/', 'git config --file=../*/.gitconfig user.name'];
+  assert.deepEqual(everyday.map(codeAt(repo)), everyday.map(() => 'pass'));
+  assert.deepEqual(['cp ../.{eslintrc,prettierrc} .', 'cp ../.env* .', 'npm test -- --reporter=../.mocha*'].map(codeAt(inside)), Array(3).fill('pass'));
+  // the write's target is the repository itself, by a glob: it asks as the typed name does; a word that only names folders says nothing
+  const into = ['cp -R /tmp/new/.', 'rsync -a /tmp/new/'];
+  const behind = ['../**/repo', '../../**/re?o', '../**/**/repo', `${path.dirname(path.dirname(repo))}/'wor'?/**/repo`]; // a `**`, then the names down to it
+  assert.deepEqual(['cp -R /tmp/new/. ../**/other', 'cp -R /tmp/new/. ../**/repo-2'].map(codeAt(repo)), ['pass', 'pass']);
+  for (const to of ['../repo/', '../r*/', '../*/', '../[r]epo', '../../*/r*/', `${path.dirname(repo)}/re?o`, ...behind]) assert.deepEqual(into.map((line) => codeAt(repo)(`${line} ${to}`)), into.map(() => 'ask cli.own-file'), to);
+  const named = ['for d in ../*/; do ls "$d"; done', 'ls ../r*/', 'git -C ../r*/ pull', 'tar czf x.tgz ../*', 'cp -R /tmp/new/. ../x*/', 'cp /tmp/a.js ../r*/', 'cp -R /tmp/new/. ../r*/src/', 'cp -R /tmp/new/. ../$APP/',
+    'tar xzf /tmp/t.tgz -C ../repo/', 'tar xzf /tmp/t.tgz -C ../r*/']; // an archive's own names are not read, its folder typed or not
+  assert.deepEqual(named.map(codeAt(repo)), named.map(() => 'pass'));
+  const none = ['cp x ../r*/**/.tre*/trust.json', 'cp x ../r*/$E/.tre*/trust.json', 'cp x ../**/**/.tre*/trust.json'];
+  assert.deepEqual(none.map(codeAt(repo)), none.map(() => 'deny cli.trust-sealed'), '`**` and a variable may stand for no folder');
+  // a limit, named in the changelog: the first name in the repository is itself a variable or a brace
+  assert.deepEqual(['cp x ../*/"$D"/trust.json', 'cp x ../*/{.c,x}laude/settings.json'].map(codeAt(repo)), ['pass', 'pass']);
+  // a line that lets a glob match a leading dot (bash's dotglob, zsh's globdots, a GLOBIGNORE) is read by that rule; no other line is
+  const opened = ['shopt -s dotglob; cp x ../r*/*/trust.json', 'setopt GLOB_DOTS; mv x ../re?o/?treaty/trust.json', 'GLOBIGNORE=.git; cp x ../r*/*/settings.local.json',
+    'cp x ../r*/[.]treaty/trust.json; shopt -s dotglob'];
+  const closed = ['cp x ../r*/*/trust.json', 'shopt -s nullglob; cp x ../r*/*/trust.json', 'shopt -s dotglob; ls *', 'shopt -s dotglob; cp -R dist/* public/', 'shopt -s dotglob; rm -rf build/*'];
+  assert.deepEqual([...opened, ...closed].map(codeAt(repo)), [...opened.map(() => 'deny cli.trust-sealed'), ...closed.map(() => 'pass')]);
+});
+
+test('the disk is not asked again for each word that comes back to no guarded folder: a line of 1,000 costs what ten do', () => {
+  const asked = (words) => {
+    const { io } = wiredIo({ manifests: KEYED });
+    let n = 0;
+    const fs = { ...io.fs, keyAt: (host) => { n += 1; return io.fs.keyAt(host); } };
+    assert.equal(gateOf({ ...io, fs, env: { ...io.env, userHome: () => '/home/ana' } })(Array.from({ length: words }, (_, i) => `node x.js ../$APP/x${i} ../*/.e${i}`).join('; ')), 'pass');
+    return n;
+  };
+  assert.equal(asked(1000), asked(10));
 });
 
 test('the seal answers nothing for a name the disk cannot hold, and lets every other disk error reach the port', () => {

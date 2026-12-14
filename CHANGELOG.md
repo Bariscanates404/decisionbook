@@ -2,6 +2,123 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.29.0
+
+Repairs: a file of yours that does not read is named and kept as it is, a file keeps its mode, and the daily report goes more often.
+
+- Fixed: a shell write into the product's own folder in your home is refused in the spellings of the home a person types.
+  `"$HOME"/.atlasbound/...` (the home in quotes), `${HOME%/}/...` and a path held in a variable of the same line (`F=~/...`) passed, so
+  an AI could have written a message in your name there.
+- Fixed: everyday commands over the folders beside your repository (`ls ../*/package.json`, `tar czf all.tgz ../*`,
+  `rsync ../$APP/dist/ public/`) are no longer refused as a write of `.treaty/trust.json`. A word that may come back into your
+  repository (`../r*/.tre*/trust.json` in `repo`, `../*/.cl*/settings.local.json`) is judged by what follows: the trust list is
+  refused, a settings file or a record of AtlasBound asks you. Not where the first name inside your repository is itself a variable or
+  a brace list (`../*/"$D"/trust.json`, `../*/{.c,x}laude/settings.json`): such a word passes. Nor is a word after a `cd` in
+  the same line judged so, a brace list that holds a `/`, or a link of another name behind a glob (`../*/link`). A file or a folder
+  that a command writes by such a glob, or unpacks or moves into (`cp x ../r*/src/a.js`, `tar xzf t.tgz -C ../r*/`, `cd ../r* && ...`),
+  is judged by every gate as with the name typed, but a protected file of your code behind a `**` (`cp x ../**/src/a.js`) is not seen.
+- Changed: every text gives the CI line whole: `atlasbound decisionbook contract check --run --base origin/main`, that branch fetched first.
+  Known limit, in every release so far: without `--base`, a key added to `.treaty/trust.json` in a commit of the same work counts, in CI
+  and in the plain check on your machine. If your CI runs the line without `--base`, add it.
+- Fixed: a command that only reads `.gitignore` (`sed -n 1,20p .gitignore`, `rg x .gitignore`) no longer asks; a write
+  whose place can be read from the line does.
+- Fixed: `atlasbound handoff keep --file <draft>` with no session to keep it for exits 1 and leaves the draft. Before, it wrote
+  nothing, exited 0 and deleted the draft.
+- Fixed: Japanese and Chinese, written without spaces, are read as sentences and words. Two sentences with no space between them
+  (`はい。エクスポートではやめてください。`) are found as your words and kept as you typed them; lists with `・` or `１．`, speakers
+  (`田中さん：…`), `issue #12を直して`, a short task and a search are read too. A kept line of the handoff goes with a sentence that
+  ends in a word for done, dropped or changed (`もう不要です`). It stays where the sentence denies it (`変更しません`, `変更は不要です`), asks,
+  or holds a word such as `まだ`, `場合`, `たぶん` or `このまま`.
+  Known limits: a sentence that changes something else beside the line (`上限は100件で固定、色を変更します`) still lets the line go, as in
+  English; half-width katakana is not read as full-width; a verb of work before an issue's number is read in English alone; words
+  are told apart by Node's own dictionary (full ICU, as in every official build).
+- Known limits: in a repository that lies directly in your home (`~/shop`), a word that begins in the folder above and expands (`../*`,
+  `../$APP`) is still refused, as if it reached your key folder. Not seen by the guards: a path a shell variable completes inside a
+  program's text (`python3 -c "open('$PWD/src/a.js','w')"`, the same with `$HOME` and the product's folder), and the file `find -fprint`, `-fprintf` or `-fls` writes.
+  Nor does the plan gate see a protected file of your code behind a glob that stands inside the repository (`cp x s*/a.js`).
+  0.28.x refused some of these only because it refused nearly every word that began in the folder above; 0.29.0 does not judge them: a
+  copy by `ditto`, `bsdtar` or `gtar` into such a glob (`ditto x ../s*`), `cp -R` or `rsync` into `../$X` in a repository that protects
+  no path, a copy by a path that climbs back after a glob (`../s*/../shop/src/a.js`), and extended globs a shell has switched on
+  (`shopt -s extglob`). As in 0.28.x, a PowerShell path that starts where the command runs with a wildcard in place of a folder's
+  leading dot (`Move-Item x ?treaty\trust.json`) is not judged either, nor such a path in a sh line that switches on `dotglob`,
+  `globdots` or `GLOBIGNORE` (`shopt -s dotglob; cp x */trust.json`). Review such a change like code.
+- Fixed: setup, update and uninstall of 0.28.x and before wrote a file of yours back with a wider mode: a Claude Code settings file you
+  had closed (600) came back readable by every user of the machine (644). A file of yours that AtlasBound writes into keeps its mode now.
+  A file already widened stays so: where it holds a secret (a token in `env`), run `chmod 600 .claude/settings.local.json`.
+  `atlasbound doctor` says it when your settings file holds an `env` and others can read it.
+- Changed: the daily usage report now also goes after a command that only looks at a plan or a handoff note, not only after one that
+  wrote a record. Before, most reports waited and were dropped after 14 days. It goes at most once per UTC day for each repository
+  (before: 24 hours after the last one). What a report holds, its notice and every off switch are unchanged (no new data); a hook, a
+  `debug` and a `report` command never send. A network whose name lookup hangs no longer holds a command past the 3-second limit, and
+  commands run at once against a failing server make one attempt.
+- Changed: with `--target <dir>`, every relative path of the command (`--file`, `--script` too) is read from that folder, as `git -C`
+  does.
+- Changed: a value given to a flag that takes none is refused by the flag's name, before anything runs (exit 2): `atlasbound uninstall
+  --purge=false` says so and deletes nothing. Before, it was read as `--purge`.
+- Fixed: when the file that keeps your name on this machine does not read, `atlasbound whoami`, `doctor`, `setup` and `debug who` say so,
+  name the file and the one command that writes it again (`atlasbound whoami --name "<your name>"`). Before, they said no name was
+  kept, and the next `atlasbound setup`, an AI's too, wrote git's name over yours.
+- Fixed: setup, update and uninstall write your local Claude Code settings file back in its own indent, line ends, byte order mark and
+  last newline (it came back with two-space indent). Its layout is not kept: a list written on one line comes back
+  over several, `1.0` as `1`, and a file that held only `{}` or empty lists goes; no setting is lost. One CRLF line no longer turns all
+  of `.gitignore` to CRLF. A committed `.claude/settings.json` that holds only `{}` or empty hooks stays, byte for byte, after uninstall; a setup or update that was killed part way is taken back whole by uninstall; a hook row of yours
+  that runs nothing, or a null one, no longer disappears or stops setup.
+- Fixed: `atlasbound doctor` names a product package whose `package.json` does not read (an install cut short), and a chosen module
+  whose add-on is gone, with the way to leave it out. While such a `package.json` does not read, each hook says that its gate is
+  missing and `atlasbound update` says it and exits 1; the module stays chosen and is on again once the package is whole. Before,
+  `update` switched it off for good, as if by choice, and no line said so. An add-on that does not read is said once a session, not at
+  every tool call.
+- Fixed: DecisionBook. While `.decisionbook/config.json` cannot be read, no plan becomes READY, no yes is taken, no plan closes and
+  `decisionbook method` refuses; each refusal names the file, the line where it breaks and why, and says to repair it. Records are
+  still kept. Before, such a plan became READY as normal work even on a danger zone, and its close asked for no checks and no review.
+- Fixed: a `.treaty/trust.json` that does not read is said as that where a test's confirmation rests on it, and `decisionbook contract
+  check` exits 1. Before, the confirmations read "not confirmed", you were sent to confirm again, and the check passed. A session's
+  start, `ready`, the edit gate, `inbox`, `doctor` and the `contract` verbs name the file, the line where it breaks and the way out;
+  before, they said a record was refused and sent you to `contract trust`, which refused too. `ready` no longer hands an empty `[]`.
+- Fixed: a plan file that does not read and that you changed here and did not commit (an unfinished merge, a torn first line, an empty
+  file) is named at each task message, and `decisionbook new` refuses until it reads. Before, the message said there was no plan and a
+  second one opened beside it. A torn line of such a file holds the turn's end and an issue, and `close` refuses a plan with one; before,
+  a finding on that line counted as none.
+- Changed: a committed plan file that does not read, a teammate's too, stops nobody: it is named at the session's start and the work goes
+  on. Before, it held every turn's end, and one with conflict markers every protected edit. Each place says the same sentence with what
+  to do: take the line out, restore the file or take it out, or update AtlasBound where a newer version wrote it.
+- Changed: a question is refused as asking leave only where it asks, in so many words, whether the AI may edit a file the plan names
+  ("May I edit src/a.js?", in English or Turkish). Before, any question that named a planned file and held "permission to", "is it ok to"
+  or "may i..." was refused, also one about your product ("may a viewer with no permission to export ...").
+- Fixed: `inbox` and `resume` say that the protect policy does not read; `contract check --run` in an AI session says why it is refused;
+  `contract publish` with no origin says so before it asks your passphrase.
+- Fixed: when the AI host's transcript cannot be read (its folder is a link, the disk refuses it), the failed read is on the trace by
+  its code. An edit passes as before, and the trace says the method's model floor judged nothing.
+- Fixed: the tokens and the cost of a plan whose review agents end at the same time are counted whole; a `close` that finds no commit
+  of the plan leaves an earlier close, not committed yet, as it was; `bug check` after a close in the same session no longer stops on a
+  fault.
+- Fixed: two answers with no letter or digit in them (two different emojis) are no longer read as the same answer; a question about
+  `src/a.json` is no longer read as asking leave to edit a planned `src/a.js`; the address of a GitLab issue (`.../-/issues/12`) in a
+  message names the issue, as a GitHub address does.
+- Fixed: `env -i ...` and `env -u NAME ...` in front of a bound test's command are read past, so the warning for a command that cannot
+  fail, and the list of the runner's files a confirmation covers, are right again.
+- Fixed: a module named without its ending in a promise is the file an import loads: `auth.ts` before `auth.json`, never a style sheet
+  or a document of the same name beside it. A module an import only finds through a bundler's settings (`auth.vue`) is named with its
+  ending. `contract test` wants the term's id in the test file as whole words; an id that only stands inside a longer word is refused
+  (bindings made before stay). One shell command that sends two record drafts asks about the teammate words of both. The bug hunt's
+  agent is told the lens `decisions` among those a finding may name.
+- Fixed: `seams <id>`, the bug hunt's pack and its stop gate: a removed line that begins `-- ` (an SQL, Lua or Haskell comment) or an
+  added line that begins `++ ` no longer renames the file of the lines after it. And `close` of an end-to-end plan holds a test skipped
+  below an added line that begins `++ `; before, every added line after such a line was dropped and the skipped test passed the close.
+- Changed: a diff whose hunk does not hold the lines its header counts is refused (`git-failed`), instead of being half read. git
+  never prints such a diff; a cut-off output does.
+- Changed: the seams' line rules are wider hints: a seam fires on a changed line that holds one of its names anywhere, that begins with
+  one, or, for a definition, that begins with one at the margin (`UPDATE ` and `SELECT ` alone fire the stored seam, any `register`
+  or `.on(` the dispatch seam). The word `case` fires dispatch only as a line's first word; before, every sentence with "case" and a
+  later colon did.
+- Fixed: the shell guard read `gzip -Sc file` as printing only (its `-S` takes the rest of the word as the suffix; it writes), a `tar`
+  with no word (`git archive HEAD | tar`) made the command reader fail, and `export NAME=value -p` was not read as setting NAME.
+- Fixed: analytics. A damaged record of the last reported day no longer stops every later report (it is counted and the reports go
+  on), and an answer of the server that names none of the sent reports is a failed attempt and is tried again, not "sent".
+- Fixed: the `list` tool: an `attr` is `name=value`, its value all that follows the first `=`; one without a `=` is refused. It used
+  to answer with the records that lack the attribute. A refresh of the map that the system refused to start keeps the system's reason
+  in the trace.
+
 ## 0.28.3
 
 Fixes to 0.28.2.

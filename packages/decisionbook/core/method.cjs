@@ -10,7 +10,7 @@
 const { hash: { sha256 }, canonical: { canonical }, text: { secrets } } = require('@atlasbound/kit');
 const METHOD = require('../contracts/method.json');
 const { method: BOUND } = require('../contracts/bounds.json');
-const { LEVELS, E2E_ROWS } = require('../contracts/rubric.cjs');
+const { LEVELS, E2E_ROW_IDS } = require('../contracts/rubric.cjs');
 const { globCovers } = require('../base/glob.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { isMapLike, notOneOf, oneLine, rankOf, belowFloor, raiseFloor, methodBlocks, fieldsProblems,
@@ -188,7 +188,7 @@ function methodOf(catalog, policy, view) {
 const methodMoved = (v) => Boolean(v.method && v.ready)
   && (Boolean(v.method.refusal) || (v.ready.method ?? null) !== v.method.id || (v.ready.methodDigest ?? null) !== v.method.digest);
 
-const E2E_RAISE = Object.fromEntries(E2E_ROWS.map((row) => [row, Object.fromEntries(LEVELS.map((level) => [level, 1]))]));
+const E2E_RAISE = Object.fromEntries(E2E_ROW_IDS.map((row) => [row, Object.fromEntries(LEVELS.map((level) => [level, 1]))]));
 /** The READY rows a plan's method raises ({ <row>: { <level>: n } }); none where it runs no method here. A method that writes end-to-end
  * tests (tests.mode e2e) adds the e2e rows at every level, a small fix too. */
 const raiseOf = (v) => ({ ...(v.method?.method?.tests?.mode === 'e2e' && E2E_RAISE), ...v.method?.method?.ready?.raise });

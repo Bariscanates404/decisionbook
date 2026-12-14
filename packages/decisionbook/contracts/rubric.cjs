@@ -9,7 +9,7 @@ const { enums: { itemKind } } = require('./record.json');
 const { globsOverlap } = require('../base/glob.cjs');
 
 const LEVELS = ['micro', 'normal', 'critical']; // small fix · normal work · critical work
-const E2E_ROWS = ['e2e-feature', 'e2e-users', 'e2e-house', 'e2e-oracles'];
+const E2E_ROW_IDS = ['e2e-feature', 'e2e-users', 'e2e-house', 'e2e-oracles'];
 const higher = (level, than) => LEVELS.indexOf(level) > LEVELS.indexOf(than);
 const all = (n = 1) => ({ micro: n, normal: n, critical: n });
 const full = (normal, critical = normal) => ({ normal, critical });
@@ -38,7 +38,7 @@ const RUBRIC = Object.freeze([
   { id: 'contracts', code: 'ready-contract-unread', floor: all() }, // every pinned contract its paths rely on, read and verified here
   // a plan that writes end-to-end tests (its method's tests.mode e2e, core/method raiseOf asks these at every level; none else): the
   // feature under test and a non-goal, the person's own test users and roles, the house rules read here, the oracles
-  ...E2E_ROWS.map((id) => ({ id, code: `ready-${id}`, floor: {} })),
+  ...E2E_ROW_IDS.map((id) => ({ id, code: `ready-${id}`, floor: {} })),
   { id: 'method', code: 'method-unknown', floor: all() }, // the development method it runs resolves to one here, one the policy allows
   { id: 'confirm', code: 'ready-no-confirm', floor: all() }, // the person's yes to this plan, recorded
 ]);
@@ -83,5 +83,5 @@ const isPointerTool = (tool) => POINTER_TOOLS.some((re) => re.test(String(tool ?
 const GAPS = Object.freeze(['existing-data', 'invalid-input', 'config-docs', 'compat-rollout', 'failure-visibility', 'scope-surfaces',
   'tests-proof']);
 
-module.exports = { LEVELS, E2E_ROWS, higher, RUBRIC, levelRows, isDangerPath, HARD_PATHS, RISK_AREAS, MICRO_PATHS, UI_PATHS,
+module.exports = { LEVELS, E2E_ROW_IDS, higher, RUBRIC, levelRows, isDangerPath, HARD_PATHS, RISK_AREAS, MICRO_PATHS, UI_PATHS,
   QUIET_ROLES, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, FORKS, GAPS, isPointerTool };

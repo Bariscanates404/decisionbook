@@ -6,7 +6,7 @@
 // found; each within its byte budget.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { show: shown }, branchWord } = require('../../contracts/codes.cjs');
-const { planFile, refIs } = require('../../contracts/shapes.cjs');
+const { refIs } = require('../../contracts/shapes.cjs');
 const { isShown } = require('../../contracts/line.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
@@ -56,8 +56,8 @@ const SECTIONS = {
   closed: (o) => (o.closed ? [closedLine(o.closed)] : []),
 };
 
-/** A plan: its head, the rubric rows a draft still misses, the nodes asked for, the lines its file refused, its
- * node map. A bare show the session already had in full answers the head and the node map only. */
+/** A plan: its head, the rubric rows a draft still misses, the nodes asked for, its node map. A bare show the session already had in full
+ * answers the head and the node map only. */
 function showText(out) {
   const missing = out.state === 'draft' && out.unmet ? out.unmet : [];
   const top = filled(WORDS.showHead, { id: out.id, state: out.state, branch: branchWord(out.branch), title: shown.title(out.title) });
@@ -66,9 +66,8 @@ function showText(out) {
   const map = filled(WORDS.nodeMap, { id: out.id, nodes });
   if (out.seen) return [...head, WORDS.readOnce, map].join('\n');
   const list = Object.keys(SECTIONS).filter((field) => field in out).flatMap((field) => SECTIONS[field](out));
-  const refused = (out.refused || []).map((r) => filled(WORDS.lineTorn, { file: planFile(out.id), line: r.line, code: r.code }));
   const more = jsonCall('show', out.id, '<node>');
-  return boundedLines({ head, list, tail: [...refused, map], max: SHOW_BYTES, more }).join('\n');
+  return boundedLines({ head, list, tail: [map], max: SHOW_BYTES, more }).join('\n');
 }
 
 /** One node (`type:value`): the decisions of that key with their plans, then every link to or from it, then their plans' open items. */

@@ -5,16 +5,14 @@
 // PURE: how doctor's children start per platform. Windows' node has no /bin/sh and finds a bare word through no PATHEXT: there a hook
 // row starts this install's node and bin themselves, and a person's bare word is found as cmd.exe finds it (PATH folders, then PATHEXT
 // endings, in order; a .cmd or .bat only through cmd.exe). The repository never brings its own tool: a folder inside `root` is skipped.
-const { paths: { windowsFolders } } = require('@atlasbound/kit');
+const { paths: { windowsFolders, winFolder } } = require('@atlasbound/kit');
 const { WORDS: { started: STARTED } } = require('../contracts/codes.cjs');
 const WIN_EXT = '.COM;.EXE;.BAT;.CMD'; // cmd.exe's own list when PATHEXT is not set
 const SCRIPT = /^\.(cmd|bat)$/i;
-// one spelling to compare, per platform: a Windows folder is one in any case and with either separator; a final separator aside
-const SPELLED = { win32: (dir) => dir.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase(), posix: (dir) => dir.replace(/\/+$/, '') };
 
 /** `word` on `env` ({ PATH, PATHEXT, ComSpec }), `exists(dir, name)` the disk's answer -> { file, cmd, args } or null where none is. */
 function windowsCommand(word, env, exists, root = null) {
-  const inside = (dir) => Boolean(root) && `${SPELLED.win32(dir)}\\`.startsWith(`${SPELLED.win32(root)}\\`);
+  const inside = (dir) => Boolean(root) && `${winFolder(dir)}/`.startsWith(`${winFolder(root)}/`);
   const dirs = windowsFolders(env.PATH).filter((dir) => !inside(dir));
   const endings = String(env.PATHEXT || WIN_EXT).split(';').filter(Boolean);
   for (const dir of dirs) {
@@ -43,7 +41,7 @@ const platformOf = (machine) => PLATFORMS[machine.platform] ?? PLATFORMS.posix;
  * holds a colon), a Windows folder in its one spelling, a final separator aside. */
 function ceilingOf(value, platform) {
   const windows = platform === 'win32';
-  const spelled = windows ? SPELLED.win32 : SPELLED.posix;
+  const spelled = windows ? winFolder : (dir) => dir.replace(/\/+$/, '');
   const dirs = String(value || '').split(windows ? ';' : ':').filter(Boolean).map(spelled);
   return (dir) => dirs.includes(spelled(dir));
 }

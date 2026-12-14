@@ -369,6 +369,20 @@ test('[I-41] a conditional skip is still a mark and still needs its finding', as
   assert.deepEqual([code, /:2 marks a known failure \(test\.skip\(\) and names no finding/u.test(words)], ['close-known-failure', true]);
 });
 
+test('[I-41] a skipped test below an added line that begins with two pluses is still seen: the diff is read by its counts', async () => {
+  const { io, id, bug } = await redWorld();
+  await verbs.bugVerify(io, { rest: [bug], flags: { result: 'not-run', how: 'browser', why: 'the seeded viewer cannot sign in on this machine' } });
+  const skipped = 'test.skip(\'the total adds every item\', async () => {})';
+  committedAs(io, 'c1', `${GREEN}\n++ visits;\n${skipped}\n`, SPEC);
+  io.state.diff = [`diff --git a/${SPEC} b/${SPEC}`, `--- a/${SPEC}`, `+++ b/${SPEC}`, '@@ -1 +1,3 @@', '-test.todo', `+${GREEN}`, '+++ visits;',
+    `+${skipped}`].join('\n');
+  await thrice(io);
+  await huntStops(io, wrongTotal(bug, 'PASS', 'blocked: the seeded viewer cannot sign in'));
+  const closed = await closeAnswer(io, id);
+  assert.equal(closed?.[0], 'close-known-failure');
+  assert.ok(closed[1].includes(`${SPEC}:3 marks a known failure (test.skip() and names no finding`), closed[1]);
+});
+
 test('[I-41] the house\'s own mark is matched as whole tokens: the same letters inside a longer name are no mark', async () => {
   const house = { ...KNOWN, answer: 'this house marks a known failure with `known(` before the test' };
   const longer = await redCloser([house]);

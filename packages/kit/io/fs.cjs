@@ -34,10 +34,13 @@ function unless(errno, op) {
   }
 }
 
-function replace(impl, file, text, mode) {
+/** The file holds `text` whole or as it was, and keeps the mode its owner gave it; a `tight` one is the user's from its first byte. */
+function replace(impl, file, text, modes) {
   const tmp = `${file}.tmp.${process.pid}.${(temps += 1)}`;
+  const held = modes.tight ? undefined : impl.statSync(file, { throwIfNoEntry: false });
   try {
-    impl.writeFileSync(tmp, text, { flag: 'wx', mode });
+    impl.writeFileSync(tmp, text, { flag: 'wx', mode: held ? 0o600 : modes.file });
+    if (held) impl.chmodSync(tmp, held.mode & 0o777); // set on it: the umask would take bits of a mode given at the open
     impl.renameSync(tmp, file);
   } catch (err) {
     impl.rmSync(tmp, { force: true });
@@ -84,7 +87,9 @@ function holding(disk, dir) {
     for (const [k, text] of held) if (dirOf(k) === key) names[text === null ? 'delete' : 'add'](nameOf(k));
     return [...names].sort();
   }
-  const folder = (key) => { for (let up = key; up; up = dirOf(up)) folders.add(up); };
+  const folder = (key) => {
+    for (let up = key; up; up = dirOf(up)) folders.add(up);
+  };
   const put = (key, text) => folder(dirOf(key)) ?? Boolean(held.set(key, text)); // its folders, then the file: true
   return {
     ...disk, readText: textOf, exists, list,
@@ -111,12 +116,23 @@ function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
   return hold === null ? disk : holding(disk, hold);
 }
 
+/** A link at any place of a key's path refuses it, and at its end a second name of the file (but `symbolicOnly`). */
+function linksRefused({ impl, root }, file, key, symbolicOnly = false) {
+  const base = String(root).replace(/\/+$/, '');
+  const parts = file.slice(base.length + 1).split('/');
+  parts.forEach((_, i) => {
+    const st = impl.lstatSync(`${base}/${parts.slice(0, i + 1).join('/')}`, { throwIfNoEntry: false });
+    const hardLinked = !symbolicOnly && i === parts.length - 1 && st?.isFile() && st.nlink > 1;
+    if (st && (st.isSymbolicLink() || hardLinked)) throw fail('path-link', key);
+  });
+}
+
 function diskFs(root, impl, modes) {
   const at = (key) => under(root, key);
   const folderAt = (dir) => (dir === '' ? root : at(dir)); // '' is the root's own key, a folder's only: what dirOf gives a file of the root
   const tighten = (key, mode) => { // each folder of the key under the root, then the key itself
     const parts = key.split('/');
-    if (modes.tight) parts.forEach((_, i) => impl.chmodSync(at(parts.slice(0, i + 1).join('/')), i < parts.length - 1 ? modes.dir : mode));
+    if (modes.tight && mode !== null) parts.forEach((_, i) => impl.chmodSync(at(parts.slice(0, i + 1).join('/')), i < parts.length - 1 ? modes.dir : mode));
   };
   function orNull(op, key, noLink = false, file = at(key)) { // a refused key (path-*) stays its own code, outside the try
     try {
@@ -127,30 +143,25 @@ function diskFs(root, impl, modes) {
       throw READ_REFUSALS.includes(err.code) ? err : fail('io-read-failed', `${key}: ${err.code || err.name}`);
     }
   }
-  function refuseLinks(file, key, symbolicOnly = false) {
-    const base = String(root).replace(/\/+$/, '');
-    const parts = file.slice(base.length + 1).split('/');
-    parts.forEach((_, i) => {
-      const st = impl.lstatSync(`${base}/${parts.slice(0, i + 1).join('/')}`, { throwIfNoEntry: false });
-      const hardLinked = !symbolicOnly && i === parts.length - 1 && st?.isFile() && st.nlink > 1;
-      if (st && (st.isSymbolicLink() || hardLinked)) throw fail('path-link', key);
-    });
-  }
-  function changing(key, op, make = true) {
+  const refuseLinks = (file, key, symbolicOnly) => linksRefused({ impl, root }, file, key, symbolicOnly);
+  // `mode`: what the key is tightened to once `op` made it (false: it made nothing)
+  function changing(key, op, { make = true, mode = null } = {}) {
     const file = at(key);
     try {
       refuseLinks(file, key);
       if (make) impl.mkdirSync(folderAt(dirOf(key)), { recursive: true, mode: modes.dir });
-      return op(file);
+      const made = op(file);
+      if (made !== false) tighten(key, mode);
+      return made;
     } catch (err) {
       if (err.code === 'ELOOP') throw fail('path-link', key);
       throw isFail(err, 'path-link') ? err : fail('io-write-failed', `${key}: ${err.code || err.name}`);
     }
   }
   return {
-    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, tail = false, head = false, raw = false } = {}) => orNull((p) => {
+    readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, ...how } = {}) => orNull((p) => {
       if (noLink) refuseLinks(p, key, noLink === 'symbolic');
-      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, tail, head, raw });
+      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, ...how });
     }, key, noLink),
     real: (key) => orNull((p) => realKey(impl, root, p), key),
     keyAt: (hostPath) => keyAt(impl, root, hostPath),
@@ -159,12 +170,15 @@ function diskFs(root, impl, modes) {
     exists: (key) => orNull((p) => Boolean(impl.statSync(p)), key) === true,
     mtimeMs: (key) => orNull((p) => impl.statSync(p).mtimeMs, key), // an order to look in, never a verdict on the bytes
     modeOf: (key) => orNull((p) => impl.statSync(p).mode & 0o777, key), // doctor names a store wider than PRIVATE
-    writeAtomic: (key, text) => changing(key, (file) => { replace(impl, file, text, modes.file); tighten(key, modes.file); }),
-    append: (key, text) => changing(key, (file) => { impl.appendFileSync(file, text, { flag: APPEND, mode: modes.file }); tighten(key, modes.file); }),
-    remove: (key) => changing(key, (file) => impl.rmSync(file, { force: true }), false),
-    removeEmpty: (key) => changing(key, (dir) => unless('ENOTEMPTY', () => impl.rmdirSync(dir)), false), // a folder that holds nothing
-    makeDir: (key) => changing(key, (dir) => { impl.mkdirSync(dir, { recursive: true, mode: modes.dir }); tighten(key, modes.dir); }, false),
-    createExclusive: (key, text) => changing(key, (file) => unless('EEXIST', () => { impl.writeFileSync(file, text, { flag: 'wx', mode: modes.file }); tighten(key, modes.file); })),
+    writeAtomic: (key, text) => changing(key, (file) => replace(impl, file, text, modes), { mode: modes.file }),
+    append: (key, text) => changing(key, (file) => impl.appendFileSync(file, text, { flag: APPEND, mode: modes.file }),
+      { mode: modes.file }),
+    remove: (key) => changing(key, (file) => impl.rmSync(file, { force: true }), { make: false }),
+    removeEmpty: (key) => changing(key, (dir) => unless('ENOTEMPTY', () => impl.rmdirSync(dir)), { make: false }), // a folder that holds nothing
+    makeDir: (key) => changing(key, (dir) => void impl.mkdirSync(dir, { recursive: true, mode: modes.dir }),
+      { make: false, mode: modes.dir }),
+    createExclusive: (key, text) => changing(key, (file) => unless('EEXIST',
+      () => impl.writeFileSync(file, text, { flag: 'wx', mode: modes.file })), { mode: modes.file }),
     rename: (from, to) => changing(to, (file) => unless('ENOENT', () => {
       refuseLinks(at(from), from);
       impl.renameSync(at(from), file);

@@ -1,5 +1,5 @@
 {
-  "$comment": "The telemetry words of treaty: what its trace rows may leave as. Telemetry reads them where treaty is installed; any other word leaves as other. telemetry/test/unit/words.test.cjs locks each list of treaty to its source.",
+  "$comment": "The telemetry words of treaty: what its trace rows may leave as. Telemetry reads them where treaty is installed; any other word leaves as other.",
   "codes": [
     "acceptance-unfounded", "approval-ambiguous", "delegation-open-ended", "expiry-nothing-to-end", "history-missing", "key-retired",
     "membership-unfounded", "person-needed", "pin-malformed", "pin-not-in-history", "policy-unvouched", "predecessor-missing",

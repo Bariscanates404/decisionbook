@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE: the note. It is built from measured facts and carries what the last handoff wrote (now, next, the kept lines). Rendered, it is
-// one screen: the kept lines first, and when the screen is full the facts are cut from the end, never a kept line.
+// one screen: the kept lines first, and when the screen is full the facts are cut from the end, never what a handoff wrote.
 const { text: { safe: { clip }, lines: { counted, filled, shortSha, shortId } } } = require('@atlasbound/kit');
 const { shortOf } = require('../contracts/codes.cjs');
 const { SCHEMA, BOUNDS } = require('../contracts/shapes.cjs');

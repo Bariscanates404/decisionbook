@@ -13,6 +13,8 @@ const { draftText } = require('../core/text/contractcard.cjs');
 const { listText, contractShownText } = require('../core/text/contractlevels.cjs');
 const { contractTest, contractUnbind } = require('../steps/contracttests.cjs');
 const { contractChecked } = require('../steps/contractcheck.cjs');
+const { contractConfirm } = require('../steps/contractconfirm.cjs');
+const { confirmedText } = require('../core/text/contractconfirm.cjs');
 const { testBoundText, unboundText, checkedText } = require('../core/text/contracttests.cjs');
 
 const CONTRACT = 'decisionbook.contract';
@@ -29,7 +31,7 @@ const CONTRACT_VERBS = {
   contractAccept: [CONTRACT, owner.contractAccept, contractSaid.acceptedText],
   contractTest: [CONTRACT, contractTest, testBoundText],
   contractUnbind: [CONTRACT, contractUnbind, unboundText],
-  contractConfirm: [CONTRACT, require('../steps/contractconfirm.cjs').contractConfirm, require('../core/text/contractconfirm.cjs').confirmedText],
+  contractConfirm: [CONTRACT, contractConfirm, confirmedText],
 };
 
 module.exports = { CONTRACT_VERBS };

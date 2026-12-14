@@ -8,7 +8,7 @@
 // evidence link at the commit that holds the file and that commit on the remote, each screenshot shown and each step carrying its own;
 // and the person's waiver of that check for an issue they changed by hand: one sentence of their own typed words in the chat that
 // names the issue and states it in one of a closed set of forms, never an AI's text, never inside a subagent.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, said: { halfWidth, tight } } = require('@atlasbound/kit');
 const ISSUE = require('../contracts/issue.json');
 const { WORDS } = require('../contracts/codes.cjs');
 const { issueShots, issueFormatProblems } = require('./bugissue.cjs');
@@ -63,7 +63,7 @@ const CASE_ENDING = /^(#\d+)'\p{L}+$/u; // an issue's number with a case ending 
 // whether sentence `text` holds waiver form `form` said of issue `number` (the number where the form holds {n}): its words standing
 // together in its order, case aside
 function formSaid(text, form, number) {
-  const read = (one) => String(one).toLowerCase().split(WORD_ENDS).filter(Boolean).map((word) => word.replace(CASE_ENDING, '$1'));
+  const read = (one) => tight(halfWidth(String(one))).toLowerCase().split(WORD_ENDS).filter(Boolean).map((word) => word.replace(CASE_ENDING, '$1'));
   const words = read(text);
   const want = read(filled(form, { n: number }));
   return words.some((_, i) => want.every((word, k) => words[i + k] === word));
@@ -80,10 +80,10 @@ const waiverForms = (number) => ISSUE.waiver.forms.map((form) => `"${filled(form
 function issueWaived({ number, said, subagent }) {
   if (subagent) return { waived: false, why: W.waiver.subagent };
   const names = new RegExp(`#${number}(?!\\d)`, 'u');
-  const naming = said.filter((one) => names.test(one.text));
+  const naming = said.filter((one) => names.test(halfWidth(one.text)));
   const own = naming.filter((one) => one.by === 'person');
   if (!own.length) return { waived: false, why: naming.length ? W.waiver.notPerson : filled(W.waiver.none, { number }) };
-  const states = ({ text }) => !text.trim().endsWith('?') && ISSUE.waiver.forms.some((form) => formSaid(text, form, number));
+  const states = ({ text }) => !halfWidth(text).trim().endsWith('?') && ISSUE.waiver.forms.some((form) => formSaid(text, form, number));
   const stated = own.filter(states).at(-1);
   return stated ? { waived: true, words: stated.text.trim() }
     : { waived: false, why: filled(W.waiver.unsaid, { number, forms: waiverForms(number) }) };

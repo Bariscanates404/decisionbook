@@ -59,7 +59,7 @@ flowchart TD
 - It never blocks and never asks by itself. A hook that fails says nothing and the session goes on. Stop only rebuilds the note, silently.
 - Every line of the note the product can measure, it measures; what it cannot measure it calls unknown. The three things only your
   session knows (`now`, `next`, `kept`) are written only when you ask for a handoff.
-- The note is one screen (40 lines, 4,000 characters). When it is full, fact lines are left out and counted; a kept line never is.
+- The note is one screen (40 lines, 4,000 characters). When it is full, fact lines are left out and counted; a kept line never is. Only with every kept and dropped line, now and next at their longest is it longer, at most about 5,300 characters.
 - `done`, `complete`, `finished` and `works` are refused in a reply unless the same line names a commit that exists.
 - Every hook and every verb writes one trace row with counts and codes, never a word of yours (`atlasbound debug trace --pkg handoff`).
 - Every bound is data: `contracts/bounds.json`. The fill-in's and the refusals' sentences are data: `contracts/words.json` and `contracts/codes.cjs`; the note's own lines are built in `core/note.cjs`.

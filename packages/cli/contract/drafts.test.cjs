@@ -44,7 +44,16 @@ test('new and add read their JSON from a draft under .atlasbound/drafts/ by --fi
   assert.ok(bad.err.includes(`  the draft stays at ${DRAFTS}/${id}.json: fix it with your Edit tool (never sed or a script: the host asks the person for those), then run the same call again\n`), bad.err);
   const inSub = run(world.bin, ['decisionbook', 'add', id, '--file', `../${DRAFTS}/${id}.json`], { cwd: path.join(repo, 'app'), env });
   assert.match(inSub.err, /^atlasbound: record-invalid/m, 'a relative path is read from the folder the command runs in');
+  const far = run(world.bin, ['decisionbook', 'add', id, '--file', `../${DRAFTS}/${id}.json`, '--target', path.join(repo, 'app')], { cwd: tmp('elsewhere-'), env });
+  assert.ok(far.err.startsWith('atlasbound: record-invalid'), 'with --target, as every path a verb takes: from that folder, as git -C reads one');
   assert.equal(git(repo, 'status', '--porcelain', '--', DRAFTS), '', 'git ignores the drafts');
+});
+
+test('a handoff keep that names no session writes nothing: it exits 1 and the draft stays', () => {
+  const { world, repo, env } = wired();
+  draft(repo, 'handoff.json', { now: 'half-way' });
+  const kept = run(world.bin, ['handoff', 'keep', '--file', `${DRAFTS}/handoff.json`], { cwd: repo, env });
+  assert.deepEqual([kept.code, kept.out.startsWith('no AI session here'), exists(repo, `${DRAFTS}/handoff.json`)], [1, true, true], kept.out + kept.err);
 });
 
 test('--file reads only a file of the drafts folder: elsewhere, a link, no file or a JSON word beside it is refused', () => {

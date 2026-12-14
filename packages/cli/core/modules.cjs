@@ -62,4 +62,8 @@ const offItem = (rows, reached, short) => {
   return off.length ? { key: 'module-off', text: filled(W.offItem, { names: off.join(', '), short }) } : null;
 };
 
-module.exports = { byWord, isOn, installedOf, onHere, choose, toggled, changeOf, offItem };
+/** An add-on that stands in another's way, or does not read, as the person's one line of it: said once a session. */
+const conflictItem = (conflicts) => (conflicts.length
+  ? { key: 'add-on-conflict', text: filled(WORDS.hooks.noVerdict, { by: conflicts.join(', ') }) } : null);
+
+module.exports = { byWord, isOn, installedOf, onHere, choose, toggled, changeOf, offItem, conflictItem };

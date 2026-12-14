@@ -15,7 +15,7 @@ const { linksOf, found, openPlans } = require('../core/web.cjs');
 const { scopeOf, withProposed } = require('../core/fold.cjs');
 const { picked, nodeCounts } = require('../core/nodes.cjs');
 const { bytes } = require('../core/text/budget.cjs');
-const { openLines } = require('../core/text/open.cjs');
+const { openLines, unreadOurs } = require('../core/text/open.cjs');
 const { protectLine } = require('../core/text/protect.cjs');
 const { says: { start: { bytes: START_BYTES } } } = require('../contracts/bounds.json');
 const { startText, startSaid, sharedPart, changedLine, unreadableLine } = require('../core/text/start.cjs');
@@ -96,7 +96,9 @@ async function resume(args, io) {
   const idle = args.guarded === false ? [] : [WORDS.none]; // nothing guarded: no plan is asked for, what waits is still said
   const text = startText(view, branch, { max: args.room, whose, items, parked: await parkedWaiting(io, web.views), idle,
     carried: carriedLines(io, view) }); // what the plan's method carries across /clear, in its own room (steps/carry)
-  const out = { branch, id: view ? view.id : null, code, text, refused: web.refused, ...(whose !== 'mine' && { whose }) };
+  const { unreadable } = store.readPolicy(io);
+  const torn = unreadable ? `${unreadableLine(unreadable)}\n` : '';
+  const out = { branch, id: view ? view.id : null, code, text: `${torn}${text}`, refused: web.refused, ...(whose !== 'mine' && { whose }) };
   return { out, code, n: staleFlow(web.views, io.clock.now()) };
 }
 
@@ -163,12 +165,15 @@ async function whoseSaid(io, planned) {
   return may ? [{ key: awaited ? 'decisionbook.answers' : 'decisionbook.whose', text: WORDS.whoseGuide, short: WORDS.whoseShort }] : [];
 }
 
+const policyNudges = ({ config }) => !config || guardCount(config) > 0; // a policy that does not read guards everything, so it nudges
 async function promptLine(text, io) { // a slash command or a short reply never is
-  const { config } = store.readPolicy(io); // a policy that does not read guards everything, so it nudges
-  if ((config && !guardCount(config)) || !isTaskPrompt(text)) return null;
+  if (!policyNudges(store.readPolicy(io)) || !isTaskPrompt(text)) return null;
   const branch = await io.git.branch();
   const web = store.readWeb(io);
-  const { open, whose } = await openFor(io, { web, items: await openItems(io, web), branch }, text); // a draft said in its one line
+  const items = await openItems(io, web);
+  const [torn] = unreadOurs(items.unread);
+  if (torn) return { code: torn.code, context: torn.why }; // it may be this work's plan: said instead of any way to a plan
+  const { open, whose } = await openFor(io, { web, items, branch }, text); // a draft said in its one line
   const line = whose !== 'mine' ? [startSaid(startText(open, branch, { whose, parked: await parkedWaiting(io, web.views) }), whose)] : [];
   const nudge = whose === 'earlier' ? [] : [{ key: 'decisionbook.nudge', text: WORDS.nudge }]; // "there is none" is no draft's own words
   // with no plan at all the one way to it is said with every such message (context): the pack is said once, the person's later

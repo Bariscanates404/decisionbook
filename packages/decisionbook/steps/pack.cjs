@@ -8,7 +8,7 @@ const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
 const { says: { related: { cards: RELATED_CARDS } } } = require('../contracts/bounds.json');
 const { absentLines } = require('../core/text/recall.cjs');
-const { openLines } = require('../core/text/open.cjs');
+const { openLines, planUnread } = require('../core/text/open.cjs');
 const { packOf } = require('../core/pack.cjs');
 const { untouchedOf } = require('../core/recall.cjs');
 const { openPlans } = require('../core/web.cjs');
@@ -25,7 +25,7 @@ const { pinsHere, receiptsHere } = require('./relied.cjs');
 
 /** The earlier plans of the work `text` names (its files and its words) and the files the session touched and the branch changed, the best
  * RELATED_CARDS as the walk ranks them, each with what it built and why it was picked; `named`: its files; `absent`: what was not found. */
-async function areaFor(io, text, session) {
+async function areaFor(io, { text, session, door }) {
   const web = store.readWeb(io);
   const branch = await io.git.branch();
   const files = await workFiles(io, web, { text, session, branch });
@@ -36,7 +36,7 @@ async function areaFor(io, text, session) {
   const plan = openPlans(web, branch)[0]?.id ?? null;
   return { files, named: namedFiles(io, text), n, views,
     pinned: pinnedLines(pinStanding(pinsHere(io), files, receiptsHere(io).of(plan)), plan), // the pins on these files; nothing is read
-    open: openLines(await openItems(io, web)),
+    open: openLines({ ...await openItems(io, web), ...(door === 'card' && { unread: [] }) }), // a prompt's: the start named them
     absent: absentLines({ found: cards.length, untouched: untouchedOf(web, files) }) }; // a plan not read is an open item
 }
 
@@ -45,11 +45,11 @@ async function areaFor(io, text, session) {
 async function packFor(io, { text, session, door }) {
   // never "no record here": none was read
   const unread = ({ code }) => ({ files: [], named: [], views: [], pinned: [], n: { recallUnread: 1 },
-    absent: absentLines({ unread: [{ file: planFile('*'), code }] }) });
-  const area = await awaitedOrRefused(() => areaFor(io, text, session), unread);
+    absent: absentLines({ unread: [{ why: planUnread('walk', { file: planFile('*'), code }).detail }] }) });
+  const area = await awaitedOrRefused(() => areaFor(io, { text, session, door }), unread);
   const first = await researchWhere(io, text);
   const { views, files: seeds, named, absent, open } = area;
-  const packed = packOf({ views, seeds, named, ...store.zonesOf(io), first, absent, open, session });
+  const packed = packOf({ views, seeds, named, policy: store.readPolicy(io), first, absent, open, session });
   const pack = { ...packed, text: [packed.text, ...area.pinned].join('\n') };
   sessionRead(io, session, pack.ids, door);
   if (pack.refs.length) sessionAdd(io, session, { t: ROW.packed, refs: pack.refs }); // a file card of this session does not say them again

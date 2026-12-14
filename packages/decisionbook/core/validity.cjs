@@ -79,7 +79,6 @@ function conflictsOf(pairs) {
   return new Map([...sets].map(([line, set]) => [line, conflicts.get(set)]));
 }
 
-
 /** Every decision line of `views` with its state, `conflict` (the one it is in, the same object on every line of it; null: none) and
  * `meets` (other plans' live lines of its key and scope that meet: said, never held). `settled`: per draft line, what it ends. */
 function stand(views, settled) {

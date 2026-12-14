@@ -37,8 +37,9 @@ const SHAPES = {
   // kind: what the host does with the file: a command and a skill the person types as /name, an agent the session hands work (no /name);
   // with/without: placed only while that package is / is not wired
   CommandDecl: { src: 'str', dest: 'str', kind: 'placeKind', with: 'word?', without: 'word?' },
-  // the MCP servers a package declares, each its name, the words of this bin that start it and its tools; free: tools that only read
-  McpDecl: { servers: 'McpServer[]', free: 'str[]?' },
+  // the MCP servers a package declares, each its name, the words of this bin that start it and its tools; free: tools that only read;
+  // first: what the package itself says of a session's first call
+  McpDecl: { servers: 'McpServer[]', free: 'str[]?', first: 'obj?' },
   McpServer: { name: 'word', args: 'str[]', tools: 'str[]' },
   // context is said every time (the person's own ask); key and short put the reason under the rule
   Decision: { verdict: 'verdict?', reason: 'str?', key: 'word?', short: 'str?', context: 'str?', say: 'Say[]?' },

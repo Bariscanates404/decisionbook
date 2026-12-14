@@ -8,6 +8,7 @@ const { PassThrough } = require('node:stream');
 const { errors: { fail }, paths, host: { mcpToolOf }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { WORDS: { adapters: W } } = require('../contracts/codes.cjs');
+const { argvRead } = require('../contracts/verbs.cjs');
 const { serversOf } = require('../core/host.cjs');
 const { payloadsOf, injectView } = require('../debug/inject.cjs');
 const { compose } = require('./compose.cjs');
@@ -24,9 +25,6 @@ function copyOf(io) {
 /** The package whose manifest declares the MCP server, of those wired here, or null. */
 const serverOwner = (io) => io.packages.declared().manifests.find((m) => m.mcp)?.name ?? null;
 
-/** The flags a server's arguments hand its verb (`--name value`), as argv reads them. */
-const flagsOf = (args) => Object.fromEntries(args.flatMap((arg, i) => (arg.startsWith('--') ? [[arg.slice(2), args[i + 1] ?? true]] : [])));
-
 /** One MCP server of the copy, spoken to as a client would: the server package's handshake sent as it exports it, never parsed, then each
  * message; the replies. */
 async function speak(io, server, messages) {
@@ -41,15 +39,16 @@ async function speak(io, server, messages) {
   const chunks = [];
   output.on('data', (c) => chunks.push(c));
   input.end(`${handshake}${messages.map((m, i) => `${JSON.stringify({ ...first, id: i + 2, ...m })}\n`).join('')}`);
-  await serve(io.packages.ioFor(owner), { flags: flagsOf(server.args), input, output, stderr: new PassThrough() });
+  await serve(io.packages.ioFor(owner), { flags: argvRead(io.catalog.verbs, server.args).flags, input, output, stderr: new PassThrough() });
   return Buffer.concat(chunks).toString('utf8').split('\n').map(validate.jsonOrNull).filter(Boolean);
 }
 
-// what a client holds for the session, in bytes: each whole tools/list entry as sent, and the instructions
+// what a client holds for the session, in bytes: each whole tools/list entry as sent (null: the server refused that list), and the
+// instructions
 async function standingOf(io, servers) {
   return Promise.all(servers.map(async (server) => {
     const [init, list] = await speak(io, server, [{ method: 'tools/list', params: {} }]);
-    const tools = (list?.result?.tools || []).reduce((n, t) => n + Buffer.byteLength(JSON.stringify(t)), 0);
+    const tools = list?.result?.tools.reduce((n, t) => n + Buffer.byteLength(JSON.stringify(t)), 0) ?? null;
     return { server: server.name, instructions: Buffer.byteLength(init?.result?.instructions || ''), tools };
   }));
 }
@@ -82,7 +81,7 @@ async function oneEvent(at, servers, { label, event, payload }) {
 
 async function scriptOf(io, file) {
   if (typeof file !== 'string') throw fail('args-invalid', W.scriptUsage);
-  const where = paths.resolveFrom(process.cwd(), file);
+  const where = paths.resolveFrom(io.start, file);
   const beside = io.machine.fsAt(paths.parentDir(where));
   const text = beside.readText(paths.nameOf(where));
   if (text === null) throw fail('args-invalid', filled(W.noScript, { file }));

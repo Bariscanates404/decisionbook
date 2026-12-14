@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const { hash: { sha256 }, store: { sealedFile }, host: { DRAFTS }, paths: { resolveFrom } } = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, begin, wire, readyOne, committedAs, closeAnswer, stepRows, writeConfig, issuedFinding, screenAnswer, runnerStops: runnerEnds,
-  runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, planRecords, added, huntStops } = require('./world.cjs');
+  runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, planRecords, logFile, added, huntStops } = require('./world.cjs');
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(3000, 7)]);
 const LOG = 'GET /cart 200: the total field holds 10 where the two items cost 5 and 7\n';
@@ -123,6 +123,22 @@ test('an issue with no bug label and a hand-written body is held too while an op
   assert.equal((await shellAsked(io, hand[0])).code, 'issue-unrecorded', 'a finding set aside has no issue either');
   issuedFinding(io, plan, again, '#7');
   assert.notEqual((await shellAsked(io, hand[0])).verdict, 'deny', 'issued: nothing waits');
+});
+
+test('a torn record line is named by its file and line where findings are read, and holds the turn, an issue and the close', async () => {
+  const { io, plan, bug } = await findingWorld({ ready: true });
+  committedAs(io, 'c1', 'b\n');
+  const lines = io.fs.readText(logFile(plan)).split('\n');
+  const at = `${logFile(plan)}:${lines.findIndex((line) => line.includes(bug)) + 1}`;
+  io.fs.writeAtomic(logFile(plan), lines.map((line) => (line.includes(bug) ? line.slice(0, line.length / 2) : line)).join('\n'));
+  io.state.changed = [logFile(plan)]; // changed here and not committed: it can be this work's
+  const shown = await verbs.bugShow(io, { rest: [bug] }).catch((err) => err);
+  const [ended, issue, closed] = [await turnStops(io), await shellAsked(io, 'gh issue create -t T -b x'), await closeAnswer(io, plan)];
+  assert.deepEqual([shown.code, ended.code, issue.code, closed?.[0]], ['bug-unread', 'finding-evidence-missing', 'issue-unrecorded', 'finding-evidence-missing']);
+  const other = (await verbs.bugAdd(io, { rest: [plan, wire(FINDING)] })).out.bug;
+  const told = [(await verbs.bugList(io, { rest: [] })).text, shown.message, ended.reason, issue.reason, closed[1], (await verbs.bugShow(io, { rest: [other] })).text];
+  assert.deepEqual(told.filter((text) => !text.includes(at)), []);
+  assert.ok(ended.reason.includes('takes line'), 'with the way out');
 });
 
 test('a command that opens no issue for a bug is not the issue gate\'s, whatever words it holds', async () => {
@@ -272,7 +288,7 @@ test('a complaint, a question or a request that names the issue waives nothing, 
     await typed(words);
     const held = await checked();
     assert.equal(held.exit, 1, words);
-    assert.match(held.out.why, /name #7 and do not say they changed it or accept it[^\n]*: "I changed #7", "I edited #7", "I accept #7 as it is", "#7 ben değiştirdim"$/u, words);
+    assert.match(held.out.why, /name #7 and do not say they changed it or accept it[^\n]*: "I changed #7", "I edited #7", "I accept #7 as it is", "#7 ben değiştirdim", "#7は私が変更しました", "私が#7を変更しました", "#7は私が編集しました", "#7はこのままで構いません"$/u, words);
   }
   assert.equal((await outcomeOf(io, bug)).state, 'open');
 });
@@ -299,14 +315,15 @@ test('an end reads each plan\'s records once for all its finding gates', async (
   assert.equal(reads, 3, 'the plans\' web, the stop\'s own reading and ONE reading for the finding gates');
 });
 
-test('a plan file here that does not read holds every end; after three refusals, asking the person of it goes on', async () => {
+test('an unread plan file that can be this work\'s holds every end; after three refusals, asking the person goes on', async () => {
   const { io, plan } = await findingWorld();
   assert.equal((await turnStops(io)).code, 'finding-unproven');
   const file = `.decisionbook/${plan}.jsonl`;
   io.fs.writeAtomic(file, `<<<<<<< HEAD\n${io.fs.readText(file)}=======\n>>>>>>> theirs\n`); // an unfinished merge of the record
+  io.state.changed = [file];
   const held = await turnStops(io, { stop_hook_active: true });
   assert.deepEqual([held.verdict, held.code], ['deny', 'finding-evidence-missing']);
-  assert.match(held.reason, new RegExp(`plan ${plan}: its records do not read`, 'u'));
+  assert.ok(held.reason.includes(`${plan}.jsonl has unresolved git conflict markers`), held.reason);
   await turnStops(io, { stop_hook_active: true });
   await turnStops(io, { stop_hook_active: true });
   assert.equal((await turnStops(io, { last_assistant_message: 'I will go on.' })).code, 'finding-ask-person');

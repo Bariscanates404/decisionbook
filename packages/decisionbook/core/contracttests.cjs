@@ -10,7 +10,8 @@ const { CONFIRM, confirmedOf } = require('./contractconfirm.cjs');
 
 const STATE = Object.freeze({ verified: 'verified', broken: 'broken', notRun: 'not-run', noTest: 'no-test', schemaMoved: 'schema-moved',
   stale: 'stale', twice: 'bound-twice', ...CONFIRM });
-const FAILING = [STATE.broken, STATE.schemaMoved, STATE.testChanged, STATE.contractChanged, STATE.keyAdded]; // non-zero on these alone
+// a check exits non-zero on these alone
+const FAILING = [STATE.broken, STATE.schemaMoved, STATE.testChanged, STATE.contractChanged, STATE.keyAdded, STATE.anchorUnread];
 
 /** A card's name in a binding: <module>/<contract>. */
 const boundCardName = ({ module, contract }) => `${module}/${contract}`;
@@ -75,7 +76,8 @@ function boundTermsCounted(owners) {
   const count = (...states) => owners.flatMap((one) => one.terms).filter((term) => states.includes(term.state)).length;
   return { terms: owners.flatMap((one) => one.terms).length, proven: count(STATE.verified), broken: count(STATE.broken),
     moved: count(STATE.schemaMoved), unrun: count(STATE.notRun), untested: count(STATE.noTest), stale: count(STATE.stale),
-    twice: count(STATE.twice), unconfirmed: count(STATE.unconfirmed), changed: count(STATE.testChanged, STATE.contractChanged) };
+    twice: count(STATE.twice), unconfirmed: count(STATE.unconfirmed, STATE.anchorUnread),
+    changed: count(STATE.testChanged, STATE.contractChanged) };
 }
 
 module.exports = { STATE, boundCardName, boundOwnerKey, bindingAsked, commandNamesTest, testsOrdered, testsUnbound, boundTestsOf,

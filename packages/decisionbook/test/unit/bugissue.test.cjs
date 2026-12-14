@@ -95,11 +95,13 @@ test('a waiver is one sentence naming the issue with a form of the closed set; a
     'I edited the steps and now #12 is wrong', 'I changed #120 myself', 'I edited issue #12 by hand']) {
     assert.equal(waives(complaint), false, `a form holds the issue's own number, its words standing together: ${complaint}`);
   }
+  assert.deepEqual(['#12 は私が変更しました。', '＃１２は私が変更しました', '#12は私が変更しましたか？', '#12は私が変更しましたか。', '田中さんが#12を変更しました', '#12を変更してください', '#12は私が変更していません',
+    '#12はこのままで構いませんか', '#12はこのままでは困ります'].map((text) => waives(text)), [true, true, ...Array(7).fill(false)]);
   assert.equal(waives('Have I changed #12?'), false, 'a question states nothing');
   assert.equal(waives('I changed the template.', '#12 looks wrong.'), false, 'the form stands in the sentence that names the issue');
   assert.equal(waives('#12 has broken screenshots, please fix'), false, 'a complaint');
   assert.equal(waives('unchanged, I exchanged nothing in #12'), false, 'a form is whole words, never part of a longer word');
-  assert.equal(FORMS('12'), '"I changed #12", "I edited #12", "I accept #12 as it is", "#12 ben değiştirdim"', 'the closed set');
+  assert.equal(FORMS('12'), '"I changed #12", "I edited #12", "I accept #12 as it is", "#12 ben değiştirdim", "#12は私が変更しました", "私が#12を変更しました", "#12は私が編集しました", "#12はこのままで構いません"', 'the closed set');
   assert.ok(issueWaived({ number: 12, said: [{ by: 'person', text: '#12 ok' }], subagent: false }).why.endsWith(`: ${FORMS('12')}`), 'the refusal says it');
 });
 

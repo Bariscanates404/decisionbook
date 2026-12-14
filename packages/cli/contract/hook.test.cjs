@@ -7,12 +7,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, run, tmp, readSettings, commandsFor, fire, editOf, traceRows, setupRepo, protect, portRow, hookDecisionOf, replyJson: replyOf } = require('./support.cjs');
+const { makeWorld, makeRepo, run, tmp, readSettings, commandsFor, portOf, portRow, fire, editOf, traceRows, setupRepo, protect, hookDecisionOf, replyJson: replyOf } = require('./support.cjs');
 
 const hook = (event, matcher, handler) => ({ event, matcher, handler, timeout: 15 });
 const fake = (hooks, handlers) => ({ manifest: { hooks }, body: `{ handlers: ${handlers} }` });
 const allowing = (name) => `{ h: (p, io) => { mark('${name} ' + process.pid); return { verdict: 'allow' }; } }`;
-const portOf = (commands) => commands.filter((c) => c.includes(' hook '));
 
 /** A port test of fake packages only: the real DecisionBook every install has is left out, so its own handlers add nothing here. */
 function wired(fakes) {
@@ -57,7 +56,7 @@ test('[I-6] a throwing handler: the others still run, and its lost verdict on a 
     telemetry: fake([hook('PreToolUse', 'Edit', 'h')], allowing('telemetry')),
   });
   const marks = path.join(tmp('cli-marks-'), 'marks');
-  const res = fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md'), { MARK: marks });
+  const res = fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md'), { MARK: marks });
   assert.equal(res.code, 0, 'fails open');
   assert.match(fs.readFileSync(marks, 'utf8'), /^telemetry /, 'the other handler ran');
   const reply = replyOf(res);
@@ -77,7 +76,7 @@ test('[I-6] a hang is cut by its own deadline or 2 s before the host\'s 10 s, fr
   const hang = (timeout) => ({ manifest: { hooks: [{ ...hook('PreToolUse', 'Edit', 'h'), timeout }] }, body: '{ handlers: { h: () => new Promise(() => setInterval(() => {}, 1000)) } }' });
   const { repo } = wired({ gatekeeper: hang(1), handoff: hang(10), telemetry: fake([{ ...hook('PreToolUse', 'Edit', 'h'), timeout: 10 }], '{ h: () => ({ verdict: "deny", reason: "no" }) }') });
   const t0 = process.hrtime.bigint();
-  const reply = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md')));
+  const reply = replyOf(fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md')));
   const cut = traceRows(repo).filter((row) => row.step === 'hook.handler' && row.err).map((row) => [row.ref.handler, row.err.code, row.ms < 1500, row.ms < 8000]).sort();
   assert.deepEqual([Number(process.hrtime.bigint() - t0) / 1e9 < 10, reply.hookSpecificOutput.permissionDecision, /gatekeeper\.h \(hook-timeout\), handoff\.h \(hook-timeout\)/.test(reply.systemMessage), cut],
     [true, 'deny', true, [['gatekeeper.h', 'hook-timeout', true, true], ['handoff.h', 'hook-timeout', false, true]]], 'before the host would cancel the hook, each hang named; its own 500 ms, else the port\'s budget, not its own 9 s');
@@ -97,7 +96,7 @@ test('[I-6] a trace store that cannot be written still answers: the deny stands 
   const { repo } = wired({ gatekeeper: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "deny", reason: "no" }) }') });
   fs.rmSync(path.join(repo, '.atlasbound', 'trace'), { recursive: true });
   fs.symlinkSync(tmp('cli-elsewhere-'), path.join(repo, '.atlasbound', 'trace'));
-  const res = fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md'));
+  const res = fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md'));
   assert.equal(res.code, 0, res.err);
   const reply = replyOf(res);
   assert.equal(reply.hookSpecificOutput.permissionDecision, 'deny');
@@ -106,7 +105,7 @@ test('[I-6] a trace store that cannot be written still answers: the deny stands 
 
 test('[I-7] a PreToolUse line reaches the agent with no decision of its own: an unexamined edit is never silent', () => {
   const { repo } = wired({ gatekeeper: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "allow", context: "gate not active" }) }') });
-  const reply = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md')));
+  const reply = replyOf(fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md')));
   assert.deepEqual(reply.hookSpecificOutput, { hookEventName: 'PreToolUse', additionalContext: 'gate not active' });
 });
 
@@ -115,7 +114,7 @@ test('[I-7] a context never overwrites a deny from another handler: both arrive 
     gatekeeper: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "allow", context: "not covered" }) }'),
     telemetry: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "deny", reason: "no" }) }'),
   });
-  const reply = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md')));
+  const reply = replyOf(fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md')));
   assert.deepEqual(reply.hookSpecificOutput, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no',
     additionalContext: 'not covered' });
 });
@@ -131,7 +130,7 @@ for (const [verdicts, winner] of VERDICTS) {
     const fakes = Object.fromEntries(verdicts.map((v, i) => [names[i], fake([hook('PreToolUse', 'Edit', 'h')],
       `{ h: () => ({ verdict: '${v}', reason: 'because ${v}' }) }`)]));
     const { repo } = wired(fakes);
-    const reply = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md')));
+    const reply = replyOf(fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md')));
     assert.equal(reply.hookSpecificOutput.permissionDecision, winner);
     assert.match(reply.hookSpecificOutput.permissionDecisionReason, new RegExp(`because ${winner}`));
     assert.doesNotMatch(reply.hookSpecificOutput.permissionDecisionReason, new RegExp(`because ${verdicts.find((v) => v !== winner)}`));
@@ -141,7 +140,7 @@ for (const [verdicts, winner] of VERDICTS) {
 test('[I-7] allow alone writes no decision: a hook allow would skip the host\'s own permission prompt', () => {
   const { repo } = wired({ gatekeeper: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => { mark("allow-ran"); return { verdict: "allow" }; } }') });
   const marks = path.join(tmp('hook-allow-'), 'marks');
-  const res = fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md'), { MARK: marks });
+  const res = fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md'), { MARK: marks });
   assert.deepEqual([res.code, res.out], [0, ''], 'silence on stdout: no decision, no line');
   assert.equal(fs.readFileSync(marks, 'utf8'), 'allow-ran\n',
     'the handler did run and allow, so the silence is the port holding the allow back');
@@ -165,7 +164,7 @@ test('[I-7] only PreToolUse and Stop can block: a deny on another event is not p
 
 test('[I-11] debug trace gives the records of a hook run in order, by session and by package; a torn line is counted', () => {
   const { repo, world } = wired({ gatekeeper: fake([hook('PreToolUse', 'Edit', 'h')], '{ h: () => ({ verdict: "deny", reason: "no" }) }') });
-  fire(repo, portOf(commandsFor(readSettings(repo), 'PreToolUse', 'Edit'))[0], editOf(repo, 'README.md'));
+  fire(repo, portRow(repo, 'PreToolUse', 'Edit'), editOf(repo, 'README.md'));
   const view = JSON.parse(run(world.bin, ['debug', 'trace', '--session', 's1', '--json', '--target', repo]).out);
   assert.equal(view.schema, 'ab-debug/1');
   assert.deepEqual(view.records.map((r) => r.step), ['hook.in', 'hook.handler', 'hook.out', 'hook.said']); // the deny reason is the item said
@@ -192,7 +191,7 @@ test('[I-11] debug trace gives the records of a hook run in order, by session an
 
 test('a hook run that formed no verdict has a hook.out row with a code and the handler that lost it, never a bare failed', () => {
   const { repo, world } = wired({ gatekeeper: fake([hook('Stop', null, 'h')], '{ h: () => { throw require("@atlasbound/kit").errors.fail("io-read-failed", "cfg"); } }') });
-  fire(repo, portOf(commandsFor(readSettings(repo), 'Stop', 'x'))[0], { session_id: 's9', hook_event_name: 'Stop' });
+  fire(repo, portRow(repo, 'Stop', 'x'), { session_id: 's9', hook_event_name: 'Stop' });
   const out = JSON.parse(run(world.bin, ['debug', 'trace', '--session', 's9', '--json', '--target', repo]).out).records.find((r) => r.step === 'hook.out');
   assert.deepEqual([out.ok, out.err], [false, { code: 'hook-noted', msg: 'hook-noted: gatekeeper.h (io-read-failed)' }], 'the note is the run\'s err, never null');
   assert.match(run(world.bin, ['debug', 'trace', '--session', 's9', '--target', repo]).out, /hook\.out +hook-noted +hook-noted: gatekeeper\.h \(io-read-failed\)/);
@@ -202,7 +201,7 @@ test('[I-12] io.config: a key a package\'s hooks read reaches its handler, froze
   const said = fake([hook('SessionStart', 'startup', 'c')],
     '{ c: (p, io) => ({ context: `${io.config.gateSwitch}|${io.config.other}|${Object.isFrozen(io.config)}` }) }');
   const { repo, world } = wired({ switches: { ...said, manifest: { ...said.manifest, hookConfig: ['gateSwitch'] } } });
-  const command = portOf(commandsFor(readSettings(repo), 'SessionStart', 'startup'))[0];
+  const command = portRow(repo, 'SessionStart', 'startup');
   const payload = { session_id: 's', hook_event_name: 'SessionStart', source: 'startup' };
   assert.equal(replyOf(fire(repo, command, payload)).hookSpecificOutput.additionalContext, 'undefined|undefined|true');
   fs.mkdirSync(path.join(repo, '.atlasbound', 'cli'), { recursive: true });
@@ -223,7 +222,7 @@ test('a cli config that does not read: the hook still writes its coded rows, doc
   days.forEach((name) => fs.writeFileSync(path.join(traceDir, name), ''));
   fs.chmodSync(config, 0);
   try {
-    const said = replyOf(fire(repo, portOf(commandsFor(readSettings(repo), 'Stop', 'x'))[0], { session_id: 's7', hook_event_name: 'Stop' }));
+    const said = replyOf(fire(repo, portRow(repo, 'Stop', 'x'), { session_id: 's7', hook_event_name: 'Stop' }));
     assert.equal(said.systemMessage, 'atlasbound: no verdict formed by hook (io-read-failed: .atlasbound/cli/config.json: EACCES)');
     const rows = JSON.parse(run(world.bin, ['debug', 'trace', '--session', 's7', '--json', '--target', repo]).out).records;
     assert.deepEqual(rows.map((r) => [r.step, r.ok, r.err && r.err.msg]), [['hook.in', true, null],

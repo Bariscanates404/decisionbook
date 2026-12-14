@@ -68,7 +68,7 @@ function closeSubject(view, flags) {
  * (steps/check); each review step it names passed on that tree. -> { judged: the plan with its method, browser: its proof's codes,
  * shipped: the tree it ships } */
 async function doneOrRefused(io, id) {
-  const judged = store.readWeb(io).views.find((v) => v.id === id);
+  const judged = store.readWeb(io, { config: store.bookConfig(io) }).views.find((v) => v.id === id);
   if (judged.method?.refusal) throw fail('plan-method-moved', `${id}: ${methodMovedWhy(judged)}`);
   const { owed, said, codes: browser, moved } = await proofOwed(io, judged);
   if (owed.length) throw fail('close-unproven', `${id}: ${said}${moved}`);
@@ -94,10 +94,10 @@ async function close({ rest, flags = {} }, io) {
   await closeFindings(io, judged);
   const closed = closedOf(view, commits, head);
   const by = await closerOf(io, view);
-  if (unsealed) store.dropLine(io, view.id, view.closed.line);
   const n = { commits: commits.length, own: closed.own.length };
-  // nothing of its own committed yet: no record is written, so a later close works
+  // nothing of its own committed yet: nothing is written, so a later close works and an earlier one stands
   if (!closed.own.length) return { out: { id: view.id, code: 'plan-close-empty' }, code: 'plan-close-empty', n };
+  if (unsealed) store.dropLine(io, view.id, view.closed.line);
   store.put(io, view.id, { t: 'closed', ...closed, by, ...subject });
   keepClosed(io, view.id, tree);
   letGo(io, view.id);

@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// A reading as every verb, the READY row and a session's start say it: which pin (or which file that is not pinned) and how the
-// attempt to read it on this machine ended. The reader (steps/relied) makes one from a judgement, the plan store from the receipt a
-// judgement left; neither holds a word of the file.
+// A reading as every verb, the READY row and a session's start say it: which pin (or file not pinned) and how reading it here ended, from
+// a judgement (steps/relied) or the receipt one left (the plan store); neither holds a word of the file.
 const { READ } = require('@atlasbound/treaty');
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { ruleOf, SHOWN } = require('./codes.cjs');
@@ -18,10 +17,10 @@ const SAID = Object.fromEntries(Object.entries(SHOWN.contract)
 
 const fetchedFrom = (source) => (source?.host ? `https://${source.host}/${source.owner}/${source.repo}.git` : 'origin'); // no host: this repository
 /** `of`: a pin's name and fields, or a file not pinned; `next`: what to do where it is not verified, naming its source's repository. */
-function readingOf(of, { code, why = null, via = null }) {
+function readingOf(of, { code, why = null, via = null, next = ruleOf(code) }) {
   const verified = code === READ.verified;
   return { ...of, state: verified ? 'verified' : 'unverified', code, why, via, access: { host: 'checked', git: 'not-checked' }[via] ?? null,
-    next: verified ? null : filled(ruleOf(code) ?? '', { ...of.source, repository: fetchedFrom(of.source) }) || null }; // no rule: none
+    next: verified ? null : filled(next ?? '', { ...of.source, repository: fetchedFrom(of.source) }) || null }; // no rule: none
 }
 /** The reading of one pin file (steps/relied pinsHere) as `ended` says it; a file that is no pin names nothing it could hold. */
 const pinReading = ({ name, pin }, ended) => readingOf(pin ? { pin: name, consumer: { module: pin.consumer.module }, provider: pin.provider,

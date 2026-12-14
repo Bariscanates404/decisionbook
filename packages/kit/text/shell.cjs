@@ -10,7 +10,7 @@ const { lineRecord, scriptRan, fedWrote, fedOf, scriptsRewritten } = require('./
 const win = require('./shell-win.cjs');
 const { lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, readWords, readBy, word, spelled } = require('./shell-words.cjs');
 const TABLE = require('./shell.json');
-const { wordFits, rowWordsOf, outsOf, rowFiles, oldStyle, commandsRun, interpreterOf } = require('./shell-rows.cjs');
+const { optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, commandsRun, interpreterOf } = require('./shell-rows.cjs');
 const { programOf } = require('../base/paths.cjs');
 
 const INPUTS = ['<<', '<<-', '<<<', '<', '<&']; // what feeds a command's standard input: of several, the shell takes the last
@@ -27,6 +27,10 @@ const ITEM = { word: 'item', literal: false, subs: [], why: 'shell-handed' }; //
 const EVERY = '*'; // every variable: an emptied environment
 const DRIVE = new RegExp(TABLE.sets.drive, 'i');
 const STATEMENTS = TABLE.sets.statements.map((source) => new RegExp(source, 'i'));
+const isNumber = (text) => text !== '' && [...text].every((char) => char >= '0' && char <= '9');
+// a variable that names what a shell or git runs (shell.json `sets.unplaced`): one of its names, or a numbered start and its number
+const namesProgram = (name) => TABLE.sets.unplaced.names.includes(name)
+  || TABLE.sets.unplaced.numbered.some((start) => name.startsWith(start) && isNumber(name.slice(start.length)));
 // the variable a word names where the name is written out (`NAME`, `NAME=$value`, quoted or not); one that only expands names none here
 const variableOf = (w) => /^["']?([A-Za-z_]\w*)(?=\W|$)/.exec(w.literal ? w.word : spelled(w))?.[1] ?? [];
 
@@ -54,7 +58,7 @@ function mergeRead(c, sub) {
 const deeper = (at, lang = at.lang) => ({ ...at, depth: at.depth + 1, lang });
 
 function movedBy(c, row, { opts }) {
-  const dirs = opts.filter(({ name }) => wordFits(row.chdir, name)).map(({ arg }) => arg || { literal: false });
+  const dirs = opts.filter(({ name }) => optionIs(row, 'chdir', name)).map(({ arg }) => arg || { literal: false });
   if (dirs.length) c.at = { ...c.at, cd: [...c.at.cd, ...dirs.filter((d) => d.literal).map((d) => d.word)], lost: c.at.lost
     || dirs.some((d) => !d.literal) };
 }
@@ -62,7 +66,7 @@ function movedBy(c, row, { opts }) {
 function runInner(c, row, args, { at }) {
   if (c.runs >= RUNS) return markUnplaced(c.found, 'shell-too-deep', c.name);
   for (const [start, end] of commandsRun(row, args, at)) {
-    const words = args.slice(start, end).map((w) => (wordFits(row.item, w.word) ? ITEM : { ...w, subs: [] }));
+    const words = args.slice(start, end).map((w) => (optionIs(row, 'item', w.word) ? ITEM : { ...w, subs: [] }));
     readCommand({ words: row.items ? [...words, ITEM] : words, redirs: c.ins }, c.at, c.found, c.runs + 1);
   }
 }
@@ -75,7 +79,7 @@ const WRITES = { // which of a row's files it writes
   last: (c, files) => files.length && written(c, files.at(-1), copied(files)),
   move: (c, files) => files.forEach((w, i) => written(c, w, i === files.length - 1 ? sources(files) : undefined)),
   unplaced: (c) => markUnplaced(c.found, 'shell-writes-unnamed', c.name),
-  patch: (c, files, row, { opts }) => !opts.some(({ name }) => wordFits(row.whole, name)) && patchRun(c, files), // whole: names none
+  patch: (c, files, row, { opts }) => !opts.some(({ name }) => optionIs(row, 'whole', name)) && patchRun(c, files), // whole: names none
 };
 
 // a row's command: its own options first (`git -c x status`: before its subcommand), then its subcommand's row or what it does itself
@@ -83,29 +87,25 @@ function byRow(c, row, words) {
   const args = oldStyle(row, words);
   const parts = rowWordsOf(args, row);
   movedBy(c, row, parts);
-  parts.opts.filter(({ name }) => wordFits(row.whole, name)).forEach(({ name }) => markUnplaced(c.found, 'shell-writes-unnamed', name));
+  parts.opts.filter(({ name }) => optionIs(row, 'whole', name)).forEach(({ name }) => markUnplaced(c.found, 'shell-writes-unnamed', name));
   const sub = row.sub && row.sub[(args[parts.at[0]] || {}).word];
   if (sub) return byRow(c, sub, args.slice(parts.at[0] + 1));
   outsOf(row, parts).forEach((w) => written(c, w));
-  if (row.runs !== undefined && !parts.opts.some(({ name }) => wordFits(row.unless, name))) runInner(c, row, args, parts);
+  if (row.runs !== undefined && !parts.opts.some(({ name }) => optionIs(row, 'unless', name))) runInner(c, row, args, parts);
   if (row.package) packageRun(c, row.package === true ? args[parts.at[0]] : { word: row.package, literal: true });
   const files = row.writes ? rowFiles(row, parts) : null;
   if (files) WRITES[row.writes](c, files, row, parts);
   setByRow(c, row, parts);
 }
 
-// what a row's options set for the command it runs (shell.json `sets`), and the command text one of them hands
+// what a row sets for what runs after it (shell.json `sets`): its operands where it names variables (none where an option only
+// prints them), its `variable` options' names, every variable where one `clears`; and the command text an option hands
 function setByRow(c, row, { opts, files }) {
-  const given = (key) => opts.filter(({ name, arg }) => arg && wordFits(row[key], name)).map(({ arg }) => arg);
-  c.found.sets.push(...given('variable').flatMap(variableOf));
-  if ([...opts.map(({ name }) => name), (files[0] || {}).word].some((name) => wordFits(row.clears, name))) c.found.sets.push(EVERY);
+  const given = (field) => opts.filter(({ name, arg }) => arg && optionIs(row, field, name)).map(({ arg }) => arg);
+  const named = row.names && !opts.some(({ name }) => optionIs(row, 'unless', name)) ? files : [];
+  c.found.sets.push(...[...named, ...given('variable')].flatMap(variableOf));
+  if ([...opts.map(({ name }) => name), (files[0] || {}).word].some((name) => optionIs(row, 'clears', name))) c.found.sets.push(EVERY);
   given('text').forEach((text) => textRun(c, text, 'sh'));
-}
-
-// the operands of a command that sets, exports, unsets or reads into variables, unless its option only prints them
-function setByName(c) {
-  if (!Object.hasOwn(TABLE.sets.names, c.name) || c.args.some((w) => wordFits(TABLE.sets.names[c.name] ?? undefined, w.word))) return;
-  c.found.sets.push(...c.args.filter((w) => !w.word.startsWith('-')).flatMap(variableOf));
 }
 
 // A package script (npm run x, npm test): its text and its pre and post scripts, read where package.json names them; else unplaced.
@@ -252,7 +252,6 @@ function readCommand({ words, redirs }, at, found, runs = 0) {
   if (!head || !head.literal) return;
   Object.assign(c, { name: programNamed(head), args });
   found.commands.push({ name: c.name, words: args }); // each command the line runs, behind any wrapper or command string: one reading
-  setByName(c);
   readersOf(c, head).forEach((read) => read(c));
 }
 
@@ -291,7 +290,7 @@ function writtenBy(command, past = () => false, { lang = 'sh', scripts = () => n
     texts.forEach((text) => (run.kind === 'program' || (run.kind === 'path' && !shellsText(text)) ? codeIn(c, text)
       : mergeRead(c, commandWrites(text, c.at))));
   }
-  found.sets.filter((name) => wordFits(TABLE.sets.unplaced, name)).forEach((name) => markUnplaced(found, 'shell-writes-unnamed', name));
+  found.sets.filter(namesProgram).forEach((name) => markUnplaced(found, 'shell-writes-unnamed', name));
   return found;
 }
 /** Of `names`, the variables a command read by `writtenBy` sets, exports, unsets or clears for what it runs; one it only reads is none. */

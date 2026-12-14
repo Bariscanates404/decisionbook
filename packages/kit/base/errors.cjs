@@ -24,7 +24,7 @@ function thrownCode(call) {
   try {
     call();
     return null;
-    // eslint-disable-next-line no-restricted-syntax -- not silent: the code IS the answer, to the caller
+    // not silent: the code IS the answer, to the caller
   } catch (err) {
     return err.code || 'unexpected-error';
   }
@@ -32,4 +32,13 @@ function thrownCode(call) {
 
 const isFail = (err, code) => Boolean(err) && err[MADE_BY_FAIL] === true && (code === undefined || err.code === code);
 
-module.exports = { fail, isFail, thrownCode, MSG_CAP };
+/** `make`, asked once: its answer is kept for every later call; a failure is no answer, so the next call asks again. */
+function answeredOnce(make) {
+  let kept = null;
+  return () => (kept ??= make().catch((err) => {
+    kept = null;
+    throw err;
+  }));
+}
+
+module.exports = { fail, isFail, thrownCode, answeredOnce, MSG_CAP };

@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE: the one hook row a team commits in the project's settings, which tells a teammate whose machine is not set up to set it up.
-const { withoutRows } = require('./host.cjs');
+const { hookLines, withoutRows } = require('./host.cjs');
 
 /** The team's row in the project's settings. `node -e` is the one carrier sh, cmd and PowerShell run alike, so the program holds no
  * double quote, `$`, `%`, `!`, backtick or backslash; with no node the row fails, and a failing row lets the message through. Silent in a
@@ -20,7 +20,7 @@ function noticeRow({ projectEnv, notice: { event, timeout, mark, says, headless:
 
 /** Where the team's row stands in a settings file: `current`, `older` (ours, another version's text), or `none`. */
 function standing(settings, notice) {
-  const ours = (event) => (settings.hooks?.[event] || []).flatMap((row) => row.hooks || []).map((h) => String(h.command))
+  const ours = (event) => hookLines({ hooks: { [event]: settings.hooks?.[event] ?? [] } })
     .filter(notice.ours);
   const all = Object.keys(settings.hooks || {}).flatMap(ours);
   if (!all.length) return 'none';

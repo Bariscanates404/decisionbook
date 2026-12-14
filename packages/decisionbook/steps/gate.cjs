@@ -18,18 +18,11 @@ const { reopened } = require('./closing.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
+const { readOnce } = require('./heard.cjs');
 const { sessionModel } = require('./model.cjs');
 const { skillsLoaded } = require('./skill.cjs');
 const { testsFirstTold, writeOrder } = require('./tests.cjs');
 
-// a reading made at most once a judgement, where a rung asks for it
-const readOnce = (read) => {
-  let value;
-  return () => {
-    value ??= read();
-    return value;
-  };
-};
 // the trace code of the model an edit inside a READY plan ran on: its family, or unread
 const modelCode = (out, asked, family = out.code === 'gate-in-scope' && asked.session().model.family) => (!family ? {}
   : { [family === 'unread' ? 'model-unread' : `model-build-${family}`]: 1 });

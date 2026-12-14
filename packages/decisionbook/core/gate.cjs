@@ -14,7 +14,7 @@ const { planLevel } = require('./level.cjs');
 const { yesTakenBack } = require('./ready.cjs');
 const { pinsUnread, pinsMoved, termsUnnamed } = require('./pins.cjs');
 const { gateReason, everyReason, draftWhy, outsideWhy, outgrownWhy, elsewhereWhy, otherTaskWhy, conflictWhy } = require('./text/gate.cjs');
-const { lostLine, unreadLines } = require('./text/open.cjs');
+const { lostLine, unreadOurs } = require('./text/open.cjs');
 const { pinsHeldWhy } = require('./text/contract.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 const { methodMoved, modelBelow, skillUnloaded, huntSkillOf, huntSkillUnloaded } = require('./method.cjs');
@@ -32,12 +32,12 @@ const levelWith = ({ active, file, danger, risk }) => planLevel({ ...seenView(ac
 const outgrown = (active, unseen) => !unseen.length && Boolean(active.confirm) && seenLinks(active).length > active.confirm.after
   && higher(active.level.level, active.ready.level) && active.unmet.length > 0;
 
-// The rungs before any plan is read: nothing protected; a file no glob covers; plan files an unfinished merge left unread, so none
-// covers the file.
+// The rungs before any plan is read: nothing protected; a file no glob covers; a plan file an unfinished merge left unread
+// here, so none covers the file.
 const OPEN = ladder('write', [
   { code: 'gate-off', holds: (at) => !at.protect.length && !at.danger.length },
   { code: 'gate-not-protected', holds: (at) => !isGuarded(at, at.file) },
-  { code: 'plan-unmerged', holds: (at) => at.items.merge.length > 0, why: (at) => at.items.merge[0].why },
+  { code: 'plan-unmerged', holds: (at) => at.torn?.code === 'plan-unmerged', why: (at) => at.torn.why },
 ]);
 
 // the plan a write is judged under: the READY plan where it covers the file in a session that works on it, else the newest draft that
@@ -49,11 +49,10 @@ function heldUnder({ web, branch, file, ours }) {
   const draft = web.views.filter((v) => v.state === 'draft' && v.branch === branch && names(v)).at(-1);
   return draft ? { draft } : { ready };
 }
-/** Why no plan covers a file: the branch's draft that names other files (so it is not planned twice); a plan file not read, which may
- * hold its plan. */
-function noneWhy({ web, branch, items }) {
+/** Why no plan covers a file: the branch's draft that names other files (so it is not planned twice). */
+function noneWhy({ web, branch }) {
   const other = web.views.filter((v) => v.state === 'draft' && v.branch === branch).at(-1);
-  return [...(other ? [elsewhereWhy(other)] : []), ...unreadLines(items.unread)].join('; ');
+  return other ? elsewhereWhy(other) : '';
 }
 // The rungs of the branch's plans, over the plan the write is judged under (`ready` or `draft`). `gone`: the READY plan's decision
 // lost a conflict after it edited: no new edit of the files it names under it. A teammate's lost plan (`author`, steps/touch) holds
@@ -63,6 +62,7 @@ const PLANS = ladder('write', [
   { code: 'plan-lost', holds: (at) => Boolean(at.gone), plan: (at) => at.ready.id, why: (at) => lostLine(at.gone) },
   { code: 'plan-other-task', holds: (at) => Boolean(at.ready) && !at.ours(at.ready), plan: (at) => at.ready.id,
     why: (at) => otherTaskWhy(at.ready) },
+  { code: 'record-invalid', holds: (at) => !at.ready && Boolean(at.torn), why: (at) => at.torn.why }, // it may be this work's plan
   { code: 'plan-none', holds: (at) => !at.ready, why: noneWhy },
 ]);
 function underPlans(asked) {
@@ -90,8 +90,7 @@ const heldCauses = (v) => HELD.filter((cause) => cause.holds(v)).map((cause) => 
 // The rungs under the session's own READY plan that nothing holds: a danger path inside it needs the critical level; a plan grown past
 // its level covers no edit; a plan no yes on this machine opened is asked about once; a session on a model below its method's build
 // floor edits nothing inside it, nor before it loaded a required build skill, nor, where the plan's bug hunt runs, its skill (`session`:
-// its model and loads, read once where asked);
-// then inside, a danger path outside, any other outside.
+// its model and loads, read once where asked); then inside, a danger path outside, any other outside.
 // A path that joined the plan after the person's yes is not inside it until they say yes again: a danger one `unseen`, any other `named`.
 const UNDER = ladder('write', [
   { code: 'plan-not-critical', holds: (at) => at.inside && at.hard && at.active.ready.level !== 'critical' },
@@ -116,7 +115,8 @@ function underReady(asked, active) {
 /** The causes that answer a write ({ code, plan, why }), the first its verdict's. What only the person may change answers before any
  * rung, with the cause the step hands (`person`, steps/gate: the policy unreadable or narrowed, a guarded folder's file); then the
  * first rung that holds, from the top; under a READY plan that is held, every cause that holds it. */
-function causesOf(asked) {
+function causesOf(given) {
+  const asked = { ...given, torn: unreadOurs(given.items?.unread ?? [])[0] };
   const open = asked.person ?? firstHeld(OPEN, asked);
   if (open) return [open];
   const at = underPlans(asked);
@@ -136,8 +136,9 @@ function gateVerdict(asked) {
   const causes = causesOf(asked);
   const out = verdictBy('write', causes[0].code, { file: asked.file, ...(causes[0].plan ? { plan: causes[0].plan } : {}) }, asked.mode);
   if (out.verdict === 'allow') return out;
-  // the verdict's own reason, then one for every other cause that holds its plan
-  return { ...out, reason: everyReason(causes.map((cause) => reasonOf({ ...out, code: cause.code }, cause.why))),
+  // the verdict's own reason, then one for every other cause that holds its plan, last why the trust list does not read
+  const reasons = causes.map((cause) => reasonOf({ ...out, code: cause.code }, cause.why));
+  return { ...out, reason: everyReason([...reasons, ...asked.items?.trust ?? []]),
     causes: causes.map((cause) => cause.code) };
 }
 /** The codes of every cause a verdict answers, each once, as a step's trace row counts them. */

@@ -10,16 +10,15 @@
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { ofKind } = require('../contracts/line.cjs');
-const { AT, needsUnmet, tallyOf } = require('./hunt.helpers.cjs');
+const { MUTANTS, AT, needsUnmet, tallyOf } = require('./hunt.helpers.cjs');
 const { BUG, saysWhy } = require('../contracts/bug.cjs');
 const { E2E, isE2e, oraclesOf, featureState, userRolesOf, unblockedMissing, liveOracles, grounded, houseOf } = require('./e2e.helpers.cjs');
 
 const CHANGE = /^[^\s|:]+:\d+(-\d+)?\s+\S/u;
-const MUTANTS = ['killed', 'survived', 'equivalent'];
 const HOUSE = 'house.';
 
 /** READY's e2e rows (contracts/rubric e2e-*), each as `holds` and the records still missing: [ai, person] blanks, core/rubric's fill. */
-const E2E_ROWS = {
+const E2E_JUDGES = {
   'e2e-feature': {
     holds: (v) => ['read', 'searched'].includes(featureState(v)) && ofKind(v, 'non-goal').length > 0,
     says: (v) => ({ feature: featureState(v) }),
@@ -71,10 +70,10 @@ const E2E_KEEP = {
   HOUSE: (c, into) => into.house.push({ topic: c[0], kept: c[1] === 'kept' }),
 };
 
-/** One e2e row of the answer judged (`plan`: e2eOf; none: the plan writes no e2e tests and the row is no answer of it): the reasons it does
- * not hold, kept into `into` where it does. -> [why] | null (no e2e row) */
+/** One e2e row of the answer judged against the plan's own part (`plan`: e2eOf, empty lists where it writes no such test): the reasons it
+ * does not hold, kept into `into` where it does. -> [why] | null (no e2e row) */
 function e2eRow(tag, c, into, plan) {
-  if (!plan || !E2E_CHECK[tag]) return null;
+  if (!E2E_CHECK[tag]) return null;
   const wrong = E2E_CHECK[tag](c, plan);
   if (!wrong.length) E2E_KEEP[tag](c, into);
   return wrong;
@@ -124,4 +123,4 @@ function e2eFlow(v, { tree, tests, flakes }) {
   return { n, codes };
 }
 
-module.exports = { E2E_ROWS, e2eOf, e2eRow, e2eWhole, e2ePack, e2eFlow };
+module.exports = { E2E_JUDGES, e2eOf, e2eRow, e2eWhole, e2ePack, e2eFlow };

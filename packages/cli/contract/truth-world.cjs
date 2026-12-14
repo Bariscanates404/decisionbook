@@ -19,7 +19,7 @@ const ID = 'PLAN-20261106-the-plan';
 /** A READY plan of `branch` whose plan is `scope`, as a team commits it: critical work, the level that may plan a danger path. */
 const plannedPlan = (branch, scope) => [{ schema: 'decisionbook-record/1', t: 'plan', id: ID, title: 'The plan', why: 'the table', branch },
   ...scope.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the table' })), { t: 'ready', ...READY_METHOD, scope, level: 'critical' }]
-  .map((row) => `${JSON.stringify({ at: new Date().toISOString(), ...row })}\n`).join('');
+  .map((row) => `${JSON.stringify({ at: '2026-11-03T00:00:00.000Z', ...row })}\n`).join('');
 
 /** The shell table's world under `policy` ({ protect, plan }): the plan's files and a few others committed, the policy protected and named as the
  * danger zones, a session started, the READY plan written and the person's one yes to it given (an Edit of a planned file asks once; its

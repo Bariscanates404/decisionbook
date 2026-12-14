@@ -5,7 +5,7 @@
 // debug inject's view: a scripted session's host events as the port receives them, and per event and package the characters said to the
 // agent and held back by the context rule; totals per package and module, the events that said nothing, and each MCP server's standing cost
 // beside them.
-const { errors: { fail }, paths, debug: { render: { columns } }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, paths, debug: { render: { columns, measured } }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { WORDS: { inject: W } } = require('../contracts/codes.cjs');
 
@@ -34,8 +34,9 @@ function totalsOf(events, standing, modules) {
   const byModule = Object.entries(byPkg).reduce((totals, [pkg, row]) => addChars(totals, moduleOf(pkg), row), {});
   const byKind = events.reduce((totals, event) => addChars(totals, event.event, charsOf(event.agent)), {});
   const silent = events.filter((event) => charsOf(event.agent).said === 0).length;
-  const standingChars = standing.reduce((sum, server) => sum + server.instructions + server.tools, 0);
-  return { byPkg, byModule, byKind, silent, said: charsOf(byPkg).said, held: charsOf(byPkg).held, standing: standingChars };
+  const told = standing.every((server) => server.tools !== null);
+  return { byPkg, byModule, byKind, silent, said: charsOf(byPkg).said, held: charsOf(byPkg).held,
+    standing: told ? standing.reduce((sum, server) => sum + server.instructions + server.tools, 0) : null };
 }
 function charsOf(rows) {
   return Object.values(rows).reduce((sum, row) => ({ said: sum.said + row.said, held: sum.held + row.held }), { said: 0, held: 0 });
@@ -47,10 +48,10 @@ function injectText({ events, standing, totals, copy }) {
   const head = ['#', 'event', 'label', ...pkgs.map((p) => `${p} said/held`), 'verdict', 'notes'];
   const rows = events.map((e, i) => [i + 1, e.event, e.label, ...pkgs.map((p) => cell(e.agent[p])), e.verdict || '-', e.notes.join('; ') || '-']);
   const total = (by) => Object.entries(by).map(([k, r]) => [k, r.said, r.held]);
-  return [filled(W.said, { events: events.length, standing: totals.standing }), ...columns([head, ...rows]), '', W.perPackage,
+  return [filled(W.said, { events: events.length, standing: measured(totals.standing) }), ...columns([head, ...rows]), '', W.perPackage,
     ...columns(total(totals.byPkg)), '', W.perModule, ...columns(total(totals.byModule)), '', W.perKind, ...columns(total(totals.byKind)), '',
     filled(W.silent, { ...totals, events: events.length }), '', W.standing,
-    ...(standing.length ? columns(standing.map((s) => [s.server, s.instructions, s.tools])) : [W.noServer]),
+    ...(standing.length ? columns(standing.map((s) => [s.server, s.instructions, measured(s.tools)])) : [W.noServer]),
     ...(copy ? ['', filled(W.copyKept, { copy })] : []), ''].join('\n');
 }
 

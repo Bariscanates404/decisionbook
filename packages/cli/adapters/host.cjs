@@ -14,7 +14,7 @@ const teamRow = require('../core/notice.cjs');
 const { isOn, onHere } = require('../core/modules.cjs');
 const { PRODUCT } = require('../contracts/verbs.cjs');
 const { isDeepStrictEqual } = require('node:util');
-const { ancestors, pruneEmpty, isThere, removeTrees } = require('./trees.cjs');
+const { ancestors, pruneEmpty, removeTrees, present, plainOf, purgeList, leaveOrPurge } = require('./trees.cjs');
 
 const STATE = `${CLI_STORE}/installed.json`;
 const createFiles = [HOST.ignore, HOST.mcp, HOST.settings];
@@ -55,6 +55,9 @@ function chosenOf(hostIo) {
   const every = hostIo.modules.modules.map((m) => m.name);
   return hostIo.fs.readText(STATE) === null ? null : (priorOf(hostIo).modules ?? every).filter((name) => every.includes(name));
 }
+
+/** The chosen modules this install does not know now (their add-on is gone, or does not read): nobody switched them off, so they stay. */
+const awayOf = (hostIo, prior) => (prior.modules ?? []).filter((name) => !hostIo.modules.modules.some((m) => m.name === name));
 
 /** The product marker is a file only this product's own tree holds; a repository's own packages/cli says nothing. */
 function refusal({ fs, root, self }) {
@@ -113,18 +116,8 @@ function keptCopy({ fs }, { key, now }) {
   fs.writeAtomic(copy, now);
   return [key, copy];
 }
-// each file written (by its digest), or refused for a link in its path
-function placeFiles({ fs }, { desired, wanted }) {
-  const out = { files: {}, linked: [] };
-  for (const { key } of desired.files) {
-    if (placed(fs, key, wanted[key])) out.files[key] = sha256(wanted[key]);
-    else out.linked.push(key);
-  }
-  return out;
-}
-
 function saveOrRemove({ fs }, key, value) {
-  if (value) fs.writeAtomic(key, core.textOf(value));
+  if (value) fs.writeAtomic(key, core.textLike(fs.readText(key), value));
   else fs.remove(key);
 }
 
@@ -168,25 +161,35 @@ function write(hostIo, planned, { tracked, exclude }) {
   const restored = changed.map((file) => keptCopy(hostIo, file));
   // the team's file as it was before our row joined it: uninstall gives those bytes back where the row is all it takes out
   const teamWas = (planned.notice.put && planned.notice.was === 'none' ? hostIo.fs.readText(HOST.notice.file) : prior.teamWas) ?? undefined;
-  if (planned.notice.put) hostIo.fs.writeAtomic(HOST.notice.file, core.textOf(teamRow.withRow(planned.notice.team, NOTICE)));
-  const { files, linked } = placeFiles(hostIo, planned);
-  const wanted = new Set(desired.files.map((f) => f.key));
-  const retired = removeFiles(hostIo, Object.fromEntries(Object.entries(prior.files).filter(([key]) => !wanted.has(key))), tracked);
   const servers = Object.keys(desired.servers);
+  const { settings, added } = permissions.withPermissionRules(core.withRows(parsed(hostIo, HOST.settings), desired),
+    { allow: desired.allow, deny: desired.deny }, prior);
+  const record = (held) => hostIo.fs.writeAtomic(STATE, core.textOf({ schema: INSTALL_SCHEMA, modules: [...on, ...awayOf(hostIo, prior)],
+    ...held, teamWas }));
+  const sums = Object.fromEntries(Object.entries(planned.wanted).map(([key, text]) => [key, sha256(text)]));
+  // before the first of them: all that is about to stand and all an earlier setup left, so a write killed part way is taken back whole
+  const both = (list, ours) => [...new Set([...prior[list], ...ours])];
+  record({ files: { ...prior.files, ...sums }, servers: both('servers', servers), linked: prior.linked, allow: both('allow', added.allow),
+    deny: both('deny', added.deny) });
+  if (planned.notice.put) hostIo.fs.writeAtomic(HOST.notice.file, core.textLike(hostIo.fs.readText(HOST.notice.file),
+    teamRow.withRow(planned.notice.team, NOTICE)));
+  // a file in whose path a link stands is refused, and named
+  const linked = Object.keys(sums).filter((key) => !placed(hostIo.fs, key, planned.wanted[key]));
+  const files = Object.fromEntries(Object.entries(sums).filter(([key]) => !linked.includes(key)));
+  const retired = removeFiles(hostIo, Object.fromEntries(Object.entries(prior.files).filter(([key]) => !Object.hasOwn(sums, key))),
+    tracked);
   if (servers.length || prior.servers.length) {
     const left = core.withoutServers(mcp, prior.servers);
     saveOrRemove(hostIo, HOST.mcp, servers.length ? core.withServers(left || {}, desired.servers) : left);
   }
-  const { settings, added: { allow, deny } } = permissions.withPermissionRules(core.withRows(parsed(hostIo, HOST.settings), desired),
-    { allow: desired.allow, deny: desired.deny }, prior);
-  hostIo.fs.writeAtomic(HOST.settings, core.textOf(settings));
-  hostIo.fs.writeAtomic(STATE, core.textOf({ schema: INSTALL_SCHEMA, modules: on, files, servers, linked, allow, deny, teamWas }));
+  hostIo.fs.writeAtomic(HOST.settings, core.textLike(hostIo.fs.readText(HOST.settings), settings));
+  record({ files, servers, linked, ...added });
   hostIo.fs.makeDir(TRACE_DIR); // this machine's store from here on: every verb records (adapters/compose)
   // the host files this write placed, settings last
   const placedWhen = { [HOST.ignore]: ignored, [HOST.notice.file]: planned.notice.put, [HOST.mcp]: servers.length > 0 }; // else placed
-  const placed = [...createFiles.slice(0, -1), HOST.notice.file, HOST.settings]
+  const written = [...createFiles.slice(0, -1), HOST.notice.file, HOST.settings]
     .filter((key) => !Object.hasOwn(placedWhen, key) || placedWhen[key]);
-  return { linked, retired, restored, placed, notice: planned.notice };
+  return { linked, retired, restored, placed: written, notice: planned.notice };
 }
 
 /** A write setup refused and named (a link) is no drift: doctor's `fix:` line would only have it refused again. */
@@ -196,16 +199,17 @@ function drift({ fs }, { desired, wanted, settings, mcp, prior }) {
 }
 
 /** The team's file with our row out: the bytes it had before the row joined where nothing else changed since, else its text. */
-const teamBack = (prior, left) => (prior.teamWas && isDeepStrictEqual(validate.json(prior.teamWas), left) ? prior.teamWas
-  : left && core.textOf(left));
+const teamBack = ({ fs }, prior, left) => (prior.teamWas
+  && isDeepStrictEqual(core.withoutRows(validate.json(prior.teamWas), NOTICE.ours), left)
+  ? prior.teamWas : left && core.textLike(fs.readText(HOST.notice.file), left));
 /** Each host file uninstall changes -> [key, its text after, null: removed]. */
 function linesOut(hostIo, prior, { mcp, settings, team }) {
-  const json = (value) => (value ? core.textOf(value) : null);
+  const json = (key, value) => (value ? core.textLike(hostIo.fs.readText(key), value) : null);
   const ignore = hostIo.fs.readText(HOST.ignore);
   const local = hostIo.fs.readText(HOST.settings) === null ? undefined
-    : json(core.withoutRows(permissions.withPermissionRules(settings, { allow: [], deny: [] }, prior).settings));
-  return [[HOST.mcp, prior.servers.length ? json(core.withoutServers(mcp, prior.servers)) : undefined], [HOST.settings, local],
-    [HOST.notice.file, team && teamRow.standing(team, NOTICE) !== 'none' ? teamBack(prior, core.withoutRows(team, NOTICE.ours)) : undefined],
+    : json(HOST.settings, core.withoutRows(permissions.withPermissionRules(settings, { allow: [], deny: [] }, prior).settings));
+  return [[HOST.mcp, prior.servers.length ? json(HOST.mcp, core.withoutServers(mcp, prior.servers)) : undefined], [HOST.settings, local],
+    [HOST.notice.file, team && teamRow.standing(team, NOTICE) !== 'none' ? teamBack(hostIo, prior, core.withoutRows(team, NOTICE.ours)) : undefined],
     [HOST.ignore, ignore === null ? undefined : core.swapBlock(ignore, HOST.ignoreMarks, null) || null]]
     .filter(([key, next]) => next !== undefined && next !== hostIo.fs.readText(key));
 }
@@ -216,36 +220,6 @@ function takeHostLines(hostIo, prior, files, fromGit) {
   out.filter(([key]) => !fromGit.includes(key))
     .forEach(([key, next]) => (next === null ? hostIo.fs.remove(key) : hostIo.fs.writeAtomic(key, next)));
   return out.map(([key]) => key).filter((key) => fromGit.includes(key));
-}
-
-/** THE answer to which declared stores are on disk: `here` in the repository, `home` in this user's home; modules off and uninstall both
- * ask it. */
-function present(hostIo, { here = [], home = [] }) {
-  const dir = home.length ? hostIo.env.userHome() : null;
-  const homeIo = dir ? { ...hostIo, fs: hostIo.fsAt(dir), root: dir } : null;
-  return { here: here.filter((key) => isThere(hostIo, key)), home: homeIo ? home.filter((key) => isThere(homeIo, key)) : [], homeIo };
-}
-
-const plainOf = (free) => [CLI_STORE, TRACE_DIR, ...free]; // what a plain uninstall takes whole
-
-/** THE one list of what --purge deletes beyond a plain uninstall, read from the disk before anything goes: every folder of the product's
- * store here but the team's files and what the plain part takes whole, the stores handed in (a plan store git does not track), and this
- * repository's folders in the person's home that are there. The question names this list and the purge removes exactly it. */
-function purgeList(hostIo, { free, stores, home, team = [] }) {
-  const spared = [...team, ...plainOf(free)];
-  const here = [...(hostIo.fs.list(STORE) || []).map((name) => `${STORE}/${name}`), ...stores].filter((key) => !spared.includes(key) && isThere(hostIo, key));
-  return { here, home: present(hostIo, { home }).home };
-}
-
-/** `purge`: the list the person said yes to, or null for a plain uninstall, which says what stays. */
-async function leaveOrPurge(hostIo, { purge, stores, home, teamFiles }) {
-  const left = [...(hostIo.fs.list(STORE) || []).map((name) => `${STORE}/${name}`), ...stores];
-  const team = teamFiles.filter((key) => left.includes(key));
-  const { home: mine, homeIo } = present(hostIo, { home });
-  const tilde = (keys) => keys.map((key) => `~/${key}`);
-  if (!purge) return { team, kept: [...left.filter((one) => !team.includes(one)), ...tilde(mine)], purged: [] };
-  return { team, kept: [],
-    purged: [...await removeTrees(hostIo, purge.here), ...tilde(homeIo ? await removeTrees(homeIo, purge.home) : [])] };
 }
 
 async function unwrite(hostIo, { purge, free, stores = [], home = [], team = [], fromGit = [], clone }) {
@@ -277,6 +251,7 @@ const createHost = (hostIo) => ({
   notice: () => noticePlan(hostIo).was,
   refusal: () => refusal(hostIo),
   chosen: () => chosenOf(hostIo),
+  away: () => awayOf(hostIo, priorOf(hostIo)),
   plan: (manifests, packages, on = onHere(hostIo.modules.modules, chosenOf(hostIo)), asked = false) =>
     plan(hostIo, manifests, packages, { on, asked }),
   // what git is asked before a write

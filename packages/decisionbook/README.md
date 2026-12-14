@@ -75,15 +75,18 @@ git's name is the suggestion), and "the AI" is your coding session.
   `risk` the repository's own risk areas.
 - A danger zone is guarded even where `protect` does not name it.
 - Only you take a path out: `protect` asks at your terminal. An AI's edit of the policy that removes one asks you every time.
-- A policy that cannot be read guards everything: every write asks you until it is repaired, and the session start says so.
+- A policy that cannot be read guards everything: every write asks you until it is repaired, and the session start says so. Until then
+  no plan becomes READY, no yes is taken and no plan closes: its danger zones and its method are not known.
 - The gate judges the file the disk writes, never a spelling: a case variant, `..`, a link or a hard link of a protected file is that file.
 
 ### Planning a task
 
-- A plan's id is its date and title in ASCII letters (`Çarpım` is `carpim`); a title with no letter or digit is refused.
+- A plan's id is its date, its title in ASCII letters (`Çarpım` is `carpim`) and four characters that keep two plans apart; a title with no letter or digit is refused.
 - `new` writes the plan and its records as one batch. `add` appends one record or a list of them, all or none.
 - A refused `new` writes nothing and names every problem in one reply.
-- A line of a plan file that does not read is named, with its file and line, by `show` and by `doctor`; the rest of the plan reads.
+- A line of a plan file that does not read is named, with its file and line, by `show`, `bug list` and `doctor`; the rest of the plan reads.
+  A plan file that does not read at all is named at the session's start. Where you changed it here and did not commit it (an unfinished
+  merge too), it may be this work's: each task message names it and no new plan opens until it reads. Any other stops nobody.
 - A record that holds what looks like a secret is refused before anything is written, because the folder is committed.
 - Every write ends with the READY check: the reply names the rows still missing, and a complete draft becomes READY at that write.
 - The AI proposes a level and code decides it: `micro` is a small fix, `normal` is normal work, `critical` is critical work.
@@ -682,7 +685,7 @@ The gates make these steps impossible to skip, on the plan's own records only:
 - A turn, or an agent's run, may not end while a finding is open with no try in the running app; it is refused at every end, not
   once. After three refusals of the same findings it goes on only when its message asks you about each of them by id.
 - A reproduced finding whose files are no longer on disk as kept (missing, changed, a stub, a link) holds the end too, and so does a
-  plan file here that does not read (an unfinished merge), whatever branch it is of.
+  plan file or a line of one that does not read and that you changed here and did not commit; `close` refuses a plan with such a line.
 - `gh issue create` for a bug waits until the issue format's skill is loaded, and opens only from a body `bug issue` built. The
   command is read by its words, so `gh issue new`, a path to `gh`, a wrapper before it and `gh api` sent to `/issues` wait the same
   way. "For a bug" is the label `bug` or a built body; and while a plan open in the repository keeps a finding that has no issue yet
@@ -690,7 +693,7 @@ The gates make these steps impossible to skip, on the plan's own records only:
   you open yourself. Once it opened, the turn may not end, and the plan may not close, until its check passes. The check judges only the issue that
   opened from that finding's built body, of a finding reproduced with its evidence as kept, and asks git of each evidence link.
 - Only you waive that check, for an issue you changed by hand: type one sentence in the main chat, after the issue opened, that
-  says one of "I changed #<n>", "I edited #<n>", "I accept #<n> as it is", "#<n> ben değiştirdim", with the issue's own number. A
+  says one of "I changed #<n>", "I edited #<n>", "I accept #<n> as it is", "#<n> ben değiştirdim", "#<n>は私が変更しました", "私が#<n>を変更しました", "#<n>は私が編集しました", "#<n>はこのままで構いません", with the issue's own number. A
   complaint, a question or a request about the issue waives nothing, whatever else it says you changed; neither does an AI's text,
   nor anything inside a subagent.
 - A plan closes only with no finding left open: each is issued, dropped, blocked, a duplicate or decided by you.

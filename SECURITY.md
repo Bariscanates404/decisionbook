@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.28.x | yes |
+| 0.29.x | yes |
 | older | no: please update to the latest release |
 
 ## Report a vulnerability
@@ -95,10 +95,11 @@ not stop deliberately hostile code or a compromised agent. Examples from the rev
 
 ## What leaves the machine
 
-- Only telemetry: at most once a day, one report per module and finished day to api.atlasbound.dev, holding counts, time
-  ranges and outcome codes; never code, prompts, answers, names or paths. `atlasbound telemetry next` prints it before it
-  leaves. Every field: [PRIVACY.md](PRIVACY.md).
-- It is never sent from a hook. Every hook, `setup` and `doctor` run with no network; a failed send is tried again later.
+- Only telemetry: at most once per UTC day for each repository, one report per module and finished day to
+  api.atlasbound.dev, holding counts, time ranges and outcome codes; never code, prompts, answers, names or paths.
+  `atlasbound telemetry next` prints it before it leaves. Every field: [PRIVACY.md](PRIVACY.md).
+- It goes after a command has answered (`setup` too), never from a hook. Every hook, `doctor`, and every `debug` and `report`
+  command run with no network; a failed send is tried again on a later day.
 - Off for everyone, with no step per person: set `DO_NOT_TRACK` (any value but empty or `0`), `ATLASBOUND_TELEMETRY=0` or
   `CI` in the environment; the process it is set in makes and sends nothing, so set it for the whole session. For one person:
   `atlasbound telemetry off`. An organisation can also block api.atlasbound.dev.

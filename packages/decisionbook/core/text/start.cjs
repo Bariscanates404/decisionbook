@@ -12,7 +12,7 @@ const { scopeOf } = require('../fold.cjs');
 const { bytes, boundedLines } = require('./budget.cjs');
 const { showCall, replaceLine, jsonCall } = require('./calls.cjs');
 const { draftWhy, asideWay, heldTitles } = require('./gate.cjs');
-const { NONE, openLines, leadLines } = require('./open.cjs');
+const { openLines, unreadOurs, NONE } = require('./open.cjs');
 const { heldCauses } = require('../gate.cjs');
 const { pinnedLines } = require('./contract.cjs');
 const { lineAs, DECISION_SETTLED, findingLine, stepLine, openQuestionLines, parkedLines, confirmLines, assumptionLine,
@@ -67,18 +67,16 @@ function readyPlanLines(view, branch, max) {
 const ONE_LINE = { teammate: { words: WORDS.draftTheirs, key: 'decisionbook.draft' },
   earlier: { words: WORDS.draftLeft, key: 'decisionbook.draft' } };
 /** `open`: the branch's open plan; `whose` it is to the session; `items`: the open items (steps/touch); `parked`: questions waiting with
- * someone on the team (steps/teammate), said whatever the plan. What leads (text/open leadLines) stands first and asks for no plan; then
- * those questions and the lost plans, each in a share of the room; under the plan, each pin that applies in one line and its call. */
+ * someone on the team (steps/teammate), said whatever the plan, as the open items are, each in a share of the room (where a plan file that
+ * does not read can be this work's, no plan is asked for); under the plan, each pin that applies in one line and its call. */
 function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NONE, parked = [], idle, carried = [] } = {}) {
-  const merging = leadLines(items);
   const waiting = parkedLines(parked);
   const after = [
     ...boundedLines({ head: waiting.slice(0, 1), list: waiting.slice(1), tail: [], max: Math.floor(max / 3), more: jsonCall('inbox') }),
-    ...boundedLines({ head: [], list: openLines({ ...NONE, lost: items.lost }), tail: [], max: Math.floor(max / 2),
-      more: jsonCall('inbox') })];
-  const around = (lines) => [...merging, ...lines, ...after].join('\n');
-  if (!open) return around(merging.length ? [] : idle); // `idle`: what a branch with no plan is told (steps/read)
-  return around(planPart(open, branch, { whose, max, around: [...merging, ...after], carried }));
+    ...boundedLines({ head: [], list: openLines(items), tail: [], max: Math.floor(max / 2), more: jsonCall('inbox') })];
+  const around = (lines) => [...lines, ...after].join('\n');
+  if (!open) return around(unreadOurs(items.unread).length ? [] : idle); // `idle`: what a branch with no plan is told (steps/read)
+  return around(planPart(open, branch, { whose, max, around: after, carried }));
 }
 // the open plan's part: one line where the session is told it in one; else the draft, or the READY plan in the room the rest leaves, then
 // each pin it rests on (and whether it is read here), then what its method carries across /clear (`carried`: core/carry), in that

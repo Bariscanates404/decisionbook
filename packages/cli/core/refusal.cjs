@@ -46,6 +46,19 @@ function oddTopFlag(catalog, words, flags) {
   return (words.length ? null : Object.keys(flags).map((name) => `--${name}`).find((flag) => !takes.includes(flag))) ?? null;
 }
 
+/** A value given to a flag that takes none, wherever it stands in `argv` (`--purge=false`): refused by the flag's name, since the flag
+ * read alone would do what that value says not to. */
+function valueRefused(catalog, words, argv) {
+  const row = catalog.route(words);
+  const rows = row ? [row] : [];
+  const alone = [...COMMON_FLAGS, ...rows.flatMap((one) => one.flags ?? [])].filter((flag) => !valueFlags(rows).includes(flag));
+  const flag = alone.find((one) => argv.some((arg) => arg.startsWith(`${one}=`)));
+  if (!flag) return;
+  const value = argv.find((arg) => arg.startsWith(`${flag}=`)).slice(flag.length + 1);
+  const refused = fail('args-invalid', filled(W.noValue, { flag, value }));
+  throw row ? withUsage(refused, row) : refused;
+}
+
 /** A flag the row does not take, or a word where it takes none: refused with its usage line. */
 function typedWrong(row, flags, rest) {
   const known = [...COMMON_FLAGS, ...(row.flags || [])];
@@ -89,4 +102,4 @@ function refusalSaid(err, knows) {
     exit: USAGE_CODES.includes(code) ? 2 : 1 };
 }
 
-module.exports = { verbRow, unknownVerb, withUsage, oddTopFlag, refusalSaid };
+module.exports = { verbRow, valueRefused, unknownVerb, withUsage, oddTopFlag, refusalSaid };

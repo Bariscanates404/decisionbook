@@ -71,8 +71,8 @@ test('[I-9] a torn line in a plan file is named by show and by doctor with its f
   assert.equal((await decisionbook.doctor(io)).says, '1 plan here', 'one plan, counted as one');
   io.fs.append(logFile(id), '{"t":"note","text":');
   const shown = (await verbs.show(io, { rest: [id] })).text;
-  assert.match(shown, new RegExp(`\\.decisionbook/${id}\\.jsonl: line 2 does not read \\(record-invalid\\), so it is left out`));
+  assert.ok(shown.includes(`${logFile(id)}:2 (record-invalid)`) && shown.includes('takes line 2 out'), shown);
   const doctor = await decisionbook.doctor(io);
   assert.equal(doctor.ok, false);
-  assert.match(doctor.says, new RegExp(`\\.decisionbook/${id}\\.jsonl line 2 \\(record-invalid\\): repair it: `));
+  assert.ok(doctor.says.includes(`${logFile(id)}:2 (record-invalid)`) && doctor.says.includes('takes line 2 out'), 'the same sentence');
 });

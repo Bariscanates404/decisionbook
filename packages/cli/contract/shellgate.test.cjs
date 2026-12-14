@@ -18,7 +18,7 @@ const FILE = 'app/x.rb';
 const SHELL_WRITES = (repo) => [[`cat > ${FILE} <<'EOF'\nclass X\nEOF`, repo], [`cat > ../${FILE} <<'EOF'\nclass X\nEOF`, path.join(repo, 'lib')],
   ["python3 - <<'EOF'\nopen('app/x.rb', 'w').write('x')\nEOF", repo], [`sed -i 's/X/Y/' ${FILE}`, repo], [`grep "X$" lib/a.rb > ${FILE}`, repo]];
 /** A READY plan of `branch` planning FILE, as a team commits it (made on another machine: this machine holds no yes for it). */
-const readyPlan = (id, branch, at = new Date().toISOString()) => [{ schema: 'decisionbook-record/1', t: 'plan', id, title: 'Poll options', why: 'the validator',
+const readyPlan = (id, branch, at = '2026-11-03T00:00:00.000Z') => [{ schema: 'decisionbook-record/1', t: 'plan', id, title: 'Poll options', why: 'the validator',
   branch },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the validator' }, { t: 'ready', ...READY_METHOD, scope: [FILE], level: 'normal' }].map((r) => `${JSON.stringify({ at,
     ...r })}\n`).join('');

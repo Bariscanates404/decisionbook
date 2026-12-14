@@ -46,6 +46,22 @@ test('[I-53] every folder the product made in the home is private to the user; a
     'tightened at the next write');
 });
 
+test('doctor says, as a line and no problem, that others can read a settings file with an env; closed or with no env: none', () => {
+  const env = { HOME: tmp('readable-home-') };
+  const repo = makeRepo({ '.claude/settings.local.json': '{"env":{"TOKEN":"t-1"}}\n' });
+  const file = path.join(repo, '.claude/settings.local.json');
+  assert.equal(run(BIN, ['setup', '--target', repo], { env }).code, 0);
+  const said = () => JSON.parse(run(BIN, ['debug', 'doctor', '--target', repo], { env }).out).advice.filter((line) => line.includes('chmod 600'));
+  fs.chmodSync(file, 0o644);
+  assert.deepEqual(said(), ['.claude/settings.local.json holds an env and other users of this machine can read it (644): '
+    + 'chmod 600 .claude/settings.local.json where a value in it is a secret']);
+  fs.chmodSync(file, 0o600);
+  assert.deepEqual(said(), []);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"TOKEN":"t-1"', ''));
+  fs.chmodSync(file, 0o644);
+  assert.deepEqual(said(), []);
+});
+
 // doctor says once that a home store is wider than private, names the folder and that the next write tightens it.
 test('[I-53] doctor\'s home row names the top-most store folder wider than private and says the next write tightens it',
   () => {

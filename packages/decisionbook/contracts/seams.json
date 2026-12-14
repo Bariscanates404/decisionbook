@@ -1,67 +1,76 @@
 {
- "$comment": "The seams a plan's work can touch, as data core/seam reads (patterns of many languages' common forms, erring wide: a seam fired costs a lens run, a seam missed a bug): each seam names the bug-hunt lenses it makes mandatory and what fires it, a changed line (`line`) or a changed file's name (`file`); a test file fires none; a file a person sees marks the work user-visible.",
- "base": [
-  "runtime",
-  "edges",
-  "gates",
-  "neighbours",
-  "mutation"
- ],
- "test": "(^|/)(test|tests|__tests__|spec|specs|testdata|fixtures)/|\\.(test|spec)\\.[cm]?[jt]sx?$|_test\\.[a-z]+$|(^|/)test_[^/]+\\.py$",
- "ui": "\\.(html?|css|scss|sass|less|jsx|tsx|vue|astro|hbs|ejs|erb|njk|twig|cshtml|razor)$|(^|/)(templates|views|pages|components|public|static)/",
+ "$comment": "The seams a plan's work can touch, as data core/seam reads (the common forms of many languages; they are hints and err wide: a seam fired costs a lens run, a seam missed a bug): each seam names the bug-hunt lenses it makes mandatory and what fires it. `files`: a changed file whose path one of these globs holds whole (kit's matcher: `**/` any folders or none, `**` any text, `*` any text of one name, `?` one character of it). `line`: a changed line that holds one of the names of `holds` anywhere, that begins with one of `opens` after its indentation, or that begins with one of `heads` at the margin. A name is compared as it is written; none is a regular expression. Named misses of `dispatch`, left out because they are no short names: a quoted key before an arrow of one bare parameter or with no space (`\"a\": x => 1`, `\"a\":(x) => 1`), a compare with a backtick or with a space on one side alone (`type ==='x'`), and any name written with two blanks or a tab inside. A test file (`test`) fires none; a file a person sees (`ui`: one with such an ending, or under a folder of such a name) marks the work user-visible.",
+ "base": ["runtime", "edges", "gates", "neighbours", "mutation"],
+ "test": ["**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/specs/**", "**/testdata/**", "**/fixtures/**",
+  "**.test.js", "**.test.jsx", "**.test.ts", "**.test.tsx", "**.test.cjs", "**.test.cjsx", "**.test.cts", "**.test.ctsx",
+  "**.test.mjs", "**.test.mjsx", "**.test.mts", "**.test.mtsx",
+  "**.spec.js", "**.spec.jsx", "**.spec.ts", "**.spec.tsx", "**.spec.cjs", "**.spec.cjsx", "**.spec.cts", "**.spec.ctsx",
+  "**.spec.mjs", "**.spec.mjsx", "**.spec.mts", "**.spec.mtsx",
+  "**_test.?*", "**/test_?*.py"],
+ "ui": { "endings": ["htm", "html", "css", "scss", "sass", "less", "jsx", "tsx", "vue", "astro", "hbs", "ejs", "erb", "njk", "twig", "cshtml", "razor"],
+  "folders": ["templates", "views", "pages", "components", "public", "static"] },
  "shown": 3,
  "seams": [
   {
    "seam": "contract",
-   "lenses": [
-    "causal-contract",
-    "blast-radius"
-   ],
-   "file": "(^|/)\\.treaty/"
+   "lenses": ["causal-contract", "blast-radius"],
+   "files": ["**/.treaty/**"]
   },
   {
    "seam": "exports",
-   "lenses": [
-    "blast-radius",
-    "consistency",
-    "causal-contract"
-   ],
-   "line": "^\\s*(export[\\s{*]|module\\.exports|exports\\.[A-Za-z_$]|pub(\\(crate\\))?\\s|public\\s)|^(def|class|func|fn)\\s+[A-Za-z]",
-   "file": "(^|/)(index\\.[cm]?[jt]sx?|__init__\\.py|mod\\.rs|lib\\.rs|package\\.json|Cargo\\.toml|go\\.mod|pyproject\\.toml)$"
+   "lenses": ["blast-radius", "consistency", "causal-contract"],
+   "files": ["**/index.js", "**/index.jsx", "**/index.ts", "**/index.tsx", "**/index.cjs", "**/index.cjsx", "**/index.cts", "**/index.ctsx",
+    "**/index.mjs", "**/index.mjsx", "**/index.mts", "**/index.mtsx",
+    "**/__init__.py", "**/mod.rs", "**/lib.rs", "**/package.json", "**/Cargo.toml", "**/go.mod", "**/pyproject.toml"],
+   "line": {
+    "opens": ["export", "module.exports", "pub ", "pub(", "public "],
+    "heads": ["def ", "class ", "func ", "fn "]
+   }
   },
   {
    "seam": "stored",
-   "lenses": [
-    "cross-process",
-    "data-flow",
-    "causal-contract"
-   ],
-   "line": "JSON\\.(stringify|parse)|[Ss]eriali[sz]|[Dd]eseriali[sz]|[Mm]arshal|pickle|yaml\\.|toJSON|fromJSON|localStorage|sessionStorage|indexedDB|writeFile|readFile|appendFile|createWriteStream|createReadStream|\\b(INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|SELECT\\s.+\\sFROM|DELETE\\s+FROM|CREATE\\s+TABLE|ALTER\\s+TABLE)\\b|\\.(save|insert|update|upsert|find|findOne|query|persist|store)\\(",
-   "file": "(^|/)(migrations?|schemas?)/|\\.(sql|proto|avsc|graphql)$"
+   "lenses": ["cross-process", "data-flow", "causal-contract"],
+   "files": ["**/migration/**", "**/migrations/**", "**/schema/**", "**/schemas/**", "**.sql", "**.proto", "**.avsc", "**.graphql"],
+   "line": {
+    "holds": ["JSON.stringify", "JSON.parse", "Serialis", "Serializ", "serialis", "serializ", "Marshal", "marshal", "pickle", "yaml.",
+     "toJSON", "fromJSON", "localStorage", "sessionStorage", "indexedDB", "writeFile", "readFile", "appendFile", "createWriteStream",
+     "createReadStream", ".save(", ".insert(", ".update(", ".upsert(", ".find(", ".findOne(", ".query(", ".persist(", ".store(",
+     "INSERT INTO", "UPDATE ", "SELECT ", "DELETE FROM", "CREATE TABLE", "ALTER TABLE"]
+   }
   },
   {
    "seam": "queue",
-   "lenses": [
-    "cross-process",
-    "data-flow"
-   ],
-   "line": "[Qq]ueue|enqueue|dequeue|[Ww]orker|\\bjobs?\\b|\\bcron\\b|[Ss]chedul|setInterval|setTimeout|setImmediate|\\bspawn\\(|\\bfork\\(|child_process|[Tt]hread|postMessage|\\bpublish\\(|\\bsubscribe\\(|\\.emit\\(|webhook|[Cc]onsumer|[Pp]roducer"
+   "lenses": ["cross-process", "data-flow"],
+   "line": {
+    "holds": ["Queue", "queue", "Worker", "worker", "job", "cron", "Schedul", "schedul", "setInterval", "setTimeout", "setImmediate",
+     "spawn(", "fork(", "child_process", "Thread", "thread", "postMessage", "publish(", "subscribe(", ".emit(", "webhook",
+     "Consumer", "consumer", "Producer", "producer"]
+   }
   },
   {
    "seam": "dispatch",
-   "lenses": [
-    "dispatch-table",
-    "blast-radius"
-   ],
-   "line": "\\bcase\\s+[^:]+:|\\bswitch\\s*\\(|\\bmatch\\s*[({]|register[A-Za-z]*\\(|handlers?\\s*\\[|\\.on\\(\\s*['\"`]|addEventListener\\(\\s*['\"`]|\\b(type|kind|op|action|event|command|mode)\\s*===?\\s*['\"`]|^\\s*['\"`][\\w.:/-]+['\"`]\\s*:\\s*(async\\s+)?(function\\b|\\(|[A-Za-z_$][\\w$]*\\s*=>)|^\\s*\\[\\s*['\"`][\\w.:/-]+['\"`]\\s*\\]\\s*:"
+   "lenses": ["dispatch-table", "blast-radius"],
+   "line": {
+    "holds": ["switch(", "switch (", "match(", "match (", "match{", "match {", "register", "handler[", "handlers[", "handler [", "handlers [",
+     ".on(", "addEventListener(",
+     "type === '", "type === \"", "type == '", "type == \"", "type==='", "type===\"",
+     "kind === '", "kind === \"", "kind == '", "kind == \"", "kind==='", "kind===\"",
+     "op === '", "op === \"", "op == '", "op == \"", "op==='", "op===\"",
+     "action === '", "action === \"", "action == '", "action == \"", "action==='", "action===\"",
+     "event === '", "event === \"", "event == '", "event == \"", "event==='", "event===\"",
+     "command === '", "command === \"", "command == '", "command == \"", "command==='", "command===\"",
+     "mode === '", "mode === \"", "mode == '", "mode == \"", "mode==='", "mode===\"",
+     "': (", "\": (", "`: (", "': function", "\": function", "`: function", "': async", "\": async", "`: async", "']:", "\"]:", "`]:"],
+    "opens": ["case "]
+   }
   },
   {
    "seam": "evaluated",
-   "lenses": [
-    "parameter-scope",
-    "dispatch-table"
-   ],
-   "line": "\\beval\\(|new\\s+Function\\(|[Tt]emplate|[Ee]xpression|[Ff]ormula|[Ii]nterpolat|\\bcompile\\(|vm\\.run"
+   "lenses": ["parameter-scope", "dispatch-table"],
+   "line": {
+    "holds": ["eval(", "new Function(", "Template", "template", "Expression", "expression", "Formula", "formula", "Interpolat", "interpolat",
+     "compile(", "vm.run"]
+   }
   }
  ]
 }

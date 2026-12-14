@@ -19,7 +19,7 @@
     "close": { "prefix": "close-", "suffix": ".json" },
     "task": { "prefix": "task-", "suffix": ".json" },
     "proof": { "prefix": "proof-", "suffix": ".jsonl" },
-    "usage": { "prefix": "usage-", "suffix": ".json" }
+    "usage": { "prefix": "usage-", "suffix": ".jsonl" }
   },
   "device": { "key": "treaty/key.pem", "said": "treaty/key.json", "before": "treaty/key-before-0.28.1.pem" },
   "lockWaitMs": 2000,

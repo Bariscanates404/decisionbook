@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE finding gates at the host, over the plans' own records alone (fail closed: a plan file here whose records do not read holds the
-// end too, whatever branch it is of; a kept file the disk refuses to read is that finding's problem, never a throw).
+// THE finding gates at the host, over the plans' own records alone (fail closed: a plan file or line that does not read and can be
+// this work's holds the end too; a kept file the disk refuses to read is that finding's problem, never a throw).
 // At a turn's end (Stop) and an agent's (SubagentStop of the hunt, its lens worker and the capture runner): G2 no finding open with no
 // try in the running app (core/unproven), G3 every reproduced finding's files on disk as kept (core/unevidenced), G4 every issue this
 // session opened passed its check (core/issuegate). Each refusal is kept as a row of the session, so the same findings hold every end,
 // never one nudge; after three, only a message that asks the person about each of them lets the end go on. At close: G1 each finding of
 // the hunt's passes names its record (core/unrecorded), G4 no opened issue unchecked, G5 none left open (core/unsettled), and each test
 // an end-to-end plan keeps red is a known failure of an issued finding (core/knownred).
-const { host: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
+const { transcript: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { isTime } = require('../base/time.cjs');
@@ -43,8 +43,8 @@ function agentSince(io, event) {
  * finding is held to prove (the capture runner's answer names them); none named: every one. */
 async function endHeldBy(io, event, subagent, only) {
   const here = await openPlansHere(io);
-  // every plan file here that does not read holds the end too: no view says whose branch it is, so it is never passed over
-  const { found: every, refused } = findingsOf(io);
+  const { found: every, plans } = findingsOf(io);
+  const refused = (await store.unreadHere(io, plans)).filter((one) => one.ours); // it may hold a finding of this work
   const found = every.filter(({ plan }) => here.includes(plan));
   const opened = sessionRows(io, event.session_id).filter((row) => row.t === ROW.issue); // the issues this session opened (steps/check)
   const since = subagent && opened.length ? agentSince(io, event) : null;
@@ -79,13 +79,14 @@ function refusedAgain(io, event, [first, said, ids = []], { subagent = false, ke
   return { out: verdictBy('stop', code, { reason }), code, n, codes: { [first]: 1 } };
 }
 
-/** What the close of plan `view` waits for, by its own findings: G1 each hunt finding kept as a record, G4 each issue opened for one of
- * them checked (an issue of another plan's finding is not this close's), G5 none left open, each test kept red a known failure of an
- * issued finding; the first that holds is refused with its code. */
+/** What the close of plan `view` waits for, by its own findings: its file reads whole, G1 each hunt finding kept as a record, G4 each issue
+ * opened for one of them checked (one of another plan's finding is not this close's), G5 none left open, each test kept red a known
+ * failure of an issued finding; the first that holds is refused with its code. */
 async function closeFindings(io, view) {
-  const { found } = findingsOf(io, [view.id]);
+  const { found, refused } = findingsOf(io, [view.id]);
   const bugs = found.map(({ bug }) => bug);
-  const held = [['finding-unrecorded', unrecordedAtClose(view, new Set(bugs.map((bug) => bug.id)))],
+  const held = [['finding-evidence-missing', unevidenced([], refused).said],
+    ['finding-unrecorded', unrecordedAtClose(view, new Set(bugs.map((bug) => bug.id)))],
     ['issue-unchecked', unchecked(found, sessionRows(io, io.session).filter((row) => row.t === ROW.issue), { subagent: false }).said],
     ['close-findings-open', unsettled(bugs, view)], ['close-known-failure', await knownHeld(io, view, found)]].find(([, said]) => said.length);
   if (held) throw fail(held[0], `${view.id}: ${held[1].join('; ')}`);

@@ -11,7 +11,6 @@ const { WORDS, SHOWN: { refused: shown } } = require('../../contracts/codes.cjs'
 const unproven = (why, { who, source, heard }) => [filled(WORDS.unproven[why], { who: shown.by(who), source: shown.source(source ?? '') }),
   (heard || []).length ? '' : WORDS.unseen].filter(Boolean).join('. ');
 
-
 /** Someone else's standing decisions (`lines`) a blanket answer would replace: which, whose, and the way on. */
 const blanket = (lines) => filled(WORDS.blanket, {
   lines: [...new Set(lines.map((d) => `${shown.ref(d.ref)} (${shown.by(d.saidBy ?? d.by)})`))].join(', ') });

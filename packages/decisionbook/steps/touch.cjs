@@ -7,10 +7,9 @@
 const { anyOverlap } = require('../base/glob.cjs');
 const { conflictsIn } = require('../contracts/line.cjs');
 const { lostAfterBuilt } = require('../core/lost.cjs');
-const { unreadPlans } = require('./store.cjs');
+const { unreadHere } = require('./store.cjs');
+const { trustHere } = require('./trustlist.cjs');
 const { teammateOf, markTeammates } = require('./teammate.cjs');
-
-const MERGING = 'plan-unmerged';
 
 async function markTouched(io, decisions) {
   const measured = decisions.filter((d) => d.head && d.files.length);
@@ -22,16 +21,16 @@ async function markTouched(io, decisions) {
   return decisions;
 }
 
-/** -> { merge, unread, lost }: the plan files an unfinished merge left unread ([{ id, code, why }]: none is read whole until then), the
- * other plan files not read whole ([{ file, code }]: a file or line that does not read), and each built plan whose decision lost a conflict
- * after editing its files (core/lost; closed: its shipped files; READY: a commit on them since; a git that cannot say: edited, shown). */
+/** -> { unread, trust, lost }: the plan files not read whole (steps/store unreadHere), why the trust list does not read ([]: it does), each
+ * built plan whose decision lost a conflict after its edit (core/lost; closed: its shipped files; READY: a commit since; unknown to git:
+ * shown). */
 async function openItems(io, web) {
   const lost = lostAfterBuilt(web);
   const edited = await Promise.all(lost.map(async (l) => (l.closedFiles ? l.closedFiles.length > 0
     : (await io.git.commits(l.head))?.some((c) => anyOverlap(c.files, l.files)) ?? true)));
   await markTeammates(io, conflictsIn(web.decisions).flatMap((conflict) => conflict.lines)); // a conflict names whose each line is
   const theirs = await Promise.all(lost.map((l) => teammateOf(io, l.plan))); // a teammate's plan's item is theirs to clear
-  return { merge: web.refused.filter((r) => r.code === MERGING), unread: unreadPlans(web).filter((r) => r.code !== MERGING),
+  return { unread: await unreadHere(io, web), trust: [trustHere(io).failed?.next].filter(Boolean),
     lost: lost.map((l, i) => ({ ...l, author: theirs[i] })).filter((_, i) => edited[i]) };
 }
 

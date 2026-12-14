@@ -5,7 +5,7 @@
 // THE git port: no shell, `-z` names, every child closed against the repository's own config; an unknown base is null, any other exit
 // `git-failed`.
 const { keyOf } = require('../base/paths.cjs');
-const { fail } = require('../base/errors.cjs');
+const { fail, answeredOnce } = require('../base/errors.cjs');
 
 const NUL = '\u0000';
 const RS = '\u001e';
@@ -123,13 +123,15 @@ const historyOf = ({ git, line, head, resolves, since }) => ({
     : ['ls-tree', '-r', '-z', '--name-only', 'HEAD']))),
 });
 
+async function closedNow(proc, child) {
+  const res = await proc.run({ cmd: 'git', args: LIST_CONFIG, ...child });
+  if (res.code !== 0 || res.killedBy) throw gitFailed(LIST_CONFIG[0], res);
+  return closedArgs(res.stdout);
+}
+
 function createGit({ proc, root, env = {} }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
-  let closed = null; // once per port: the config a run reads does not change under it
-  const closing = () => (closed ||= proc.run({ cmd: 'git', args: LIST_CONFIG, ...child }).then((res) => {
-    if (res.code !== 0 || res.killedBy) throw gitFailed(LIST_CONFIG[0], res);
-    return closedArgs(res.stdout);
-  }));
+  const closing = answeredOnce(() => closedNow(proc, child)); // once per port: the config a run reads does not change under it
   async function git(args, quiet = false) {
     const res = await proc.run({ cmd: 'git', args: [...(await closing()), ...args], ...child });
     if (res.code === 0 && !res.killedBy) return res.stdout;

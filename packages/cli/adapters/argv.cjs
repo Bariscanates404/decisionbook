@@ -6,13 +6,13 @@
 // on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with the usage line for a command typed
 // wrong.
 const { traced, errors: { fail, isFail }, paths, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
-const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt } = require('../contracts/verbs.cjs');
+const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt, mayAttempt } = require('../contracts/verbs.cjs');
 const { shortOf, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { overview, everyCommand, groupHelp, wrap } = require('../core/help.cjs');
 const { compose, catalog, productVersion, stopChildren, killChildrenNow, stopBound } = require('./compose.cjs');
 const { hookPort, stdinText } = require('./hook.cjs');
-const { verbRow, unknownVerb, withUsage, oddTopFlag, refusalSaid } = require('../core/refusal.cjs');
+const { verbRow, valueRefused, unknownVerb, withUsage, oddTopFlag, refusalSaid } = require('../core/refusal.cjs');
 const { setup, uninstall } = require('../steps/setup.cjs');
 const { doctor, status, debugDoctor } = require('../steps/doctor.cjs');
 const { debugRuns } = require('../debug/trace.cjs');
@@ -34,11 +34,10 @@ let afterAnswer = null; // telemetry's daily attempt, when this verb may make on
 
 const parse = (argv) => argvRead(catalog().verbs, argv);
 
-const LOCAL = { setup: ['setup', setup], update: ['update', setup], doctor: ['doctor', doctor], status: ['status', status], debugTrace: ['debug.trace', debugRuns],
-  debugDoctor: ['debug.doctor', debugDoctor], debugShell: ['debug.shell', debugShell],
-  modules: ['modules', modules], modulesSet: ['modules', modulesSet], debugInject: ['debug.inject', debugInject],
-  debugWho: ['debug.who', debugWho], whoami: ['whoami', whoami], leftovers: ['leftovers', leftovers], leftoversRemove: ['leftovers', leftoversRemove],
-  analytics: ['analytics', analyticsSummary], analyticsStatus: ['analytics', analyticsStatus], analyticsSet: ['analytics', analyticsSet] };
+// the cli's own verbs, by their rows' `run`; a verb's trace step is its first word, a debug verb's its words
+const LOCAL = { setup, update: setup, doctor, status, modules, modulesSet, whoami, leftovers, leftoversRemove, analytics: analyticsSummary,
+  analyticsStatus, analyticsSet, debugTrace: debugRuns, debugDoctor, debugShell, debugInject, debugWho };
+const ownStep = ({ words }) => (words[0] === 'debug' ? words.join('.') : words[0]);
 
 /** The repository help speaks of, opened only to look; null outside one, where no module is on or off. */
 function lookedAt(flags) {
@@ -132,7 +131,7 @@ function verbOf(io, row, args, { ask, secret, inChars, draft }) {
     const said = (await callPackage(io, row, args, { ask, secret, draft })) ?? null;
     return { out: said, n: { inChars, outChars: render(said || {}, args.flags).length }, codes: said?.code ? { [said.code]: 1 } : {} };
   };
-  const [step, fn] = row.pkg ? ['cli.verb', verb] : LOCAL[row.run];
+  const [step, fn] = row.pkg ? ['cli.verb', verb] : [ownStep(row), LOCAL[row.run]];
   return [step, io.configRefused && !row.degrades ? () => {
     throw io.configRefused;
   } : fn];
@@ -183,6 +182,7 @@ async function restOf(row, rest, draft) {
 
 async function main(argv) {
   const parsed = parse(argv);
+  if (!asksHelp(argv)) valueRefused(catalog(), parsed.words, argv);
   const answered = questionOf(argv, parsed);
   if (answered) return answered;
   const row = verbRow(catalog(), parsed);
@@ -191,17 +191,12 @@ async function main(argv) {
   });
 }
 
-/** Telemetry's attempt after a verb's answer (its answer `due`): never for a hook (the hook port does not come here), a server or a read,
- * telemetry's own verbs, uninstall, or a process its starter bounded. */
-const dueAfter = (io, row) => (row.host || row.reads || row.looks || row.pkg === 'telemetry' || stopBound() ? null
-  : () => io.answer('due', {}));
-
 async function verbRun(argv, parsed, row) {
   const io = compose({ start: absolute(parsed.flags.target || process.cwd()), mode: modeOf(row, Boolean(parsed.flags.target)),
     anywhere: Boolean(row.anywhere) });
   composed = io;
   const words = parsed.words.slice(row.words.length);
-  const draft = draftGiven(io, row, { flags: parsed.flags, rest: words }, process.cwd());
+  const draft = draftGiven(io, row, { flags: parsed.flags, rest: words });
   const args = { ...parsed, rest: await restOf(row, words, draft) };
   const chosen = await wiringArgs(io, row, args, argv); // a refused module choice first: it writes nothing, not even a trace
   const ask = await personsPart(io, row, args, argv);
@@ -212,7 +207,7 @@ async function verbRun(argv, parsed, row) {
   const res = await traced(io, verb[0], verb[1])(chosen, { run: io.run, ref }).catch((err) => {
     throw draftKept(err, draft);
   });
-  afterAnswer = dueAfter(io, row);
+  afterAnswer = mayAttempt(row) && !stopBound() ? () => io.answer('due', {}) : null; // none for a process its starter bounded
   return row.pkg ? res.out || {} : res;
 }
 
@@ -226,11 +221,11 @@ function render(res, flags) {
 }
 const saidRefusal = (err) => refusalSaid(err, (code) => Boolean(composed && composed.trace.knows(code)));
 
-/** Flush, then leave, so a hung handler's timer or handle cannot hold the process open; once a signal came, the interrupt owns the exit.
- * Telemetry's attempt runs between the two: it never changes the answer or the exit code (its own failure is one trace row). */
-const leave = (text, code) => process.stdout.write(text, () => Promise.resolve(afterAnswer?.())
+/** Flush, then leave, so a hung handler's timer or handle cannot hold the process open; once a signal came (`owner`: before this call), the
+ * interrupt's own call owns the exit. Telemetry's attempt runs between the two: it changes neither answer nor code (a failure: one row). */
+const leave = (text, code, owner = interrupted) => process.stdout.write(text, () => Promise.resolve(afterAnswer?.())
   .catch((err) => composed.trace.event(composed.run, 'cli.verb', { code: 'unexpected-error', msg: `telemetry due: ${err.name}` }))
-  .finally(() => process.exit(code)));
+  .finally(() => owner === interrupted && process.exit(code)));
 const finish = (text, code) => (interrupted ? process.stdout.write(text) : leave(text, code));
 
 async function stopFor(signal, work) {
@@ -251,18 +246,13 @@ function watchInterrupts(work) {
   }));
 }
 
-/** a child its starter bounded says in its starter's row how it ended (the root's `childEnded`): null = its verb ran whole. */
-const childEnded = (code) => {
-  if (composed) composed.childEnded(code);
-};
-
 /** a child its starter bounded (a person's own run has no bound) ends itself there at once, so its verb runs no further. */
 function hardStop(words, ms = stopBound()) {
   if (ms) setTimeout(() => {
     const msg = `${words.join(' ')} past ${ms} ms`;
     const killed = killChildrenNow();
     if (composed) composed.trace.event(composed.run, 'cli.verb', { code: 'child-hard-stop', msg });
-    childEnded('child-hard-stop');
+    composed?.childEnded('child-hard-stop');
     process.stderr.write(`${filled(W.hardStopped, { msg, killed, why: shortOf('child-hard-stop') })}\n`);
     process.exit(1);
   }, ms).unref();
@@ -277,10 +267,10 @@ function start() {
   const isHook = words[0] === 'hook' && !asksHelp(argv) && !argv.some((arg) => VERSION_FLAGS.includes(arg));
   if (isHook) work = hookPort(words[1]).then((text) => finish(text, 0)); // the port stops its children itself, by its own budget
   else work = main(argv).then((res) => {
-    childEnded(null);
+    composed?.childEnded(null); // a child its starter bounded: its verb ran whole
     finish(render(res, flags), res.exit || 0);
   }, (err) => {
-    childEnded(isFail(err) ? err.code : 'unexpected-error');
+    composed?.childEnded(isFail(err) ? err.code : 'unexpected-error');
     const said = saidRefusal(err);
     if (said.exit === 2 && !composed) countRefused(err, flags);
     process.stderr.write(said.line);

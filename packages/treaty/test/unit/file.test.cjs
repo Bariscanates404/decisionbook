@@ -37,6 +37,13 @@ test('a file whose bytes, records and accepted revision are the pinned ones is v
     line: [first, second].map((one) => ({ revision: treaty.revisionMeaning(one).address, terms: one.signed.body.terms, status: 'active' })) });
 });
 
+test('a reading asked with neither a pin nor a contract is a refusal by name, not a crash', () => {
+  const { w, records } = twoRevisions();
+  for (const asked of [[], [{}], [{ pin: null, contract: '' }]]) {
+    assert.throws(() => treaty.fileReading(bytesOf(records), w.trust, ...asked), { code: 'args-invalid' });
+  }
+});
+
 test('a file read with no pin says the accepted revision it holds, and one with none accepted holds nothing to read', () => {
   const { w, first, second, change, records } = twoRevisions();
   const read = treaty.fileReading(bytesOf([...records, second, change]), w.trust, { contract: CONTRACT });

@@ -6,7 +6,6 @@
 // recorded, the plan files refused, what the session read and was told, the promises kept, and where the person's statements are.
 const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../../contracts/codes.cjs');
-const { planFile } = require('../../contracts/shapes.cjs');
 const { amendedText, levelLine } = require('./records.cjs');
 
 /** One plan: its state and level, the rubric rows a draft misses, a READY not confirmed on this machine, what changed
@@ -46,14 +45,12 @@ function debugText(out) {
   return [branch, ...plans, ...refused, ...out.open, ...sessionLines(out), ...promises, kept, ...unknown, ...journal].join('\n');
 }
 
-/** The doctor's one line: how many plans read, or which files were refused, with what an unfinished merge left (`merging`: its lines). */
-function doctorText(web, merging) { // each file or line that does not read, with what to do
-  const torn = tornLines(web).map((r) => ({ id: filled(WORDS.debugTornLine, { file: planFile(r.id), line: r.line }), code: r.code }));
-  if (!web.refused.length && !torn.length) return filled(WORDS.debugPlansHere, { plans: counted(web.views.length, WORDS.planUnit) });
-  const repairs = [...web.refused, ...torn].map((r) => filled(WORDS.debugRepair, { id: r.id, code: r.code, what: shortOf(r.code) }));
-  return filled(WORDS.debugRefusedAll, { files: repairs.concat(merging).join('; ') });
+/** The doctor's answer: how many plans read, or each file or line that does not (a policy, then `open`: the open items' own lines). */
+function doctorSaid({ refused, views }, open) {
+  const policy = refused.filter((one) => one.code === 'policy-unreadable')
+    .map(({ id, code }) => filled(WORDS.debugRepair, { id, code, what: shortOf(code) }));
+  const unread = [...policy, ...open];
+  return { ok: !unread.length, says: unread.join('; ') || filled(WORDS.debugPlansHere, { plans: counted(views.length, WORDS.planUnit) }) };
 }
-/** Each line a plan's file holds that does not read: its plan, line and code; the plan reads without it. */
-const tornLines = (web) => web.views.flatMap((v) => v.refused.map((r) => ({ id: v.id, ...r })));
 
-module.exports = { debugText, doctorText, tornLines };
+module.exports = { debugText, doctorSaid };

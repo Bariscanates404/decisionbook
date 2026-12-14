@@ -6,7 +6,10 @@
 // the test's terminal (tty-preload, no AI host above); the AI is a piped stdin, a session mark, or an AI host above the terminal.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makeWorld, makeRepo, setupRepo, typedYes, run, git, tmp, traceRows, snapshot, fire, portRow, hookDecisionOf } = require('./support.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { paths: { hereKey } } = require('@atlasbound/kit');
+const { makeWorld, makeRepo, knownIn, setupRepo, typedYes, run, git, tmp, traceRows, snapshot, fire, portRow, hookDecisionOf } = require('./support.cjs');
 
 const TTY = typedYes().env;
 const WORLD = makeWorld();
@@ -182,6 +185,26 @@ test('who the person is here is kept at setup from git\'s name, shown by whoami,
   assert.match(at(['whoami', '--name', 'ai'], { env: TTY }).err, /^atlasbound: person-name-ai/, 'no person is kept under a name the AI signs with');
   assert.match(at(['whoami', '--name', 'Ada Park'], { env: TTY }).out, /^you are Ada Park here \(kept on this machine since [\d-]+, from you\): /);
   assert.equal(JSON.parse(at(['debug', 'who', '--json']).out).person, 'Ada Park');
+});
+
+test('a name file that does not read is said as that, and nothing writes over it but the person\'s own whoami --name', () => {
+  const repo = makeRepo();
+  const home = knownIn(repo, tmp('cli-home-'), 'Emma');
+  const file = path.join(home, hereKey(fs.realpathSync(repo), 'cli', 'person.json'));
+  const torn = fs.readFileSync(file, 'utf8').slice(0, 20);
+  fs.writeFileSync(file, torn);
+  const at = (args, env = {}) => run(WORLD.bin, [...args, '--target', repo], { env: { HOME: home, ...env } });
+  const said = `person-unreadable: ~/${path.relative(home, file)}: the file that keeps your name here does not read`;
+  for (const [args, code] of [[['setup'], 0], [['whoami'], 0], [['debug', 'who'], 0], [['doctor'], 1]]) {
+    const res = at(args);
+    assert.equal(res.code, code, `${args}: ${res.err}`);
+    assert.ok(res.out.includes(said), `${args}: ${res.out}`);
+    assert.equal(fs.readFileSync(file, 'utf8'), torn, `${args} leaves the file as it is`);
+  }
+  fs.writeFileSync(file, ''); // a disk that lost the write: empty is not none either
+  assert.deepEqual([at(['setup']).out.includes(said), fs.readFileSync(file, 'utf8')], [true, '']);
+  assert.ok(at(['whoami', '--name', 'Emma'], TTY).out.startsWith('you are Emma here '));
+  assert.ok(at(['setup']).out.includes('you are Emma here '));
 });
 
 test('setup at the person\'s own terminal asks them to keep git\'s name or type another, before any other question', () => {

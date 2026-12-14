@@ -8,13 +8,13 @@
 // denyOf); and a write of a repository's trust list (a manifest's `trustFiles`) is denied: by a write tool whose target it is, and by a
 // shell line that names it or its folder (or a word that may expand to either) and does not only read. What a write puts into a
 // file is never read here: a document may name both. Never asked: a yes to one of these is a yes to the AI signing as the person. Named
-// limit: a program whose own text holds or builds the path, a variable that holds it whole (the key is locked with a passphrase).
+// limit: a program whose own text holds or builds the path, a variable that holds it whole (the key is locked with a passphrase), for the
+// trust list a word whose first name in the repository is a glob, a variable or a brace (`../*/"$D"/x`); for the key any from the home is.
 const { paths: { OWN_STORE, dirOf, resolveFrom, repoRel }, host: { SHELL_TOOLS, WRITE_TOOLS },
   text: { shell: { writtenBy, lineReadsOnly, spelledOf, expandsTo } } } = require('@atlasbound/kit');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { keyReach, judgedTexts } = require('./keysealed.helpers.cjs');
-
 // whether a call writes the trust list `file`: a write tool whose target is it (case folded: the disk may not tell case apart); a shell
 // line that names its folder (any copy, find or cd into it reaches it), or holds a word the shell expands whose literal start leads there,
 // and does not only read (kit's lineReadsOnly: an unknown program, a substituted one, a script, a redirection, is a write)
@@ -24,16 +24,16 @@ function writesTrust(io, payload, file) {
     return repoRel(io.root, resolveFrom(payload.cwd || io.root, text), true)?.toLowerCase() === file.toLowerCase();
   }
   if (!Object.hasOwn(SHELL_TOOLS, payload.tool_name)) return false;
-  const at = { home: io.env.userHome(), cwd: payload.cwd || io.root };
+  const at = { home: io.env.userHome(), cwd: payload.cwd || io.root, root: io.root, lang: SHELL_TOOLS[payload.tool_name] };
   const folder = dirOf(file) || file;
   const named = spelledOf(text, at.home).toLowerCase().includes(folder.toLowerCase())
     || expandsTo(text, resolveFrom(io.root, folder).toLowerCase(), at);
-  return named && !lineReadsOnly(text, writtenBy(text, () => false, { lang: SHELL_TOOLS[payload.tool_name] }));
+  return named && !lineReadsOnly(text, writtenBy(text, () => false, { lang: at.lang }));
 }
 // what of the key the call reaches -> 'key-sealed' (its text holds the key's path), 'key-folder-read' (a read that descends from the key
 // folder or above it), or null
 function keyReached(io, payload, folder) {
-  const reach = keyReach({ home: io.env.userHome(), folder, cwd: payload.cwd || io.root });
+  const reach = keyReach({ home: io.env.userHome(), folder, cwd: payload.cwd || io.root, lang: SHELL_TOOLS[payload.tool_name] });
   const texts = judgedTexts(payload);
   if (reach.texts(texts)) return 'key-sealed';
   return Object.hasOwn(SHELL_TOOLS, payload.tool_name) && (reach.descends(texts[0]) || reach.globs(texts[0])) ? 'key-folder-read' : null;

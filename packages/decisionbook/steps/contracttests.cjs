@@ -15,6 +15,7 @@ const { boundCardName, bindingAsked, commandNamesTest, testsUnbound } = require(
 const { cardTyped } = require('./contractcards.cjs');
 const { typedFile, cardNameAt, ownerKeyTyped, ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
 const { pinsHere } = require('./relied.cjs');
+const { namesId } = require('../base/words.cjs');
 const store = require('./store.cjs');
 
 const SAYS = WORDS.contractTests;
@@ -51,7 +52,7 @@ function boundFilesAsked(io, typed, term) {
   const reads = [file, ...uses].map((one) => testFileRead(io, one));
   const why = reads.find((read) => read.why)?.why;
   if (why) throw fail('contract-test-file', SAYS.fileWhy[why]);
-  if (!reads[0].text.includes(term)) throw fail('contract-test-unnamed', shown.id(term));
+  if (!namesId(reads[0].text, term)) throw fail('contract-test-unnamed', shown.id(term));
   return { file, ...(uses.length && { uses: [...new Set(uses)] }) };
 }
 // the row a call of the verb asks for, each typed word judged in turn, and how it stands among the rows kept

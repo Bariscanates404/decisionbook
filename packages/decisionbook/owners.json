@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 12710,
+    "pipeline": 12941,
     "debug": 68,
-    "tests": 15291
+    "tests": 15867
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -50,7 +50,8 @@
     "steps/shell.helpers.cjs": "inside the traced step decisionbook.shell (steps/shell): the verdict of a write it cannot place",
     "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/contractverbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
     "steps/owner.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
-    "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/owner's reads of the key and the trust anchor",
+    "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/owner's reads of the key",
+    "steps/trustlist.cjs": "inside the traced step that reads the trust list (a contract verb, a reading, the open items); a list that does not read is that step's refusal or reading, by its code",
     "steps/attributes.cjs": "inside the traced step decisionbook.contract (run/verbs): the .gitattributes line kept before steps/owner writes a treaty file",
     "steps/method.cjs": "inside every decisionbook.* step that reads a plan's method (steps/store) and the method verbs (steps/ladder)",
     "steps/carry.cjs": "inside decisionbook.ready, decisionbook.create and decisionbook.add (a READY made, steps/ready) and decisionbook.session (a start's frame, steps/read)",

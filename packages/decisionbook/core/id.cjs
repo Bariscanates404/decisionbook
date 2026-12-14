@@ -8,9 +8,12 @@ const { text: { lines: { dayOf } }, hash: { sha256 } } = require('@atlasbound/ki
 const { asciiFolded } = require('../base/words.cjs');
 function planIdOf(title, now, taken) {
   const words = asciiFolded(title).replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, '');
-  const base = `${dayOf(now)}-${words || 'plan'}-${sha256(now).slice(0, 4)}`;
-  let n = 1;
-  while (taken(n === 1 ? base : `${base}-${n}`)) n += 1;
-  return n === 1 ? base : `${base}-${n}`;
+  return freeId(`${dayOf(now)}-${words || 'plan'}-${sha256(now).slice(0, 4)}`, taken);
 }
-module.exports = { planIdOf };
+/** `base`, or with `-2`, `-3` and on where it is `taken`. */
+function freeId(base, taken) {
+  let id = base;
+  for (let n = 2; taken(id); n += 1) id = `${base}-${n}`;
+  return id;
+}
+module.exports = { planIdOf, freeId };

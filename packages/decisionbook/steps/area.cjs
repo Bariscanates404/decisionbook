@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // The work's area (files a text names, files the branch changed, one import step of each) and core/recall's cards cut to the hook's bound.
-const { paths: { repoRel, join }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { paths: { repoRel, join }, text: { lines: { filled } }, said: { SPACED } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { isBookFile } = require('../contracts/shapes.cjs');
@@ -17,8 +17,9 @@ const { rows: { session: ROW } } = require('../contracts/home.json');
 const { closeAsShipped } = require('./close.cjs');
 const { walk: WALK, says: { recall: { cards: RECALL_CARDS }, related: { cards: RELATED_CARDS } } } = require('../contracts/bounds.json');
 
-// words holding a `/` or `.`, unquoted
-const pathWords = (text) => String(text).split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}_./~-]+|[^\p{L}\p{N}_~-]+$/gu, ''))
+// words holding a `/` or `.`, unquoted; where a script without spaces goes on beside a path, the path is a word too (`とsrc/a.jsを直す`)
+const BETWEEN = new RegExp(`\\s+|(?<=\\.[a-z0-9]+)(?!${SPACED})(?=[\\p{L}、。」』）])|(?<=(?!${SPACED})\\p{L})(?=[a-z0-9])`, 'iu');
+const pathWords = (text) => [...new Set([...String(text).split(/\s+/), ...String(text).split(BETWEEN)])].map((word) => word.replace(/^[^\p{L}\p{N}_./~-]+|[^\p{L}\p{N}_~-]+$/gu, ''))
   .filter((word) => /[/.]/.test(word));
 const namedFiles = (io, text) => pathWords(text).map((word) => (word.startsWith('/') ? repoRel(io.root, word) : join('', word)))
   .filter((key) => key && io.fs.exists(key) && io.fs.list(key) === null);
@@ -71,7 +72,7 @@ async function withBuilt(io, web, { cards, room, branch }) {
  * a file, never as words), each card with what it built within `room`; `whole` (a verb asked it): the branch's READY plan is a card too. */
 async function areaOf(io, web, { files, text = '', branch, whole = false }, room) {
   const { near, n } = await importStep(io, files);
-  const words = promptWords(String(text).split(/\s+/).filter((word) => !namedFiles(io, word).length).join(' '), WALK.wordMin);
+  const words = promptWords(String(text).split(BETWEEN).filter((word) => !namedFiles(io, word).length).join(' '), WALK.wordMin);
   const walked = relatedOf(web, { files: files.map((file) => ({ file, how: file })), near, words, branch, whole });
   return { cards: await withBuilt(io, web, { cards: walked, room, branch }), n: { seeds: files.length, ...n, found: walked.length } };
 }

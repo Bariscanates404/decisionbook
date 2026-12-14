@@ -6,7 +6,7 @@
 // the handler's deadline (io.deadline, the hook port's), is the person's: asked, refused where no one is asked. A folder written is
 // every file under it; a glob is the folder before its first wildcard. An issue for a bug waits for the issue skill and opens only from
 // a finding's built body (core/issuegate). Not a sandbox: Stop sees git.
-const { text: { shell: { setBy, readBy } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
+const { text: { shell: { setBy, readBy, backIn } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
   person: { asksPerson } } = require('@atlasbound/kit');
 const { CONFIG, METHODS_DIR, bound } = require('../contracts/shapes.cjs');
 const { verdictBy, gravestOf } = require('../contracts/verdicts.cjs');
@@ -23,6 +23,7 @@ const { sawCall } = require('./phase.cjs');
 const { keepReads, personOf, sessionRows, promptsIn } = require('./here.cjs');
 const { keepShown, standsDenied, allowedIn } = require('./heard.cjs');
 const { rawIssue } = require('../core/issuegate.cjs');
+const { issuesCreatedBy } = require('../core/issuecommand.cjs');
 const { skillsLoaded } = require('./skill.cjs');
 const { findingsOf, findingsWaiting } = require('./bug.cjs');
 
@@ -52,7 +53,14 @@ function folderAt(io, key, host) {
   return { folder: `${key || '.'}/`, hosts: globReaches(io, key, own) ? hosts : underOf(methods) };
 }
 
-function landingOf(io, dir, { path, from = [], maybe }) {
+/** A write's path with the folder's name typed where a glob in it, or in a folder the line moved to, leads back here (backIn's first). */
+function typedPath(io, dir, path) {
+  const [back] = backIn(resolveFrom(dir, path), io.root);
+  return back === resolveFrom(dir, path) ? path : `${back}${FOLDER.test(path) ? '/' : ''}`;
+}
+
+function landingOf(io, dir, { path: written, from = [], maybe }) {
+  const path = typedPath(io, dir, written);
   const spelled = isGlob(path) ? `${folderOf(path) || (path.startsWith('/') ? '' : '.')}/` : path;
   const host = resolveFrom(dir, spelled);
   const key = rootedKey(io, host);
@@ -70,7 +78,9 @@ function folderOut({ folder, hosts }, said, mode) {
 
 async function judgedAt(io, event, place, seen) {
   const said = [];
-  for (const host of place.hosts.filter((file) => place.folder || (!seen.has(file) && seen.add(file)))) {
+  const hosts = place.folder ? place.hosts : place.hosts.filter((file) => !seen.has(file)); // a file once a command, a folder each time
+  if (!place.folder) hosts.forEach((file) => seen.add(file));
+  for (const host of hosts) {
     const write = { tool_name: 'Write', tool_input: { file_path: host, content: '' }, permission_mode: event.permission_mode };
     said.push(await preEdit({ ...write, session_id: event.session_id }, io, { dry: place.dry }));
   }
@@ -136,7 +146,8 @@ async function preShell(event, io) {
   sawCall(io, event.session_id);
   const read = shellRead(io, event, past);
   const known = () => new Set(findingsOf(io).found.map(({ bug }) => bug.id));
-  const issue = rawIssue(read.commands, { loaded: skillsLoaded(io, event.session_id), known, waiting: () => findingsWaiting(io) });
+  const waiting = issuesCreatedBy(read.commands).length ? await findingsWaiting(io) : [];
+  const issue = rawIssue(read.commands, { loaded: skillsLoaded(io, event.session_id), known, waiting });
   if (issue?.code) return { out: verdictBy('write', issue.code, { reason: issue.reason }), code: issue.code, n: {} }; // G4, before
   keepReads(io, event.session_id, filesNamed(io, readBy(command, { lang }), cwd, past), event.tool_name);
   // the host's variables say which session and project a verb acts for: a command that sets one would act as another
@@ -157,13 +168,13 @@ async function laddered(event, io, read, { past, shown }) {
   return { out, code: out.code, n: { ...n, ...told }, codes: causeCounts(out) }; // every cause of a held plan, as the Edit gate's
 }
 
-// a record call (commands/decisionbook): its draft's records where a person is asked
-const ADD = /(?:^|[;&|])\s*atlasbound\s+decisionbook\s+(?:add\s+\S+|new)\s+--file\s+(\S+)/u;
+// each record call of the command (commands/decisionbook): its draft's records, where a person is asked
+const ADD = /(?:^|[;&|])\s*atlasbound\s+decisionbook\s+(?:add\s+\S+|new)\s+--file\s+(\S+)/gu;
 function sentDraft(io, event, cwd) {
-  const given = asksPerson(event.permission_mode) && ADD.exec(String(event.tool_input?.command))?.[1];
-  const key = given ? io.fs.keyAt(resolveFrom(cwd, given)) : null;
-  const sent = (key?.startsWith(draftsOf(event.session_id)) && bound.jsonOrNull(io.fs.readText(key, { noLink: true }) ?? 'null')) || [];
-  return [].concat(sent.records ?? sent); // a new's plan holds its records
+  const given = asksPerson(event.permission_mode) ? [...String(event.tool_input?.command).matchAll(ADD)].map(([, file]) => file) : [];
+  return given.map((file) => io.fs.keyAt(resolveFrom(cwd, file))).filter((key) => key?.startsWith(draftsOf(event.session_id)))
+    .map((key) => bound.jsonOrNull(io.fs.readText(key, { noLink: true }) ?? 'null') ?? [])
+    .flatMap((sent) => sent.records ?? sent); // a new's plan holds its records
 }
 /** Its teammate words no format names, quoted as whole sentences (core/whose), put to the person as the host's prompt; on Allow this
  * call's verb credits them. A list they denied is not put again until they write once more. */

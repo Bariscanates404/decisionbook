@@ -18,6 +18,9 @@ function modulesChosen(io, { words, rest, flags }) {
   const names = rows.map((m) => m.name); // a module's short alias still works, but is not offered: atlasbound modules lists none
   const named = filled(W.named, { names: [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ') });
   const stored = io.host.chosen();
+  const asksFor = [...rest, ...[flags.only, flags.without, flags.with].flatMap((word) => String(word ?? '').split(','))].map((word) => word.trim());
+  const away = io.host.away().find((name) => asksFor.includes(name));
+  if (away) throw fail('module-refused', filled(W.away, { name: away }));
   const verb = words[0] === 'modules' ? words[1] : words[0];
   const got = words[0] === 'modules' ? toggledFor(rows, stored, verb, rest) : core.choose(rows, flags, stored);
   if (got.refused) throw fail('module-refused', `${got.refused}; ${named}`);
@@ -54,6 +57,7 @@ function toggledFor(rows, stored, verb, rest) {
   return core.toggled(rows, stored, verb, row.name);
 }
 
+const SAYS = { off: 'loses', 'not-installed': 'loses', 'not-set-up': 'what' }; // the module's own words a row says beside its state
 /** One row per module: on, off (by choice), not set up here (never set up, a module only a person's naming wires) or not installed, for
  * doctor, status and `modules`. */
 function moduleRows(io) {
@@ -70,7 +74,6 @@ function moduleRows(io) {
 
 // the state of the module a package belongs to, as moduleRows says it
 const moduleStateOf = (io, pkg) => moduleRows(io).find((r) => core.byWord(io.catalog.modules.modules, r.name).packages.includes(pkg)).state;
-const SAYS = { off: 'loses', 'not-installed': 'loses', 'not-set-up': 'what' }; // the module's own words a row says beside its state
 /** doctor's and status's line of one module. */
 const moduleLine = (m) => filled(W.line, { name: m.name, state: SAID[m.state], loses: m.loses ? `: ${m.loses}` : '' });
 

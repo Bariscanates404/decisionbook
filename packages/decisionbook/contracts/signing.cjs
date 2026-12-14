@@ -7,7 +7,6 @@
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS }, canonical: { canonical }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, ruleOf } = require('./codes.cjs');
-const { bound: { jsonOrNull } } = require('./shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 
 const { LAYOUT, READ } = treaty;
@@ -24,8 +23,6 @@ const unreadFail = ({ code, why, next = ruleOf(code) }) => Object.assign(fail(co
 const unreadAs = (code) => (err) => {
   throw unreadFail({ code, why: err.code });
 };
-/** A trust anchor's text as treaty shapes it (`absent`: what stands for no file), or the refusal of one that is not an anchor. */
-const anchorOf = (text, absent) => orRefused(() => (text === null ? absent : treaty.trustOf(jsonOrNull(text))), unreadAs(READ.refused));
 const policyAsked = ({ seat, key, policy, remove }) => (seat === undefined && key === undefined && !remove && ADDRESS.test(String(policy))
   ? { policy } : null);
 /** What `contract trust` was asked: { seat, key, kind, remove } or { policy }; null where the flags are neither form. */
@@ -51,7 +48,7 @@ const signerPolicy = (seat, module) => ({ proposers: [seat], owners: { [module]:
 const headRecord = (text, revision) => text.split('\n').filter(Boolean).map(treaty.recordFromText)
   .findLast((record) => record.signed.type === 'contract-revision' && treaty.revisionMeaning(record).address === revision);
 /** The four records of one revision as `keys` ({ seat, publicKey, privateKey }) signs them: the revision, its proposal naming only
- * the provider party, the owner's approval, the acceptance. `head`: the accepted revision record it replaces, or null. Terms that
+ * the provider party, its owner's approval, the acceptance. `head`: the accepted revision record it replaces, or null. Terms that
  * are no revision's are refused as a file that holds them would be. -> { records, address } */
 function revisionSigned({ module, contract, name, level, terms, organisation, time, head }, keys) {
   const before = head ? [head] : [];
@@ -121,6 +118,6 @@ function acceptedAs(name, held, pin) {
     to: { commit: pin.source.commit, revision: pin.revision, digest: pin.source.digest }, terms: pin.terms };
 }
 
-module.exports = { isPlainName, secondOf, unreadFail, anchorOf, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
+module.exports = { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
   revisionSame, saysAlready, publishedAs, providedFile,
   acceptAsked, pinAsked, acceptedAs };

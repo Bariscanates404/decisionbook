@@ -6,6 +6,7 @@
 // `debug gate`'s read of this gate judges the file the hook would, with the session and the mode the hook has.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { testing: { realTimeOnce } } = require('@atlasbound/kit');
 const { verbs, handlers, gateRead } = require('@atlasbound/decisionbook');
 const { ROOT, bookWorld, readyOne, editEvent, starting, writeConfig, ruling, wire, begin, added, recordsFor, planRecords } = require('./world.cjs');
 
@@ -47,9 +48,8 @@ test('[I-17] protect of the repository itself, in any spelling, is refused as th
 test('[I-5] a glob of many stars against a long path answers at once: the matcher is a table', async () => {
   const io = bookWorld();
   writeConfig(io, { protect: [`${'*a'.repeat(8)}!`] });
-  const started = process.hrtime.bigint();
-  assert.deepEqual(ruling(await handlers.preEdit(editEvent('a'.repeat(60)), io)), ['allow', 'gate-not-protected']);
-  assert.ok(Number(process.hrtime.bigint() - started) / 1e6 < 300, 'well under the hook\'s limit');
+  const ruled = await realTimeOnce(300, () => handlers.preEdit(editEvent('a'.repeat(60)), io));
+  assert.deepEqual(ruling(ruled), ['allow', 'gate-not-protected']);
 });
 
 test('[I-6] a planned file named like a danger-zone folder is not in it; a file inside the folder is', async () => {

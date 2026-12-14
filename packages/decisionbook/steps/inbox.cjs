@@ -14,7 +14,7 @@ const { reopened } = require('./closing.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
 
-const WAITS = ['merge', 'unread', 'lost', 'question', 'parked', 'ready', 'aside']; // the order the rows are said in
+const WAITS = ['unread', 'trust', 'lost', 'question', 'parked', 'ready', 'aside']; // the order the rows are said in
 
 /** A plan's rows that wait for a person, each { id, branch, title, waits } and what it waits on. */
 function waitingOf(v) {
@@ -43,13 +43,12 @@ function conflictRows(views, branch) {
   });
 }
 
-/** The open items as rows, each with the one line every reader says: an unfinished merge is here (the branch of its plan cannot be
- * read), and so are the plan files not read (one row names them all); a lost plan's row stands for the plan. */
+/** The open items as rows, each with the one line every reader says: a plan file not read (its branch cannot be) and the trust list are
+ * here; a lost plan's row stands for the plan. */
 function itemRows(web, items, branch) {
   const lines = openLines(items);
   const branchOf = (id) => web.views.find((v) => v.id === id).branch;
-  return [...items.merge.map((m) => ({ id: m.id, branch, waits: 'merge' })),
-    ...(items.unread.length ? [{ id: null, branch, waits: 'unread', files: items.unread.map((r) => r.file) }] : []),
+  return [...items.unread.map(({ id }) => ({ id, branch, waits: 'unread' })), ...items.trust.map(() => ({ id: null, branch, waits: 'trust' })),
     ...items.lost.map((l) => ({ id: l.plan, branch: branchOf(l.plan), waits: 'lost' }))].map((row, i) => ({ ...row, line: lines[i] }));
 }
 

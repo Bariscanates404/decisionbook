@@ -5,12 +5,17 @@
 // The finding gates as pure judges: a finding names its record, none open untried (and the ask after three refusals), the files of a
 // reproduced finding on disk as kept, an issue for a bug before and after it opens, none left open at close; the capture runner's
 // answer; a finding's numbers; a test kept red as a known failure of an issued finding.
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const { text: { shell: { writtenBy } } } = require('@atlasbound/kit');
 const assert = require('node:assert/strict');
 const { bugNamed, findingsUnkept, unrecordedAtClose } = require('../../core/unrecorded.cjs');
 const { isBugId, bugIdsIn, saysWhy } = require('../../contracts/bug.cjs');
 const { AT } = require('../../core/hunt.helpers.cjs');
+const { bugHunt, e2e: e2eRows } = require('../../contracts/method.json');
+const { planIdOf } = require('../../core/id.cjs');
+const { bugIdOf } = require('../../core/bug.cjs');
 const { untried, untriedSaid, heldAgain, ASKS } = require('../../core/unproven.cjs');
 const { unevidenced } = require('../../core/unevidenced.cjs');
 const { rawIssue, issueOpenedBy, unchecked } = require('../../core/issuegate.cjs');
@@ -64,14 +69,14 @@ test('a reproduced finding holds with its files on disk as kept; a changed, miss
   assert.deepEqual(unevidenced(ok, [], () => ({ 'total.png': PNG, 'cart.log': LOG })), { ids: [], said: [] });
   assert.match(said(ok, [], () => ({ 'total.png': Buffer.concat([PNG, Buffer.from('x')]), 'cart.log': LOG })).join(), /total\.png: changed/u);
   assert.match(said(ok, [], () => ({ 'total.png': PNG, 'cart.log': null })).join(), /cart\.log: not on disk/u);
-  assert.match(said([], [{ plan: 'q', code: 'record-invalid' }], () => ({})).join(), /plan q: its records do not read \(record-invalid\)/u);
+  assert.deepEqual(said([], [{ id: 'q', why: 'q does not read' }], () => ({})), ['q does not read']);
   assert.deepEqual(said([{ plan: 'p', bug: bugOf() }], [], () => ({})), [], 'an untried finding is G2\'s, not G3\'s');
 });
 
 test('each gate hands the ids its ask names beside its words: the findings, and the plans that do not read', () => {
   assert.deepEqual(untriedSaid([{ plan: 'p', bug: bugOf() }]).ids, ['bug-1a2b3']);
   assert.deepEqual(untriedSaid([]), { ids: [], said: [] }, 'none untried: no words, not even what to do next');
-  assert.deepEqual(unevidenced([{ plan: 'p', bug: proven() }], [{ plan: 'q', code: 'record-invalid' }], () => ({})).ids, ['q', 'bug-1a2b3']);
+  assert.deepEqual(unevidenced([{ plan: 'p', bug: proven() }], [{ id: 'q', why: 'q does not read' }], () => ({})).ids, ['q', 'bug-1a2b3']);
   assert.deepEqual(unchecked([{ plan: 'p', bug: proven() }], [{ bug: 'bug-1a2b3', number: 7 }], { subagent: false }).ids, ['bug-1a2b3']);
 });
 
@@ -315,6 +320,22 @@ test('a finding\'s id, the length of a why and a file:line each have one owner t
     [true, false, true, false], 'twenty characters, the blanks at its ends aside; a line break inside is no end');
   assert.deepEqual(['e2e/cart.spec.ts:12', 'C:/work/e2e/cart.spec.ts:12-14', 'e2e/my cart.spec.ts:3', 'e2e/cart.spec.ts', 'e2e/cart.spec.ts:', 'a|b.ts:1']
     .map((at) => AT.test(at)), [true, true, true, false, false, false]);
+});
+
+test('an id already taken is numbered from two on, a plan\'s and a finding\'s alike', () => {
+  const now = '2026-11-02T06:00:00.000Z';
+  for (const idOf of [planIdOf, bugIdOf]) {
+    const taken = [];
+    for (let i = 0; i < 3; i += 1) taken.push(idOf('Fee', now, (id) => taken.includes(id)));
+    assert.deepEqual(taken.slice(1), [`${taken[0]}-2`, `${taken[0]}-3`]);
+  }
+});
+
+test('the hunt agent is told every lens and stage a finding may name, and no other', () => {
+  const told = fs.readFileSync(path.join(__dirname, '..', '..', 'commands', 'bug-hunt-agent.md'), 'utf8').split('\n').find((line) => line.startsWith('found-by: '));
+  const named = told.slice(told.indexOf(': ', 'found-by: '.length) + 2, -1).split('; for a finding the writing of end-to-end tests raised before you (handed to you in the prompt): ');
+  const written = [...named[0].split(', '), ...named[1].split(', ')];
+  assert.deepEqual(written.toSorted(), [...new Set([...bugHunt.foundBy, ...e2eRows.foundBy])].toSorted());
 });
 
 test('an issued finding asks no fix of a plan that writes end-to-end tests; one not issued still does', () => {

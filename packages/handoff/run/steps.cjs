@@ -14,7 +14,7 @@ const { handoffStep, keepStep, showStep, dropStep } = require('../steps/verbs.cj
 const HOOKS = { start: startStep, prompt: messageStep, touched: touchedStep, compact: compactStep, stop: stopStep };
 const VERBS = { handoff: handoffStep, keep: keepStep, show: showStep, drop: dropStep };
 // the store is the person's home: without one nothing is kept and nothing is said
-const homeless = async () => result('handoff-no-home', { text: `handoff: ${shortOf('handoff-no-home')}\n` });
+const homeless = async () => result('handoff-no-home', { text: `handoff: ${shortOf('handoff-no-home')}\n`, exit: 1 });
 // a hook answers its code alone: an event with no usable session id is nobody's, and no home is nowhere to keep
 const codeOnly = (code) => async () => result(code);
 

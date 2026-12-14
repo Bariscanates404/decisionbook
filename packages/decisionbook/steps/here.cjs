@@ -37,8 +37,8 @@ const sessionNames = (io) => homeNames(io).filter(isSessionName);
 const everyRow = (io) => sessionNames(io).flatMap((name) => hereRows(io, name));
 const sessionRows = (io, session) => (session ? hereRows(io, fileFor.session(session)) : []);
 const sessionAdd = (io, session, row) => session && hereAdd(io, fileFor.session(session), row);
-/** The person's prompt rows among a session's `rows`, oldest first. */
-const promptsIn = (rows) => rows.filter((row) => row.t === ROW.prompt);
+/** The person's prompt rows among a session's `rows`, oldest first; one whose sentences were let go (steps/closing) says none. */
+const promptsIn = (rows) => rows.filter((row) => row.t === ROW.prompt).map((row) => ({ ...row, said: row.said ?? [] }));
 const sessionReads = (io, session) => sessionRows(io, session).filter((row) => row.t === ROW.read).map(({ id, door }) => ({ id, door }));
 
 function sessionRead(io, session, ids, door) {

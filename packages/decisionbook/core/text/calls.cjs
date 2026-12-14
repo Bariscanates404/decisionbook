@@ -39,11 +39,13 @@ function shapesLine(records) {
   return said.length ? filled(WORDS.fillShaped, { shapes: said.join('; ') }) : '';
 }
 
-/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, the shapes its blanks hold, and `tell`. */
+/** A not-READY plan's one add of everything it still lacks, as a call to fill and send, the shapes its blanks hold, and `tell`
+ * (alone where nothing it lacks is a record; neither: null). */
 function nextAdd(view, danger, session) {
   const fill = skeletonOf(view, view.level.level, { rows: view.unmet.map((row) => row.id), danger });
   const records = [...fill.ai, ...fill.person];
   const tell = relayLines(view.unmet.find((row) => row.id === 'contracts')?.missing ?? []).join(' ');
+  if (!records.length) return tell ? { tell } : null; // what it lacks is no record: an add of none would be refused
   return { call: addCall(view.id, records, session), shapes: shapesLine(records), ...(tell && { tell }) };
 }
 

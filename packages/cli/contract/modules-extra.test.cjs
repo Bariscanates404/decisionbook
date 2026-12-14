@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, writeFake, makeRepo, run, typedYes, readSettings, traceRows } = require('./support.cjs');
+const { makeWorld, writeFake, writeFiles, makeRepo, run, typedYes, readSettings, traceRows, fileJson, fire, portRow, replyJson } = require('./support.cjs');
 
 const TOY_ROW = { name: 'toy', title: 'a toy module', packages: ['toy', 'toy-two'], what: 'atlasbound toy', loses: 'you lose the toy verb',
   words: ['toy', 'second'] };
@@ -48,7 +48,8 @@ test('a toy module is listed, routed and wired from the row its own package brin
   assert.match(run(world.bin, ['second', '--target', repo]).err, /^atlasbound: verb-unknown: second /);
   assert.doesNotMatch(run(world.bin, ['help', '--all']).out, /atlasbound toy/);
   assert.doesNotMatch(run(world.bin, ['modules', '--target', repo]).out, /toy/);
-  assert.match(run(world.bin, ['setup', '--with', 'toy', '--target', repo]).err, /^atlasbound: module-refused: no module is called toy; the modules are handoff or decisionbook /);
+  assert.ok(run(world.bin, ['setup', '--with', 'toy', '--target', repo]).err.startsWith('atlasbound: module-refused: module toy: chosen here, its add-on is not found'));
+  assert.match(run(world.bin, ['setup', '--with', 'tay', '--target', repo]).err, /^atlasbound: module-refused: no module is called tay; the modules are handoff or decisionbook /);
 });
 
 test('a row that takes a name the open data holds, or does not read, is left out and doctor names the package that brought it', () => {
@@ -56,13 +57,63 @@ test('a row that takes a name the open data holds, or does not read, is left out
   writeFake(world.dir, 'thief', { manifest: { module: { ...TOY_ROW, name: 'thief', packages: ['thief', 'decisionbook'] } } });
   writeFake(world.dir, 'torn', { manifest: { module: { name: 'torn', packages: 'torn' } } });
   const repo = makeRepo();
-  assert.equal(run(world.bin, ['setup', '--target', repo]).code, 0);
+  assert.equal(run(world.bin, ['setup', '--target', repo]).code, 1, 'wired, and one manifest did not read: as for an open package');
   assert.doesNotMatch(run(world.bin, ['modules', '--target', repo]).out, /thief|torn/);
   const doctor = run(world.bin, ['doctor', '--target', repo]);
   assert.equal(doctor.code, 1);
   assert.match(doctor.out, /^ {2}manifest-invalid @atlasbound\/thief: module$/m);
   assert.match(doctor.out, /^ {2}manifest-invalid @atlasbound\/torn: module$/m);
   assert.match(doctor.out, /^ {2}module decisionbook: on$/m, 'the open module it reached for is untouched');
+  // cut short: one beside the cli, one inside an add-on's own folder of packages, and one in a folder npm left half done, which is no package
+  const scope = path.join(world.dir, 'node_modules', '@atlasbound');
+  const CUT = '{"name":"@atlasbound/x","atl';
+  const cut = ['torn', path.join('holder', 'lib', '@atlasbound', 'inner'), '.torn-AbCdEfGh'].map((dir) => path.join(scope, dir, 'package.json'));
+  writeFiles(scope, { 'holder/package.json': JSON.stringify({ name: '@atlasbound/holder', atlasbound: { lib: 'lib' } }) });
+  cut.forEach((file) => writeFiles(path.dirname(file), { 'package.json': CUT }));
+  const said = run(world.bin, ['doctor', '--target', repo]).out.split('\n').filter((line) => line.startsWith('  manifest-invalid /'));
+  assert.deepEqual(said, cut.slice(0, 2).map((file) => `  manifest-invalid ${file} does not read (install that package again)`));
+});
+
+test('an add-on whose package.json is cut short is said at a hook and by update, and is on again once the package is whole', () => {
+  const world = makeWorld({ own: true });
+  writeFake(world.dir, 'toy', TOY);
+  const repo = makeRepo();
+  const chosen = () => fileJson(repo, '.atlasbound/cli/installed.json').modules;
+  assert.equal(run(world.bin, ['setup', '--with', 'toy', '--target', repo], typedYes()).code, 0);
+  assert.ok(chosen().includes('toy'));
+  const file = path.join(world.dir, 'node_modules', '@atlasbound', 'toy', 'package.json');
+  const whole = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, whole.slice(0, 60));
+  const start = { session_id: 's1', cwd: repo, hook_event_name: 'SessionStart', source: 'startup' };
+  const toldAt = (event, more) => `${replyJson(fire(repo, portRow(repo, event, 'Edit'), { ...start, hook_event_name: event, ...more })).systemMessage}`.includes(`${file} does not read`);
+  const edit = { tool_name: 'Edit', tool_input: { file_path: path.join(repo, 'a.js'), old_string: 'a', new_string: 'b' } };
+  const told = [toldAt('PreToolUse', edit), toldAt('PreToolUse', edit), toldAt('PreToolUse', { ...edit, session_id: 's2' })];
+  assert.deepEqual(told, [true, false, true], 'once a session, not at every call');
+  const update = run(world.bin, ['update', '--target', repo]);
+  assert.deepEqual([update.code, update.out.includes(`${file} does not read`), chosen().includes('toy')], [1, true, true], update.out);
+  fs.rmSync(file); // gone: no package.json to name, the record still says what the person chose
+  assert.ok(run(world.bin, ['doctor', '--target', repo]).out.includes('\n  module toy: chosen here, its add-on is not found: install it again, or leave it out'));
+  fs.writeFileSync(file, whole);
+  assert.equal(run(world.bin, ['update', '--target', repo]).code, 0);
+  assert.ok(run(world.bin, ['modules', '--target', repo]).out.includes('\n  toy           on '), 'nobody switched it off');
+});
+
+test('an add-on taken off this machine: doctor, modules off and setup --without all name the way out, and it works', () => {
+  const world = makeWorld({ own: true });
+  writeFake(world.dir, 'toy', TOY);
+  const repo = makeRepo();
+  assert.equal(run(world.bin, ['setup', '--with', 'toy', '--target', repo], typedYes()).code, 0);
+  fs.rmSync(path.join(world.dir, 'node_modules', '@atlasbound', 'toy'), { recursive: true });
+  const WAY = 'module toy: chosen here, its add-on is not found: install it again, or leave it out: atlasbound uninstall, then atlasbound setup';
+  const doctor = () => run(world.bin, ['doctor', '--target', repo]);
+  assert.deepEqual([doctor().code, doctor().out.includes(`\n  ${WAY}\n`)], [1, true]);
+  for (const words of [['modules', 'off', 'toy'], ['modules', 'on', 'toy'], ['setup', '--without', 'toy'], ['setup', '--only', 'decisionbook, toy']]) {
+    const res = run(world.bin, [...words, '--target', repo], typedYes());
+    assert.deepEqual([res.code, res.err.includes(`module-refused: ${WAY}`)], [1, true], `${words.join(' ')}: ${res.err}`);
+  }
+  assert.equal(run(world.bin, ['uninstall', '--target', repo]).code, 0);
+  assert.equal(run(world.bin, ['setup', '--target', repo], { plain: true }).code, 0);
+  assert.equal(doctor().out.includes('toy'), false);
 });
 
 test('a package verb\'s cli.verb row counts the characters sent, argv and the JSON on stdin, and the ones printed back', () => {

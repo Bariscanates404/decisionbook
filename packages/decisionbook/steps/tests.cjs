@@ -12,7 +12,6 @@ const { testsFirstFor } = require('../core/method.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
 const store = require('./store.cjs');
 
-
 /** An edit inside a READY plan whose method asks tests first for the file, a source file with no test written yet: it hears so. */
 function testsFirstTold(io, event, traced, web) {
   const view = traced.out.code === 'gate-in-scope' && web?.views.find((v) => v.id === traced.out.plan);

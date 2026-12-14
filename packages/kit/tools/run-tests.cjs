@@ -73,9 +73,8 @@ function spawnErrors(packages, spawnsFile) {
 }
 
 function report(ms, factor) {
-  if (!ms.size) return process.stdout.write('tests: no per-file time from the reporter: the time budget was not measured\n');
   const top = [...ms].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([file, took]) => `${path.relative(ROOT, file)} ${(took / 1000).toFixed(1)} s`);
-  return process.stdout.write(`tests: ${ms.size} files timed, load factor ${factor.toFixed(2)}; slowest: ${top.join(', ')}\n`);
+  process.stdout.write(`tests: ${ms.size} files timed, load factor ${factor.toFixed(2)}; slowest: ${top.join(', ')}\n`);
 }
 
 function runTests([tier = 'all', ...words], names = words.filter((word) => word !== '--time-said')) {
@@ -114,7 +113,8 @@ function runTests([tier = 'all', ...words], names = words.filter((word) => word 
   // above a normal load, a file's time says more about the machine than the test: said, not judged
   const timed = timeVerdict(packages, ms, factor, time === TIME_SAID);
   timed.lines.forEach((line) => process.stdout.write(`${line}\n`));
-  const errors = [...ended, ...summary, ...timed.errors, ...(tier === 'all' ? spawnErrors(packages, env[SPAWNS_VAR]) : [])];
+  const none = count('pass') + count('fail') ? [] : ['no test ran: a run that judged nothing is no pass'];
+  const errors = [...ended, ...summary, ...none, ...timed.errors, ...(tier === 'all' ? spawnErrors(packages, env[SPAWNS_VAR]) : [])];
   fs.rmSync(tmp, { recursive: true, force: true });
   if (errors.length) process.stderr.write(`tests FAILED:\n  ${errors.join('\n  ')}\n`);
   process.exit(runs.map(({ res }) => res.status).find((status) => status) || (errors.length ? 1 : 0));

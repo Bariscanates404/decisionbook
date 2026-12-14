@@ -5,8 +5,8 @@
 // THE session's model as the product reads it (it calls none): the newest of the host's own word for it, kept as the session's rows
 // (SessionStart's `model` where the host hands one, every PostModelSwitch's `to_model`) and the last main-thread assistant row of the
 // host's transcript (kit's one reader, its last MiB under the person's home); its family (core/method's reading); the effort level the
-// host hands a tool's hook. Nothing read is a family never guessed: unread.
-const { host: { mainTurns }, paths: { repoRel } } = require('@atlasbound/kit');
+// host hands a tool's hook. Nothing read is a family never guessed: unread. A transcript that is refused is named on the trace.
+const { transcript: { mainTurns }, paths: { repoRel } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { reads: { transcriptBytes: TRANSCRIPT_BYTES } } = require('../contracts/bounds.json');
 const { familyOf } = require('../core/method.cjs');
@@ -15,10 +15,14 @@ const { orRefused } = require('../base/refusal.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
 
 /** The host's transcript at `path` (an absolute path the host hands), read only under the person's home: its last MiB (`end` tail: a
- * session's newest rows) or its first (head: the calls a subagent was told to make first), else ''. */
+ * session's newest rows) or its first (head: the calls a subagent was told to make first); none there, or one refused (a link, the
+ * disk): ''. */
 function transcriptPart(io, path, end) {
   const rel = path ? repoRel(io.env?.userHome(), String(path), true) : null;
-  return rel ? orRefused(() => io.home.readText(rel, { maxBytes: TRANSCRIPT_BYTES, [end]: true, noLink: true }), () => '') ?? '' : '';
+  return rel ? orRefused(() => io.home.readText(rel, { maxBytes: TRANSCRIPT_BYTES, [end]: true, noLink: true }) ?? '', (refusal) => {
+    io.trace.event(io.run, 'decisionbook.model', { code: refusal.code, msg: refusal.message });
+    return '';
+  }) : '';
 }
 
 /** A model the host named for `session` (SessionStart's, a switch's to_model), with the transcript it named, kept as its row. */

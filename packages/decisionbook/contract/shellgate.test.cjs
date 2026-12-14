@@ -8,6 +8,7 @@
 // protected files changed and no plan: Stop blocks once (never twice in a row, the host's stop_hook_active).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { testing: { realTimeOnce } } = require('@atlasbound/kit');
 const { handlers } = require('@atlasbound/decisionbook');
 const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords, MODES } = require('./world.cjs');
 
@@ -47,6 +48,21 @@ test('[I-5] a shell command writing a protected file is denied with no READY pla
     ['allow', command.includes('tmp/rspec') ? 'shell-allowed' : 'shell-no-write'], command);
   assert.deepEqual(shellRuling(await handlers.preEdit({ ...bash('rm app/x.rb'), tool_name: 'Bash' }, io)), ['allow', 'gate-not-write-tool'],
     'the Edit gate itself is unchanged');
+});
+
+test('[I-5] a write, or the folder it lands in, that a glob leads back to this repository is judged as with its name typed', async () => {
+  const io = protectedWorld();
+  const [above, name] = [ROOT.slice(0, ROOT.lastIndexOf('/')), ROOT.slice(ROOT.lastIndexOf('/') + 1)];
+  const ruled = async (line, folder) => shellRuling(await handlers.preShell(bash(line.replaceAll('<at>', folder)), io));
+  const lines = { 'tar xzf /tmp/t.tgz -C <at>/': 'ask', 'unzip -o /tmp/t.zip -d <at>': 'ask', 'cd <at> && tar xzf /tmp/t.tgz': 'ask', 'git -C <at> checkout -- .': 'ask', 'cp -R /tmp/new/. <at>/': 'ask',
+    'rsync -a /tmp/new/ <at>/': 'ask', 'tar xzf /tmp/t.tgz -C <at>/app/': 'deny', 'cp /tmp/y <at>/app/x.rb': 'deny', 'cd <at> && echo x > app/x.rb': 'deny', 'rm -rf <at>/app': 'deny',
+    'cp /tmp/y <at>/README.md': 'allow', 'rm -rf <at>/node_modules': 'allow', 'tar czf /tmp/x.tgz <at>': 'allow', 'for d in <at>/; do ls "$d"; done': 'allow' };
+  for (const [line, verdict] of Object.entries(lines)) {
+    const typed = await ruled(line, `${above}/${name}`);
+    assert.equal(typed[0], verdict, line);
+    for (const glob of [`${above}/${name[0]}*`, `${above}/?${name.slice(1)}`, `${above}/*`, `${above}/[${name[0]}]${name.slice(1)}`, `../${name[0]}*`]) assert.deepEqual(await ruled(line, glob), typed, `${line} at ${glob}`);
+  }
+  assert.deepEqual(await ruled('cp /tmp/y <at>/x.rb', `${above}/**`), await ruled('cp /tmp/y <at>/x.rb', `${above}/${name}/**`), 'a `**` goes on inside');
 });
 
 test('[I-5] inside a READY plan every such command is allowed; a file outside it asks, a danger path outside it asks',
@@ -422,17 +438,15 @@ test('[I-5] input built to outrun the gate is judged or asked, never lost: a 1 M
   const finds = (n) => `find . ${Array(n).fill('-exec find .').join(' ')} -exec rm app/x.rb \\;`;
   assert.deepEqual(await said(finds(12)), ['deny', 'plan-none'], 'a nest of find -exec is read to its write');
   for (const n of [26, 64]) {
-    const started = Date.now();
-    assert.deepEqual(await said(finds(n)), ['ask', 'shell-unplaced'], `${n} nested find -exec`);
-    assert.ok(Date.now() - started < 1000, `${n} nested find -exec judged in ${Date.now() - started} ms`);
+    assert.deepEqual(await realTimeOnce(1000, () => said(finds(n))), ['ask', 'shell-unplaced'], `${n} nested find -exec`);
   }
   assert.deepEqual(await said(`${'rm b.rb; '.repeat(10000)}rm app/x.rb`), ['ask', 'shell-unplaced'], 'a line past the reader\'s count');
   let looked = 0; // a disk lookup costs time: the step's deadline turns after a thousand of them
   const wide = { ...io, fs: { ...io.fs, keyAt: (host) => ((looked += 1), io.fs.keyAt(host)) }, deadline: { left: () => 0, past: () => looked > 1000 } };
-  const started = Date.now();
-  assert.deepEqual(shellRuling(await handlers.preShell(bash(`${'cat a '.repeat(200000)}; rm app/x.rb`), wide)), ['ask', 'shell-unplaced'],
+  const words = await realTimeOnce(2000, () => handlers.preShell(bash(`${'cat a '.repeat(200000)}; rm app/x.rb`), wide));
+  assert.deepEqual(shellRuling(words), ['ask', 'shell-unplaced'],
     'a line of 200,000 words: asked as too long to read');
-  assert.ok(looked < 1100 && Date.now() - started < 2000, `${looked} lookups, ${Date.now() - started} ms: the words looked up stop at the time`);
+  assert.ok(looked < 1100, `${looked} lookups: the words looked up stop at the time`);
   const { id } = await readyOne(io, { plans: ['app/x.rb'] });
   const file = `.decisionbook/${id}.jsonl`;
   const research = io.fs.readText(file).split('\n').find((line) => line.includes('"t":"research"'));

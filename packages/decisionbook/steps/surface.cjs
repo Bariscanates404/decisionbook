@@ -5,28 +5,25 @@
 // The promised surface here, from three sources in this order: the statements DecisionBook kept from the prompts it was handed,
 // DecisionBook records, and the person's journaled prompts when the composition root hands a journal (`io.heard`, handoff's); each module
 // word resolved to a file of this repository.
-const { paths: { join, dirOf, nameOf }, text: { lines: { shortId } } } = require('@atlasbound/kit');
-const { entries: ENTRIES } = require('../contracts/promise.json');
+const { paths: { join }, text: { lines: { shortId } } } = require('@atlasbound/kit');
+const { endings: ENDINGS, entry: ENTRY } = require('../contracts/promise.json');
 const { importsOf, promisesOf } = require('../core/promise.cjs');
 const store = require('./store.cjs');
 const { keptRows } = require('./here.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 
-const STEM = /\.[^.]*$/;
-
-/** A module word's file here: the file, a file of its stem beside it, or a folder's entry file (the folder is then the module's). The
- * word is a guess at a file, never the person's own path: where the disk refuses to say what it holds (a folder this user cannot
- * open, a link loop, a name it does not take), no file is here. */
+/** A module word's file here: the file, one with an ending an import leaves out, or a folder's entry file (the folder is then the
+ * module's). The word is a guess at a file, never the person's own path: where the disk refuses to say what it holds (a folder this
+ * user cannot open, a link loop, a name it does not take), no file is here. */
 const resolved = (io, key) => orRefused(() => moduleFile(io, key), () => null);
 function moduleFile(io, key) {
   if (!key) return null;
-  const listed = io.fs.list(key);
-  if (!listed && io.fs.exists(key)) return { file: key, folder: null };
-  const sibling = (io.fs.list(dirOf(key)) || []).find((name) => name !== nameOf(key) && name.replace(STEM, '') === nameOf(key));
-  if (sibling) return { file: join(dirOf(key), sibling), folder: null };
-  const entry = (listed || []).find((name) => ENTRIES.includes(name.replace(STEM, '')));
-  return entry ? { file: `${key}/${entry}`, folder: key } : null;
+  const ended = (stem) => ENDINGS.map((ending) => `${stem}${ending}`);
+  const file = [...(io.fs.list(key) ? [] : [key]), ...ended(key)].find(io.fs.exists);
+  if (file) return { file, folder: null };
+  const entry = ended(`${key}/${ENTRY}`).find(io.fs.exists);
+  return entry ? { file: entry, folder: key } : null;
 }
 
 /** The person's journaled prompts; null: none handed, that source empty (why, off or not installed: the root's `absent('heard')`). */

@@ -8,7 +8,7 @@
 // the plain names are made from the manifests found. Nothing here names a package; the composition root hands the one file reader (`fsAt`).
 const { errors: { fail, isFail }, paths: { parentDir } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
-const { CLI_VERBS, CLI_FREE, CLI_NEXT, MODULES, under, route, tableWords, valueFlags, entryAt } = require('../contracts/verbs.cjs');
+const { CLI_VERBS, CLI_FREE, CLI_NEXT, MODULES, under, route, valueFlags, entryAt } = require('../contracts/verbs.cjs');
 const { isOn, onHere } = require('../core/modules.cjs');
 const { placedCommands } = require('../core/host.cjs');
 const { slashOf } = require('../core/help.cjs');
@@ -27,19 +27,22 @@ function compiled(matcher) {
 /** The module rows the add-ons installed here bring (a manifest's `module`), each with the folder its packages lie in: looked for in
  * every package of the scope in this file's resolution folders (node's `module.paths`) and in the folder an add-on found there lays its
  * packages in (its manifest's `atlasbound.lib`, which the release build writes). Such a module is wired only when a person names it. A
- * row that does not read, or takes a name or a package the open data or an earlier row holds, is left out and named (`taken`). */
+ * row that does not read, or takes a name or a package the open data or an earlier row holds, is left out and named (`taken`), and so is
+ * a package.json that does not read: it may be the one that brings a module. */
 function addOnModules(fsAt) {
-  const scopeAt = (at, from) => (fsAt(at).list(SCOPE) ?? []).map((name) => ({ dir: `${at}/${SCOPE}/${name}`, from }))
-    .map((one) => ({ ...one, pkg: validate.jsonOrNull(fsAt(one.dir).readText('package.json')) ?? {} }));
+  const scopeAt = (at, from) => (fsAt(at).list(SCOPE) ?? []).filter((name) => !name.startsWith('.')) // npm's own half-done folder
+    .map((name) => `${at}/${SCOPE}/${name}`)
+    .map((dir) => ({ dir, from, pkg: validate.jsonOrNull(fsAt(dir).readText('package.json') ?? '{}') }));
   const beside = module.paths.flatMap((at) => scopeAt(at, null));
-  const inside = beside.filter(({ pkg }) => pkg.atlasbound?.lib)
+  const inside = beside.filter(({ pkg }) => pkg?.atlasbound?.lib)
     .flatMap(({ dir, pkg }) => scopeAt(`${dir}/${pkg.atlasbound.lib}`, { name: pkg.name, dir }));
   const namesOf = (m) => [m.name, ...(m.alias ?? []), ...m.packages];
   const held = new Set([...MODULES.base, ...MODULES.modules.flatMap(namesOf)]);
   const places = [];
-  const taken = [];
+  const taken = [...beside, ...inside].filter(({ pkg }) => pkg === null)
+    .map(({ dir }) => `${dir}/package.json does not read (install that package again)`);
   const seen = new Set();
-  for (const { dir, from, pkg } of [...beside, ...inside].filter((one) => one.pkg.atlasbound?.module)) {
+  for (const { dir, from, pkg } of [...beside, ...inside].filter((one) => one.pkg?.atlasbound?.module)) {
     if (seen.has(pkg.name)) continue; // node's own rule: the first folder that holds a package answers for it
     seen.add(pkg.name);
     const row = pkg.atlasbound.module;
@@ -113,12 +116,12 @@ function catalogOf(rows, modules, taken) {
   const verbs = [...CLI_VERBS, ...own('verbs').map(({ item, pkg }) => ({ ...item, pkg }))];
   return Object.freeze({
     verbs, provides, modules, conflicts: [...conflicts, ...taken], valueFlags: valueFlags(verbs),
-    route: (words) => route(verbs, words), under: (words) => under(verbs, words), tableWords: (words) => tableWords(verbs, words),
+    route: (words) => route(verbs, words), under: (words) => under(verbs, words),
     free: [...CLI_FREE.map((words) => ({ words, pkg: null })), ...own('free').map(({ item, pkg }) => ({ words: item, pkg }))],
     alone: own('freeAlone').map(({ item, pkg }) => ({ words: item, pkg })),
     next: [...CLI_NEXT.map((row) => ({ ...row, pkg: null })), ...own('next').map(({ item, pkg }) => ({ ...item, pkg }))]
       .sort((a, b) => a.step - b.step),
-    tasks: verbs.flatMap((row) => row.tasks ?? []), hookConfig: [...new Set(own('hookConfig').map(({ item }) => item))],
+    hookConfig: [...new Set(own('hookConfig').map(({ item }) => item))],
     plain: (name) => rows.find((r) => r.name === name)?.manifest?.plain || name,
     slash: slashOf(placedCommands(read.map((r) => ({ name: r.name, ...r.manifest })))),
     missing: missingOf(rows, modules.modules),
@@ -127,7 +130,7 @@ function catalogOf(rows, modules, taken) {
 
 /** What is on disk and on here, no package code loaded: `has` (on disk), `wired` (on disk and its module on here: never set up, the
  * plain set), each wired manifest, and why an answer has no provider (`absent`: off | not-installed | null, by the answer's name). */
-function packagesOf({ rows, fsAt }, { provides, modules }, { chosen, trace, run }) {
+function packagesOf({ rows, fsAt }, { provides, modules, conflicts }, { chosen, trace, run }) {
   const rowOf = (name) => rows.find((r) => r.name === name);
   const has = (name) => Boolean(rowOf(name)?.dir);
   const wired = (name, on = onHere(modules.modules, chosen())) => has(name) && isOn(modules, name, on);
@@ -135,7 +138,7 @@ function packagesOf({ rows, fsAt }, { provides, modules }, { chosen, trace, run 
     const listed = rows.filter((r) => wired(r.name, on));
     listed.filter((r) => r.problem).forEach((r) => trace.event(run, 'packages', { code: r.problem.code, msg: `${r.name}: ${r.problem.message}` }));
     return { manifests: listed.filter((r) => r.manifest).map((r) => ({ name: r.name, ...r.manifest })),
-      problems: listed.filter((r) => r.problem).map((r) => `${r.name} (${r.problem.code})`) };
+      problems: [...listed.filter((r) => r.problem).map((r) => `${r.name} (${r.problem.code})`), ...conflicts] };
   }
   // each installed package's manifest, its module on here or not: what stays whatever is switched off (a seal, a store)
   const installed = () => declared(modules.modules.map((m) => m.name));
@@ -191,8 +194,8 @@ function createFinder(fsAt) {
   return {
     catalog,
     addOns,
-    packages: (ctx) => packagesOf({ rows, fsAt }, catalog, ctx),
-    loader: (found, ctx) => loaderOf(found, catalog, ctx),
+    packages: (opening) => packagesOf({ rows, fsAt }, catalog, opening),
+    loader: (found, opening) => loaderOf(found, catalog, opening),
   };
 }
 

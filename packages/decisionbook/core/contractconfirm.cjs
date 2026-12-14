@@ -12,7 +12,7 @@ const { manifests: MANIFESTS, upward: UPWARD, cannotFail: CANNOT_FAIL } = requir
 const { runnerLine } = require('./contractconfirm.helpers.cjs');
 
 const CONFIRM = Object.freeze({ unconfirmed: 'unconfirmed', keyAdded: 'key-added', testChanged: 'test-changed',
-  contractChanged: 'contract-changed' });
+  contractChanged: 'contract-changed', anchorUnread: 'anchor-unread' });
 const SIGNED_AS = 'contract-test-confirm'; // the signed type of a confirmation (kit sign)
 
 // each folder from the test file's up to the repository's root, as a prefix ('' the root)
@@ -33,8 +33,9 @@ const confirmBody = ({ owner, term, command }, { contract, files }) => ({ owner,
   files: [...files].sort((one, other) => (one.path < other.path ? -1 : Number(one.path > other.path))) });
 
 /** How the person's confirmation of binding `row` stands -> null: confirmed; else unconfirmed, key-added, contract-changed,
- * test-changed. `key`: the key of a person's seat trusted here that signed it over this row's command and term (null: none);
- * `added`: the keys the trust anchor gained in this work (a key the work added proves nothing); `now(path)`: a file's digest now. */
+ * test-changed (anchor-unread: steps/contractconfirm, which reads the anchor). `key`: the key of a person's seat trusted here that signed
+ * it over this row's command and term (null: none); `added`: the keys the trust anchor gained in this work (a key the work added proves
+ * nothing); `now(path)`: a file's digest now. */
 function confirmOf(row, { key, added, now }) {
   const held = row.confirmed;
   const covers = held && [row.file, ...(row.uses ?? [])].every((path) => held.files.some((one) => one.path === path));

@@ -13,7 +13,8 @@ const path = require('node:path');
 const os = require('node:os');
 const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
-const { BOUND, bookWorld, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf, planRecords, MODES, LABELS } = require('./world.cjs');
+const { BOUND, bookWorld, begin, added, recordsFor, closeAnswer, committedAs, refusedWith, readyOne, editEvent, asMode, writeConfig, wire, ruling, textOf,
+  planRecords, MODES, LABELS } = require('./world.cjs');
 
 const { handlers } = decisionbook;
 const CONFIG = '.decisionbook/config.json';
@@ -86,7 +87,7 @@ test('a protect policy that cannot be read makes every write the person\'s, and 
       const said = await handlers.preEdit(asMode(editEvent(file), mode), io);
       assert.deepEqual(ruling(said), [verdict, 'policy-unreadable'], `${file} in ${mode}`);
       assert.match(said.reason, new RegExp(`^DecisionBook gate: policy-unreadable: ${file.replace(/\./g,
-        '\\.')}: the protect policy in \\.decisionbook/config\\.json cannot be read, so every write asks the person until it is repaired \\(policy-unreadable: not valid JSON\\)`));
+        '\\.')}: the protect policy in \\.decisionbook/config\\.json cannot be read, so every write asks the person until it is repaired \\(policy-unreadable: \\.decisionbook/config\\.json line 1: not valid JSON; repair it\\)`));
       if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person what you want and why/);
     }
   }
@@ -95,7 +96,7 @@ test('a protect policy that cannot be read makes every write the person\'s, and 
   assert.match(textOf(started),
     /^Tell the person: what DecisionBook protects here changed since the last session: no longer protected: src\/\*\*; the config cannot be read, so every write asks the person until it is repaired\.$/m);
   assert.match(textOf(started),
-    /^Tell the person: the protect policy in \.decisionbook\/config\.json cannot be read, so every write asks the person until it is repaired \(policy-unreadable: not valid JSON\)\.$/m);
+    /^Tell the person: the protect policy in \.decisionbook\/config\.json cannot be read, so every write asks the person until it is repaired \(policy-unreadable: \.decisionbook\/config\.json line 1: not valid JSON; repair it\)\.$/m);
   for (const verb of ['find', 'resume']) { // the readers keep answering and name the config they could not read
     assert.deepEqual((await decisionbook.verbs[verb](io, { rest: ['x'] })).out.refused, [{ id: CONFIG, code: 'policy-unreadable' }], `${verb}: names the unreadable config`);
   }
@@ -116,8 +117,8 @@ test('a policy word the gate does not read asks on every write and names that wo
   writeConfig(io, { protected: ['src/**'], danger: [] });
   const said = await handlers.preEdit(editEvent('src/a.js'), io);
   assert.deepEqual(ruling(said), ['ask', 'policy-unreadable'], 'an unknown policy word asks, never a quiet allow');
-  assert.match(said.reason, /cannot be read, so every write asks the person until it is repaired \(policy-word-unknown: protected: the policy's words are protect, danger, risk, answer, method, hud\)/);
-  assert.match(textOf(await handlers.session({ hook_event_name: 'SessionStart', session_id: 's1' }, io)), /\(policy-word-unknown: protected: /m);
+  assert.match(said.reason, /cannot be read, so every write asks the person until it is repaired \(policy-word-unknown: \.decisionbook\/config\.json: protected: the policy's words are protect, danger, risk, answer, method, hud; repair it\)/);
+  assert.match(textOf(await handlers.session({ hook_event_name: 'SessionStart', session_id: 's1' }, io)), /\(policy-word-unknown: \.decisionbook\/config\.json: protected: /m);
   writeConfig(io, { protect: ['src/**'], danger: [], answer: { answer: 'chosen', door: 'protect-command', at: '2026-11-09T00:00:00.000Z' } });
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/a.js'), io)), ['deny', 'plan-none'], 'the three words the policy holds stay readable');
 });
@@ -190,6 +191,38 @@ test('a relative write path is the host\'s cwd\'s, not the root\'s, so a subfold
   const first = await handlers.preEdit(asked, theirs);
   assert.deepEqual([...ruling(first), first.file, first.plan], ['ask', 'plan-not-here', 'src/billing/pay.js', id], 'from src/: the file under it');
   assert.equal((await handlers.postEdit({ ...asked, hook_event_name: 'PostToolUse' }, theirs)).code, 'trust-kept', 'the PostToolUse yes reads the same file');
+});
+
+test('while the policy does not read no plan is READY, no yes is taken, none closes and no method is shown, each by name', async () => {
+  const { verbs } = decisionbook;
+  const io = bookWorld({ files: { 'src/pay/a.js': 'a\n', 'src/report/export.js': 'a\n' } });
+  const policy = { protect: ['src/**'], danger: ['src/pay/**'], method: { default: 'critical' } };
+  writeConfig(io, policy);
+  const { id: built } = await readyOne(io, { plans: ['src/report/**'] });
+  committedAs(io, 'c1', 'b\n');
+  assert.equal((await closeAnswer(io, built))[0], 'close-unproven', 'its method asks proof');
+  const id = await begin(io, { title: 'Pay' });
+  const records = recordsFor('normal', ['src/pay/a.js'], '.pay');
+  io.fs.writeAtomic(CONFIG, '{ torn');
+  const why = `${CONFIG} line 1: not valid JSON; repair it`;
+  const unread = `cannot be read, so every write asks the person until it is repaired (policy-unreadable: ${why})`;
+  const told = await added(io, id, records.slice(0, -1));
+  assert.deepEqual([told.out.state.ready, told.out.state.code, told.text.includes(unread)], [false, 'policy-unreadable', true], told.text);
+  const held = planRecords(io, id).length;
+  const yes = await refusedWith(io, id, records.at(-1));
+  assert.deepEqual([yes[0], yes[1].endsWith(`: ${why}`)], ['policy-unreadable', true], 'a danger path would pass unnamed under their yes');
+  const said = { code: 'policy-unreadable', message: `policy-unreadable: ${why}` };
+  assert.deepEqual(await closeAnswer(io, built), [said.code, said.message], 'its method is not known, so nothing is proven');
+  for (const rest of [[], ['show', 'critical']]) await assert.rejects(verbs.method(io, { rest }), said);
+  await assert.rejects(verbs.review(io, { rest: [built] }), said, 'no step of it is known');
+  const again = await verbs.ready(io, { rest: [built] });
+  assert.deepEqual([again.out.ready, again.out.code], [false, 'policy-unreadable']);
+  assert.ok((await verbs.pack(io, { rest: ['src/pay/a.js'] })).text.includes(unread), 'the plan pack says its level is judged without the policy');
+  assert.equal(planRecords(io, id).length, held, 'nothing written');
+  io.fs.writeAtomic(CONFIG, wire({ ...policy, foo: 1 }));
+  await assert.rejects(verbs.method(io, { rest: [] }), { message: `policy-word-unknown: ${CONFIG}: foo: the policy's words are protect, danger, risk, answer, method, hud; repair it` });
+  writeConfig(io, policy);
+  assert.deepEqual([(await verbs.ready(io, { rest: [id] })).out.level.level, (await verbs.ready(io, { rest: [built] })).out.ready], ['critical', true]);
 });
 
 test('a new label file is free only when it adds: one naming a lock, taking over another label or unreadable is the person\'s',

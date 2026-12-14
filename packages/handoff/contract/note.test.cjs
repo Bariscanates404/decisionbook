@@ -69,6 +69,8 @@ test('[I-1] outside an AI session the verb still rebuilds the facts and says whe
   assert.match(text, /^ {2}HEAD 04040404 "Add fixtures"$/m);
   assert.match(text, /No AI session here/);
   assert.doesNotMatch(text, /atlasbound handoff keep/);
+  const kept = await handoff.keep(w.io(null), { rest: ['{"now": "half-way"}'] });
+  assert.deepEqual([kept.out.code, kept.exit], ['handoff-no-session', 1], 'a reply of no session wrote nothing: no success');
 });
 
 test('[I-3] a note read after HEAD moved says STALE with both commits, and a rebuilt one does not', async () => {
@@ -131,6 +133,19 @@ test('a note that does not read is never taken for no note: hooks and verbs refu
   assert.equal(w.home.store.get(backup), backedUp, 'and it never becomes the backup of an empty note');
   w.home.writeAtomic(key, whole); // repaired by the person: the kept line is there as before
   assert.match((await handoff.show(w.io('s1'))).text, /k1 .*Money math goes through lib\/amount\.js, never floats/);
+});
+
+test('the note before the last write stays beside it, whole, as the one backup', async () => {
+  const w = world();
+  await say(w, 's1', ['Money math goes through lib/amount.js, never floats.']);
+  const [key] = storedKeys(w, 'notes');
+  for (const now of ['the export route', 'the export button']) {
+    const before = w.home.store.get(key);
+    await keep(w, 's1', { now });
+    assert.equal(w.home.store.get(key.replace('.json', '.before.json')), before, now);
+    assert.notEqual(w.home.store.get(key), before);
+  }
+  assert.equal([...w.home.store.keys()].filter((name) => name.includes('/notes/')).length, 2);
 });
 
 test('a session record that does not read keeps its messages: its own hooks and verbs refuse, every other session goes on', async () => {

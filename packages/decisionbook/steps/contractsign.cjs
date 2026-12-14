@@ -11,7 +11,6 @@ const { SIGNED_AS } = require('../core/contractconfirm.cjs');
 const { signedBodyOf } = require('./contractconfirm.helpers.cjs');
 const { signerHere } = require('./owner.helpers.cjs');
 
-
 /** The key of a person's seat `anchor` trusts that signed `row`'s confirmation over its own command and term, or null: none did. */
 function signedHere(row, anchor) {
   const held = row.confirmed;

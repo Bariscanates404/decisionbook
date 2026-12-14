@@ -20,7 +20,7 @@ const W = WORDS.bug;
 
 /** The file `given` names, as this repository's key, read whole, its name in the finding's folder: outside, absent or unfit, refused. */
 function evidenceGiven(io, given, kind) {
-  const key = io.fs.keyAt(resolveFrom(io.root, String(given)));
+  const key = io.fs.keyAt(resolveFrom(io.start ?? io.root, String(given)));
   if (key === null) throw fail('evidence-refused', filled(W.evidence.outside, { given }));
   const bytes = io.fs.readBytes(key);
   if (bytes === null) throw fail('evidence-refused', filled(W.evidence.missing, { file: key }));

@@ -18,11 +18,18 @@ const nameRefused = (name) => (!cleaned(name) && 'person-name-empty') || (isAiNa
 /** A kept row as a line says it (`words`: the line's, with name, day and from). */
 const nameLine = (words, row) => filled(words, { name: row.name, day: dayOf(row.at), from: FROM[row.from] ?? row.from });
 
-/** The name kept for `root` in the person's `home` -> { name, from, at } | null where none is kept (or no home or repository is there). */
+/** The name kept for `root` in the person's `home` -> { name, from, at } | null where none is kept (or no home or repository is there);
+ * a file there that does not read is a name this cannot tell ({ name: null, unread: the file }): never none, never written over unasked. */
 function keptPerson(home, root) {
-  const row = Object(validate.jsonOrNull((home && root && home.readText(hereKey(root, 'cli', KEPT))) || ''));
-  return typeof row.name === 'string' && cleaned(row.name) ? { name: row.name, from: row.from, at: row.at } : null;
+  const key = home && root && hereKey(root, 'cli', KEPT);
+  const text = key ? home.readText(key) : null;
+  if (text === null) return null;
+  const row = Object(validate.jsonOrNull(text));
+  if (typeof row.name !== 'string' || !cleaned(row.name)) return { name: null, unread: `~/${key}` };
+  return { name: row.name, from: row.from, at: row.at };
 }
+/** The line of such a file: which it is, and the one verb that writes it again. */
+const nameUnread = ({ unread }) => `person-unreadable: ${unread}: ${shortOf('person-unreadable')}`;
 
 /** Keeps `name` as the person's here (`from`: git or person) -> the kept row; a name that is none is refused. */
 function keepPerson(io, name, from) {
@@ -33,4 +40,4 @@ function keepPerson(io, name, from) {
   return row;
 }
 
-module.exports = { cleaned, nameRefused, nameLine, keptPerson, keepPerson, personStore };
+module.exports = { cleaned, nameRefused, nameLine, nameUnread, keptPerson, keepPerson, personStore };

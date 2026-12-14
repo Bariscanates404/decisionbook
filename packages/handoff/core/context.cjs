@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE: how full the session's context is, and whether the one notice is due. The windows and the notice point are data (CONTEXT).
-const { text: { safe: { clip }, lines: { filled } }, host: { mainTurns } } = require('@atlasbound/kit');
+const { text: { safe: { clip }, lines: { filled } }, transcript: { mainTurns } } = require('@atlasbound/kit');
 const WORDS = require('../contracts/words.json');
 
 const TOKENS = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'];

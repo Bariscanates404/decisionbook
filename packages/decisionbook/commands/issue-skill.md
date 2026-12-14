@@ -39,7 +39,7 @@ finding and its evidence, and the evidence files sit beside the plan, committed 
    Until then the turn may not end and the plan may not close; a raw `gh issue create` for a bug is refused before this skill is loaded
    or with a body no finding built.
 3. When the person changed the issue by hand, only their own statement waives its check: one sentence they typed in this chat after
-   the issue opened that says one of "I changed #<n>", "I edited #<n>", "I accept #<n> as it is", "#<n> ben değiştirdim", with the issue's own number. Those words are kept with the finding. A complaint, a question or a request about the issue waives nothing; neither does a number in words typed before it opened. Only the person can waive it: never your own text, never inside a subagent.
+   the issue opened that says one of "I changed #<n>", "I edited #<n>", "I accept #<n> as it is", "#<n> ben değiştirdim", "#<n>は私が変更しました", "私が#<n>を変更しました", "#<n>は私が編集しました", "#<n>はこのままで構いません", with the issue's own number. Those words are kept with the finding. A complaint, a question or a request about the issue waives nothing; neither does a number in words typed before it opened. Only the person can waive it: never your own text, never inside a subagent.
 
 ## Screenshots that stay small
 Capture at 1x scale (css pixels), the visible viewport and not the full page, clipped to the marks and the card where the tool takes a

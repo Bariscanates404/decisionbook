@@ -6,11 +6,12 @@
 const { traced, debug: { render: { columns } }, errors: { isFail }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA, CONFIG_FILE } = require('../contracts/shapes.cjs');
 const validate = require('../contracts/validate.cjs');
-const { shortOf, WORDS: { doctor: W, states: SAID, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
+const { shortOf, WORDS: { doctor: W, modules: { away: AWAY }, states: SAID, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
 const { capabilitiesOf } = require('../core/capabilities.cjs');
 const { serversOf } = require('../core/host.cjs');
-const { probed, adviceOf, hintOf } = require('./probes.cjs');
+const { probed, adviceOf, settingsReadable, hintOf } = require('./probes.cjs');
 const { noticeOf } = require('./protect.cjs');
+const { nameUnread } = require('../core/whoami.cjs');
 const { moduleRows, moduleStateOf, moduleLine } = require('./modules.cjs');
 const GONE_SHOWN = 4;
 const row = (name, state, health, says = null) => ({ name, state, health, says });
@@ -44,7 +45,7 @@ const loadedEntry = (io) => (name) => {
 };
 
 async function viewOf(io, { probing = true } = {}) { // `status` judges nothing, so it asks for no probe
-  const { manifests, problems: unread } = io.packages.declared();
+  const { manifests, problems: manifestProblems } = io.packages.declared();
   // the base and every package of a module with any package on disk: a module with none says so on its module line, not package by package
   const listed = io.packages.names.filter((name) => io.catalog.modules.base.includes(name)
     || io.catalog.modules.modules.some((m) => m.packages.includes(name) && m.packages.some(io.packages.has)));
@@ -58,29 +59,29 @@ async function viewOf(io, { probing = true } = {}) { // `status` judges nothing,
     return { ...r, wired: names.length ? !missing.some((d) => names.some((n) => d.name.endsWith(n))) : null };
   });
   const probes = probing ? (await traced(io, 'probes', probed)({ plan, manifests }, { run: io.run })).out : [];
-  const advice = probing ? await adviceOf(io) : [];
+  const advice = probing ? [...settingsReadable(io, plan), ...await adviceOf(io)] : [];
   const modules = moduleRows(io);
-  const { verbs, provides, conflicts } = io.catalog;
+  const { verbs, provides } = io.catalog;
   const capabilities = capabilitiesOf({ verbs, provides, manifests, entryOf: loadedEntry(io) });
-  const manifestProblems = [...unread, ...conflicts];
   // an install record git holds is another machine's: every wiring verb refuses it (steps/setup cloneOf), so doctor says it too; where
   // git cannot be asked, its own probe line says that
   const recordTracked = await io.git.tracked([io.host.stateFile]).then((keys) => keys.includes(io.host.stateFile), (err) => {
     if (!isFail(err)) throw err;
     return false;
   });
-  const unnamed = !(await io.identity()).name; // the person's records carry the name kept here (steps/whoami): none kept, none is written
-  const problems = problemsOf({ packages, modules, manifests: manifestProblems, missing, probes, configRefused: io.configRefused,
-    recordTracked, record: io.host.stateFile, unnamed });
+  const person = await io.identity(); // the person's records carry the name kept here (steps/whoami): none kept, none is written
+  const problems = problemsOf({ packages, modules, away: io.host.away(), manifests: manifestProblems, missing, probes,
+    configRefused: io.configRefused, recordTracked, record: io.host.stateFile, person });
   return { schema: DEBUG_SCHEMA, verb: 'doctor', root: io.root, ok: problems.length === 0, modules, packages, problems, missing, capabilities,
     host: { wired: host.length === 0, missing: host }, probes, advice, protectedPaths: await noticeOf(io) };
 }
 
 /** The ONE list `ok` is judged from: whatever doctor saw go wrong, each with where and what it says. */
-const problemsOf = ({ packages, modules, manifests, missing, probes, configRefused, recordTracked, record, unnamed }) => [
+const problemsOf = ({ packages, modules, away, manifests, missing, probes, configRefused, recordTracked, record, person }) => [
   ...(configRefused ? [{ from: 'config', name: CONFIG_FILE, says: configRefused.message }] : []),
   ...(recordTracked ? [{ from: 'record', name: record, says: `state-tracked: ${record}: ${shortOf('state-tracked')}` }] : []),
-  ...(unnamed ? [{ from: 'person', name: 'person', says: W.noPerson }] : []),
+  ...(person.name ? [] : [{ from: 'person', name: 'person', says: person.unread ? nameUnread(person) : W.noPerson }]),
+  ...away.map((name) => ({ from: 'away', name, says: filled(AWAY, { name }) })),
   ...(modules.some((m) => m.state === 'on') ? [] : [{ from: 'modules', name: 'modules', says: W.noModule }]),
   ...packages.filter((p) => p.health === 'problem').map((p) => ({ from: 'package', name: p.name, says: p.says || p.state })),
   ...manifests.map((m) => ({ from: 'manifest', name: m, says: 'manifest-invalid' })),
@@ -101,7 +102,7 @@ function doctorSays(view, plainName) {
   const unmeasured = [...view.packages.filter((p) => p.state === 'installed' && p.health === 'not-measured'), ...view.probes.filter((p) => p.state === 'not-measured')];
   const closing = filled(W.closing, { verdict: view.ok ? 'ok' : 'problem',
     unmeasured: unmeasured.length ? filled(W.unmeasured, { names: unmeasured.map((p) => plainName(p.name)).join(', ') }) : '' });
-  const config = view.problems.filter((p) => ['config', 'record', 'person'].includes(p.from)).map((p) => filled(W[p.from], { says: p.says }));
+  const config = view.problems.filter((p) => ['config', 'record', 'person', 'away'].includes(p.from)).map((p) => filled(W[p.from], { says: p.says }));
   const manifests = view.problems.filter((p) => p.from === 'manifest').map((p) => filled(MANIFEST_INVALID, { name: p.name }));
   const gaps = view.capabilities.filter((c) => c.state === 'capability-missing').map((c) => filled(W.gap, c));
   const answering = view.capabilities.filter((c) => c.state === 'answers').length;

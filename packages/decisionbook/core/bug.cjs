@@ -8,14 +8,10 @@
 // bug record of each id, with the latest evidence record of each of its files. Whether a reproduced claim holds is core/evidence's.
 const { hash: { sha256 } } = require('@atlasbound/kit');
 const { BUG } = require('../contracts/bug.cjs');
+const { freeId } = require('./id.cjs');
 
 /** `bug-` and five hex of the moment and the title (`-2` on where taken): short enough to say, apart across clones. */
-function bugIdOf(title, now, taken) {
-  const base = `bug-${sha256(`${now}\n${title}`).slice(0, 5)}`;
-  let n = 1;
-  while (taken(n === 1 ? base : `${base}-${n}`)) n += 1;
-  return n === 1 ? base : `${base}-${n}`;
-}
+const bugIdOf = (title, now, taken) => freeId(`bug-${sha256(`${now}\n${title}`).slice(0, 5)}`, taken);
 
 /** The bug record a finding starts as: the fields `given` names of BUG.given (no other), its env filled with `found` (commit, branch)
  * where the finder named none. */

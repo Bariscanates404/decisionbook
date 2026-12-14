@@ -250,6 +250,17 @@ test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a
   assert.equal((await verbs.show(io, { rest: [id] })).out.state, 'closed');
 });
 
+test('a close that finds no commit of its own leaves the earlier close no commit holds as it stands', async () => {
+  const io = world({ method: 'standard' });
+  const { id } = await readyOne(io);
+  Object.assign(io.state, { head: 'c1', commits: [{ after: 'h0', sha: 'c1', subject: 'stream the rows', body: '', files: ['src/report/export.js'] }] });
+  assert.equal((await verbs.close(io, { rest: [id] })).out.code, 'plan-closed');
+  const closed = io.fs.readText(logFile(id));
+  Object.assign(io.state, { head: 'h0', commits: [], changed: [logFile(id)] }); // the commit taken back, the record not committed yet
+  assert.equal((await verbs.close(io, { rest: [id] })).out.code, 'plan-close-empty');
+  assert.equal(io.fs.readText(logFile(id)), closed, 'the record is not taken out with none in its place');
+});
+
 test('close with no own commit says nothing to record yet and records nothing; after its commit it closes as before', async () => {
   const io = world({ method: 'standard' });
   const { id } = await readyOne(io);

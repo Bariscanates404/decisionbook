@@ -157,6 +157,14 @@ test('[I-68] a git child the port stopped names the signal that ended it in git-
   await assert.rejects(port.statusZ(), (e) => isFail(e, 'git-failed') && e.detail === 'config: stop SIGKILL');
 });
 
+test('[I-68] a git that fails its first answer is asked again by the next call: one timeout is not the port\'s answer for ever', async () => {
+  const answers = [{ code: null, stdout: '', killedBy: 'timeout' }];
+  const slowOnce = { run: async () => answers.shift() ?? { code: 0, stdout: '', killedBy: null } };
+  const port = createGit({ proc: slowOnce, root: os.tmpdir(), env: {} });
+  await assert.rejects(port.statusZ(), (e) => isFail(e, 'git-failed') && e.detail === 'config: timeout');
+  assert.deepEqual(await port.statusZ(), []);
+});
+
 test('[I-68] a status through the port never rewrites the index: a stat-dirty file is read, the index stays as it was', () => inTmp(async (dir) => {
   const git = gitRepo(dir);
   nodeFs.writeFileSync(path.join(dir, 'a.txt'), 'x\n');
@@ -168,6 +176,39 @@ test('[I-68] a status through the port never rewrites the index: a stat-dirty fi
   const before = indexNow();
   assert.deepEqual(await gitOf(dir).statusZ(), []);
   assert.deepEqual(indexNow(), before);
+}));
+
+test('a private folder\'s file is the user\'s alone: each write tightens it and its folders, a refused creation nothing', () => inTmp(async (dir) => {
+  const fs = createFs(dir, { private: true });
+  const modes = (...keys) => keys.map((key) => (nodeFs.statSync(path.join(dir, key)).mode & 0o777).toString(8));
+  fs.writeAtomic('a/b/written.txt', 'x');
+  fs.append('a/b/appended.txt', 'x');
+  assert.equal(fs.createExclusive('a/b/made.txt', 'x'), true);
+  assert.deepEqual(modes('a', 'a/b', 'a/b/written.txt', 'a/b/appended.txt', 'a/b/made.txt'), ['700', '700', '600', '600', '600']);
+  nodeFs.chmodSync(path.join(dir, 'a/b'), 0o755);
+  nodeFs.chmodSync(path.join(dir, 'a/b/made.txt'), 0o644);
+  assert.deepEqual([fs.createExclusive('a/b/made.txt', 'y'), ...modes('a/b', 'a/b/made.txt')], [false, '755', '644'], 'nothing was made');
+  fs.append('a/b/made.txt', 'y');
+  fs.makeDir('a/c');
+  assert.deepEqual(modes('a/b', 'a/b/made.txt', 'a/c'), ['700', '600', '700'], 'a wide one is tightened at its next write');
+}));
+
+test('a file written again keeps the mode its owner gave it, past the umask too; in a private folder it is the user\'s alone', () => inTmp(async (dir) => {
+  const file = path.join(dir, 'a.json');
+  const modeNow = () => (nodeFs.statSync(file).mode & 0o777).toString(8);
+  for (const mode of [0o600, 0o666, 0o444]) {
+    nodeFs.writeFileSync(file, 'was\n');
+    nodeFs.chmodSync(file, mode);
+    createFs(dir).writeAtomic('a.json', 'now\n');
+    assert.deepEqual([nodeFs.readFileSync(file, 'utf8'), modeNow()], ['now\n', mode.toString(8)]);
+    nodeFs.chmodSync(file, 0o644);
+  }
+  const made = []; // the temp file of a private write is never open to others, whatever the file it replaces is
+  createFs(dir, { private: true, impl: { ...nodeFs, renameSync: (from, to) => {
+    made.push((nodeFs.statSync(from).mode & 0o777).toString(8));
+    nodeFs.renameSync(from, to);
+  } } }).writeAtomic('a.json', 'mine\n');
+  assert.deepEqual([made, modeNow()], [['600'], '600']);
 }));
 
 const lockText = (over = {}) => `${JSON.stringify({ pid: process.pid, nonce: 'a'.repeat(64), at: '2026-11-03T00:00:00.000Z', ...over })}\n`;

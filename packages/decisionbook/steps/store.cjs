@@ -10,6 +10,7 @@ const { orRefused } = require('../base/refusal.cjs');
 const { WORDS, SHOWN: { store: shown } } = require('../contracts/codes.cjs');
 const { foldPlan, scopeOf, seenView } = require('../core/fold.cjs');
 const { webOf } = require('../core/web.cjs');
+const { planUnread } = require('../core/text/open.cjs');
 const { bareWord, isGlob } = require('../base/glob.cjs');
 const { FORKS, LEVELS } = require('../contracts/rubric.cjs');
 const { stepPath } = require('../contracts/line.cjs');
@@ -21,6 +22,7 @@ const METHOD = require('../contracts/method.json');
 const FINDINGS = require('../contracts/bug.json');
 
 const MARKER = /^(<{7}|={7}|>{7}|\|{7})( |$)/u; // a line git writes around the sides of a merge it could not finish (diff3's base too)
+const NEWER = 'schema-major';
 const textAt = (io, key) => io.fs.readText(key, { noLink: 'symbolic' }); // a committed link never carries an outside file into a view
 
 /** git's blame of a file of the store, a row per line; none while no commit holds the file. */
@@ -42,20 +44,20 @@ function commit(io, { id, lines, fresh }) {
 }
 
 /** The records of plan `id` as `text` holds them, its plan record first, with the lines refused and the file line of each record. */
-function rowsIn(id, text) {
+function rowsIn(id, text, file = planFile(id)) {
   const markers = text.split('\n').flatMap((line, i) => (MARKER.test(line) ? [i + 1] : []));
-  if (markers.length) throw fail('plan-unmerged', filled(WORDS.mergeMarkers, { file: planFile(id), lines: markers.join(', ') }));
+  if (markers.length) throw fail('plan-unmerged', filled(WORDS.mergeMarkers, { file, lines: markers.join(', ') }));
   const { rows, refused } = bound.kept(text, 'Record');
-  if (!rows.length || rows[0].t !== 'plan') throw fail('record-invalid', filled(WORDS.notPlanFirst, { id }));
-  if (rows[0].id !== id) throw fail('record-invalid', filled(WORDS.planCopy, { id, named: rows[0].id }));
-  if (rows[0].schema !== SCHEMA) throw fail('schema-major', `${id}: ${rows[0].schema}`);
+  if (!rows.length || rows[0].t !== 'plan') throw planUnread('file', { file, code: 'record-invalid' });
+  if (rows[0].id !== id) throw planUnread('copy', { file, code: 'record-invalid', named: rows[0].id });
+  if (rows[0].schema !== SCHEMA) throw planUnread('newer', { file, code: NEWER, schema: rows[0].schema });
   const lines = text.split('\n').flatMap((line, i) => (line.trim() && !refused.some((r) => r.line === i + 1) ? [i + 1] : []));
   return { rows, refused: refused.map(({ line, code }) => ({ line, code })), lines };
 }
 /** A plan's records as its file holds them. */
 function planRows(io, id) {
-  const text = textAt(io, planFile(id));
-  if (text === null) throw fail('plan-unknown', id);
+  const text = orRefused(() => textAt(io, planFile(id)), ({ code }) => planUnread('file', { file: planFile(id), code })); // a link, no read right
+  if (typeof text !== 'string') throw text ?? fail('plan-unknown', id);
   return rowsIn(id, text);
 }
 function readPlan(io, id) {
@@ -65,12 +67,11 @@ function readPlan(io, id) {
 
 /** The ids of the plan files here, as the folder lists them. */
 const planIds = (io) => (io.fs.list(DIR) || []).map(planIdAt).filter((id) => id !== null);
-/** Each of `ids` as `viewOf` reads it, and the ids that do not read, each with its code. -> { views, refused } */
+/** Each of `ids` as `viewOf` reads it, and the ids that do not read, each with its code and why. -> { views, refused } */
 function plansRead(ids, viewOf) {
   const views = [];
   const refused = [];
-  const unread = (id) => (err) => refused.push({ id, code: err.code, ...(err.code === 'plan-unmerged' && { why: err.detail }) });
-  ids.forEach((id) => orRefused(() => views.push(viewOf(id)), unread(id)));
+  ids.forEach((id) => orRefused(() => views.push(viewOf(id)), ({ code, detail: why }) => refused.push({ id, code, why })));
   return { views, refused };
 }
 /** Every plan file here folded, nothing else read (no home, no session), and the ids that do not read. */
@@ -103,11 +104,18 @@ function readWeb(io, { config = null, asked } = {}) {
   return webOver(plans, policy, receiptsBy(io)(plans.views), asked);
 }
 
-
-// the plans not read whole: a file that did not read, and one with a line that did not (its line numbers named)
-const unreadPlans = (web) => [...web.refused.filter((r) => r.id !== CONFIG).map((r) => ({ file: planFile(r.id), code: r.code })),
-  ...web.views.filter((v) => v.refused.length)
-    .map((v) => ({ file: `${planFile(v.id)}:${v.refused.map((r) => r.line).join(',')}`, code: v.refused[0].code }))];
+/** What of plans read ({ views, refused }) does not read -> [{ id, code, why, line? }]: a file whole, or lines of one. */
+const unreadPlans = ({ refused, views }) => [...refused.filter((one) => one.id !== CONFIG),
+  ...views.filter((v) => v.refused.length).map(({ id, refused: torn, code = torn[0].code, line = torn.map((one) => one.line).join(', ') }) => (
+    { id, code, line, why: planUnread('line', { file: planFile(id), code, line }).detail }))];
+/** The same, each `ours` where it can be this work's: git does not track its file here (an ignored one too), or names it changed (an
+ * unfinished merge too). Nobody is stopped by one kept as committed, whoever broke it, nor by a newer version's: it is named. */
+async function unreadHere(io, plans) {
+  const unread = unreadPlans(plans);
+  const changed = unread.length ? (await io.git.statusZ()).map((row) => row.key) : [];
+  const kept = (await io.git.tracked(unread.map((one) => planFile(one.id)))).filter((key) => !changed.includes(key)); // none: no call
+  return unread.map((one) => ({ ...one, ours: one.code !== NEWER && !kept.includes(planFile(one.id)) }));
+}
 const WORDS_READ = Object.keys(SHAPES.Config);
 
 // the first word the policy holds that it does not read, where it stands: its top, its method section, a method path rule
@@ -135,7 +143,12 @@ function goneRefused(section) {
   if (id) throw fail('method-renamed', filled(WORDS.methodGone, { id }));
 }
 
-function bookConfig(io) {
+/** The policy as its file says it; one that does not read is refused naming the file, where it breaks and the way out. */
+const bookConfig = (io) => orRefused(() => configSaid(io), ({ code, detail, broken }) => {
+  const at = detail.startsWith(CONFIG) ? '' : `${CONFIG}${broken?.line ? ` line ${broken.line}` : ''}: `;
+  throw fail(code, filled(WORDS.policyRepair, { why: `${at}${detail}` }));
+});
+function configSaid(io) {
   const text = textAt(io, CONFIG);
   const said = bound.shape('Config', text === null ? {} : bound.json(text, 'policy-unreadable'));
   goneRefused(said.method);
@@ -150,10 +163,6 @@ function bookConfig(io) {
 // an unreadable policy is never read as none, so a hostile, broken or misspelt file never switches the gate off; its code and why are told
 const readPolicy = (io) => orRefused(() => ({ config: bookConfig(io), text: textAt(io, CONFIG) }), (err) => ({ unreadable: err.message }));
 
-/** The policy's method section as it reads; none, or a policy that does not read: {} (its readers say why). */
-const methodPolicy = (io) => readPolicy(io).config?.method ?? {};
-/** The danger zones and the risk areas the policy names (core/level); one that does not read names none (its readers say why). */
-const zonesOf = (io, { danger = [], risk = null } = readPolicy(io).config || {}) => ({ danger, risk });
 const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG,
   `${JSON.stringify(Object.fromEntries(Object.entries(config).filter(([, v]) => v !== null)))}\n`);
 const keepsPlan = (io) => io.fs.list(DIR) !== null;
@@ -166,4 +175,4 @@ async function branchReady(io) {
 }
 
 module.exports = { branchReady, textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
-  receiptsBy, webOver, readWeb, unreadPlans, bookConfig, readPolicy, methodPolicy, zonesOf, writeConfig, keepsPlan, taken };
+  receiptsBy, webOver, readWeb, unreadPlans, unreadHere, bookConfig, readPolicy, writeConfig, keepsPlan, taken };

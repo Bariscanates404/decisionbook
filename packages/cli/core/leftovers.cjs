@@ -10,6 +10,7 @@
 // also stays in memory while the AI session that started it stays open, and writes those files back; its event store is a home folder.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS: { leftovers: W } } = require('../contracts/codes.cjs');
+const { hookLines, withoutRows } = require('./host.cjs');
 
 const OLD_HOOK = /atlasbound[^"'\s\\/]*[\\/]+engine[\\/]+hooks[\\/]/i; // the earlier product's hooks folder, either separator
 const SERVER = 'atlasbound';
@@ -35,15 +36,8 @@ function oldServers(rows) {
 
 /** The settings without each hook whose command runs the earlier product's hooks folder, and how many went. */
 function withoutOldHooks(settings) {
-  let gone = 0;
-  const hooks = Object.fromEntries(Object.entries(settings.hooks || {}).map(([event, rows]) => [event, [].concat(rows).map((row) => {
-    const kept = (row.hooks || []).filter((h) => !OLD_HOOK.test(String(h.command)));
-    gone += (row.hooks || []).length - kept.length;
-    return { ...row, hooks: kept };
-  }).filter((row) => row.hooks.length)]).filter(([, rows]) => rows.length));
-  const out = { ...settings, hooks };
-  if (!Object.keys(hooks).length) delete out.hooks;
-  return { settings: out, gone };
+  const left = withoutRows(settings, (command) => OLD_HOOK.test(command)) ?? {};
+  return { settings: left, gone: hookLines(settings).length - hookLines(left).length };
 }
 
 /** The host's file without the server the earlier product named `atlasbound`, at the top (`user`) and in each project, and where it was. */

@@ -5,8 +5,9 @@
 // The published data: decisionbook-record/1, its relations, enums and shapes as data in contracts/record.json (any language can read
 // it), and this module, its one door: the validator bound to it, the store's paths, and the reads a verb's words go through.
 const { createValidate, errors: { fail }, text: { secrets, lines: { filled } }, host: { RESUME_PROMPT },
-  person: { isAiName } } = require('@atlasbound/kit');
+  person: { isAiName }, said: { lengthRead } } = require('@atlasbound/kit');
 const { problemOf } = require('../base/refusal.cjs');
+const { mentions } = require('../base/words.cjs');
 const { isCode, WORDS, shortOf } = require('./codes.cjs');
 const { LEVELS, FORKS, GAPS } = require('./rubric.cjs');
 const { asList, isKeep } = require('./line.cjs');
@@ -24,18 +25,20 @@ const PLAN_END = '.jsonl';
  * no plan's file. */
 const planFile = (id) => `${DIR}/${id}${PLAN_END}`;
 const planIdAt = (name) => (name.endsWith(PLAN_END) ? name.slice(0, -PLAN_END.length) : null);
-/** One record as one line of a store's file, stamped with its time. */
-// one write path, screened
 const screened = (key, value) => (typeof value === 'string' && secrets.find(value).length ? secrets.scrub(value) : value);
+/** One record as one line of a store's file, stamped with its time: the one write path, each text screened for secrets. */
 const storedLine = (record, at) => `${JSON.stringify({ ...record, at }, screened)}\n`;
 /** A task prompt (the nudge's and the recall cards' one reading): neither a slash command nor a short reply. */
-const isTaskPrompt = (text) => text.length >= TASK_MIN && !text.startsWith('/');
+const isTaskPrompt = (text) => lengthRead(text) >= TASK_MIN && !text.startsWith('/');
 /** What a prompt is, as a flag: the person's /resume-handoff (kit's one reading), a task prompt, or other. Its words decide nothing about
  * the branch's open plan: that plan is the work in progress whatever a message says, and only the person's answer sets it aside. */
 const promptAs = (text) => (RESUME_PROMPT.test(text) && 'resume') || (isTaskPrompt(text) && 'task') || 'other';
-/** Whether a question's text asks leave (data: `leave`) to edit `path`, a file the plan already names: no fork. */
-const LEAVE = new RegExp(`(?:^|[^\\p{L}])(?:${WORDS.leave.join('|')})`, 'iu');
-const asksLeave = (text, path) => String(text).includes(path) && LEAVE.test(text);
+/** Whether a question's text asks the AI's own leave to edit `path`, a file the plan already names (data: `leave`, each form with the file
+ * in it): no fork. A question about the product's own permissions is one. */
+function asksLeave(text, path) {
+  const said = text.toLowerCase().replaceAll('`', '').replaceAll('"', '');
+  return WORDS.leave.some((form) => WORDS.leaveVerbs.some((edit) => mentions(said, filled(form, { edit, file: path.toLowerCase() }))));
+}
 
 const RELS = Object.freeze(RECORD.rels);
 const BUILT_ON = Object.freeze(RECORD.builtOn); // the rule of the one link add writes by itself (core/web builtOnOf), as data

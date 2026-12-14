@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE one reader of contracts: a pin's file from this clone's git objects, else the person's own gh, judged by treaty against the owner's
-// anchor; one made for a plan leaves a receipt in the home (nothing else is one). A file's words are data; a failed reading a code only.
+// THE one reader of contracts: a pin's file from this clone's git objects, else the person's own gh, judged by treaty against the anchor
+// here; one made for a plan leaves a receipt in the home. A file's words are data; a failed reading a code only.
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS, linkParts }, text: { safe: { copyable } } } = require('@atlasbound/kit');
 const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
+const { trustHere } = require('./trustlist.cjs');
 const { orRefused, awaitedOrRefused } = require('../base/refusal.cjs');
 const { readingOf, pinReading, SAID: shown } = require('../contracts/reading.cjs');
 const { STEP } = require('../contracts/codes.cjs');
@@ -57,14 +58,16 @@ function placeAsked({ source, local, path }, pathElse) {
 const termsSaid = (judged, relied = null) => judged.terms.filter((term) => !relied || relied.includes(term.id))
   .map(({ id, kind, says, text, schema }) => ({ id, kind, says, text, ...(schema && { schema }) }));
 
-/** This clone's receipts -> { rows, of }: the newest receipt rows, and (plan) => { <pin key>: its latest receipt for that plan }. */
+/** This clone's receipts -> { rows, of }: the newest receipt rows, and (plan) => { <pin key>: its latest receipt for that plan }, one
+ * that failed on a trust list that still does not read with what to do about it now. */
 function receiptsHere(io) {
   const rows = hereRows(io, RECEIPTS, NEWEST).filter(isReceipt);
-  return { rows, of: (plan) => Object.fromEntries(rows.filter((row) => row.plan === plan && !row.gone).map((row) => [row.key, row])) };
+  const { why, next } = trustHere(io).failed ?? {};
+  return { rows, of: (plan) => Object.fromEntries(rows.filter((row) => row.plan === plan && !row.gone)
+    .map((row) => [row.key, why && row.why === why ? { ...row, next } : row])) };
 }
-/** A judgement's readings for a plan leave receipts (plan, pin, key, how it ended; verified: its revision, per relied term id the revisions
- * as now, dated by core/pins receiptsAfter; no term's words, file content or token), rewritten under the store's lock. A store that
- * refuses them fails none. -> its code */
+/** A judgement's readings for a plan leave receipts (verified: its revision, per relied term id the revisions as now, dated by core/pins;
+ * no term's words, file content or token), rewritten under the store's lock; a store that refuses them fails none. -> its code */
 async function keepReceipts(io, plan, read, whole) {
   const fresh = read.filter(({ one }) => one.key).map(({ one: { name, key, pin }, reading: { code, why, via, revision }, judged }) => ({
     t: RECEIPT, plan, pin: name, key, ok: code === READ.verified, code, why, via, session: io.session ?? null, at: io.clock.now(),
@@ -82,7 +85,7 @@ const keepOffline = (io, offline) => hereKeep(io, SWITCH, { offline });
  * read once per commit; `pin(one)`: a pin's reading, what was judged, and as `shown` the reading with the terms it may show (verified). */
 function createReader(io, { offline = isOffline(io) } = {}) {
   const fetched = new Map();
-  const trust = orRefused(() => io.fs.readText(LAYOUT.trust, AS_DATA), () => null); // no regular file there: no anchor, as none
+  const trust = trustHere(io);
   async function bytesAt(source) {
     const local = await io.git.fileAt(source.commit, source.path);
     if (local.bytes) return { bytes: local.bytes, via: 'git' };
@@ -95,9 +98,9 @@ function createReader(io, { offline = isOffline(io) } = {}) {
   const once = (source, at = [source.host, source.owner, source.repo, source.commit, source.path].join(' ')) => fetched.get(at)
     ?? fetched.set(at, bytesAt(source)).get(at);
   async function file(source, asked) {
-    if (trust === null) return { code: 'trust-missing' };
+    if (trust.failed) return trust.failed;
     const got = await once(source);
-    return got.bytes ? { ...treaty.fileReading(got.bytes, jsonOrNull(trust), asked), via: got.via } : got;
+    return got.bytes ? { ...treaty.fileReading(got.bytes, trust.anchor, asked), via: got.via } : got;
   }
   const said = (one, reading, judged) => ({ one, reading, judged,
     shown: reading.code === READ.verified ? { ...reading, level: judged.level, terms: termsSaid(judged, one?.pin.terms) } : reading });

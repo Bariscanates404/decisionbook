@@ -13,8 +13,8 @@ const { said: SAID_MAX } = require('../contracts/bounds.json');
 const { oneAnswer } = require('./ready.cjs');
 const { notSaid } = require('./text/refused.cjs');
 
-/** A prompt row's kept sentences ([text, head, lead], base/words keptSaid) as kit's units. */
-const unitsKept = (said) => (said || []).map(([text, head = '', lead = '']) => ({ text: String(text), head, lead }));
+/** A prompt row's kept sentences ([text, head, lead, gap], base/words keptSaid) as kit's units. */
+const unitsKept = (said) => (said || []).map(([text, head = '', lead = '', gap = ' ']) => ({ text: String(text), head, lead, gap }));
 /** The whole sentences a found place (`place`: the first, unless named) stands in. */
 const wholeAt = (found, place = found.places[0]) => wholeOf(found.units, place);
 

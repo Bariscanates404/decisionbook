@@ -13,7 +13,7 @@ const { boundedLines } = require('./text/budget.cjs');
 /** Whether a shape's text stands word for word (white space aside) in a message the person typed (`heard`: the prompt rows read, each
  * its kept sentences) or in what the product itself read at the shape's source (`read`: { text } | { unread } | null). */
 function shapeQuoted(text, heard, read) {
-  const [shape, ...said] = [text, ...(heard ?? []).map((row) => (row.said ?? []).map(([one]) => one).join(' ')), read?.text]
+  const [shape, ...said] = [text, ...(heard ?? []).map((row) => row.said.map(([one]) => one).join(' ')), read?.text]
     .map((one) => String(one ?? '').replace(/\s+/gu, ' ').trim());
   return shape !== '' && said.some((one) => one.includes(shape));
 }

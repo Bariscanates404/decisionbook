@@ -8,8 +8,10 @@
 // or the limit is broken. It is refused inside an AI session (a session's marks, or an AI host above it): the session runs the bound
 // command itself and the host reports its end. Named limit: a session that hides its marks runs the same commands, and gets their
 // real exits. Nothing is kept: the runs answer this check alone.
-const { errors: { fail }, paths: { childEnv } } = require('@atlasbound/kit');
+const { paths: { childEnv } } = require('@atlasbound/kit');
 const { run: { seconds: RUN_SECONDS, env: RUN_ENV } } = require('../contracts/bounds.json');
+const { shortOf } = require('../contracts/codes.cjs');
+const { unreadFail } = require('../contracts/signing.cjs');
 const { runTermsFail } = require('../core/contractrun.cjs');
 
 const IN_SESSION = ['ai-session-mark', 'ai-host-above']; // kit's words (run/person seatOf) for a process inside an AI session
@@ -21,7 +23,7 @@ const RUN_TREE = 'run'; // the tree every run of this check is judged on: the wo
 async function boundRunsNow(io, { env: named = '' }, rows) {
   const extra = String(named).split(',').filter(Boolean);
   const { why } = io.actor();
-  if (IN_SESSION.includes(why)) throw fail('contract-run-session');
+  if (IN_SESSION.includes(why)) throw unreadFail({ code: 'contract-run-session', why: shortOf('contract-run-session') });
   const commands = [...new Set(rows.filter((row) => row.confirm === null).map((row) => row.command))];
   const env = childEnv(io.env, [...RUN_ENV, ...extra], io.root); // PATH without the repository's own folders, as every child gets it
   const runs = [];

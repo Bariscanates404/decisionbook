@@ -31,7 +31,7 @@
       { "words": ["telemetry", "reset"], "anywhere": true, "call": "reset", "render": "debug.render", "noWords": true, "flags": ["--forget"], "what": "[--forget] a new random id; with --forget turn it off, delete what waits here and ask the server to delete what your id sent",
         "help": {"when": "to start a new id, or to have what was sent deleted", "flags": {"--forget": "turn telemetry off, delete what waits here and ask the server to delete what your id sent"}, "example": "atlasbound telemetry reset --forget", "changes": "the random id in ~/.atlasbound and the reports waiting here"} },
       { "words": ["telemetry", "send"], "anywhere": true, "call": "send", "render": "debug.render", "noWords": true, "what": "one attempt now, only for what you turned on",
-        "help": {"line": "make one attempt now; the product attempts once a day on its own", "when": "seldom", "example": "atlasbound telemetry send", "changes": "the reports here leave this machine only when telemetry is on and this build has an address"} }
+        "help": {"line": "make one attempt now; the product attempts on its own, at most once per UTC day for each repository", "when": "seldom", "example": "atlasbound telemetry send", "changes": "the reports here leave this machine only when telemetry is on and this build has an address"} }
     ],
     "free": ["telemetry status"],
     "provides": { "hint": "hint", "due": "due", "startLine": "notice" }

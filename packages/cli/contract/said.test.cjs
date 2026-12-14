@@ -7,6 +7,7 @@
 // compact) says it all again.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { makeWorld, makeRepo, run, portRow, fire, hookContextOf, hookDecisionOf, replyJson, git, traceRows } = require('./support.cjs');
 
@@ -53,6 +54,18 @@ test('[I-65] a text is said in full the first time of a context and never again 
     'the record is the store\'s, never committed');
   assert.match(git(s.repo, 'status', '--porcelain', '--ignored', '--untracked-files=all'), /^!! \.atlasbound\/cli\/said\/[0-9a-f]{16}\.jsonl$/m,
     'one ignored record of the session');
+});
+
+test('a line of the record that does not read is counted on the trace, and its text is said again, never held', () => {
+  const s = sayWorld();
+  s.start('startup');
+  s.edit();
+  const said = path.join(s.repo, '.atlasbound', 'cli', 'said');
+  const file = path.join(said, fs.readdirSync(said)[0]);
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('{"k":"x.not-covered"', '{"k":"x.not-cov\n'));
+  assert.equal(hookContextOf(s.edit()), 'gate: not covered, not approval');
+  const torn = traceRows(s.repo).filter((row) => row.err?.code === 'json-invalid');
+  assert.deepEqual(torn.map((row) => [row.step, row.err.msg.split('/').at(-1)]), [['hook.said', `${path.basename(file)}: 2`]]);
 });
 
 test('each item a hook said is one hook.said trace row: whose, its key, full or short, its characters, never its text', () => {

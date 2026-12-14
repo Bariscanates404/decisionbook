@@ -37,6 +37,9 @@ test('a release says an over-budget file and passes; without it the same time is
     { lines: ['tests: time budget said, not judged: a release is not held by the machine\'s speed', `  ${over}`], errors: [] });
   assert.deepEqual(timeVerdict(packages, ms, 1, false), { lines: [], errors: [over] });
   assert.deepEqual(timeVerdict(packages, ms, 2.5, false).errors, []);
+  for (const said of [true, false]) {
+    assert.ok(timeVerdict(packages, new Map(), 1, said).lines.includes('tests: not timed by the reporter: p/test/unit/a.test.cjs'), `said ${said}`);
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -50,6 +53,14 @@ test('a test run killed by a signal is red, said with the signal and that no sum
     assert.match(res.stderr, /^tests FAILED:\n {2}the test run was ended by SIGKILL before it finished\n {2}the test run left no summary/, JSON.stringify(env));
   }
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('a run in which no test ran is red: files with none in them are not a pass', () => {
+  const { root, run } = runnerTree({ 'empty.test.cjs': "require('node:test').skip('later', () => {});\n" });
+  const res = run();
+  fs.rmSync(root, { recursive: true, force: true });
+  assert.equal(res.status, 1, res.stdout);
+  assert.ok(res.stderr.includes('no test ran'), res.stderr);
 });
 
 test('a file owners.json names alone runs after every other file has ended; the totals count both runs', () => {

@@ -26,6 +26,18 @@ test('a bare path or a slash command a shell turned into a path is not kept, so 
     { code: 'message-kept' }, 'a path inside a request is words');
 });
 
+test('the note carries the last messages whole within its bound of characters, the oldest left out first', async () => {
+  const w = world();
+  const said = (name, n) => `${name}: ${'word '.repeat(n)}end.`; // five characters a word
+  const heard = () => JSON.parse([...w.home.store].find(([key]) => key.includes('/notes/') && !key.endsWith('.before.json'))[1]).heard.map((m) => m.text);
+  await say(w, 's1', [said('one', 10), said('two', 150), said('three', 150), said('four', 150)]);
+  assert.deepEqual(heard(), [said('one', 10), said('two', 150), said('three', 150), said('four', 150)], 'four that fit');
+  await say(w, 's1', [said('five', 160)]);
+  assert.deepEqual(heard(), [said('three', 150), said('four', 150), said('five', 160)], 'with the second they would pass 2,400 characters');
+  await say(w, 's1', [said('six', 230), said('seven', 230)]);
+  assert.deepEqual(heard(), [said('six', 230), said('seven', 230)]);
+});
+
 test('the note shows this session\'s messages first, then an earlier session\'s, and leaves out a session running beside it', async () => {
   const w = world();
   await say(w, 'early', ['The export must stream its rows.']);

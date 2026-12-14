@@ -6,7 +6,8 @@
 // for what the root says a session writes. Every gate asks here which store file a path or a shell command's write lands in, and
 // refuses it in this sentence. A placed write is judged by its path; a write the reader cannot place by every store path the command's
 // text names. Reading the store writes nothing. Named limit: a command that builds the path so that its text does not hold it.
-const { OWN_STORE, inStore, resolveFrom } = require('../base/paths.cjs');
+const { OWN_STORE, inStore, join, resolveFrom } = require('../base/paths.cjs');
+const { spelledOf } = require('../text/shell-reads.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 
 /** The store file a HOST path lands in, as a person reads it (`~/` for the home's), or null: any other file, and in the repository what
@@ -19,7 +20,6 @@ function sealedFile(io, host) {
   return home !== null && inStore(home) ? `~/${home}` : null;
 }
 
-const HOME_SPELLED = /^(?:~|\$HOME|\$\{HOME\})\//u; // the home's spellings a shell expands
 const STOP = /[\s'"`;|&<>()]/u; // what ends a shell word that may name a path
 const FOLDER = OWN_STORE.replace(/\/$/u, '');
 
@@ -38,18 +38,22 @@ function namedIn(command) {
   return [...words];
 }
 
-/** The store file a spelled path lands in, as a person reads it, or null; a home the shell expands is the person's home. */
-function spelledFile(io, spelled, dir) {
-  const rest = spelled.replace(HOME_SPELLED, '');
-  if (rest !== spelled) return inStore(rest) ? `~/${rest}` : null;
-  return sealedFile(io, resolveFrom(dir, spelled));
+/** The store file a spelled path lands in, as a person reads it, or null; a home the shell expands (spelledOf) is the person's home. */
+function spelledFile(io, spelled, { cwd, lang }) {
+  const plain = spelledOf(spelled, '~', lang);
+  if (!plain.startsWith('~/')) return sealedFile(io, resolveFrom(cwd, spelled));
+  const key = join('', plain.slice(2));
+  return inStore(key) ? `~/${key}` : null;
 }
 
-/** The first store file a shell `command` writes, run in folder `dir` and read by text/shell writtenBy (`read`), or null. */
-function sealedByShell(io, command, read, dir) {
+/** The first store file a shell `command` writes, run `at` { cwd, lang } and read by text/shell writtenBy (`read`), or null: its text is
+ * searched as typed, then as its shell (`lang`) opens it for a word, or what follows its last `=`, that begins in the home. */
+function sealedByShell(io, command, read, at) {
   const placed = read.writes.filter((write) => !write.cd.length).map((write) => write.path);
-  const named = read.unplaced || read.writes.some((write) => write.cd.length) ? namedIn(command) : [];
-  return [...placed, ...named].reduce((file, spelled) => file || spelledFile(io, spelled, dir), null);
+  const texts = read.unplaced || read.writes.some((write) => write.cd.length) ? [command, spelledOf(command, '~', at.lang)] : [];
+  const named = texts.flatMap((text, opened) => namedIn(text).map((word) => (opened ? word.slice(word.lastIndexOf('=') + 1) : word))
+    .filter((word) => !opened || word.startsWith('~/')));
+  return [...placed, ...named].reduce((file, spelled) => file || spelledFile(io, spelled, at), null);
 }
 
 /** STORE_SEALED's one sentence, naming the file. */

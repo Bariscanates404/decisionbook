@@ -12,7 +12,7 @@
   "periodDays": 30,
   "retention": { "days": 30, "months": 13 },
   "limits": { "queueDays": 14, "queueBytes": 1048576, "historyDays": 14, "historyBytes": 2097152, "reportBytes": 60000, "reportRows": 2000,
-    "requestBytes": 65536, "requestReports": 64, "answerBytes": 16384, "countCap": 100000, "attemptHours": 24, "retryDays": 7,
+    "requestBytes": 65536, "requestReports": 64, "answerBytes": 16384, "countCap": 100000, "retryDays": 7,
     "jitterMinutes": 60, "forgetTries": 14, "pairMinutes": 10, "closeRows": 200000 },
   "os": { "darwin": "macos", "linux": "linux", "win32": "windows" },
   "words": { "os": ["macos", "linux", "windows", "other"], "consent": ["default", "person"] }

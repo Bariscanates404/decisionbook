@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
+const { LAYOUT } = require('@atlasbound/treaty');
 const { pinnedWorld, contractCardOf } = require('./pinned.cjs');
 const { personConfirms, termStateOf } = require('./confirming.cjs');
 const { readyOne, writeConfig, starting, closeAnswer, committedAs } = require('./world.cjs');
@@ -46,6 +47,33 @@ test('a confirmation a script rewrote, or wrote by hand, or signed with a key no
   io.fs.writeAtomic(BOUND, signed);
   io.fs.writeAtomic('.treaty/trust.json', JSON.stringify({ seats: {}, administrators: [], policies: [] }));
   assert.equal(await termStateOf(io), 'unconfirmed', 'a seat the anchor does not trust signs nothing that counts');
+});
+
+test('a trust list that does not read is named where a confirmation rests on it: the person is not asked to confirm again', async () => {
+  const { io, id } = await signedWorld();
+  await personConfirms(io, CARD, EVENT);
+  const trusted = io.fs.readText('.treaty/trust.json');
+  io.fs.writeAtomic('.treaty/trust.json', '{ torn');
+  committedAs(io, 'c1', 'exports.isString = (v) => Boolean(v);\n', HELPER);
+  await greenRun(io);
+  const held = await closeAnswer(io, id);
+  assert.deepEqual([await termStateOf(io), held[0], held[1].includes('.treaty/trust.json does not read'), held[1].includes('contract confirm ')],
+    ['anchor-unread', 'close-unproven', true, false], held[1]);
+  assert.equal((await verbs.contractCheck(io, { rest: [] })).exit, 1, 'a check that judged no signature never passes');
+  io.fs.writeAtomic('.treaty/trust.json', trusted);
+  assert.equal(await termStateOf(io), 'test-changed', 'repaired: the confirmation is judged again');
+});
+
+test('a trust list torn at the base makes every key of the work a new one: none signs for itself', async () => {
+  const { io } = await signedWorld();
+  await personConfirms(io, CARD, EVENT);
+  await greenRun(io);
+  const since = async () => (await verbs.contractCheck(io, { rest: [], flags: { base: 'c0' } })).out;
+  const [at, whole] = [io.git.fileAt, await since()];
+  io.git.fileAt = async (commit, path) => (path === LAYOUT.trust ? { bytes: '{ "seats": { "am' } : at(commit, path));
+  const torn = await since();
+  assert.deepEqual([whole, torn].map((out) => [out.cards[0].terms[0].state, out.trust.added.map((one) => one.seat)]),
+    [['verified', []], ['key-added', ['amy']]]);
 });
 
 test('a changed helper, a changed package.json, or a changed card is a change the person confirms again; line ends are not', async () => {

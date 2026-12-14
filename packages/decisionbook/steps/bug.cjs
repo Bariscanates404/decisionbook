@@ -20,29 +20,29 @@ const store = require('./store.cjs');
 
 const W = WORDS.bug;
 
-/** The findings of the plans `ids` (none named: every plan here), each { plan, bug }, and the plans that do not read, with their code. */
+/** The findings of the plans `ids` (none named: every plan here), each { plan, bug }, and what of them does not read (steps/store
+ * unreadPlans): a finding may be there. `plans`: them as read. */
 function findingsOf(io, ids = store.planIds(io)) {
-  const found = [];
-  const refused = [];
-  ids.forEach((plan) => orRefused(() => found.push(...bugsIn(store.planRows(io, plan).rows).map((bug) => ({ plan, bug }))),
-    (err) => refused.push({ plan, code: err.code })));
-  return { found, refused };
+  const plans = store.plansRead(ids, (id) => ({ id, ...store.planRows(io, id) }));
+  return { found: plans.views.flatMap(({ id, rows }) => bugsIn(rows).map((bug) => ({ plan: id, bug }))), plans,
+    refused: store.unreadPlans(plans) };
 }
-/** What an issue opened with no label and no built body is held for: each finding with no issue (open, or set aside) that a plan
- * not closed here keeps, and each plan that does not read (it may keep one: an error is never read as absent). */
-function findingsWaiting(io) {
+/** What an issue opened with no label and no built body is held for: each finding with no issue (open, or set aside) that a plan not
+ * closed here keeps, and each file or line that does not read and can be this work's (it may keep one). */
+async function findingsWaiting(io) {
   const closed = store.readWeb(io).views.filter((v) => v.stage === 'closed').map((v) => v.id);
-  const { found, refused } = findingsOf(io, store.planIds(io).filter((id) => !closed.includes(id)));
-  return [...refused.map(({ plan }) => plan), ...found.filter(({ bug }) => ['open', 'blocked'].includes(bug.outcome.state)).map(({ bug }) => bug.id)];
+  const { found, plans } = findingsOf(io, store.planIds(io).filter((id) => !closed.includes(id)));
+  return [...(await store.unreadHere(io, plans)).filter((one) => one.ours).map((one) => one.why),
+    ...found.filter(({ bug }) => ['open', 'blocked'].includes(bug.outcome.state)).map(({ bug }) => bug.id)];
 }
-/** Finding `id` and the plan that holds it; one no plan holds is refused: as unknown where every plan here reads, else naming the plans
- * that do not read (it may be one of theirs: an error is never read as absent). */
+/** Finding `id` and the plan that holds it; one no plan holds is refused: as unknown where every plan here reads, else naming each
+ * file or line that does not read (it may be there: an error is never read as absent). */
 function findingOf(io, id) {
   const { found, refused } = findingsOf(io);
   const one = found.find(({ bug }) => bug.id === id);
   if (one) return one;
   if (!refused.length) throw fail('bug-unknown', filled(W.unknown, { id }));
-  throw fail('bug-unread', filled(W.unread, { id, plans: refused.map((plan) => filled(W.gate.unreadable, plan)).join('; ') }));
+  throw fail('bug-unread', filled(W.unread, { id, plans: refused.map((one) => one.why).join('; ') }));
 }
 /** A finding record appended to plan `plan`'s file, judged first: a bug record whole (contracts/bug), an evidence record by its shape. */
 function findingPut(io, plan, record) {
@@ -104,14 +104,16 @@ async function bugShow({ rest: [id, ...more] }, io) {
   if (!id || more.length) throw fail('plan-args', W.usage.show);
   const { plan, bug } = findingOf(io, id);
   const { problems } = findingProven(io, plan, bug);
-  return { out: { plan, record: bug, folder: evidenceFolder(plan, id), problems, unread: unreadShots(io, io.session) }, code: 'bug-shown' };
+  const { refused } = findingsOf(io, [plan]);
+  return { out: { plan, record: bug, folder: evidenceFolder(plan, id), problems, refused, unread: unreadShots(io, io.session) }, code: 'bug-shown' };
 }
 
-/** `bug list [<plan>]`: the findings of every plan here, or of one, in the order they were found, and the plans that do not read. */
+/** `bug list [<plan>]`: the findings of every plan here, or of one, in the order they were found, and what of them does not read. */
 async function bugList({ rest: [plan, ...more] }, io) {
   if (more.length) throw fail('plan-args', W.usage.list);
   if (plan) store.readPlan(io, plan);
-  return { out: findingsOf(io, plan ? [plan] : undefined), code: 'bugs-listed' };
+  const { found, refused } = findingsOf(io, plan ? [plan] : undefined);
+  return { out: { found, refused }, code: 'bugs-listed' };
 }
 
 /** Finding `bug` of plan `plan` written again whole as its latest record. */

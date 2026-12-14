@@ -5,14 +5,14 @@
 // The verbs, each a traced step; a coded failure becomes a coded answer and the caller's work never stops. Closing and sending run only
 // under the one sender lock (no wait: a second process answers busy and leaves). `due` is the cli's, after a verb's answer was written:
 // never in a hook, never under an environment switch.
-const { errors: { fail } } = require('@atlasbound/kit');
+const { errors: { fail }, trace: { TRACE_DIR } } = require('@atlasbound/kit');
 const { spacesIn } = require('../contracts/rules.cjs');
 const { WIRE } = require('../contracts/shapes.cjs');
 const { TEXT, forLine } = require('../contracts/codes.cjs');
 const { modulesNamed, tracedOut, codedAnswer, withSendLock } = require('../contracts/helpers.cjs');
 const consent = require('../steps/consent.cjs');
 const { closeDays, queued, dropWaiting } = require('../steps/collect.cjs');
-const { attempt, attemptOf, nextRequest, storeSummary } = require('../steps/send.cjs');
+const { attempt, heldBack, nextRequest, storeSummary } = require('../steps/send.cjs');
 const { storedPeriod, renew, forgetWaiting } = require('../steps/period.cjs');
 
 async function consentStatus(io, ctx) {
@@ -30,26 +30,25 @@ async function nextShown(io, ctx) {
   return { body: null, ...view, ...(await tracedOut(io, 'next', shown)({}, ctx)) };
 }
 
-/** One attempt under the lock: close, then send. A person's `telemetry send` ignores the daily wait, never a 429's. */
-async function sendNow(io, ctx) {
+/** One attempt under the lock: close, then send; the last attempt is read there, so one another process just made is seen. */
+async function sendNow(io, ctx, { daily = false } = {}) {
   if (consent.consentHeld(io).killed) return { code: 'telemetry-killed' };
-  const last = attemptOf(io);
-  if (last?.code === 'telemetry-throttled' && last.nextAt > Date.parse(io.clock.now())) return { code: 'telemetry-throttled' };
   return withSendLock(io, async () => {
+    if (heldBack(io, daily)) return { code: daily ? 'telemetry-not-due' : 'telemetry-throttled' };
     const statesNow = () => consent.namespaceStates(io, spacesIn(io).spaces);
     await tracedOut(io, 'collect', closeDays)({ states: statesNow(), version: ctx.version }, ctx);
     return tracedOut(io, 'send', attempt)({ statesNow }, ctx);
   }).catch(codedAnswer);
 }
 
-/** The cli's call after a verb's answer: before nextAt it reads one file and nothing else; nothing on and no forget waiting, nothing. */
+/** The cli's call after a verb's answer: before nextAt it reads one file; no trace here, or nothing on and no forget waiting: nothing. */
 async function dueNow(io, ctx) {
-  const last = attemptOf(io);
-  if (last && last.nextAt > Date.parse(io.clock.now())) return { code: 'telemetry-not-due' };
+  if (heldBack(io, true)) return { code: 'telemetry-not-due' };
+  if (io.fs.list(TRACE_DIR) === null) return { code: 'telemetry-nothing' };
   const held = consent.consentHeld(io);
   const on = consent.namespaceStates(io, spacesIn(io).spaces, held).some((state) => state.on);
   if (held.killed || (!on && !storedPeriod(io)?.forget.length)) return { code: 'telemetry-off' };
-  return tracedOut(io, 'due', async () => ({ out: await sendNow(io, ctx), n: {}, codes: {} }))({}, ctx);
+  return tracedOut(io, 'due', async () => ({ out: await sendNow(io, ctx, { daily: true }), n: {}, codes: {} }))({}, ctx);
 }
 
 /** `telemetry on [module]`: the namespaces it covers and what each says, above the phrase the person types. */

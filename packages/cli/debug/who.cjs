@@ -9,6 +9,7 @@ const { trace: { TRACE_DIR }, debug: { render: { columns } }, text: { lines: { f
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { who: W } } = require('../contracts/codes.cjs');
 const { personRows, namedBy } = require('../steps/person.cjs');
+const { nameUnread } = require('../core/whoami.cjs');
 const { rowsOf } = require('./trace.cjs');
 
 const REFUSALS = ['person-only', 'person-only-shell', 'person-wrapped', 'phrase-not-typed'];
@@ -46,7 +47,8 @@ function besideWhy({ seat, wrapped }) {
 }
 
 /** The person working here, by the root's identity: the name every record of theirs carries, that none is named, or no repository. */
-const personRow = (person, root) => ['person', person.name || 'none', (person.name && W.named) || (root ? W.unnamed : W.noRepo)];
+const personRow = (person, root) => ['person', person.name || 'none', (person.name && W.named) || (person.unread && nameUnread(person))
+  || (root ? W.unnamed : W.noRepo)];
 
 async function debugWho(_args, io) {
   const prompts = io.session && io.root ? await io.answer('prompts') : null; // a session's prompts are kept per repository

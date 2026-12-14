@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const { io: kitIo } = require('@atlasbound/kit');
 const { createNet } = require('../../adapters/net.cjs');
 const { limits } = require('../../contracts/wire.json');
 
@@ -46,6 +47,16 @@ test('an answer is its status, a 429\'s Retry-After in seconds (at most a week),
   });
 });
 
+test('an answer that breaks off before its body is whole is net-failed, never a text of ours', async () => {
+  await withServer((req, res) => {
+    res.writeHead(200, { 'content-length': '500' });
+    res.write('{"results":[');
+    setTimeout(() => res.destroy(), 20);
+  }, async (url) => {
+    await assert.rejects(createNet(limits).post(url, '{}'), { code: 'net-failed' });
+  });
+});
+
 test('a redirect is refused: a body never follows an answer somewhere else', async () => {
   let followed = 0;
   await withServer((req, res) => {
@@ -65,20 +76,42 @@ test('a dead or too slow far side is net-failed, not a hang', async () => {
   });
 });
 
-test('only https, or http on this machine, is dialled; nothing else reaches fetch', async () => {
+/** Posts to `urls` with fetch counted, never made, and `proc` the starter of the child that asks the name -> each post's refusal (null: none). */
+async function watchedPosts(urls, proc, { bounds = limits, variables = {} } = {}) {
   const real = globalThis.fetch;
   let dialled = 0;
   globalThis.fetch = async () => { dialled += 1; return new Response('', { status: 200 }); };
   try {
-    for (const url of ['http://example.test/ingest', 'ftp://example.test/x', 'file:///etc/passwd', 'not a url', '']) {
-      await assert.rejects(createNet(limits).post(url, '{}'), { code: 'net-url-refused' }, url);
-    }
-    assert.equal(dialled, 0);
-    await createNet(limits).post('https://example.test/ingest', '{}');
-    assert.equal(dialled, 1);
+    const net = createNet(bounds, { proc, env: { get: (name) => variables[name] ?? null } });
+    const codes = [];
+    for (const url of urls) codes.push(await net.post(url, '{}').then(() => null, (err) => err.code));
+    return { dialled, codes };
   } finally {
     globalThis.fetch = real;
   }
+}
+
+test('a name with no address, or no answer within the bound, is net-failed; fetch, whose lookup holds the exit, is not asked', async () => {
+  const asked = [];
+  const silent = { run: async ({ args, timeoutMs }) => { asked.push([args.at(-1), timeoutMs]); return { code: null, killedBy: 'timeout' }; } };
+  for (const proc of [silent, kitIo.proc]) {
+    assert.deepEqual(await watchedPosts(['https://nowhere.invalid/x'], proc, { bounds: { ...limits, timeoutMs: 700 } }), { dialled: 0, codes: ['net-failed'] });
+  }
+  assert.deepEqual(asked, [['nowhere.invalid', 700]]);
+});
+
+test('where Node sends through a proxy the name is the proxy\'s to find: this machine is never asked for it', async () => {
+  const unasked = { run: async () => assert.fail('asked here') };
+  for (const variables of [{ NODE_USE_ENV_PROXY: '1' }, { NODE_OPTIONS: '--no-warnings --use-env-proxy' }]) {
+    assert.deepEqual(await watchedPosts(['https://example.test/x'], unasked, { variables }), { dialled: 1, codes: [null] });
+  }
+});
+
+test('only https, or http on this machine, is dialled; nothing else reaches fetch', async () => {
+  const urls = ['http://example.test/ingest', 'ftp://example.test/x', 'file:///etc/passwd', 'not a url', ''];
+  const found = { run: async () => ({ code: 0 }) };
+  assert.deepEqual(await watchedPosts(urls, found), { dialled: 0, codes: urls.map(() => 'net-url-refused') });
+  assert.deepEqual(await watchedPosts(['https://example.test/ingest'], found), { dialled: 1, codes: [null] });
 });
 
 test('the headers that go out are the content type and Node fetch\'s fixed defaults, nothing of the machine or person', async () => {

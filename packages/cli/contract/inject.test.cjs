@@ -30,7 +30,8 @@ function injected(script, extra = [], env = undefined) {
   const file = path.join(tmp('inject-script-'), 'script.json');
   fs.writeFileSync(file, JSON.stringify(script));
   const before = snapshot(repo, { trace: false });
-  const res = run(world.bin, ['debug', 'inject', '--script', file, '--target', repo, ...extra], { env });
+  const typed = path.relative(repo, file); // from the folder --target names, as every path of a verb
+  const res = run(world.bin, ['debug', 'inject', '--script', typed, '--target', repo, ...extra], { env });
   return { repo, before, res };
 }
 

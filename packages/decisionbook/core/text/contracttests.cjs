@@ -31,6 +31,9 @@ const cardStateHead = (card) => (card.refusal ? filled(SAYS.cardUnread, { file: 
   detail: shown.text(card.refusal.detail ?? '') })
   : filled(SAYS.cardHead, { card: shown.says(`${card.module}/${card.contract}`), level: card.level, says: LEVELS[card.level] }));
 
+/** Last, the terms the person has still to confirm; under a trust list that does not read no confirming is offered: it is refused. */
+const unsignedSaid = ({ counted: { unconfirmed = 0 } = {}, trust }) => (unconfirmed && !trust?.torn
+  ? [filled(SAYS.unsigned[+(unconfirmed > 1)], { unconfirmed })] : []);
 /** What `contract check` says: each pin's reading and how many are verified; what the bound tests are judged on (a plan's work as its
  * close judges it, else the contract's own files); each card and each pin that relies on a term with every term's state; the rows
  * whose card, pin or term is gone and the lines of the binding file that are no rows; the terms counted, and what verified says. */
@@ -45,9 +48,8 @@ function checkedText(answer) {
   const judgedOn = (answer.ran !== null && filled(SAYS.judgedOnRun, answer)) || (answer.plan
     ? filled(SAYS.judgedOnPlan, { plan: shown.id(answer.plan) }) : SAYS.judgedOnFiles);
   const said = owners.flatMap((one) => [one.head, ...one.terms.map(termSaid(one.whose))]);
-  const unsigned = answer.counted?.unconfirmed ? [filled(SAYS.unsigned[+(answer.counted.unconfirmed > 1)], answer.counted)] : []; // last
   return [readingsText(answer), ...trustSaid(answer.trust), ...(owners.length ? [judgedOn] : []), ...said, ...orphans, ...torn,
-    ...(owners.length ? [filled(SAYS.counted, answer.counted), SAYS.proves] : []), ...unsigned].join('\n');
+    ...(owners.length ? [filled(SAYS.counted, answer.counted), SAYS.proves] : []), ...unsignedSaid(answer)].join('\n');
 }
 
 module.exports = { testBoundText, unboundText, checkedText };

@@ -18,6 +18,7 @@ const { isBefore } = require('../base/time.cjs');
 const { teammateOf } = require('./teammate.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
+const { unreadOurs } = require('../core/text/open.cjs');
 
 /** The plan an earlier session left open on `branch`, as an AI session whose start is known meets it (openFor); null: none, or a session
  * that cannot tell when it began, or a person at their terminal: they plan as before. -> { open, whose } | null */
@@ -29,11 +30,13 @@ async function leftOpen(io, branch) {
   return met.open && isBefore((met.open.ready || met.open).at, since) ? met : null;
 }
 
-/** A `new` (`planned`: its paths; `records`: what it brings) naming none but the files of a plan an earlier session left open, or none,
- * is refused (ADR I-28: the work goes on from that READY plan or draft). It opens beside a teammate's READY plan, and where a decision or
- * a question of it names one of the open plan's decisions: a change of mind on record is no second plan of the same work. */
+/** A `new` (`planned`: its paths; `records`: what it brings) naming none but the files of a plan an earlier session left open, or none, is
+ * refused (ADR I-28), and any beside an unread plan file that can be this work's (`draftSound`: the draft is not what is wrong). It opens
+ * beside a teammate's READY plan, and where a decision or a question of it names one of the open plan's: a change of mind on record. */
 const NAMING = ['decision', 'question'];
 async function newBesideOpen(io, branch, planned, records) {
+  const [torn] = unreadOurs(await store.unreadHere(io, store.plansOf(io)));
+  if (torn) throw Object.assign(fail(torn.code, torn.why), { draftSound: true });
   const { open, whose } = (await leftOpen(io, branch)) ?? {};
   if (!open || records.some((r) => NAMING.includes(r?.t) && refsNamed(r).some((ref) => String(ref).startsWith(`${open.id}/`)))) return;
   // other files are other work, never a re-plan of the open one; a teammate's draft is re-planned only by a new that names its files
@@ -56,12 +59,9 @@ async function openFor(io, { web, items, branch }, task = null) {
   return { open: openPlan({ views: working }, branch) || null, whose: views.length < working.length ? 'teammate' : 'mine' };
 }
 
-// a draft an earlier session here left, with no message of this one on it yet: every record its file holds is from before this session
-// began (no start known: it cannot tell, so no)
-function leftEarlier(io, open, task) {
-  const since = open.state === 'draft' && !(task && onDraft(open, task)) && startedAt(io, io.session);
-  return Boolean(since) && store.planRows(io, open.id).rows.every((row) => isBefore(row.at, since));
-}
+// a draft an earlier session here left, with no message of this one on it yet
+const leftEarlier = (io, open, task) => open.state === 'draft' && !(task && onDraft(open, task))
+  && goesOn(io, { view: open, rows: store.planRows(io, open.id).rows });
 /** Whether a person's message is on a draft: it resumes their handoff, names the plan or one of its files, or is about its title. */
 const onDraft = (view, text) => promptAs(text) === 'resume' || mentions(text, view.id) || isAbout(text, view.title)
   || scopeOf(view).some((file) => !file.includes('*') && mentions(text, file.split('/').pop()));

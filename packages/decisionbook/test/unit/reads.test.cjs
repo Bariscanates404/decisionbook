@@ -11,6 +11,7 @@ const { inboxText } = require('../../core/text/inbox.cjs');
 const { prText } = require('../../core/text/pr.cjs');
 const { WORDS } = require('../../contracts/codes.cjs');
 const { keptOtherValue } = require('../../core/text/refused.cjs');
+const { resolved } = require('../../steps/surface.cjs');
 const { bookWorld } = require('../../contract/world.cjs');
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -46,6 +47,14 @@ test('why reads <file>[:<line>]: :3 is line 3, a file git lacks is said so; line
   assert.deepEqual([three.file, three.line, three.held, asked], ['lib/a.js', 3, true, [['lib/a.js', 3]]]);
   assert.equal((await verbs.why(io, { rest: ['lib/b.js:3'] })).out.held, false);
   for (const rest of [['lib/a.js:0'], [], ['../outside.js:1']]) await assert.rejects(verbs.why(io, { rest }), { code: 'plan-args' }, rest.join(' '));
+});
+
+test('a module word is the file an import of it loads: a document or a style beside it never stands for the code', () => {
+  const io = bookWorld({ files: { 'lib/auth.css': 'a{}', 'lib/auth.md': '# auth', 'lib/auth.ts': 'export {}', 'lib/notes.md': '# notes', 'lib/sched/index.html': '<p>',
+    'lib/sched/index.mjs': 'export {}', 'lib/plain.js': 'x', 'lib/vue/index.css': 'a{}',
+    'lib/data.json': '{}', 'lib/both.json': '{}', 'lib/both.js': 'x' } });
+  assert.deepEqual(['lib/auth', 'lib/notes', 'lib/sched', 'lib/plain.js', 'lib/vue', 'lib/auth.md', 'lib/data', 'lib/both'].map((key) => resolved(io, key)?.file ?? null),
+    ['lib/auth.ts', null, 'lib/sched/index.mjs', 'lib/plain.js', null, 'lib/auth.md', 'lib/data.json', 'lib/both.js']);
 });
 
 test('the refusal of a keep of another value hands the kept value whole, with no hidden character raw', () => {

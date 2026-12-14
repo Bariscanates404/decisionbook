@@ -146,7 +146,8 @@ A card on paper catches nothing. The test is what runs. After the cards exist, o
    with the card and the test. Then run the bound command once more from the repository's root, word for word: no pipe, no
    redirect, no `cd` before it (a pipe's exit is its last command's, so `... | grep` or `... 2>&1 | tail` counts nothing). Only a
    run after the binding counts, and an edit after a run counts again.
-   The binding counts only once the person confirms it: show them the test file and the command, and print
+   The binding counts only once the person confirms it, and a run made before that counts no more: run it again after their yes.
+   Show them the test file and the command, and print
    `atlasbound decisionbook contract confirm <card file | pin> <term id>` for them to type in their own terminal; it shows them each
    binding and its files and signs their yes with their contract key (a person with no key yet makes it once with
    `atlasbound decisionbook contract key --seat <id>` and trusts it with the trust line it prints). Never confirm it yourself, and never
@@ -164,8 +165,9 @@ A card on paper catches nothing. The test is what runs. After the cards exist, o
    and its plan cannot close before: `atlasbound decisionbook contract check --plan <id>` lists them.
 7. If a test run is red before you changed anything, the repository's tests do not run: say it and bind nothing.
 8. `atlasbound decisionbook contract check --run` runs the confirmed bound commands itself, for CI and the person's terminal; it is
-   refused in an AI session. Tell the person to add it to CI; never run it yourself. Until the person signs, a bound test protects
-   nothing: the check's last line counts those terms; say it, never call an unsigned binding a protection.
+   refused in an AI session. Tell the person to add it to CI with `--base origin/main` (the branch it merges into, fetched there first);
+   never run it yourself. Until the person signs, a bound test protects nothing: the check's last line counts those terms; say it, never
+   call an unsigned binding a protection.
 9. Tell the person the order for CI: `contract trust`, commit .treaty/trust.json and merge it to main, then confirmations count in CI
    (`contract check --run --base origin/main`); on their own machine their own trusted key counts at once.
 

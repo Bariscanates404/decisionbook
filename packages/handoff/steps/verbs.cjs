@@ -58,7 +58,7 @@ function sentReply(text) {
 
 async function keepStep(args, io) {
   const { id } = sessionAsked(args, io);
-  if (!id) return result('handoff-no-session', { text: `${shortOf('handoff-no-session')}\n` });
+  if (!id) return result('handoff-no-session', { text: `${shortOf('handoff-no-session')}\n`, exit: 1 });
   const reply = sentReply(args.rest[0]);
   const session = store.sessionOf(io, id);
   const note = await rebuilt(io, session);

@@ -39,13 +39,11 @@ function issueKept(event, io) {
   sessionAdd(io, event.session_id, { t: ROW.issue, ...opened });
   // named on the finding's record too (still open): its check finds it in a later session, and no other number is ever checked. The
   // hook answers either way (this session's row above holds its ends); a write the record refused is said by the row's own code
-  const code = orRefused(() => {
+  return orRefused(() => {
     const { plan, bug } = findingOf(io, opened.bug);
     if (bug.outcome.state === 'open') findingAgain(io, plan, { ...bug, outcome: { state: 'open', issue: `#${opened.number}` } });
-    return 'issue-opened';
-  }, (refusal) => ({ code: 'issue-unnamed', why: refusal.code }));
-  return code.why ? { out: { ...code, issue: opened.number }, code: code.code, codes: { [code.why]: 1 } }
-    : { out: { code, issue: opened.number }, code };
+    return { out: { code: 'issue-opened', issue: opened.number }, code: 'issue-opened' };
+  }, ({ code: why }) => ({ out: { code: 'issue-unnamed', why, issue: opened.number }, code: 'issue-unnamed', codes: { [why]: 1 } }));
 }
 
 /** A shell command's end (PostToolUse: it exited 0; PostToolUseFailure: it did not): kept where it is a command the branch's READY plan

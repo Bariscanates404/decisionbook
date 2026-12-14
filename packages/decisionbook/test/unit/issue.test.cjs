@@ -13,6 +13,9 @@ const SHOP = 'https://github.com/acme-example/shop';
 
 // [the person's message, the issue linked]
 const MESSAGES = [
+  ['issue #12を直してください', 12], ['このissue ＃１２をお願いします', 12], ['GH-12の対応', 12], ['issue #12と#13を直して', null], ['issue #12ではなくて別件です', null],
+  ['issue 3件あります', null], ['issues 5 件を整理して', null], ['issue #12と3件のテストを直して', 12], ['issue #12 と 100件の上限', 12], ['issue #12以外を直して', null],
+  ['issue #12 日付がずれる件', 12], ['GH-12 日付', 12], [`${SHOP}/issues/12 日付のずれを直して`, 12], ['issue #12から始めて', 12], ['issue 3ヶ月前のを直して', null], ['issue #12の件ではありません', null], ['issue #12の件をお願いします', 12], ['12件の一覧を直して', null],
   ['Get issue #12 and let\'s develop it', 12],
   [`Please do ${SHOP}/issues/12`, 12],
   ['fix #12 and #13', null],
@@ -106,6 +109,9 @@ test('an issue\'s address counts only for this repository, whatever form its rem
   for (const remote of [null, '', '/srv/git/shop.git', 'git@github.com:acme-example/shop-web.git', 'git@github.com:fork/shop.git']) {
     assert.deepEqual(issuesIn(address, remote).issues, [], String(remote));
   }
+  const ticket = 'Please do https://gitlab.com/group/team/shop/-/issues/12';
+  assert.deepEqual([issuesIn(ticket, 'git@gitlab.com:group/team/shop.git').issues, issuesIn(ticket, 'git@gitlab.com:group/team/till.git').issues], [[12], []],
+    'GitLab writes `/-/` before the place');
   assert.deepEqual(issuesIn(`issue #12, not ${SHOP}/issues/40`, null).issues, [12], 'the words still name theirs');
 });
 

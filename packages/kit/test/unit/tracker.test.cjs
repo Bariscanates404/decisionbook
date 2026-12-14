@@ -33,6 +33,14 @@ test('a comment and an issue are read at their own path of the host the address 
     ['gh', 'api', '--hostname', 'tracker.invalid', 'repos/shop/web/issues/12']]);
 });
 
+test('a git that could not name the origin once is asked again: the address is read by the next call, not refused for good', async () => {
+  const origins = [() => Promise.reject(new Error('timeout')), async () => ORIGIN];
+  const proc = { run: async () => ({ code: 0, stdout: JSON.stringify({ body: 'Round down.', html_url: COMMENT }) }) };
+  const tracker = createTracker({ proc, env: {}, root: '/repo', git: { origin: () => origins.shift()() } });
+  await assert.rejects(tracker.read(COMMENT), { message: 'timeout' });
+  assert.deepEqual(await tracker.read(COMMENT), { text: 'Round down.' });
+});
+
 test('what is no address of a tracker is null; an address gh does not give, or that answers for another repository, is unread', async () => {
   const { tracker, calls } = ghScripted({ 'repos/shop/web/issues/comments/4': { body: 'x', html_url: 'https://tracker.invalid/other/repo/issues/1#issuecomment-4' },
     'repos/shop/web/issues/comments/5': 'not json' });

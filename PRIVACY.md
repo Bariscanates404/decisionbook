@@ -68,9 +68,11 @@ The daily usage report described under Telemetry, and nothing else.
 
 ## Telemetry
 
-During the beta (until 2027-03-31) telemetry is on by default for the command line, DecisionBook and Handoff. At most once a day, from a
-command you or your AI session runs (never from a hook), it sends one report per module and finished day to AtlasBound, through a
-Cloudflare Worker at api.atlasbound.dev, to find the product's faults and slow steps and to see where a plan's flow stops.
+During the beta (until 2027-03-31) telemetry is on by default for the command line, DecisionBook and Handoff. At most once per UTC day
+for each repository, after a command you or your AI session runs there (never from a hook), it sends one report per module and finished day
+to AtlasBound, through a Cloudflare Worker at api.atlasbound.dev, to find the product's faults and slow steps and to see where a plan's
+flow stops. A UTC day can begin inside your own day (at 09:00 in Japan), so two requests of a repository can fall in one day of yours.
+`atlasbound telemetry send` is one more attempt, made when it is run.
 
 Nothing is counted for a report before its notice has been shown to you, and no day before that one is ever reported. The notice is
 shown where you read it yourself: by `atlasbound setup` at your plain terminal, or by Claude Code at a session start, as a message of
@@ -125,7 +127,8 @@ request. The service reads no header but the content type and length, stores no 
 request logging and log export off; this was checked with a real request. What it stores: each report's bytes as `atlasbound telemetry
 history` shows them, the UTC day it arrived, and per random period id the SHA-256 of its deletion token and a count of that day's
 requests. Reports are kept 30 days, then only monthly totals for 13 months, with groups of fewer than 10 ids left out; a period id's
-row goes with its last report.
+row goes with its last report. A month's totals are made when the first of its reports turn 30 days old; a deletion you ask for after
+that takes your reports, and the totals, which hold no id, stay.
 
 See: `atlasbound telemetry next` (the exact request, before it leaves) and `history`. Stop: `atlasbound telemetry off [module]`. Delete:
 `atlasbound telemetry reset --forget`. Your choice is kept in your home folder, so `atlasbound telemetry off` typed in any folder holds

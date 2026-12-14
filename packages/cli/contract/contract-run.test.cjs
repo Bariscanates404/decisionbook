@@ -50,7 +50,7 @@ test('check --run fails CI on a break, on a binding never confirmed and on an un
   assert.deepEqual(ran(), [0, 'contracts-checked', [[[EVENT, 'verified']]]]);
   fs.writeFileSync(path.join(repo, SRC), 'exports.paid = () => ({ orderId: 1 });\n'); // the break
   assert.deepEqual([ran(), contract(['check']).code], [[1, 'contracts-broken', [[[EVENT, 'broken']]]], 0], 'the plain check kept no run here');
-  assert.deepEqual(ran({ CLAUDECODE: '1' }), [1, 'atlasbound: contract-run-session', null], 'inside an AI session nothing is run');
+  assert.equal(ran({ CLAUDECODE: '1' }).join().slice(0, 88), '1,atlasbound: contract-run-session: contract check --run runs the bound commands itself,');
   fs.writeFileSync(path.join(repo, SRC), "exports.paid = () => ({ orderId: 'o1' });\n");
   fs.mkdirSync(path.join(repo, 'contracts/warehouse'));
   fs.writeFileSync(path.join(repo, CLI_CARD), runCardText(1, 'warehouse', 'ship-order', SHIP));

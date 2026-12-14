@@ -14,23 +14,19 @@
 
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { AT, AT_SOURCE, tallyOf, needsUnmet, fieldsNeed, findingFields, productRow, unreached } = require('./hunt.helpers.cjs');
-const { saysWhy } = require('../contracts/bug.cjs');
+const { AT, AT_SOURCE, MUTANTS, tallyOf, needsUnmet, fieldsNeed, findingFields, productRow, unreached } = require('./hunt.helpers.cjs');
+const { BUG: { enums: { BugClass: CLASSES } }, saysWhy } = require('../contracts/bug.cjs');
 const { e2eRow, e2eWhole } = require('./e2e.cjs');
 const { answerRows } = require('./answer.cjs');
 const { bugNamed } = require('./unrecorded.cjs');
-const { e2e: { foundBy: E2E_FOUND_BY } } = require('../contracts/method.json');
+const { bugHunt: { foundBy: FOUND_BY }, e2e: { foundBy: E2E_FOUND_BY } } = require('../contracts/method.json');
 
 const KINDS = ['wrong-result', 'crash', 'security', 'data-loss', 'decision-contradicted', 'test-gap', 'flake'];
-const CLASSES = ['product-bug', 'product-question', 'test-note', 'infra', 'code-hygiene', 'retraction'];
-const FOUND_BY = ['runtime', 'edges', 'gates', 'neighbours', 'mutation', 'causal-contract', 'blast-radius', 'cross-process', 'dispatch-table',
-  'parameter-scope', 'data-flow', 'consistency', 'decisions', 'refuter', 'final-pass'];
 const ROLES = [...FOUND_BY, 'final-pass-dropped'];
 // what found a finding: a lens's role, or where the writing of end-to-end tests found it (research, code-reading, live-run, ...)
 const FOUND = [...new Set([...FOUND_BY, ...E2E_FOUND_BY])];
 const WHY = ['not-reproduced', 'refuted', 'duplicate'];
 const DROPPERS = ['control', 'self', 'refuter', 'final-pass'];
-const MUTANTS = ['killed', 'survived', 'equivalent'];
 const RUN = /\S.*=>\s*\S/u;
 const BLOCKED = 'blocked:'; // a finding not run: this word, then why (contracts/bug saysWhy)
 const REACH = new RegExp(`^(from:${AT_SOURCE}|cli:\\S.*|http:[A-Z]+\\s+/\\S*|none)$`, 'u');
@@ -94,8 +90,7 @@ function huntRows(message, e2e) {
   twice.forEach(({ tag, line }) => into.problems.push(`line ${line} ${tag}: said again; an answer says it once, and its first counts`));
   return into;
 }
-// one row of the answer (core/answer): an end-to-end row judged by core/e2e where the plan writes such tests (none: no answer of it), a
-// row of the hunt's own kept or said
+// one row of the answer (core/answer): an end-to-end row judged by core/e2e, a row of the hunt's own kept or said
 function lineInto(into, { tag, fields: c, line }, e2e) {
   const e2eWrong = e2eRow(tag, c, into, e2e);
   if (e2eWrong?.length) into.problems.push(`line ${line} ${tag}: ${e2eWrong.join('; ')}`);

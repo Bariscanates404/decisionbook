@@ -99,7 +99,6 @@
     "shownProblems": "its evidence does not hold yet:",
     "listHead": "{count} findings",
     "listLine": "{id} [{state}] {class}: {title} (plan {plan})",
-    "listRefused": "not read: {plan} ({code})",
     "kept": "kept {file} for {bug} ({kind}, {bytes} bytes, sha256 {sha})",
     "tried": {
       "reproduced": "{bug} reproduced: its evidence holds; next: atlasbound decisionbook bug issue {bug}",
@@ -107,7 +106,6 @@
       "not-run": "{bug} not run: blocked on {why}"
     },
     "page": "wrote {file} from {count} findings",
-    "pageRefused": "not read: {plan} ({code})",
     "hudOn": "HUD on: before a finding's screenshot, put {script} into the page with the browser tool's evaluate, mark what to look at, show the card, then take the shot",
     "hudOff": "HUD off: no marks are drawn; a screenshot of each finding is still owed",
     "hudSet": "HUD set to {word} in .decisionbook/config.json: commit it, so your team works the same",
@@ -172,9 +170,7 @@
     },
     "check": {
       "label": "the issue does not carry the label {label}",
-      "uncommitted": "no commit holds the finding's evidence",
       "unpushed": "commit {commit}, which holds the evidence, is on no remote branch: push it, on the person's word",
-      "otherCommit": "{path}: linked at another commit than the one that holds it",
       "notKept": "{path}: linked, but the finding keeps no such file",
       "notShown": "{file}: a screenshot the finding keeps is not shown in the issue",
       "stepShot": "step {n} does not carry its screenshot {file} right under it",
@@ -195,7 +191,6 @@
       "unprovenNext": "prove each now: atlasbound decisionbook bug shot <id> says the capture; keep each file (bug evidence), then atlasbound decisionbook bug verify <id> --result reproduced --how browser|app|request|repl|trace; or end it: --result not-reproduced drops it, --result not-run --why \"<20+ characters>\" blocks it (each with --how)",
       "askPerson": "these findings held the end {times} times: ask the person now, naming each id ({ids}), what they want done, and end your message with the question",
       "evidence": "{bug}: {why}",
-      "unreadable": "plan {plan}: its records do not read ({code})",
       "unchecked": "issue #{number} of {bug} has not passed its check: gh issue view {number} --json number,title,body,labels | atlasbound decisionbook bug check {bug}; fix it with gh issue edit until it holds",
       "skill": "an issue for a bug opens only after the skill {skill} is loaded (the Skill tool, or the person's /{skill}): load it, then build the body with atlasbound decisionbook bug issue <id>",
       "unbuilt": "an issue for a bug opens only from its finding's built body: atlasbound decisionbook bug issue <id> writes .decisionbook/bugs/<id>.md and prints the command",

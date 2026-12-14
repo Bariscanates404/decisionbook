@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The method verbs, each read with the repository's policy (one that does not read lays nothing over): `method` lists the methods here,
+// The method verbs, each read with the repository's policy (one that does not read is refused): `method` lists the methods here,
 // every file refused, and what each level runs here (the policy's levels, its default, the ladder); `method show <id>` gives one as it
 // runs here; `method check <file>` judges a file and writes nothing; `method add --file <path>`, the person's, writes one.
 const { canonical: { strictRead }, errors: { fail } } = require('@atlasbound/kit');
@@ -18,7 +18,7 @@ const store = require('./store.cjs');
 /** `method`: the methods here, every file refused, and what each level runs here; `method show <id>`: one, as it runs here. */
 async function methodList({ rest: [word, id] }, io) {
   const catalog = methodsHere(io);
-  const policy = store.methodPolicy(io);
+  const policy = store.bookConfig(io).method ?? {};
   if (word === undefined) {
     const ladder = LEVELS.map((level) => levelPicked(policy, level)).map(([method, by], i) => ({ level: LEVELS[i], method, by }));
     return { out: { methods: Object.values(catalog.methods), refused: catalog.refused, ladder, model: policy.model ?? null }, code: 'method-listed' };
@@ -37,7 +37,7 @@ async function methodCheck({ rest: [path] }, io) {
   const file = `${METHODS_DIR}/${value?.id}.json`;
   const { methods, refused } = methodsHere(io, [{ file, source: REPOSITORY, value }]);
   const own = refused.filter((one) => one.file === file).map(({ code, what }) => ({ code, what }));
-  const method = own.length || !methods[value?.id] ? null : methodModelled(methods[value.id], store.methodPolicy(io).model);
+  const method = own.length || !methods[value?.id] ? null : methodModelled(methods[value.id], store.bookConfig(io).method?.model);
   return { out: { checked: path, refused: own, method, value }, code: method ? 'method-checked' : 'method-check-refused' };
 }
 

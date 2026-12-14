@@ -189,7 +189,7 @@ Later sessions can retrieve the recorded decisions for `src/store.js`, with the 
 - Contracts at a module's edge (an API, a webhook, an event): ask your AI to "create the contracts for the payments module". It
   lists them by level, writes each as a short card after your yes, and writes a test per term in your own test runner, which
   counts once you sign it with `contract confirm`; a plan whose work changes a contract's files cannot close until its confirmed tests ran green, and
-  `atlasbound decisionbook contract check --run` in CI fails on a break.
+  `atlasbound decisionbook contract check --run --base origin/main` in CI (the branch it merges into) fails on a break.
   Confirming and signing stay yours ([how](GUIDE.md#contracts-between-modules)).
 - Records matching the built-in secret patterns are refused before they are written. This is pattern screening, not a
   guarantee that every secret is detected.
@@ -306,7 +306,9 @@ interrupted work is what the product is built for. The tasks, runs and scripts a
   `cmd` commands it can read, package scripts (`npm run`, `npm test`, yarn, pnpm) included; a command of those kinds it
   cannot read, that may write a protected file, asks you instead of passing. A program run by an interpreter (`node x.js`,
   `python x.py`, `make`, a test runner) is not read before it runs: a protected file it changes is named when the session
-  stops, after the fact. It is not designed to stop a deliberate bypass.
+  stops, after the fact. Two writes of a shell line are not seen as writes: code handed with a shell variable in it
+  (`python3 -c "open('$PWD/src/a.js','w')"`) and the file `find -fprint`, `-fprintf` or `-fls` names. It is not designed to
+  stop a deliberate bypass.
 - **Claude Code only.** No other coding agent, no editor plugin and no server today. Tested on macOS and Linux; on Windows,
   see the next section.
 - **Whose words: by format, else by your one Allow.** A teammate's words are proven only by their format: a chat line
@@ -349,7 +351,8 @@ Release 0.27.1 was run on macOS from its packed package with no model the same w
 Release 0.28.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.1.
 Release 0.28.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.0.
 Release 0.28.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
-This release, 0.28.3, was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
+Release 0.28.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
+This release, 0.29.0, was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.3 and one from 0.28.1.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -374,10 +377,10 @@ text of your prompt. What it gives your Claude Code session goes where that sess
 
 Your code never leaves your machine. During the beta telemetry is on by default: once its notice has been shown to you (by
 setup at your plain terminal, or by Claude Code at a session start), one report per module and finished day goes to
-api.atlasbound.dev, at most once a day. A report holds step counts, time ranges and outcome codes, the version, Node's major
-version, the OS family and a random id that changes every 30 days; never your code, prompts, answers, names or paths. It
-helps us find the product's faults and where a plan's flow stops. `atlasbound telemetry next` prints the exact request before
-it leaves and `atlasbound telemetry history` what left; `atlasbound telemetry off` turns it off, `atlasbound telemetry reset
+api.atlasbound.dev, at most once per UTC day for each repository. A report holds step counts, time ranges and outcome codes,
+the version, Node's major version, the OS family and a random id that changes every 30 days; never your code, prompts,
+answers, names or paths. It helps us find the product's faults and where a plan's flow stops. `atlasbound telemetry next`
+prints the exact request before it leaves and `atlasbound telemetry history` what left; `atlasbound telemetry off` turns it off, `atlasbound telemetry reset
 --forget` has the server's copy deleted, and `DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` and `CI` close it too. Every field:
 PRIVACY.md.
 
@@ -408,7 +411,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.28.3`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.29.0`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

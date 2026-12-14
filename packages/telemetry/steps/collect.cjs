@@ -4,13 +4,13 @@
 'use strict';
 // The queue's owner: closed days of the trace folded into one immutable report per namespace and day (its bytes written once, never
 // re-serialised), the reports kept here with their state, their bounds, and telemetry's own health counts. Runs under the sender lock.
-const { trace: { TRACE_DIR }, hash, text: { lines: { dayOf } } } = require('@atlasbound/kit');
+const { trace: { TRACE_DIR }, hash, text: { lines: { dayOf } }, time: { isoAt } } = require('@atlasbound/kit');
 const { handleFor, countedBy } = require('../core/registry.cjs');
 const { foldDay } = require('../core/fold.cjs');
 const { redact } = require('../core/redact.cjs');
 const { schemaOf } = require('../contracts/rules.cjs');
 const { PATHS, WIRE, UNSENT, validate } = require('../contracts/shapes.cjs');
-const { daysAgo, addTo, recordAt, writeRecord, reportText, randomHex } = require('../contracts/helpers.cjs');
+const { DAY_MS, daysAgo, addTo, recordAt, writeRecord, reportText, randomHex } = require('../contracts/helpers.cjs');
 const { periodNow } = require('./period.cjs');
 
 const REPORT = /^(\d{4}-\d{2}-\d{2})-([a-z][a-z0-9]*)\.json$/u;
@@ -135,16 +135,18 @@ async function closeDays({ states, version }, io, { machine }) {
   const period = on.length ? periodNow(io) : null;
   if (!period) return { out: { days: [] }, n: {}, codes: {} };
   const closed = io.fs.readText(PATHS.closed);
-  const through = closed === null ? '' : validate.jsonOrNull(closed)?.through ?? today; // unreadable: nothing is folded twice
+  const said = closed === null ? '' : validate.jsonOrNull(closed)?.through;
+  const through = said < today ? said : dayOf(isoAt(Date.parse(today) - DAY_MS)); // names no day that ended: none is folded twice
   const { byDay, suspect, torn, over } = rowsByDay(io, { through, today, now });
   const days = [...byDay.keys()].filter((day) => day > through && day < today && daysAgo(day, today) <= limits.queueDays).sort();
   const closing = { now, days, byDay, suspect, period, version, machine, every: [...byDay.values()].flat(),
-    schema: schemaOf(on.map((state) => state.space), WIRE), pending: addTo(addTo(recordAt(io.fs, PATHS.health, {}), 'unreadable', torn), 'cut', over) };
+    schema: schemaOf(on.map((state) => state.space), WIRE),
+    pending: addTo(addTo(recordAt(io.fs, PATHS.health, {}), 'unreadable', torn + Number(through !== said)), 'cut', over) };
   const fresh = {};
   const made = (day, state) => Object.entries(reportDay(io, { day, state, closing })).forEach(([kind, n]) => addTo(fresh, kind, n));
   days.forEach((day) => on.forEach((state) => made(day, state)));
   const { dropped = 0, ...health } = fresh;
-  if (days.length) writeRecord(io.fs, PATHS.closed, { through: days.at(-1) });
+  writeRecord(io.fs, PATHS.closed, { through: days.at(-1) ?? through });
   writeRecord(io.fs, PATHS.health, Object.entries(health).reduce((all, [kind, n]) => addTo(all, kind, n), closing.pending));
   return { out: { days }, n: { days: days.length, torn, dropped }, codes: torn ? { 'trace-line-refused': torn } : {} };
 }

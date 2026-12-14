@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
 const DENIALS = require('../test/fixtures/shell-denials.json');
+const { realTimeOnce } = kit.testing;
 
 const { writtenBy, setBy, word } = kit.text.shell;
 /** The written spellings, each after the cds before it: 'app/x.rb' or 'app > x.rb'; 'main?' a word that is a file only where the disk holds one. */
@@ -361,16 +362,12 @@ test('[I-57] the reader stops where the caller\'s time is up, or at a text too l
   const values = Array.from({ length: 64 }, (_, i) => `if x: p = 'f${i}'`).join('\n'); // p may hold 64 values, so each `p + p` joins 4096
   const slow = `python3 - <<'EOF'\nopen('app/models/user.rb', 'w')\n${values}\n${'q = p + p\n'.repeat(5000)}EOF`;
   const budget = (ms, start = Date.now()) => () => Date.now() - start > ms;
-  let started = Date.now();
-  const cut = writtenBy(slow, budget(100));
+  const cut = realTimeOnce(1000, () => writtenBy(slow, budget(100))); // the whole text takes seconds
   assert.deepEqual([cut.writes.map((w) => w.path), cut.unplaced, cut.unread], [['app/models/user.rb'], true, true]);
-  assert.ok(Date.now() - started < 1000, `stopped at the budget: ${Date.now() - started} ms (the whole text takes seconds)`);
-  started = Date.now();
   const short = [{ code: 'shell-cut-short', word: null }];
-  assert.deepEqual(Object.values(writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
+  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1)))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
   const long = `python3 -c "${'#'.repeat(200001)}"; echo x > app/a.rb`;
-  assert.deepEqual(Object.values(writesRead(long)), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
-  assert.ok(Date.now() - started < 500, `${Date.now() - started} ms`);
+  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(long))), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
   assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python' }], [], false, false, false, []], 'one under the cap is read');
   assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, short], 'too deep to read');
   assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node' }], [], false, false, false, []], 'deep but read');
@@ -627,6 +624,20 @@ test('[I-57] an unplaced answer says why, each cause once with its code; each wr
   assert.deepEqual(kit.text.shell.readWords('grep "x$" a > b; echo $X'), [
     { words: [{ word: 'grep', literal: true }, { word: '"x$"', literal: true }, { word: 'a', literal: true }], redirs: [{ op: '>', word: 'b' }] },
     { words: [{ word: 'echo', literal: true }, { word: '$X', literal: false }], redirs: [] }]);
+  // where each word of a line may lead; the words are cut in the line's language: a list's items, `\` a folder's
+  const leads = (line, lang, top = '/w/shop') => kit.text.shell.leadsIn(line, { home: null, cwd: top, root: top, lang });
+  assert.deepEqual([undefined, 'powershell'].map((lang) => leads('rm a,..\\[r]epo\\.tre* > "b\\c d"', lang, '/w/repo')),
+    [[[], ['/w/repo/a,..'], []], [[], [], [null, '/w/repo/.tre'], []]]);
+  // a written path that comes back to the root through a glob, each reading: behind a `**` the names after it may end the way too
+  assert.deepEqual(['/w/dis?/**/shop/src', '/w/d*/shop/src', '/w/disk/shop/src', '/w/x*/shop'].map((path) => kit.text.shell.backIn(path, '/w/disk/shop')),
+    [['/w/disk/shop/**/shop/src', '/w/disk/shop/src'], ['/w/disk/shop/src'], ['/w/disk/shop/src'], ['/w/x*/shop']]);
+  // PowerShell's wildcard may be a name's leading dot, sh's not, but in a line that lets a glob match one (bash, zsh, GLOBIGNORE); a glob
+  // after the dot at the root is judged with a rest
+  const last = (line, lang) => leads(line, lang).at(-1);
+  assert.deepEqual(['sh', 'powershell'].map((lang) => last('cp x ../s*/?x/y', lang)), [[null], [null, '/w/shop/']]);
+  const opened = ['shopt -s dotglob; cp x ../s*/?x/y', 'setopt GLOB_DOTS; cp x ../s*/*/y', 'GLOBIGNORE=.git cp x ../s*/[.]x/y', 'shopt -s nullglob; cp x ../s*/?x/y'];
+  assert.deepEqual(opened.map((line) => last(line, 'sh')), [[null, '/w/shop/'], [null, '/w/shop/'], [null, '/w/shop/'], [null]]);
+  assert.deepEqual(['cp x .??*', 'cp x .[t]x/y'].map((line) => last(line, 'sh')), [[null], ['/w/shop/.']]);
 });
 
 test('[I-57] 15 real commands, from their text only: each names exactly the files it writes, never a path only read', () => {
@@ -637,10 +648,8 @@ test('[I-57] nested find -exec is one read a level: a real nest is read, a deep 
   const finds = (n) => `find . ${Array(n).fill('-exec find .').join(' ')} -exec rm app/x.rb \\;`;
   assert.deepEqual(placing(finds(12)), [['app/x.rb'], false], 'twelve levels: read to the write');
   for (const n of [16, 26, 40, 64]) {
-    const started = Date.now();
-    const read = writtenBy(finds(n));
+    const read = realTimeOnce(100, () => writtenBy(finds(n)));
     assert.deepEqual([read.writes, read.why], [[], [{ code: 'shell-too-deep', word: 'find' }]], `${n} levels`);
-    assert.ok(Date.now() - started < 100, `${n} levels read in ${Date.now() - started} ms`);
   }
   assert.deepEqual(placing("find . -exec rm a \\; -name '*.x' -exec rm b \\; -execdir touch c +"), [['a', 'b', 'c'], false], 'side by side: each its own');
 });
@@ -662,4 +671,19 @@ test('[I-57] a real chain of commands that run one is read; a chain past any rea
     const read = writtenBy(`${Array(20000).fill(runner).join(' ')} rm app/x.rb`);
     assert.deepEqual([read.writes, read.unplaced, read.why], [[], true, [{ code: 'shell-too-deep', word: runner }]], runner);
   }
+});
+
+test('a row lists its options as typed and each is read alone: a bundle is its letters, a missing word breaks nothing', () => {
+  against([
+    ['gzip -Sc app/x.rb', ['app/x.rb']], // -S takes what is left of its word (a suffix `c`): no -c is given, so it writes
+    ['gzip -cS .gz app/x.rb; gzip -dc app/x.rb.gz; gunzip -tv app/x.rb.gz; unzip -qql a.zip; git clean -fdn', []],
+    ['command -pv rm app/x.rb', []],
+    ['tar', []],
+    ['git archive HEAD | tar', []],
+    ['dd if=/dev/zero "of=app/a\nb.rb"', ['app/a\nb.rb']],
+    ['rm "-\nx"', []], // a dash word is options, whatever follows the dash
+  ]);
+  const sets = (command) => writtenBy(command).sets;
+  assert.deepEqual([sets('export -fp; declare -xp A; typeset -p'), sets('export -n A B=1; read -r C; for D in x; do :; done')], [[], ['A', 'B', 'C', 'D', 'in', 'x']]);
+  assert.deepEqual(sets('export A=1 -p'), ['A'], 'as the shell reads it: its options end at the first name, so a later -p prints nothing away');
 });

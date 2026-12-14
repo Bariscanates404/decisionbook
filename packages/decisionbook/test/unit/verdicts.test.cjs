@@ -12,7 +12,7 @@ const { verdictBy, personsOnly, gravestOf, ladder, firstHeld } = require('../../
 
 const VERBS = {
   write: {
-    deny: ['plan-none', 'plan-draft-here', 'plan-lost', 'plan-other-task', 'plan-unmerged', 'plan-conflict', 'plan-yes-taken',
+    deny: ['plan-none', 'record-invalid', 'plan-draft-here', 'plan-lost', 'plan-other-task', 'plan-unmerged', 'plan-conflict', 'plan-yes-taken',
       'ready-contract-term-unnamed', 'plan-contract-unread', 'plan-method-moved', 'method-model-below', 'method-skill-unloaded', 'bughunt-skill-unloaded', 'plan-not-critical', 'plan-outgrown', 'shell-host-env',
       'method-sealed', 'issue-skill-unloaded', 'issue-unrecorded'], // an issue for a bug: the skill first, a built body
     person: ['policy-unreadable', 'policy-narrowed', 'guarded-person', 'plan-not-here', 'plan-outside', 'promise-unkept', 'plan-out-of-scope',

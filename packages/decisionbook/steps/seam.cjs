@@ -7,7 +7,8 @@
 // fire the contract seam. `seams <id>` says them, the bug hunt's pack carries them.
 const { errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { changedRows, wholeRows, seamsOf } = require('../core/seam.cjs');
+const { changedRows, wholeRows } = require('../core/changedrows.cjs');
+const { seamsOf } = require('../core/seam.cjs');
 const { sinceHead } = require('../core/close.cjs');
 const { scopeOf } = require('../core/fold.cjs');
 const { isGlob } = require('../base/glob.cjs');

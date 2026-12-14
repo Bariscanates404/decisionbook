@@ -2,9 +2,9 @@
 
 Thank you for wanting to help. Issues and bug reports are welcome from everyone.
 
-The packages are in `packages/` (kit, cli, telemetry, handoff, decisionbook), each with its tests. With Node 22 or newer:
+The packages are in `packages/` (kit, cli, telemetry, handoff, treaty, decisionbook), each with its tests. With Node 22 or newer:
 
-    npm install    # links the five packages to each other; there is no third-party dependency, so nothing is downloaded
+    npm install    # links the packages to each other; there is no third-party dependency, so nothing is downloaded
     npm test       # every test of the open packages
 
 `npm test` prints how long each test file took and judges none of those times: they depend on your machine.

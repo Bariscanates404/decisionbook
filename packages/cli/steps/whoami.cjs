@@ -7,12 +7,13 @@
 // terminal): a git config an AI's shell rewrote changes no record's name.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { shortOf, WORDS: { whoami: W } } = require('../contracts/codes.cjs');
-const { cleaned, nameRefused, nameLine, keptPerson, keepPerson } = require('../core/whoami.cjs');
+const { cleaned, nameRefused, nameLine, nameUnread, keptPerson, keepPerson } = require('../core/whoami.cjs');
 
-/** Setup's part: the name already kept stands; with none kept it is kept now (firstName). -> the line setup says */
+/** Setup's part: what is kept stands, a file that does not read too; with none kept it is kept now (firstName). -> the line setup says */
 async function personAtSetup(io) {
   const had = keptPerson(io.home, io.root);
-  return had ? nameLine(W.kept, had) : firstName(io);
+  if (!had) return firstName(io);
+  return had.unread ? `  ${nameUnread(had)}` : nameLine(W.kept, had);
 }
 /** The first name kept here: git's is the suggestion; a person at their own terminal keeps it with Enter or types another, and with
  * no person there it is kept as git gave it. -> the line setup says */
@@ -27,6 +28,7 @@ async function firstName(io) {
 
 /** What `whoami` says: the kept name and where it came from, and git's where it differs; or that none is kept, or no repository is here. */
 function whoLines({ git, ...kept }, root) {
+  if (kept.unread) return [nameUnread(kept)];
   if (!kept.name) return [root ? filled(W.none, { why: W.notKept }) : W.noRepo];
   return [nameLine(W.kept, kept), ...(git && git !== kept.name ? [filled(W.gitDiffers, { git })] : [])];
 }
@@ -36,7 +38,7 @@ async function whoami(args, io) {
   const { name } = args.flags;
   const kept = name === undefined ? keptPerson(io.home, io.root) : keepPerson(io, name === true ? '' : name, 'person');
   const out = { name: null, from: null, at: null, ...kept, git: cleaned((await io.git.me()).name) || null };
-  const code = (name !== undefined && 'person-kept') || (kept ? 'person-named' : 'person-unnamed');
+  const code = (name !== undefined && 'person-kept') || (kept?.unread && 'person-unreadable') || (kept ? 'person-named' : 'person-unnamed');
   return { out, n: {}, codes: { [code]: 1 }, text: `${whoLines(out, io.root).map((line) => line.trim()).join('\n')}\n` };
 }
 

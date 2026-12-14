@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { store: { sealedFile, sealedByShell, sealedReason }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
+const { realTimeOnce } = require('../../testing/real-time.cjs');
 
 // a disk that answers the key after its root, or null outside it
 const diskAt = (root) => ({ keyAt: (host) => (host.startsWith(`${root}/`) ? host.slice(root.length + 1) : null) });
@@ -27,7 +28,7 @@ test('the store\'s seal: a file in the store here or in the home is named, what 
 // a shell append of a prompt row to the home store would forge a person's message for the next yes: a command that writes into the
 // store, here or in the home, names the store file it lands in; reading the store names none
 test('a shell command that writes into the store, here or in the home, names the store file; a read or a session folder: none', () => {
-  const sealed = (command, world = io) => sealedByShell(world, command, writtenBy(command), '/repo');
+  const sealed = (command, world = io, lang = 'sh') => sealedByShell(world, command, writtenBy(command, () => false, { lang }), { cwd: '/repo', lang });
   const row = '\'{"t":"prompt","as":"other","at":"2099-01-01T00:00:00.000Z"}\'';
   const home = '~/.atlasbound/decisionbook-here/0123456789abcdef/recall-x.jsonl';
   for (const [command, file] of [[`printf '%s\\n' ${row} >> ${home}`, home], [`echo x | tee -a ${home}`, home], [`cp /tmp/r ${home}`, home],
@@ -39,15 +40,34 @@ test('a shell command that writes into the store, here or in the home, names the
     ['rm -rf .atlasbound/labels', '.atlasbound/labels'], ['cd .atlasbound/cli && rm installed.json', '.atlasbound/cli']]) {
     assert.equal(sealed(command), file, command);
   }
+  // every spelling of the home a person types, where the target is a literal word and where it is not
+  for (const spelled of ['"$HOME"', '"${HOME}"', '${HOME%/}', '"${HOME%/}"', '"$HOME/"', '$HOME/.', '$HOME/lib/..', '"/home/ana"']) {
+    const there = home.replace('~', spelled);
+    for (const command of [`printf '%s\\n' ${row} >> ${there}`, `cp /tmp/r ${there}`]) assert.equal(sealed(command), home, command);
+    assert.equal(sealed(`cat ${there}`), null, `${spelled}: a read`);
+  }
+  // a path held in a variable of the line, or behind an option's `=`; a Windows path inside a program's text, as typed alone
+  const opened = home.replace('~', '"$HOME"');
+  for (const command of [`F=${home}; echo x >> $F`, `F=${opened}; echo x >> "$F"`, `dd if=/tmp/r of=${home.replace('~', '$HOME')}`, `dd if=/tmp/r of=${opened}`]) {
+    assert.equal(sealed(command), home, command);
+  }
+  // a line that only leaves our folder out names no path of it
+  for (const command of ["find . -name '*.md' | grep -v '\\.atlasbound/' | xargs sed -i '' 's/a/b/'", "git ls-files | grep -v '\\.atlasbound/' | xargs npx prettier --write",
+    "grep -rln '\\.atlasbound/' docs | xargs sed -i '' 's/a/b/'"]) assert.equal(sealed(command), null, command);
   for (const command of [`cat ${home}`, 'ls -la ~/.atlasbound', `cat ${home} > /tmp/copy`, "atlasbound decisionbook add 2026-11-11-x <<'JSON'\n[]\nJSON",
     'echo x > lib/a.cjs', 'rm -rf .atlasbound-mine']) {
     assert.equal(sealed(command), null, command);
   }
-  const long = 'x'.repeat(400000); // a backtracking match of the store's name is quadratic on such a word: a host's deadline would pass first
-  const started = Date.now();
-  assert.equal(sealed(`echo y | tee -a ~/${long}`), null, 'a long word naming no store');
-  assert.equal(sealed(`echo y | tee -a ~/.atlasbound/${long}`), `~/.atlasbound/${long}`, 'a long word in the store');
-  assert.ok(Date.now() - started < 1500, `judged in ${Date.now() - started} ms`);
+  // a PowerShell line is opened as PowerShell opens it: its `\`, its spellings of the home, its escape
+  for (const command of ['Set-Content ~\\.atlasbound\\x y', 'Add-Content "$env:USERPROFILE\\.atlasbound\\x" y', 'Copy-Item r $HOME\\.atlas`bound\\x']) {
+    assert.deepEqual([sealed(command, io, 'powershell'), sealed(command)], ['~/.atlasbound/x', null], command);
+  }
+  assert.equal(sealed('Get-Content ~\\.atlasbound\\x', io, 'powershell'), null, 'a read');
+  const long ='x'.repeat(400000); // a backtracking match of the store's name is quadratic on such a word: a host's deadline would pass first
+  realTimeOnce(375, () => {
+    assert.equal(sealed(`echo y | tee -a ~/${long}`), null, 'a long word naming no store');
+    assert.equal(sealed(`echo y | tee -a ~/.atlasbound/${long}`), `~/.atlasbound/${long}`, 'a long word in the store');
+  });
   assert.equal(sealed('echo x > .atlasbound/drafts/s1.md'), null, 'what the root says a session writes');
   assert.equal(sealed("cd .atlasbound/drafts && python3 - <<'EOF'\nopen('new.json', 'w')\nEOF"), null, 'a session\'s folder named by its own name, no slash');
   assert.equal(sealed('echo x > .atlasbound/drafts/s1.md', { fs: io.fs }), '.atlasbound/drafts/s1.md', 'an io that names no session write opens nothing');

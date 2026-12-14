@@ -70,6 +70,15 @@ test('a copy of the earlier engine run from a folder of someone\'s own is named 
   assert.equal(leftoverLines(after.text).length, 5, 'the three copies and the event store are still named beside it');
 });
 
+test('a settings file that holds the earlier version\'s hooks and nothing else is a leftover, and is empty once they are out', () => {
+  const settings = '.claude/settings.json';
+  const old = { hooks: { Stop: [{ hooks: [{ type: 'command', command: `node ${NPM}\\engine\\hooks\\stop-check.cjs` }] }] } };
+  const io = leftoversIo({ [settings]: JSON.stringify(old) }, []);
+  assert.equal(leftovers([], io).out.found, 1);
+  leftoversRemove([], io);
+  assert.deepEqual([io.home.readText(settings), leftovers([], io).out.found], ['{}\n', 0]);
+});
+
 test('only its server left running is a leftover of its own; a listing that does not answer is said, never read as no process', () => {
   const only = leftovers([], leftoversIo({}, proc.running(WINDOWS, 'win32')));
   assert.deepEqual([only.out.found, leftoverLines(only.text).at(-1).startsWith('first close every AI session')], [3, true], 'nothing for the verb to take');

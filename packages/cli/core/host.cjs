@@ -11,6 +11,14 @@ const { portRows } = require('./hooks.cjs');
 const runs = (node, abs, before = '') => `"${node}"${before} "${abs}"`;
 const PORT_TAIL = '/bin/atlasbound.cjs" hook ';
 const textOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
+/** `value` as JSON written as the person's file stands now (`text`): its indent, line ends, byte order mark and last newline. */
+function textLike(text, value) {
+  if (!text?.includes('"')) return textOf(value);
+  const next = text.split('\n').slice(1).find((line) => line.trim()) ?? ''; // a file of one line has no indent
+  const indent = next.slice(0, next.length - next.trimStart().length);
+  const made = `${JSON.stringify(value, null, indent)}${text.endsWith('\n') ? '\n' : ''}`;
+  return (text.startsWith('\u{feff}') ? '\u{feff}' : '') + (text.includes('\r\n') ? made.replaceAll('\n', '\r\n') : made);
+}
 
 /** Every server a package declares: its name, the arguments of this bin that start it, its tools that only read. */
 const serversOf = (manifests) => manifests.filter((m) => m.mcp).flatMap(({ mcp: { servers, free = [] } }) => servers
@@ -54,20 +62,22 @@ function isUnsafeRoot(host, root, envDirs) {
   return [...host.unsafeRoots.paths, ...envDirs.filter(Boolean)].map(spelled).includes(spelled(root));
 }
 
-function portCommands(settings, event = '') {
-  const commands = Object.values(settings.hooks || {}).flat().flatMap((row) => row.hooks || []).map((h) => String(h.command));
-  return commands.filter((command) => command.includes(`${PORT_TAIL}${event}`));
-}
+/** Every hook command of a settings file. */
+const hookLines = (settings) => Object.values(settings.hooks || {}).flat().flatMap((row) => row?.hooks || [])
+  .map((h) => String(h?.command));
+const portCommands = (settings, event = '') => hookLines(settings).filter((command) => command.includes(`${PORT_TAIL}${event}`));
 
 const ownPort = (desired, event) => desired.rows.find((row) => row.command.includes(`${PORT_TAIL}${event}`))?.command ?? null;
 
-function withoutOurs(hooks = {}, ours = (command) => command.includes(PORT_TAIL)) {
-  const kept = Object.entries(hooks)
-    .map(
-    ([event, rows]) => [event,
-    rows.map((row) => ({ ...row, hooks: (row.hooks || []).filter((h) => !ours(String(h.command))) }))
-    .filter((row) => row.hooks.length)]);
-  return Object.fromEntries(kept.filter(([, rows]) => rows.length));
+/** The hooks with ours out: a row or an event goes only where ours were all it held; one of the person's that runs nothing stays. */
+function withoutOurs(hooks, ours = (command) => command.includes(PORT_TAIL)) {
+  const isOurs = (h) => ours(String(h?.command));
+  const left = (row) => (row?.hooks?.some?.(isOurs) ? { ...row, hooks: row.hooks.filter((h) => !isOurs(h)) } : row);
+  return Object.fromEntries(Object.entries(hooks || {}).flatMap(([event, held]) => {
+    const rows = [].concat(held);
+    const kept = rows.map(left).filter((row, i) => row === rows[i] || row.hooks.length);
+    return kept.length || !rows.length ? [[event, kept]] : [];
+  }));
 }
 
 function withoutRows(settings, ours) {
@@ -81,7 +91,7 @@ function withoutRows(settings, ours) {
 function withRows(settings, desired) {
   const hooks = { ...(withoutRows(settings) || {}).hooks };
   desired.rows.forEach(({ event, matcher, command, timeout }) => {
-    hooks[event] = [...(hooks[event] || []), { ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout }] }];
+    hooks[event] = [...[].concat(hooks[event] ?? []), { ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout }] }];
   });
   return { ...settings, hooks };
 }
@@ -99,33 +109,36 @@ function withoutServers(mcp, names) {
 function grantsOf(settings, notice) {
   const { allow = [], defaultMode } = settings.permissions || {};
   const env = Object.keys(settings.env || {}).map((key) => `env ${key}`);
-  const hooks = Object.values(withoutOurs(withoutOurs(settings.hooks), notice.ours)).flat()
-    .flatMap((row) => row.hooks).map((h) => `hook ${h.command}`);
+  const hooks = hookLines({ hooks: withoutOurs(withoutOurs(settings.hooks), notice.ours) }).map((command) => `hook ${command}`);
   const keys = ['apiKeyHelper', 'enableAllProjectMcpServers'].filter((key) => settings[key]);
   return [...[].concat(allow).map((row) => `permissions.allow ${row}`), ...(defaultMode ? [`permissions.defaultMode ${defaultMode}`] : []), ...env, ...keys, ...hooks];
 }
 
 /** THE reader of the product's block in a .gitignore, by whole marker lines: the first end with a begin before it (a begin with no end
- * is the person's own) -> its lines (`block`, null where there is none) and every other line (`rest`). A file git checked out with
- * CRLF (Windows' autocrlf) holds the same lines. */
+ * is the person's own) -> its lines (`block`, null where there is none) and every other line as it stands (`rest`). A file git checked
+ * out with CRLF (Windows' autocrlf) holds the same lines. */
 function ignoreParts(text, [begin, end]) {
-  const lines = linesOf(String(text ?? '').replaceAll('\r\n', '\n'));
+  const held = linesOf(String(text ?? ''));
+  const lines = held.map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   const to = lines.findIndex((line, i) => line === end && lines.lastIndexOf(begin, i) >= 0);
-  if (to < 0) return { block: null, rest: lines };
+  if (to < 0) return { block: null, rest: held };
   const from = lines.lastIndexOf(begin, to);
-  return { block: lines.slice(from, to + 1), rest: [...lines.slice(0, from), ...lines.slice(to + 1)] };
+  return { block: lines.slice(from, to + 1), rest: [...held.slice(0, from), ...held.slice(to + 1)] };
 }
 
-/** The final newline, or its lack, is kept so uninstall gives the same bytes; a CRLF file is written back in CRLF. */
+/** Every other line keeps its own end, and the last one its newline or the lack of it, so uninstall gives the same bytes; the block is
+ * written in CRLF where every line of the file ends so. */
 function swapBlock(text, marks, entries) {
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
-  const { rest } = ignoreParts(text, marks);
-  const next = entries ? [...rest, marks[0], ...entries, marks[1]] : rest;
-  return next.length ? `${next.join(eol)}${text === '' || text.endsWith('\n') ? eol : ''}` : '';
+  const eol = text.includes('\r\n') && !text.replaceAll('\r\n', '').includes('\n') ? '\r\n' : '\n';
+  const open = text !== '' && !text.endsWith('\n');
+  const { rest } = ignoreParts(open ? text + eol : text, marks);
+  const next = [...rest.map((line) => `${line}\n`), ...(entries ? [marks[0], ...entries, marks[1]].map((line) => line + eol) : [])].join('');
+  return open ? next.slice(0, -eol.length) : next;
 }
 
 function driftOf(desired, actual) {
-  const present = Object.entries(actual.settings.hooks || {}).flatMap(([event, rows]) => rows.flatMap((row) => (row.hooks || []).map((h) => `${event} ${row.matcher || ''} ${h.command}`)));
+  const present = Object.entries(actual.settings.hooks || {}).flatMap(([event, rows]) => [].concat(rows)
+    .flatMap((row) => [].concat(row?.hooks ?? []).map((h) => `${event} ${row.matcher || ''} ${h?.command}`)));
   const rows = desired.rows.filter((r) => !present.includes(`${r.event} ${r.matcher || ''} ${r.command}`)).map((r) => ({ what: 'hook', name: `${r.event} ${r.runs}` }));
   const wiredAs = (name) => JSON.stringify((actual.mcp.mcpServers || {})[name]);
   const servers = Object.keys(desired.servers).filter((s) => wiredAs(s) !== JSON.stringify(desired.servers[s])).map((name) => ({ what: 'mcp', name }));
@@ -137,5 +150,5 @@ function driftOf(desired, actual) {
   return [...rows, ...servers, ...files, ...ignore, ...rules];
 }
 
-module.exports = { textOf, runs, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
-  portCommands, ownPort, withRows, withoutRows, withServers, withoutServers, ignoreParts, swapBlock, driftOf };
+module.exports = { textOf, textLike, runs, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
+  hookLines, portCommands, ownPort, withRows, withoutRows, withServers, withoutServers, ignoreParts, swapBlock, driftOf };

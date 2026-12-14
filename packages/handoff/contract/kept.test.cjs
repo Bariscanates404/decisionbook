@@ -241,3 +241,17 @@ test('what the person types after /handoff is their message: its first sentence 
   const kept = await keep(w, 's1', { kept: ["RETRY'a dokunma. [m2]", 'job: ayarlara log seviyesi eklemek [m2]', '/tmp klasörünü silme. [m3]'] });
   assert.match(kept.text, /^ {2}k1 RETRY'a dokunma\. \[m2\]\n {2}k2 job: Sıradaki iş: ayarlara log seviyesi eklemek, şimdilik sadece aklında tut\. \[m2\]\n {2}k3 \/tmp klasörünü silme\. \[m3\]$/m);
 });
+
+test('a person who writes Japanese: their sentences and list items are kept, and only words that settle a line drop it', async () => {
+  const w = world({ branch: 'feature/上限' });
+  await say(w, 's1', ['はい。テストは削除しないでください。', '二つあります\n・CSV出力を追加する\n・ログインを直す']);
+  const kept = await keep(w, 's1', { kept: ['はい。 テストは削除しないでください。 [m1]', 'job: ログインを直す [m2]'] });
+  assert.ok(kept.text.includes('  k1 はい。テストは削除しないでください。 [m1]\n  k2 job: 二つあります ログインを直す [m2]\n'), kept.text);
+  w.later(1);
+  const said = ['テストのルールは変更しません', '昼ごはんは不要です', 'テストの件はもう不要です', 'テストは不要ですか？テストは不要です。'];
+  await say(w, 's1', said);
+  const dropped = [];
+  const quotes = [[said[0], 3], ['テストのルールは変更', 3], [said[1], 4], ['テストは不要', 6], ['テストの件は', 5]]; // a piece of a sentence that says keep it settles nothing
+  for (const [why, n] of quotes) dropped.push((await keep(w, 's1', { drop: [{ k: 1, why: `${why} [m${n}]` }] })).out.code);
+  assert.deepEqual(dropped, ['reply-refused', 'reply-refused', 'reply-refused', 'reply-refused', 'note-kept']);
+});

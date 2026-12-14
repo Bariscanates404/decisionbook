@@ -71,8 +71,8 @@ const CHANGED_DECISION = {
 const replacedLines = (row) => (row.changed || []).map((c) => lineAs(c, CHANGED_DECISION));
 
 /** The one add as a draft to write and the call that reads it, above it what its blanks hold if not free text, last what to tell. */
-const fillInLines = (next) => (next
-  ? [`${WORDS.nextAdd}${next.shapes ? `; ${next.shapes}` : ''}:`, next.call, next.tell].filter(Boolean) : []);
+const fillInLines = (next) => (!next?.call ? [next?.tell].filter(Boolean)
+  : [`${WORDS.nextAdd}${next.shapes ? `; ${next.shapes}` : ''}:`, next.call, next.tell].filter(Boolean));
 
 /** The rows a plan misses, as a reply says them: with no `before`, every row; with it (a write's reply), the rows the write moved
  * in full and the rest by their codes on one line. */
@@ -96,7 +96,7 @@ const whoDecidedLines = (decided = []) => (decided.length ? [WORDS.whoDecided, .
  * pinned contract read for it), not READY (its progress, the rows, the frames of the pins this write first stood on with the call that
  * shows them again, then the fill-in), or the state of a parked, closed or replaced plan, which is only told. */
 function readyLines(o) {
-  if (o.open?.length) return [filled(WORDS.lostHeld, o), ...o.open]; // never 'pass in silence' while it stands
+  if (o.open?.length) return [filled(WORDS.notCovered[o.code], o), ...o.open]; // never 'pass in silence' while it stands
   if (o.state && o.state !== 'ready') return [`${o.id} ${o.state}`];
   const level = WORDS.levels[o.level.level];
   const parked = o.parked ? filled(WORDS.readyParked, { id: o.parked }) : '';

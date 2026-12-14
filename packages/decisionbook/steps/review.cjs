@@ -8,7 +8,7 @@
 // the `review` record (a type only its verb writes: no session sends one) with the step's place, the verdict, the counts, the model
 // family the agent's own transcript names, whether it loaded the skill its step names (its Skill call there) and the tree it reviewed.
 // A message with no VERDICT line writes nothing; what the review spent is counted into the plan either way.
-const { host: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
+const { transcript: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { familyOf } = require('../core/method.cjs');
 const { methodMovedWhy } = require('../core/text/method.cjs');
@@ -98,7 +98,7 @@ const skillCodes = (run) => (SKILL_CODE[run.skill] ? { [SKILL_CODE[run.skill]]: 
 async function reviewShow({ rest: [id] }, io) {
   if (!id) throw fail('plan-args', WORDS.usage.review);
   store.readPlan(io, id); // a plan not here is refused by its one reader
-  const view = store.readWeb(io).views.find((v) => v.id === id);
+  const view = store.readWeb(io, { config: store.bookConfig(io) }).views.find((v) => v.id === id);
   const { names, tree } = await proofTree(io, view);
   const served = stepServed(view, tree);
   const seams = served?.[0].step === HUNT ? await seamsNow(io, view) : null;

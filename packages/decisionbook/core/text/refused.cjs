@@ -34,10 +34,6 @@ function unknownRefs(refs, decisions) {
 const keptOtherValue = (kept) => ['keep-other-value',
   `${shown.ref(kept.ref)}: ${shortOf('keep-other-value')}${filled(WORDS.valueToCopy, { value: copyable(kept.value) })}`];
 
-/** A person's decision written over a teammate's line: the line's `<plan>/<key>`, who committed it, then the way on. -> [code, detail] */
-const teammatesLine = (ref, author) => ['decision-teammates',
-  `${shown.refs(ref)} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf('decision-teammates')}`];
-
 /** A record's place in its batch; one record of an add stands alone, unless a refused plan record stands beside it. */
 const recordPlace = (i, count, beside) => (count > 1 || beside ? filled(WORDS.recordOf, { n: i + 1, count }) : '');
 
@@ -77,8 +73,9 @@ function closeElsewhere(view, here) {
   return filled(WORDS.closeElsewhere, slots);
 }
 
-/** What is refused on a teammate's plan `id` (its close by an AI session, a compared link): whose, and who does it. -> [code, detail] */
-const theirPlan = (code, id, author) => [code, `${id} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf(code)}`];
+/** What is refused of a teammate's, named by `ref` (their plan's id: its close by an AI session, a compared link; `<plan>/<key>`: a
+ * decision written over their line): who committed it, then the way on. -> [code, detail] */
+const teammates = (code, ref, author) => [code, `${shown.refs(ref)} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf(code)}`];
 
 /** A close whose line another branch holds too (`held`: that branch and the commit both hold): git cannot tell how it
  * came to hold it, so the refusal names what is held and every route on, each behind a condition the person checks. */
@@ -95,6 +92,6 @@ function closeHeld(view, held, head) {
 
 const noSuchLine = (source) => filled(WORDS.noSuchLine, { source }); // a record cites a line its file does not have
 
-module.exports = { researchFirst, restatesTask, asksPermission, settledDecision, refusedRefs, unknownRefs, keptOtherValue, teammatesLine,
+module.exports = { researchFirst, restatesTask, asksPermission, settledDecision, refusedRefs, unknownRefs, keptOtherValue,
   recordPlace, noSuchLine, batchRefusal, whoseListing, whoseNote, notSaid, yesOutgrown, yesUnseen, yesUnshown, closeElsewhere, closeHeld,
-  theirPlan };
+  teammates };

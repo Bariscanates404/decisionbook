@@ -38,9 +38,12 @@ function productRoot() {
   return null;
 }
 
+/** The version this install states: its root manifest's. A checkout has no product root: its release data (release.json, in no tarball)
+ * states the one it builds. */
 function productVersion() {
   const root = productRoot();
-  return root ? validate.json(root.text, 'manifest-invalid').version : 'unknown';
+  if (root) return validate.json(root.text, 'manifest-invalid').version;
+  return Object(validate.jsonOrNull(kitIo.createFs(CLI_DIR).readText('release.json'))).version ?? 'unknown';
 }
 
 /** The release folders of this install, each with the MANIFEST.json its build wrote: the product's own, then each add-on found. */
@@ -152,10 +155,10 @@ function actorRows(trace, run) {
 /** The io every package receives besides its own trace and the answers it needs. `facts`: what the install says of itself in closed
  * words (doctor's verdict among them), for a text a person sends by hand. */
 function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, facts }) {
-  const { root, boundFrom, fs, start } = opened; // start: the folder the verb was typed in (a path a person types is read from there)
+  const { root, boundFrom, fs, start } = opened; // start: every path a verb takes is read from there
   const git = kitIo.createGit({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, ['PATH', 'HOME'], root ?? start) });
   const tracker = kitIo.createTracker({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, kitIo.ghEnv, root ?? start), git });
-  // a file the person names on the command line, wherever it lies on this machine: read from the folder the verb was typed in
+  // a file the person names on the command line, wherever it lies on this machine
   const typed = (word, opts, at = resolveFrom(start, word)) => kitIo.createFs(parentDir(at)).readText(nameOf(at), opts);
   // what a session's write tool may write in the product's store: the host data's files and each wired manifest's
   const sessionWrites = () => [...HOST_OPEN, ...found.declared().manifests.flatMap((manifest) => manifest.sessionWrites ?? [])];
@@ -172,6 +175,8 @@ function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, fa
     installFacts: facts });
 }
 
+/** `start`: the folder the verb works from, the one it was typed in or the one --target names (as `git -C`): its repository is the verb's,
+ * and every relative path of the command line is read from there. */
 function compose({ start, mode = 'work', replay, anywhere = false }) {
   const how = MODES[mode];
   if (!how) throw fail('args-invalid', `compose mode ${mode}`);

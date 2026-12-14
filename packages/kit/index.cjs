@@ -22,14 +22,15 @@ module.exports = {
   createValidate,
   codes: require('./contracts/codes.cjs'),
   trace: require('./contracts/trace.cjs'),
-  host: { ...require('./contracts/host.cjs'), ...require('./contracts/transcript.cjs') },
+  host: require('./contracts/host.cjs'),
+  transcript: require('./contracts/transcript.cjs'),
   traced,
   lock: require('./run/lock.cjs'),
   child: require('./run/child.cjs'),
   person: require('./run/person.cjs'),
   store: require('./run/store.cjs'),
   scripts: require('./run/scripts.cjs'),
-  said: { ...require('./text/said.cjs'), ...require('./text/said-words.cjs') },
+  said: { ...require('./text/said.cjs'), ...require('./text/said-words.cjs'), ...require('./text/unspaced.cjs') },
   repo: require('./repo/file-role.cjs'),
   text: { lines: require('./base/text.cjs'), safe: require('./text/safe.cjs'), secrets: require('./text/secrets.cjs'),
     shell: { ...require('./text/shell.cjs'), ...require('./text/shell-named.cjs'), ...require('./text/shell-reads.cjs') } },
@@ -38,6 +39,6 @@ module.exports = {
   io: { createFs, scratch, createGit, createTrace, createTracker, clock: require('./io/clock.cjs'), env: require('./io/env.cjs'),
     proc: { ...require('./io/proc.cjs'), ...require('./io/ps.cjs') }, ghEnv: GH_ENV, ghEnvOn },
   get testing() {
-    return { ...require('./testing/fake-io.cjs'), ...require('./testing/trash.cjs') };
+    return { ...require('./testing/fake-io.cjs'), ...require('./testing/trash.cjs'), ...require('./testing/real-time.cjs') };
   },
 };

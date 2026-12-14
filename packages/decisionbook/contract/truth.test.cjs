@@ -13,7 +13,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling } = require('./world.cjs');
+const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling, turnStops } = require('./world.cjs');
 // the close's own truth: every world here names standard for every level, the method whose close asks no proof and no review (contract/proof, review)
 const econWorld = (over = {}) => anyWorld({ method: 'standard', ...over });
 
@@ -284,6 +284,30 @@ function writePlan(root, { id, title, head, plan, day, branch = 'feat/export' })
   nodeFs.mkdirSync(path.join(root, '.decisionbook'), { recursive: true });
   nodeFs.writeFileSync(path.join(root, `.decisionbook/${id}.jsonl`), rows.map((r) => `${JSON.stringify({ ...r, at: onDay(day) })}\n`).join(''));
 }
+
+test('a torn plan file git does not track holds the edit, an issue and the turn\'s end, ignored or not; a committed one nothing', async () => {
+  const exclude = (root) => nodeFs.appendFileSync(path.join(root, '.git/info/exclude'), '.decisionbook/\n');
+  const ways = { untracked: () => null, gitignore: (root) => nodeFs.writeFileSync(path.join(root, '.gitignore'), '.decisionbook/\n'), exclude,
+    worktree: (root, git) => [exclude(root), git('worktree', 'add', '-q', 'linked')], committed: () => null };
+  const held = {};
+  for (const [way, kept] of Object.entries(ways)) {
+    const { root: main, git, commit, io: whole } = realRepo();
+    commit('src/a.js', 'a\n', 'start');
+    kept(main, git);
+    const root = way === 'worktree' ? path.join(main, 'linked') : main;
+    nodeFs.mkdirSync(path.join(root, '.decisionbook'), { recursive: true });
+    nodeFs.writeFileSync(path.join(root, '.decisionbook/config.json'), JSON.stringify({ protect: ['src/**'] }));
+    nodeFs.writeFileSync(path.join(root, logFile('a-torn')), '{"t":"plan", cut\n');
+    if (way === 'committed') commit(logFile('a-torn'), '{"t":"plan", cut\n', 'a torn plan');
+    const io = { ...whole, root, fs: kit.io.createFs(root), git: kit.io.createGit({ proc: kit.io.proc, root, env: { PATH: process.env.PATH } }) };
+    const event = { session_id: 's1', cwd: root };
+    const said = [await handlers.preEdit({ ...event, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src/a.js') } }, io),
+      await handlers.preShell({ ...event, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh issue create -t T -b x' } }, io), await turnStops(io)];
+    held[way] = said.map(({ reason }) => String(reason).includes(logFile('a-torn')));
+  }
+  const all = [true, true, true];
+  assert.deepEqual(held, { untracked: all, gitignore: all, exclude: all, worktree: all, committed: [false, false, false] });
+});
 
 /** feat/export forks from main; a teammate's commit on main touches a planned file and is merged in after the feature's own commit. DecisionBook A was made READY at
  * the fork, B (src/stream/**) at the merge, so A is parked and its card says what it built. */

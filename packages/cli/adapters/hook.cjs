@@ -10,6 +10,7 @@ const { EVENTS } = require('../contracts/shapes.cjs');
 const validate = require('../contracts/validate.cjs');
 const { WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const core = require('../core/hooks.cjs');
+const { conflictItem } = require('../core/modules.cjs');
 const { compose, clock, stopChildren } = require('./compose.cjs');
 const { deadlineOf } = require('./deadline.cjs');
 const { tellContext } = require('../steps/said.cjs');
@@ -18,12 +19,11 @@ const { offOf } = require('../steps/modules.cjs');
 const { hostCall } = require('../steps/person.cjs');
 const { portGates } = require('../steps/sealed.cjs');
 
-/** The context rule over every item, the off line last: once said, it goes to the person as a plain line, not into the agent's context. */
-function toldOf(io, { event, payload, items, off }) {
-  const all = [...items, ...[off].filter(Boolean)];
-  const told = tellContext(io, { event, payload, items: all });
-  const plain = off && told.texts.at(-1) === off.text ? [told.texts.pop()] : [];
-  return { ...told, sizes: off ? told.sizes.slice(0, -1) : told.sizes, plain };
+/** The context rule over every item, the `lines` last: once said, each goes to the person as a plain line, not into the agent's context. */
+function toldOf(io, { event, payload, items, lines }) {
+  const told = tellContext(io, { event, payload, items: [...items, ...lines] });
+  const [plain, texts] = [true, false].map((own) => told.texts.filter((text) => lines.some((line) => line.text === text) === own));
+  return { ...told, texts, sizes: told.sizes.slice(0, items.length), plain };
 }
 
 async function stdinText() {
@@ -110,7 +110,7 @@ async function callInputs(io, event, text, { payload, why, from }) {
   const { manifests, problems, unread: setup } = await wiredOf(io);
   const deadline = deadlineOf(io.clock, core.portRows(manifests), event, from);
   const unread = unjudgedOf(io, event, payload, setup);
-  const notes = notesOf([...unread, ...problems]);
+  const notes = notesOf([...unread, ...problems.filter((one) => !io.catalog.conflicts.includes(one))]);
   await notes.noting(() => inRecord(io, text, why, ref), 'trace');
   return { event, payload, caller, ref, manifests, deadline, unread, known: !unread.length, notes };
 }
@@ -136,13 +136,15 @@ async function ownVerdicts(io, { event, payload, deadline, unread, known, notes 
   return [...(own || []), lost];
 }
 
-/** Stage 4, what is merged and told: one verdict of every decision, the off line of a module that is off, the context rule over each
- * item (where its record cannot be had, every item is said). -> the verdict, what was told, per package what reached the agent. */
+/** Stage 4, what is merged and told: one verdict of every decision, the lines of a module that is off and of an add-on in the way, the
+ * context rule over each item (where its record cannot be had, every item is said). -> the verdict, what was told, per package what
+ * reached the agent. */
 async function mergedTold(io, { event, payload, manifests, known, notes }, results, own) {
   const merged = core.merge([...results.map((one) => one.decision), ...own].filter(Boolean));
   const off = await notes.noting(() => offOf(io, { known, results, event, payload, manifests }), 'packages');
-  const told = (await notes.noting(() => toldOf(io, { event, payload, items: merged.items, off }), 'said'))
-    || { ...sayNow(new Map(), merged.items), plain: [] };
+  const lines = [off, conflictItem(io.catalog.conflicts)].filter(Boolean);
+  const told = (await notes.noting(() => toldOf(io, { event, payload, items: merged.items, lines }), 'said'))
+    || { ...sayNow(new Map(), merged.items), plain: lines.map(({ text }) => text) };
   return { verdict: merged.verdict, told, agent: core.reachedAgent(event, merged.verdict, told.sizes) };
 }
 

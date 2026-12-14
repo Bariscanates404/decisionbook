@@ -101,7 +101,9 @@ before the update can then show in `atlasbound decisionbook inbox` as `READY, he
 
 - One project, one module: `atlasbound modules off <module>`, typed by you; its data stays, and `modules on`, typed by you too, wires it back.
 - One project, all of it: `atlasbound uninstall`, typed by you at your own terminal with the phrase it shows. Your plans
-  in `.decisionbook/` stay unless you add `--purge`.
+  in `.decisionbook/` stay unless you add `--purge`. Your `.claude/settings.local.json` comes back with every setting of yours and its
+  own indent and line ends, not its exact layout: a list on one line comes back over several, `1.0` as `1`, and a file that held
+  only `{}` or empty lists goes. AtlasBound keeps no copy of it, since it may hold a token.
 - The program: `npm uninstall -g atlasbound` after uninstalling in each repository.
 
 There is no switch for one session. A switch your AI session could set in its own environment would switch the gate off,
@@ -258,10 +260,10 @@ lines and may keep the one it takes, whose plan then lost nothing. Each person c
 
 **A merge git could not finish.** Two people who add records to one plan on two copies of a branch append to the same file,
 and a plain merge stops with git's conflict markers in it. While a plan file holds `<<<<<<<`, `=======` or `>>>>>>>`, every
-reader, `doctor` and the gate say that file has unresolved git conflict markers at its lines, the plan covers no edit, the
-session start says to resolve the merge first (it asks for no new plan), `inbox` counts it, and the gate denies every protected
-edit (`plan-unmerged`) until you resolve the merge in git (keep each record line of both sides once). We
-recommend one line in the repository's `.gitattributes`, committed: `.decisionbook/*.jsonl merge=union`. Each record is one
+reader, `doctor` and the session start say that file has unresolved git conflict markers at its lines, and the plan covers no edit.
+Until you commit the file, it may be your work's plan: no new plan is asked for and the gate denies every protected edit
+(`plan-unmerged`), until you resolve the merge in git (keep each record line of both sides once). A file someone committed with the
+markers in it stops nobody. We recommend one line in the repository's `.gitattributes`, committed: `.decisionbook/*.jsonl merge=union`. Each record is one
 line, so git then keeps both sides' lines with no markers, and the rules above show any disagreement they carry.
 
 **Mixed versions.** A teammate on an older version may read newer records differently; CHANGELOG.md says where (a 0.27.1
@@ -354,8 +356,9 @@ sign, a bound test protects nothing, red or green: the check's last line counts 
 `contract confirm <card|pin> --all`.
 
 **In CI.** Runs are kept on the machine that ran them, so on a CI runner or a fresh clone a plain `contract check` says `not run`
-for every bound term. Add `atlasbound decisionbook contract check --run` to CI: it runs each bound command whose signed confirmation
-verifies, once,
+for every bound term. Add `atlasbound decisionbook contract check --run --base origin/main` to CI, with the branch it merges into,
+fetched there first (where it is missing no key is trusted, and every term fails): without `--base`, a key added in a commit of the same
+work counts. It runs each bound command whose signed confirmation verifies, once,
 from the repository's root through `sh -c` (on Windows a `sh` must be on PATH), hands it PATH, HOME and a few locale variables
 (`--env <name,...>` names more), stops it after 600 seconds by killing its process group, and judges on those runs. It exits 1 on
 a broken term, a bound term not verified (not confirmed, not run, stale, bound twice), a typed term of a level-1 card with no test,
@@ -376,7 +379,7 @@ differs from the plan's start, a merge included) cannot close until every bound 
 and you confirmed each binding over its files as they are, whatever its method; `contract check --plan <id>` lists what a plan
 owes. A term with no bound test owes nothing: `no test` is said, not held. The end of a turn tells the session once for each state of
 its work, and a work with no plan is held by nothing: run `contract check` to see it. In CI the tests are ordinary tests of your
-repository, and `contract check --run` (above) runs the bound ones and fails on a break.
+repository, and `contract check --run --base origin/main` (above) runs the bound ones and fails on a break.
 
 A term is bound once by the AI, and the binding is its proposal. Confirming, changing or removing a binding is yours:
 `contract confirm` above and `atlasbound decisionbook contract unbind <card file | pin> <term id>`, typed in your own terminal. A
@@ -391,7 +394,7 @@ session that deliberately runs code to read your key file: a program run as you 
 shell line or a write's target path that holds your key folder's path (`~/.atlasbound/treaty`, in the spellings a person types: `~`, `$HOME`, quotes, `//`,
 case), a recursive read in a shell command (`find`, `grep -r`, `rg`, `tar`, a copy's sources) from it or a folder above it, and a
 write of `.treaty/trust.json` by a write tool or by any command of a shell line that names it and is not a reader
-(`cat`, `head`, `tail`, `less`, `grep`, `rg`, `wc`, `jq`, `diff`, `ls`, `git diff`, `git log`, `git show`, `git blame`); a write tool, only where its target is the trust list. What a write puts into a file is never
+(`cat`, `head`, `tail`, `grep`, `wc`, `jq`, `diff`, `ls`, `git diff`, `git log`, `git show`, `git blame`; not `less` or `rg`, which can run another program); a write tool, only where its target is the trust list. What a write puts into a file is never
 read: a document may name both paths. Your AI's own read
 tools (Read, Grep, Glob) meet a deny rule setup writes into `.claude/settings.local.json`: Claude Code refuses them there itself, in
 every spelling of the path and through a link, and leaves the key out of a search from a folder above. A shell command is not seen
@@ -472,8 +475,9 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
   `claude` command line.
 - **Telemetry:** on by default during the beta, from the moment its notice has been shown to you (by setup at a plain
   terminal, or by Claude Code at a session start): one report per module and finished day of step counts, time ranges and
-  outcome codes goes to api.atlasbound.dev, at most once a day. `atlasbound telemetry next` prints every byte before it
-  leaves and `history` what left; `atlasbound telemetry off`, typed in any folder, stops it for every repository;
+  outcome codes goes to api.atlasbound.dev, at most once per UTC day for each repository. `atlasbound telemetry next` prints
+  every byte before it leaves and `history` what left; `atlasbound telemetry off`, typed in any folder, stops it for every
+  repository;
   `atlasbound telemetry reset --forget` has the server's copy deleted. Every field: PRIVACY.md.
 - **Analytics:** off until you turn it on in a repository. On, `atlasbound analytics` shows what DecisionBook measured from
   the plans opened since then, read from their own records; only the switch is stored, and nothing of it is sent.
@@ -533,7 +537,7 @@ without the checks.
 
 | You see | What to do |
 |---|---|
-| `not-a-repo: ... not inside a git repository` | run `git init` there first, or name the repository with `--target`; only `telemetry`, `whoami`, `leftovers` and `debug who` run in any folder |
+| `not-a-repo: ... not inside a git repository` | run `git init` there first, or name the repository with `--target` (every relative path of the command is then read from that folder); only `telemetry`, `whoami`, `leftovers` and `debug who` run in any folder |
 | `hooks firing: not measured` in doctor | restart Claude Code in the repository, so it loads the hooks |
 | `gates off: the node or program its hooks name is gone` | run `atlasbound setup` (or reinstall `atlasbound`), then restart the session |
 | doctor shows the hooks as not wired after an upgrade | run `atlasbound update` in that repository |

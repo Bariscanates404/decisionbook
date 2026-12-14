@@ -11,7 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, begin, added, logFile, waitsForAnswer, editEvent, starting, wire } = require('./world.cjs');
+const { bookWorld, writeConfig, begin, added, logFile, waitsForAnswer, editEvent, starting, wire, textOf, turnStops } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 
@@ -120,6 +120,7 @@ test('a plan file git left with conflict markers is a merge conflict to every re
   const [plan, ...rest] = io.fs.readText(logFile(id)).split('\n').filter(Boolean);
   const side = (said) => JSON.stringify({ ...noteSaid(said), at: '2026-11-02T07:00:00.000Z' });
   io.fs.writeAtomic(logFile(id), [plan, ...rest, '<<<<<<< HEAD', side(ABE), '=======', side(ZOE), '>>>>>>> theirs', ''].join('\n'));
+  io.state.changed = [logFile(id)]; // an unfinished merge, as git names it
   const markers = `.decisionbook/${id}.jsonl has unresolved git conflict markers at lines ${rest.length + 2}, ${rest.length + 4}, `
     + `${rest.length + 6}: resolve them in git`;
   for (const [verb, args] of [['show', [id]], ['ready', [id]]]) {
@@ -135,7 +136,7 @@ test('a plan file git left with conflict markers is a merge conflict to every re
   io.fs.writeAtomic(logFile(id), [plan, '<<<<<<< HEAD', side(ABE), '||||||| base', '=======', side(ZOE), '>>>>>>> theirs', ''].join('\n'));
   assert.ok((await verbSays(io, 'inbox', [])).includes('markers at lines 2, 4, 5, 7:'), 'the base line of a three-way merge is a marker too');
   const start = await verbSays(io, 'resume', []);
-  assert.ok(start.startsWith('Resolve the merge first') && !start.includes('No plan on this branch'), `no new plan is asked for:\n${start}`);
+  assert.ok(start.includes('resolve them in git') && !start.includes('No plan on this branch'), `no new plan is asked for:\n${start}`);
   assert.ok(!(await verbSays(io, 'inbox', [])).includes('Nothing waits'), 'the inbox counts it');
   const debug = (await decisionbook.debug.decisionbook(io, {})).text;
   assert.ok(debug.includes(`refused ${id}: plan-unmerged`) && debug.includes('markers at lines 2, 4, 5, 7:'), `debug keeps the code and the lines:\n${debug}`);
@@ -148,15 +149,15 @@ test('a plan file that does not read is unknown, never absent: start, resume, in
   await added(io, id, [...DRAFT.slice(0, 3), { t: 'confirm', by: 'Amy', said: 'yes' }]);
   const whole = io.fs.readText(logFile(id));
   const [plan, ...rest] = whole.split('\n').filter(Boolean);
+  io.state.changed = [logFile(id)];
   const unread = (place) => `a record could not be read: .decisionbook/${id}.jsonl${place} (record-invalid); what it holds is unknown, not absent`;
   const startSays = async () => ((await handlers.session({ session_id: 's1', source: 'startup' }, io)).say ?? []).map((s) => s.text).join('\n');
   io.fs.writeAtomic(logFile(id), ['{"t":"plan", cut', ...rest, ''].join('\n')); // its first line broken: the whole file reads as no plan
   for (const said of [await verbSays(io, 'resume', []), await verbSays(io, 'inbox', []), await startSays()]) {
     assert.ok(said.includes(unread('')) && !said.includes('No plan on this branch') && !said.includes('Nothing waits'), said);
   }
-  assert.ok((await verbSays(io, 'resume', [])).startsWith('Repair it first'), 'it leads, as an unfinished merge does');
   const gate = await handlers.preEdit({ ...editEvent(FILE), session_id: 's1' }, io);
-  assert.deepEqual([gate.verdict, gate.code, gate.reason.includes(unread(''))], ['deny', 'plan-none', true], gate.reason);
+  assert.deepEqual([gate.verdict, gate.code, gate.reason.includes(unread(''))], ['deny', 'record-invalid', true], gate.reason);
   io.fs.writeAtomic(logFile(id), [plan, rest[0], '{"t":"decision", cut', ...rest.slice(1), ''].join('\n')); // one line of it broken
   for (const verb of ['resume', 'inbox', 'plan']) { // `plan`: the bare verb, which says how planning works
     assert.ok((await verbSays(io, verb, [])).includes(unread(':3')), `${verb}: ${await verbSays(io, verb, [])}`);
@@ -165,6 +166,45 @@ test('a plan file that does not read is unknown, never absent: start, resume, in
   assert.equal(related.split(unread(':3')).length, 2, `related says it once:\n${related}`);
   io.fs.writeAtomic(logFile(id), whole); // repaired: nothing of it is said
   for (const verb of ['resume', 'inbox', 'plan']) assert.ok(!(await verbSays(io, verb, [])).includes('could not be read'), verb);
+});
+
+const TORN = { merge: ([plan, ...rest]) => [plan, '<<<<<<< HEAD', rest[0], '=======', '>>>>>>> theirs', ...rest.slice(1)],
+  first: ([plan, ...rest]) => [plan.slice(0, 30), ...rest], empty: () => [], line: ([plan, first, ...rest]) => [plan, first.slice(0, 30), ...rest],
+  newer: ([plan, ...rest]) => [JSON.stringify({ ...JSON.parse(plan), schema: 'decisionbook-record/9' }), ...rest] };
+/** A world whose one earlier plan is broken as `how` says, and what each place that could stop this session answers there. */
+async function tornWorld(how, mine) {
+  const io = bookWorld({ files: { [FILE]: 'a\n' }, branch: 'theirs' });
+  writeConfig(io, { protect: ['lessons/**'] });
+  const id = await begin(io, { title: 'Escape velocity note', level: 'micro' });
+  await added(io, id, DRAFT.slice(0, 3));
+  io.fs.writeAtomic(logFile(id), TORN[how](io.fs.readText(logFile(id)).split('\n')).join('\n'));
+  io.state.branch = 'main';
+  io.state.tracked.push(logFile(id));
+  io.state.changed = mine ? [logFile(id)] : [];
+  const prompt = textOf(await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'Show the escape velocity note in bold, please.' }, io));
+  const issue = await handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', cwd: '/fake', tool_input: { command: 'gh issue create -t T -b x' } }, io);
+  const answers = { start: await verbSays(io, 'resume', []), prompt, gate: (await handlers.preEdit(editEvent(FILE), io)).reason, issue: issue.reason ?? '',
+    stop: (await turnStops(io)).reason ?? '', new: await begin(io, { title: 'Escape note in bold' }).then(() => '', (err) => err.message) };
+  return { answers, named: Object.keys(answers).filter((place) => answers[place].includes(logFile(id))) };
+}
+
+test('a broken plan file that can be this work\'s is named by all in one sentence, and no second plan opens', async () => {
+  for (const how of ['merge', 'first', 'empty']) {
+    const { answers, named } = await tornWorld(how, true);
+    assert.deepEqual(named, ['start', 'prompt', 'gate', 'issue', 'stop', 'new'], how);
+    const sentence = answers.new.slice(answers.new.indexOf(': ') + 2);
+    assert.deepEqual(named.filter((place) => !answers[place].includes(sentence)), [], `${how}: ${sentence}`);
+    for (const said of ['there is none', 'no plan on this branch yet', 'no earlier plan relates', 'decisionbook new']) assert.ok(!`${answers.prompt}${answers.gate}`.includes(said), said);
+  }
+});
+
+test('a teammate\'s broken plan, committed and merged here, is named at the start and stops nobody; nor does a newer version\'s', async () => {
+  for (const [how, mine, way] of [['merge', false, 'resolve them'], ['first', false, 'takes it out'], ['line', false, 'takes line 2 out'],
+    ['newer', false, 'update AtlasBound'], ['newer', true, 'update AtlasBound']]) {
+    const { answers, named } = await tornWorld(how, mine);
+    assert.deepEqual([named, answers.start.includes(way), answers.start.includes('No plan on this branch'), answers.prompt.includes('there is none')],
+      [['start'], true, true, true], `${how}: ${JSON.stringify(answers)}`);
+  }
 });
 
 test('a record added to a plan whose last line was cut off is kept on a line of its own; the cut line stays named, never glued', async () => {

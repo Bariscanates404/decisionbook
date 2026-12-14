@@ -184,6 +184,17 @@ test('a quote of part of a sentence no format names is the person\'s own, the wh
   assert.match(textOf(told), /keeps the whole sentence they stand in\. Quote a teammate's whole sentence: a part of one is recorded as the person's own words\./u, 'the rule said with her paste says so');
 });
 
+test('a command that sends two drafts puts the teammate words of each to the person', async () => {
+  const w = await leesSession([parked('Q2', 'export.footer', 'Emma (BA)')]);
+  await w.say('caught Emma at lunch, she says: the footer stays.');
+  const drafts = ['first', 'second'].map((name) => `${draftsOf('s1')}${name}.json`);
+  const hers = sentAnswer(undefined, 'export.footer', 'Emma (BA)', 'caught Emma at lunch, she says: the footer stays.');
+  [[{ t: 'note', text: 'the thread is read' }], [hers]].forEach((records, i) => w.io.fs.writeAtomic(drafts[i], wire(records)));
+  const command = drafts.map((file) => `atlasbound decisionbook add ${w.id} --file ${file}`).join(' && ');
+  const asked = await handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', cwd: ROOT, permission_mode: 'default', tool_input: { command } }, w.io);
+  assert.deepEqual([asked.verdict, asked.code], ['ask', 'whose-unproven']);
+});
+
 test('a list the person denied is not asked again in that turn; once they write again, the same call asks once more', async () => {
   const w = await leesSession([parked('Q2', 'export.footer', 'Emma (BA)')]);
   await w.say('caught Emma at lunch, she says: the footer stays.');

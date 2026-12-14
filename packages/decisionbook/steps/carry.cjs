@@ -17,7 +17,7 @@ const { carryOf } = require('../core/method.cjs');
 // kept sentences
 const openingTask = (rows, id, made = rows.findIndex((row) => row.t === ROW.phase && row.id === id && row.phase === 'created')) =>
   promptsIn(made < 0 ? [] : rows.slice(0, made)).filter((row) => row.as === 'task')
-    .map((row) => (row.said ?? []).map(([text]) => text).join(' ')).filter(Boolean);
+    .map((row) => row.said.map(([text]) => text).join(' ')).filter(Boolean);
 
 /** At READY: the task of `view` where its method carries it: the task messages that opened it, where this session made it, and the
  * issue it is for; a READY made in another session keeps the one kept. */

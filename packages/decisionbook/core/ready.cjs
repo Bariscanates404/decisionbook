@@ -11,7 +11,7 @@ const { asksLeave, refOf } = require('../contracts/shapes.cjs');
 const { globCovers, globsOverlap, anyOverlap, isGlob } = require('../base/glob.cjs');
 const { personAnswers, isAnswered, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn, lineIn, isKeep,
   ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
-const { alike, wordSet, mentions } = require('../base/words.cjs');
+const { alike, wordCount, mentions } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
@@ -42,7 +42,7 @@ const readOrNew = (v, file) => v.receipts.read.includes(file) || !v.receipts.the
 // own answer still waits), only once the asking reached the number or each planned path has its own (`file`; at critical one read in
 // the plan's sessions, never a tool's pointer) saying why nothing there is open (`unread`: the paths with none)
 const noFork = (v, n) => {
-  const said = ofKind(v, FORKS.NONE).filter((i) => wordSet(i.text).size >= FORKS.NONE_WORDS);
+  const said = ofKind(v, FORKS.NONE).filter((i) => wordCount(i.text) >= FORKS.NONE_WORDS);
   const asked = forkQuestions(v);
   const own = said.filter((i) => i.file && (v.level?.level !== 'critical' || readOrNew(v, stepPath(i.file)))); // critical: read it
   const unread = asked.length >= n ? [] : scopeOf(v).filter((glob) => !own.some((i) => globCovers(glob, stepPath(i.file))));
@@ -98,7 +98,7 @@ function questionRefused(view, decisions, q) {
  * stated beside questions that wait, it counts only once the person answered them (HOLDS). */
 function noForkRefused(view, record) {
   if (record.t !== 'item' || record.kind !== FORKS.NONE) return null;
-  if (wordSet(record.text).size < FORKS.NONE_WORDS) return ['no-fork-unsaid', shortOf('no-fork-unsaid')];
+  if (wordCount(record.text) < FORKS.NONE_WORDS) return ['no-fork-unsaid', shortOf('no-fork-unsaid')];
   const planned = !record.file || scopeOf(view).some((glob) => globCovers(glob, stepPath(record.file)));
   return planned ? null : ['no-fork-unplanned', `${record.file}: ${shortOf('no-fork-unplanned')}`];
 }

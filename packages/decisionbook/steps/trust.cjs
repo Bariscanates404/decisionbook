@@ -20,8 +20,7 @@ const noteAsked = (io, event, { view, file, code }) => hereAdd(io, ASKED, // the
 
 // the gate's ask about this write, or null: the write ran, so the person said yes to it (what that yes does: steps/gate)
 function answered(io, event, file) {
-  const sameUse = (row) => row.use === null || event.tool_use_id == null || row.use === event.tool_use_id;
-  const same = (row) => row.session === (event.session_id ?? null) && row.file === file && sameUse(row);
+  const same = (row) => row.session === (event.session_id ?? null) && row.file === file && row.use === (event.tool_use_id ?? null);
   return hereRows(io, ASKED).filter(same).at(-1) || null;
 }
 const keepAsked = (io, ask) => hereAdd(io, YES, { kind: KIND.ready, id: ask.id, key: ask.key, how: 'yes-to-ask' });

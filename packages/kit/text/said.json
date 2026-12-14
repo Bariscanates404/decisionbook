@@ -2,8 +2,9 @@
   "$comment": [
     "A person's own words, by language: a language's words are added here, never in code. Words are lower case; a role is a list of words,",
     "or `words` (whole) and `parts` (inside a word, or in a text with no spaces). `intent` says done, dropped or changed; `common` carry no",
-    "content; `endings` are what a form adds to a",
-    "stem. `about`: the numbers of the test of what words are about."
+    "content; `endings` are what a form adds to a stem; `respect` follows a name. `settles`, for a script with no spaces: the closed set of",
+    "forms (a stem with an ending, or whole) a sentence ends in where it settles a line, `unless` a stem or one of these stands beside it.",
+    "`about`: the numbers of the test of what words are about."
   ],
   "about": { "share": 0.25, "least": 1, "stem": 4 },
   "languages": {
@@ -29,7 +30,21 @@
     "fr": { "intent": ["fini", "terminé", "annule", "oublie", "laisse"], "common": ["les", "des", "une"] },
     "vi": { "intent": ["xong", "bỏ", "hủy", "thôi", "đổi"] },
     "ru": { "intent": ["готово", "отмена", "отмени", "забудь", "измени"] },
-    "ja": { "intent": { "parts": ["完了", "済み", "やめ", "中止", "キャンセル", "不要", "変更", "取り消"] } },
-    "zh": { "intent": { "parts": ["完成", "取消", "不用", "放弃"] } }
+    "ja": {
+      "settles": {
+        "stems": ["完了", "終了", "中止", "キャンセル", "変更", "削除", "廃止", "取り消し", "保留", "見送り", "後回し", "撤回", "破棄"],
+        "endings": ["", "です", "で", "でお願いします", "でいいです", "にします", "にして", "にしてください", "にしました", "になりました", "します", "しました", "いたします", "しましょう",
+          "する", "した", "して", "してください", "して下さい", "済み", "済みです"],
+        "whole": ["不要", "不要です", "不要になりました", "いりません", "要りません", "いらない", "いらないです", "要らない", "要らないです", "必要ない", "必要ないです", "必要ありません", "必要はありません",
+          "しなくていいです", "やらなくていいです", "もういい", "もういいです", "やめる", "やめます", "やめました", "やめて", "やめてください", "やめましょう", "止めます", "止めて", "止めてください", "忘れて", "忘れてください",
+          "終わり", "終わりです", "終わった", "終わりました", "取り消します", "取り消しました", "取り消して", "取り消してください", "取り下げます", "取消します", "取消してください", "取消でお願いします", "変えます", "変えました", "変えて", "変えてください", "見送ります",
+          "消して", "消してください", "外して", "外してください"],
+        "unless": ["ない", "なく", "なし", "無し", "なか", "ません", "せず", "ずに", "まだ", "未", "今は", "今のところ", "たら", "なら", "れば", "以外", "禁止", "不可", "だめ", "ダメ", "駄目", "避け", "残", "場合", "とき", "時は", "次第", "応じ", "もし", "なぜ", "どう", "たぶん", "多分", "おそらく", "恐らく", "かも",
+          "まま", "維持", "守", "続け", "とは", "やめ", "止め", "変え", "消", "外", "取り消", "取消", "取り下げ"]
+      },
+      "common": ["下さい", "お願い"],
+      "respect": ["さん", "さま", "様", "くん", "ちゃん", "氏"]
+    },
+    "zh": { "settles": { "stems": ["完成", "取消", "放弃"], "endings": ["", "了", "吧"], "whole": ["不用了", "不需要了"], "unless": ["不", "没", "沒", "未", "别", "別", "还", "還", "如果"] } }
   }
 }

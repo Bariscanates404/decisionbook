@@ -7,7 +7,7 @@
 // the rows of no side chain; a subagent's own transcript is its side chain alone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { host: { mainTurns, agentTurns } } = require('@atlasbound/kit');
+const { transcript: { mainTurns, agentTurns } } = require('@atlasbound/kit');
 
 test('the main thread\'s assistant rows with model, usage, time and text; a sidechain, a synthetic or a torn row are none', () => {
   const rows = ['ype":"assistant","message":{"model":"cut"}}', // the cut first line of a tail read

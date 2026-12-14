@@ -107,6 +107,11 @@ const MODULES = validate.shape('Modules', require('./modules.json'));
 /** Every row of `table` whose words begin with `words`: a group's rows, or the whole table for none. */
 const under = (table, words) => table.filter((row) => words.every((w, i) => row.words[i] === w));
 
+/** Whether telemetry's daily attempt may follow a verb, by its row: a package's look too (most days a session runs no other), never a bare
+ * group, a server, a trace read, a look of the cli's own (doctor leaves all as it was), or a view that says it sends nothing. */
+const mayAttempt = (row) => Boolean(row.run || row.call) && !(row.host || row.reads || (row.looks && !row.pkg)
+  || row.words.some((word) => ['uninstall', 'help', 'version', 'debug', 'report', 'telemetry'].includes(word)));
+
 /** The longest row of `table` whose words start `words`, or null. */
 function route(table, words) {
   const fits = (row) => row.words.every((w, i) => words[i] === w);
@@ -150,4 +155,4 @@ function argvRead(table, argv) {
 }
 
 module.exports = { CLI_VERBS, CLI_FREE, CLI_NEXT, FLAGS, COMMON_FLAGS, HELP_FLAGS, VERSION_FLAGS, USAGE_CODES, PRODUCT, TURN_OFF,
-  YES_FLAG, MODULES, DEBUG_SAYS, under, route, tableWords, valueFlags, argvRead, entryAt };
+  YES_FLAG, MODULES, DEBUG_SAYS, under, route, valueFlags, argvRead, entryAt, mayAttempt };

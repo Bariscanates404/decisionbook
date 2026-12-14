@@ -37,22 +37,14 @@ function stopVerdict({ kept, changed, moved, theirs, views, branch, again, relay
   return { out: { ...out, files: unrecorded, reason }, code: out.code, n };
 }
 
-/** The block of a turn ending on work of plan `id` no close records: finished, close and hand its commit; else say what is left. */
-function unclosedVerdict(id, n = {}) {
-  const out = verdictBy('stop', 'stop-unclosed', { plan: id, reason: stopReason('stop-unclosed', [id]) });
-  return { out, code: out.code, n };
-}
-
-/** The block of a turn ending on work of plan `id` whose method asks proof, and `owed`, the commands not yet green on this tree. */
-function unprovenVerdict(id, owed, n = {}) {
-  const out = verdictBy('stop', 'stop-unproven', { plan: id, reason: stopReason('stop-unproven', owed) });
-  return { out, code: out.code, n };
-}
+/** The block of a turn ending on work of plan `id`: `stop-unclosed`, no close records it (finished, close and hand its commit; else say
+ * what is left); `stop-unproven`, its method asks proof, and `named` are the commands not yet green on this tree. */
+const workVerdict = (code, id, named, n) => ({ out: verdictBy('stop', code, { plan: id, reason: stopReason(code, named) }), code, n });
 
 /** The block of a turn ending on work of plan `id` whose review step at `place` asked for a fix (`fixed`: its step, fixes and rounds):
  * fix its IMPORTANT findings and run the review again; its rounds spent, stop and ask the person. Either way it hands the sentence to
  * tell the person, so what the chat says of the review is what its record holds. */
-function reviewFixVerdict(id, { place, step, fixes, rounds }, n = {}) {
+function reviewFixVerdict(id, { place, step, fixes, rounds }, n) {
   const code = fixes < rounds ? 'stop-review-fix' : 'stop-review-person';
   // the sentence to tell the person, as the record holds it: an AI's own summary of a review is no record
   const tell = filled(fixes < rounds ? WORDS.reviewTellFix : WORDS.reviewTellPerson, { step, fixes, rounds });
@@ -60,4 +52,4 @@ function reviewFixVerdict(id, { place, step, fixes, rounds }, n = {}) {
   return { out, code, n };
 }
 
-module.exports = { stopVerdict, unclosedVerdict, unprovenVerdict, reviewFixVerdict };
+module.exports = { stopVerdict, workVerdict, reviewFixVerdict };

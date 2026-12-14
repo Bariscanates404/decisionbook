@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
+// doctor's check of this machine and this wiring: one probe per row, each measured, failed or not measured, never green on silence.
 const { paths, trace: { TRACE_DIR }, child: { SELF_ENV }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { STORE } = require('../contracts/shapes.cjs');
@@ -98,18 +99,23 @@ function hooksProbe({ fs }, { plan }) {
   return unmeasured(W.notFired);
 }
 
-/** One handshake per server, as its entry starts it: a silent, misnamed or other-version one is a problem; one listing no tool holds
- * nothing here yet, said in its own instructions. */
+/** A server's reply to tools/list: refused (a map that does not read) it is a problem; one listing no tool holds nothing here yet, said
+ * in its own instructions. */
+const toolsListed = (name, { instructions }, { result, error }) => (result
+  ? { empty: result.tools.length ? null : filled(W.empty, { name, instructions, fine: shortOf('server-empty-fine') }) }
+  : { problem: filled(W.noTools, { name, why: error.message }) });
+
+/** One handshake per server, as its entry starts it: one silent or ended before its list, a misnamed or other-version one is a problem. */
 async function handshakeOf(io, server, handshake) {
   const asked = `${handshake}${JSON.stringify({ ...validate.jsonOrNull(handshake), id: 2, method: 'tools/list', params: {} })}\n`; // the server's envelope
   const res = await ask(io, io.machine.exec, [io.machine.bin, ...server.args], { stdin: asked, marks: SELF_CHECK });
-  if (!res.stdout.trim()) return { problem: filled(W.noAnswer, { name: server.name, why: whyNot(res) }) };
-  const [init, list] = res.stdout.trim().split('\n').map((line) => validate.json(line).result);
-  const { name, version } = init?.serverInfo ?? {};
+  const [init, list] = res.stdout.trim().split('\n').filter(Boolean).map((line) => validate.json(line));
+  if (!list) return { problem: filled(W.noAnswer, { name: server.name, why: whyNot(res) }) };
+  const { name, version } = init.result?.serverInfo ?? {};
   if (name !== server.name || version !== io.version) {
     return { problem: filled(W.serverInfo, { name: server.name, got: name, gotVersion: version, version: io.version }) };
   }
-  return { empty: list?.tools?.length === 0 ? filled(W.empty, { name: server.name, instructions: init.instructions, fine: shortOf('server-empty-fine') }) : null };
+  return toolsListed(name, init.result, list);
 }
 
 async function mcpProbe(io, { manifests }) {
@@ -201,6 +207,14 @@ async function probed(context, io) {
 const adviceOf = (io) => Promise.resolve().then(async () => (await io.answer('advice')) ?? [])
   .catch((err) => [filled(W.lacks, { code: err.code || err.name })]);
 
+/** The settings file that holds an `env` and can be read by others: a line, no problem (an earlier version opened a closed one so, and
+ * which was closed nobody can tell now). */
+function settingsReadable({ fs, host, machine }, { settings }) {
+  const key = host.ownFiles.settings;
+  const mode = platformOf(machine).modes && Object.keys(settings.env ?? {}).length ? fs.modeOf(key) : 0;
+  return mode & 0o044 ? [filled(W.readable, { key, mode: mode.toString(8) })] : [];
+}
+
 /** The one line of the answer `hint` (telemetry's) for setup and doctor, or null; never where no person reads the lines (--json). `asks`:
  * setup hands it the terminal's question, for a person sitting there; update and doctor never do. */
 const hintOf = (io, flags, asks = false) => Promise.resolve().then(async () => {
@@ -212,4 +226,4 @@ const hintOf = (io, flags, asks = false) => Promise.resolve().then(async () => {
   return null;
 });
 
-module.exports = { probed, adviceOf, hintOf, ignoredProbe };
+module.exports = { probed, adviceOf, settingsReadable, hintOf, ignoredProbe };

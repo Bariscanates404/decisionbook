@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
+const { realTimeOnce } = kit.testing;
 
 const { createFs, createGit, createTrace, proc, env } = kit.io;
 const { isFail } = kit.errors;
@@ -744,10 +745,7 @@ test('[I-16] a private key goes whole, armour and body, in every shape; what fol
     assert.ok(find(text).includes('private-key-block'), name);
   }
   assert.ok(find(`-----BEGIN ${'A '.repeat(60)}PRIVATE KEY-----`).includes('private-key-block'), 'no name a row caught is lost: a row never narrows');
-  const started = Date.now();
-  scrub(`-----BEGIN ${'A'.repeat(512 * 1024)}`);
-  scrub('-----BEGIN PRIVATE KEY-----'.repeat(20000));
-  assert.ok(Date.now() - started < 2000, 'linear on a long name and on many armours');
+  for (const hostile of [`-----BEGIN ${'A'.repeat(512 * 1024)}`, '-----BEGIN PRIVATE KEY-----'.repeat(20000)]) realTimeOnce(2000, () => scrub(hostile));
   const cut = scrub(`before\n-----BEGIN PRIVATE KEY-----\n${BODY}\n${BODY}`);
   assert.ok(!cut.includes(BODY.slice(0, 16)), 'no END line: to the end of the text');
   assert.ok(cut.startsWith('before'));
@@ -870,9 +868,7 @@ test('[I-16] no row goes past linear: every hostile input stays far from a secon
     'env ', 'env,', `process.env.A${'b'.repeat(50)} || "x"\n`, 'postgres://', `a://${'b'.repeat(64)}:`, 'curl ', `curl ${'x '.repeat(32)}\n`, 'mysql ', 'docker login ', 'setpassword', '<password>', 'pass ', 'aPass:', 'password=a(', 'password: a[', `token = ${'a.'.repeat(16)}a(`, 'token=a::', '${', 'sk-', '-----begin ', 'MII', '\\u0041', '\u200b', 'authorization: basic '];
   for (const unit of units) {
     const text = fill(unit);
-    const t0 = process.hrtime.bigint();
-    find(text);
-    assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 1000, `over a second on ${JSON.stringify(unit.slice(0, 20))}`);
+    realTimeOnce(1000, () => find(text));
   }
 });
 

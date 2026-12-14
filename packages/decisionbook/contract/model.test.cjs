@@ -7,6 +7,7 @@
 // method builds on is refused; one read as sonnet or above passes and is traced by family; a model never read passes and is traced so.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { errors: { fail } } = require('@atlasbound/kit');
 const { handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, readyOne, editEvent, writeConfig, ruling, stepRows, planRecords, begin, added } = require('./world.cjs');
 
@@ -14,9 +15,10 @@ const HOME = '/home/amy';
 const PATH = `${HOME}/.claude/projects/fake/s1.jsonl`;
 const assistantRow = (model, at, sidechain = false) => JSON.stringify({ type: 'assistant', isSidechain: sidechain, timestamp: at,
   message: { model, content: [{ type: 'text', text: 'working' }], usage: { input_tokens: 10, output_tokens: 5 } } });
-// a world whose session s1 writes its transcript under the person's home, rows `lines`
-function onModel(lines) {
-  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' }, method: 'standard' });
+// a world whose session s1 writes its transcript under the person's home, rows `lines`; `blocks`: those of a method of its own
+function onModel(lines, blocks = null) {
+  const own = blocks && { '.claude/skills/house-build/SKILL.md': '# how\n', '.decisionbook/methods/house.json': `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'house', title: 'House', extends: 'standard', ...blocks })}\n` };
+  const io = bookWorld({ files: { 'src/report/export.js': 'a\n', ...own }, method: blocks ? 'house' : 'standard' });
   io.env = { userHome: () => HOME };
   io.home.writeAtomic('.claude/projects/fake/s1.jsonl', `${lines.join('\n')}\n`);
   writeConfig(io, { protect: ['src/**'] });
@@ -38,6 +40,25 @@ test('[I-40] an edit inside a READY plan is refused on a model below its method\
   io.home.writeAtomic('.claude/projects/fake/s1.jsonl', '{"type":"user"}\n');
   assert.deepEqual(ruling(await editOnModel(io)), ['allow', 'gate-in-scope'], 'a model never read is never refused');
   assert.ok(lastCodes(io).includes('model-unread'));
+});
+
+test('[I-40] a transcript that does not read is on the trace by its code and stops no edit; a required skill still does', async () => {
+  const unread = (io) => {
+    const { readText } = io.home;
+    io.home.readText = (key, opts) => {
+      if (key.startsWith('.claude/')) throw fail('path-link', key); // ~/.claude a link to another folder
+      return readText(key, opts);
+    };
+    return io;
+  };
+  const io = unread(onModel([assistantRow('claude-haiku-5', '2026-11-01T09:00:00.000Z')]));
+  await readyOne(io, { plans: ['src/report/**'] });
+  for (const edit of [1, 2]) assert.deepEqual(ruling(await editOnModel(io)), ['allow', 'gate-in-scope'], `edit ${edit}`);
+  assert.ok(lastCodes(io).includes('model-unread'));
+  assert.equal(stepRows(io, 'decisionbook.model').at(-1).err.code, 'path-link');
+  const skilled = unread(onModel([], { build: { model: 'sonnet', effort: 'high', floor: 'sonnet', skill: { name: 'house-build', required: true } } }));
+  await readyOne(skilled, { plans: ['src/report/**'] });
+  assert.deepEqual(ruling(await editOnModel(skilled)), ['deny', 'method-skill-unloaded']);
 });
 
 test('[I-40] a switch the host reports is kept, and the newest of it and the transcript is the session\'s model', async () => {

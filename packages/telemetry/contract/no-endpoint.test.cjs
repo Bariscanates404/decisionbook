@@ -50,7 +50,7 @@ test('[I-20] the same row filled: one post, to that address alone', async () => 
     const net = spyPort();
     assert.equal((await telemetry.due(io, { net })).code, 'telemetry-sent');
     assert.deepEqual(net.calls.map((call) => call.url), ['https://telemetry.example/v1/reports']);
-    assert.match(debug.render(await telemetry.status(io, {})), /^goes to: https:\/\/telemetry\.example\/v1\/reports, once a day/m);
+    assert.match(debug.render(await telemetry.status(io, {})), /^goes to: https:\/\/telemetry\.example\/v1\/reports, at most once per UTC day for each repository/m);
   } finally {
     addressFilled('', '');
   }

@@ -19,11 +19,11 @@ const ADDRESS = /\/issues\/(\d+)(?!\d)/gu; // an issue's address in what the hos
 /** What the shell gate says of a command line by `commands` (the commands it runs, as kit's shell reading names them): null where it
  * opens no issue for a bug; else { code, reason } where it may not run yet (`loaded`: the skills the session loaded; `known()`: the ids
  * of the findings the plans here keep, read only for such a command), or { code: null } where it may. */
-function rawIssue(commands, { loaded, known, waiting = () => [] }) {
+function rawIssue(commands, { loaded, known, waiting = [] }) {
   const created = issuesCreatedBy(commands);
   const bugs = created.filter((one) => one.label || one.bug);
-  // no bug label and no built body: held all the same while a plan open here keeps a finding with no issue (`waiting()`: their ids)
-  const owed = created.length && !bugs.length ? waiting() : [];
+  // no bug label and no built body: held all the same while a plan open here keeps a finding with no issue (`waiting`: their ids)
+  const owed = created.length && !bugs.length ? waiting : [];
   if (owed.length) return { code: 'issue-unrecorded', reason: filled(W.unbuiltWaiting, { ids: owed.join(', ') }) };
   if (!bugs.length) return null;
   if (!issueSkillLoaded(loaded)) return { code: 'issue-skill-unloaded', reason: filled(W.skill, { skill: ISSUE.skill }) };

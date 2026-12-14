@@ -7,7 +7,7 @@
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS }, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS } = require('../contracts/codes.cjs');
+const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
 const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText, revisionSame,
   saysAlready, publishedAs, providedFile, acceptAsked, pinAsked, acceptedAs } = require('../contracts/signing.cjs');
@@ -15,7 +15,8 @@ const { personOf, hereAdd } = require('./here.cjs');
 const { files: { yes: YES }, rows: { yes: KIND } } = require('../contracts/home.json');
 const { pinsHere, placeAsked, createReader, AS_DATA } = require('./relied.cjs');
 const { keepExact, treatyWrite } = require('./attributes.cjs');
-const { anchorHere, signerHere } = require('./owner.helpers.cjs');
+const { signerHere } = require('./owner.helpers.cjs');
+const { anchorHere } = require('./trustlist.cjs');
 const { organisationOf } = require('./contractorigin.cjs');
 const { openedSigner } = require('./keyopen.cjs');
 const { cardToSign } = require('./contractcards.cjs');
@@ -66,9 +67,9 @@ async function contractPublish(args, io) {
   const keys = signerHere(io);
   const { trust, policy } = vouchedHere(io, keys.seat, asked.module);
   const { text, stood, head } = fileStanding(io, asked, trust);
-  const opened = await openedSigner(keys, args.secret);
   const { organisation, onDisk } = head ? { organisation: head.signed.organisation } : organisationOf(await io.git.origin());
-  if (!organisation) throw unreadFail({ code: 'contract-origin-missing' });
+  if (!organisation) throw unreadFail({ code: 'contract-origin-missing', why: shortOf('contract-origin-missing') });
+  const opened = await openedSigner(keys, args.secret); // asked last: a publish that cannot be asks no passphrase
   const made = revisionSigned({ ...asked, organisation, time: secondOf(io.clock.now()), head }, opened);
   const grown = grownText(text, made.records);
   const judged = treaty.fileReading(Buffer.from(grown, 'utf8'), trust, { contract: asked.contract }); // the WHOLE file, as read

@@ -25,3 +25,9 @@ test('a review that says FIX, then PASS, is no answer; one VERDICT reads, behind
   assert.equal(reviewRead('VERDICT: pass\nVERDICT: fix').verdict, null);
   assert.deepEqual(reviewRead('FINDING: important | a.js:1 | x\n- VERDICT: fix'), { verdict: 'fix', important: 1, minor: 0, kept: 0, broken: 0 });
 });
+
+test('a hunt answer whose finding line does not read is no pass, whatever its VERDICT; a plain MINOR holds nothing', () => {
+  const verdictOf = (severity) => huntRead(`LENS: runtime | agent | 1\nFINDING: ${severity} | product-bug | wrong | src/a.js | cut off\nTREE: untouched\nVERDICT: PASS`,
+    E2E).verdict;
+  assert.deepEqual(['IMPORTANT', 'IMPORT', 'MINOR'].map(verdictOf), ['fix', 'fix', 'pass']);
+});

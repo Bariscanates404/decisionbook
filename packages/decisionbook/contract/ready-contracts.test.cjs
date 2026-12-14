@@ -7,7 +7,7 @@
 // held until `ready` reads again. Nothing a session writes or says stands in for a reading.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verbs, handlers } = require('@atlasbound/decisionbook');
+const { verbs, handlers, doctor } = require('@atlasbound/decisionbook');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { TERMS, commitOf, providerOf, pinnedAt, pinnedWorld } = require('./pinned.cjs');
@@ -54,6 +54,26 @@ test('[I-35] a plan no pin applies to is READY with no reading: nothing is read,
   const made = await yesTo(io, id);
   assert.deepEqual([made.out.state.ready, made.out.state.relied, (await verbs.ready(io, { rest: [id] })).out.relied], [true, [], []], 'asked again: the same empty list');
   assert.deepEqual([reads.length, receipts(io).length, 'relied' in readyRecords(io, id)[0], stepRows(io, 'ready.contracts').length], [0, 0, false, 0]);
+});
+
+test('a torn trust list is named with its line and the way out wherever it is met, and no step offered is a dead end', async () => {
+  const { io } = bookingClone();
+  const { id } = await draftOn(io);
+  await yesTo(io, id);
+  const { trust } = treaty.LAYOUT;
+  const whole = JSON.stringify(JSON.parse(io.fs.readText(trust)), null, 2);
+  io.fs.writeAtomic(trust, whole.split('\n').slice(0, 4).join('\n'));
+  const says = async (verb, rest = [], flags = {}) => verbs[verb](io, { rest, flags }).then((res) => res.text, (err) => [err.message, ...err.routes].join('\n'));
+  const lacking = await says('ready', [id]);
+  assert.ok(lacking.includes('ready-contract-unread') && !lacking.includes('\n[]\n'), `what is missing is no record: no empty call to send:\n${lacking}`);
+  const told = { lacking, gate: (await handlers.preEdit(editEvent(FILE), io)).reason, start: textOf(await handlers.session(starting('s2'), io)),
+    inbox: await says('inbox'), doctor: (await doctor(io)).says, show: await says('contractShow', [PIN]), check: await says('contractCheck'),
+    trust: await says('contractTrust', [], { seat: 'zoe', key: 'A'.repeat(43) }) };
+  const unsaid = Object.entries(told).filter(([, text]) => !text.includes(`${trust} (line 4) does not read`) || !text.includes(`git log -p -- ${trust}`));
+  assert.deepEqual([unsaid, (await doctor(io)).ok], [[], false]);
+  io.fs.writeAtomic(trust, whole);
+  assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, true, 'restored: the same call reads it again');
+  assert.ok((await doctor(io)).ok);
 });
 
 test('a write that first plans a file under a pin reads it and shows its frame, once; the one that makes READY reads it fresh', async () => {

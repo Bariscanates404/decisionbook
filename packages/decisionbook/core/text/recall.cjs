@@ -9,14 +9,14 @@ const { WORDS, shortOf, SHOWN: { recall: shown } } = require('../../contracts/co
 const { bytes, boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
 const { cardText } = require('./card.cjs');
-const { leadingFiles, unreadLines } = require('./open.cjs');
+const { leadingFiles } = require('./open.cjs');
 const { says: { recall: RECALL, related: RELATED } } = require('../../contracts/bounds.json');
 
 // what was not found, three ways apart: no record here (`found` 0 and no file of the work that no plan touched says more), records unread
-// ([{ file, code }]), the work's files no plan touched (none in a repository with no plan); each line names five files and how many more
+// ([{ why }]), the work's files no plan touched (none in a repository with no plan); each line names five files and how many more
 const absentLines = ({ found, unread = [], untouched = [] }) => [
   ...(found === 0 && !untouched.length ? [`${WORDS.absent.none}: ${shortOf('recall-none')}`] : []),
-  ...unreadLines(unread),
+  ...unread.map((one) => one.why),
   ...(untouched.length ? [filled(WORDS.absent.untouched, { files: shown.files(leadingFiles(untouched)) })] : [])];
 
 /** What a hook says of `cards`: the first whole cards that fit in `max` bytes (once one does not fit, none after it is given), each with

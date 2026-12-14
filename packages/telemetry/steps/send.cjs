@@ -6,21 +6,20 @@
 // reports as one request whose body is their stored bytes joined, the choice read again right before the post. Each report is marked
 // attempted (and its period sent) before the post, so a lost answer resends the same id and bytes. Only the answer's closed words are kept.
 const { errors: { isFail } } = require('@atlasbound/kit');
-const { PATHS, WIRE, UNSENT, validate } = require('../contracts/shapes.cjs');
-const { HOUR_MS, DAY_MS, recordAt, writeRecord, jitterMs } = require('../contracts/helpers.cjs');
+const { WIRE, UNSENT, validate } = require('../contracts/shapes.cjs');
+const { DAY_MS, attemptOf, writeAttempt, untilDay } = require('../contracts/helpers.cjs');
 const { leavesStill, requestFrom } = require('../core/leave.cjs');
 const { queued, restate, boundQueue, addHealth } = require('./collect.cjs');
 const { storedPeriod, markSent, forgetWaiting } = require('./period.cjs');
 
 const { limits } = WIRE;
-const ATTEMPT_MS = limits.attemptHours * HOUR_MS;
 const RESULT = { stored: 'received', duplicate: 'received', rejected: 'rejected', gone: 'rejected' };
 
-/** The last attempt here (`attempt.json`), or null. */
-const attemptOf = (io) => {
-  const held = recordAt(io.fs, PATHS.attempt);
-  return held && validate.refusal('Attempt', held) === null ? held : null;
-};
+/** Whether the next attempt is not due yet, by the last one's record; a person's `telemetry send` waits only for a 429's. */
+function heldBack(io, daily) {
+  const last = attemptOf(io);
+  return last && last.nextAt > Date.parse(io.clock.now()) && (daily || last.code === 'telemetry-throttled');
+}
 
 /** The request the next attempt would post, after the drop the sender makes (`drop`: a report that may no longer leave is deleted). */
 function nextRequest(io, states, drop) {
@@ -37,24 +36,21 @@ function storeSummary(io) {
   return { waiting: count(UNSENT), received: count(['received']), last: attemptOf(io), forget: forget.length, expired };
 }
 
-// The next attempt by the server's answer: 429 waits its Retry-After (at least a day); network or 5xx backs off, doubling to a week;
-// another 4xx refuses the batch for good; 200 marks each report it names. Every wait but a 429's is spread by up to an hour.
+// The next attempt by the answer: 429 waits its Retry-After (at least 24 h); network, 5xx or a 200 that names none of the batch backs
+// off, doubling to a week; another 4xx refuses the batch for good; 200 marks what it names. Each wait but a 429's ends on a UTC day.
 function outcomeOfPost(io, batch, res, fails) {
-  if (res.status === 429) return { code: 'telemetry-throttled', fails, wait: Math.max(ATTEMPT_MS, (res.retryAfterS ?? 0) * 1000) };
-  const spread = jitterMs(limits.jitterMinutes);
-  if (res.status === 0 || res.status >= 500) {
-    addHealth(io, { send_failed: 1 });
-    return { code: 'telemetry-failed', fails: fails + 1, wait: Math.min(ATTEMPT_MS * 2 ** fails, limits.retryDays * DAY_MS) + spread };
-  }
-  const results = validate.jsonOrNull(res.text)?.results;
+  if (res.status === 429) return { code: 'telemetry-throttled', fails, wait: Math.max(DAY_MS, (res.retryAfterS ?? 0) * 1000) };
+  const refused = ![0, 200].includes(res.status) && res.status < 500;
+  const results = res.status === 200 ? validate.jsonOrNull(res.text)?.results : null;
   const said = new Map((Array.isArray(results) ? results : []).map((one) => [one?.id, RESULT[one?.status]]));
-  const refused = res.status !== 200;
-  batch.forEach((item) => {
-    const state = refused ? 'rejected' : said.get(validate.jsonOrNull(item.line).id);
-    if (state) restate(io, item, state);
-  });
+  const ended = batch.map((item) => [item, refused ? 'rejected' : said.get(validate.jsonOrNull(item.line).id)]).filter(([, state]) => state);
+  if (!ended.length) {
+    addHealth(io, { send_failed: 1 });
+    return { code: 'telemetry-failed', fails: fails + 1, wait: untilDay(io.clock.now(), Math.min(2 ** fails, limits.retryDays)) };
+  }
+  ended.forEach(([item, state]) => restate(io, item, state));
   addHealth(io, { rejected: Number(refused) });
-  return { code: refused ? 'telemetry-rejected' : 'telemetry-sent', fails: 0, wait: ATTEMPT_MS + spread, sent: batch.length };
+  return { code: refused ? 'telemetry-rejected' : 'telemetry-sent', fails: 0, wait: untilDay(io.clock.now(), 1), sent: ended.length };
 }
 
 // Up to the post: the drop, the forgets, the batch, the choice read again -> { batch, body }, or { code } when nothing is posted.
@@ -72,8 +68,9 @@ async function readyBatch(io, { statesNow, period, net }) {
 async function attempt({ statesNow }, io, ctx) {
   const period = storedPeriod(io);
   const fails = attemptOf(io)?.fails ?? 0;
+  writeAttempt(io, { code: 'telemetry-failed', fails, wait: untilDay(io.clock.now(), 1) }); // so one killed in its request was made
   const ready = await readyBatch(io, { statesNow, period, net: ctx.net });
-  let next = { code: ready.code, fails, wait: ATTEMPT_MS };
+  let next = { code: ready.code, fails, wait: untilDay(io.clock.now(), 1) };
   if (ready.batch) {
     const marked = ready.batch.map((item) => ({ ...item, attempts: item.attempts + 1 }));
     marked.forEach((item) => restate(io, item, 'attempted'));
@@ -81,9 +78,8 @@ async function attempt({ statesNow }, io, ctx) {
     const res = await ctx.net.post(WIRE.url, ready.body).catch((err) => (isFail(err) ? { status: 0 } : Promise.reject(err)));
     next = outcomeOfPost(io, marked, res, fails);
   }
-  const at = io.clock.now();
-  writeRecord(io.fs, PATHS.attempt, { at, nextAt: Date.parse(at) + next.wait, fails: next.fails, code: next.code });
+  writeAttempt(io, next);
   return { out: { code: next.code, sent: next.sent ?? 0 }, n: { sent: next.sent ?? 0, fails: next.fails }, codes: { [next.code]: 1 } };
 }
 
-module.exports = { attempt, attemptOf, nextRequest, storeSummary };
+module.exports = { attempt, heldBack, nextRequest, storeSummary };

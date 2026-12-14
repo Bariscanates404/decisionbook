@@ -5,7 +5,7 @@
   "caps": {
     "pipeline": 923,
     "debug": 92,
-    "tests": 903
+    "tests": 960
   },
   "traceAs": {
     "run/steps.cjs": "every hook handler (start, prompt, touched, compact, stop) and every verb (handoff, keep, show, drop) as one traced step of its own name",

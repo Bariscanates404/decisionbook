@@ -130,6 +130,16 @@ test('[I-42] the seams are computed from the work\'s changed lines; each makes i
   assert.ok(stepRows(io, 'decisionbook.review').at(-1).codes['seam-stored']);
 });
 
+test('[I-42] a removed line that begins with two dashes stays a line of its file: its seam names the file the work changed', async () => {
+  const io = e2eWorld();
+  const id = await e2ePlan(io, READY_E2E);
+  committedAs(io, 'c1', 'b\n', FILE);
+  io.state.diff = [`diff --git a/${FILE} b/${FILE}`, `--- a/${FILE}`, `+++ b/${FILE}`, '@@ -4,2 +3,0 @@', '--- the report\'s old query',
+    '-  SELECT total FROM carts'].join('\n');
+  const said = (await verbs.seams(io, { rest: [id] })).text;
+  assert.ok(said.includes(`seam stored: ${FILE}:5 -> mandatory lenses: cross-process, data-flow, causal-contract`), said);
+});
+
 // a hunt on built work (an e2e plan, its spec committed, its checks green three times), its skill loaded in the agent's run; a finding row
 // of the answer's form (9 fields: class and reach among them)
 const builtHunt = async () => {

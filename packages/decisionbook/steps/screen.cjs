@@ -13,7 +13,7 @@
 // proof that did not pass is kept red. A run that ended blocked or uncertain keeps no proof, and its end is kept as a row of the
 // session: the turn's end says it once, so the person hears what the runner could not do and decides (nothing runs again on a
 // stronger model by itself).
-const { text: { lines: { filled } }, host: { agentTurns } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, transcript: { agentTurns } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { WORDS } = require('../contracts/codes.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');

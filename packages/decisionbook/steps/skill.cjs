@@ -17,7 +17,7 @@ async function skillUsed(event, io) {
   sessionAdd(io, event.session_id, { t: ROW.skill, name });
   return { out: { code: 'skill-loaded' }, code: 'skill-loaded' };
 }
-/** A slash command the person typed (`/name ...`) loads that skill where one of the name is installed: kept as a load. */
+/** A slash command the person typed (`/name ...`) is kept as a load of that name; whether a skill of it is installed is not asked. */
 const slashLoad = (io, session, text) => SLASH.test(text) && sessionAdd(io, session, { t: ROW.skill, name: SLASH.exec(text)[1] });
 /** The skills this session loaded, by name. */
 const skillsLoaded = (io, session) => sessionRows(io, session).filter((row) => row.t === ROW.skill).map((row) => row.name);

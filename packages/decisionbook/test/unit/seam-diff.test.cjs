@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
-const { changedRows } = require('../../core/seam.cjs');
+const { changedRows } = require('../../core/changedrows.cjs');
 
 const scratchGit = (dir, ...args) => {
   const res = spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1' } });

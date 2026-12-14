@@ -335,3 +335,16 @@ test('a kept answer is no standing decision of its own: the area\'s cards list t
   const card = (await verbs.related(w.io, { rest: [LESSON] })).text;
   assert.equal(card.split(`inputs = ${OLD}`).length - 1, 1, card);
 });
+
+test('an answer in Japanese is the person\'s as typed, a colleague\'s is theirs, and words nobody typed are refused', async () => {
+  const typed = 'はい。木星も追加してください。メールは不要です。';
+  const w = await saidWorld();
+  await w.say(typed);
+  assert.equal((await w.refused([theirAnswer('Q1', 'calc.presets', NEW, '木星は追加しないでください。')]))[0], 'said-not-theirs');
+  await w.add([theirAnswer('Q1', 'calc.presets', NEW, 'はい。 木星も追加してください。 メールは不要です')]);
+  assert.deepEqual(w.decided().map((d) => [d.by, d.said]), [['Amy', typed]]);
+  const quoted = await saidWorld();
+  await quoted.say('田中さん：木星も追加してください。');
+  await quoted.add([{ ...theirAnswer('Q1', 'calc.presets', NEW, '木星も追加してください'), whose: '田中' }]);
+  assert.deepEqual([quoted.decided()[0].saidBy, confirms(quoted)], ['田中', 0], 'a colleague\'s words give no yes');
+});

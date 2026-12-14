@@ -6,6 +6,7 @@
 // for one host only, the one this clone's origin names (no record, variable or file names another; no remote, none), and is handed an
 // enterprise token only where the person's own GH_HOST names that host. No URL is handed to any program: a read asks one API path, and
 // what came counts only where it says it is that address's. No address is null; another host's or an ungiven one is unread.
+const { answeredOnce } = require('../base/errors.cjs');
 const { jsonOrNull } = require('../contracts/validate.cjs');
 const { FORMS } = require('../base/source.cjs');
 
@@ -31,13 +32,14 @@ function handedFile(row, { host, owner, repo, commit, path }) {
  * { unread: host | unreachable | moved | too-large }. An address is asked once. */
 function createTracker({ proc, env, root, git }) {
   const asked = new Map();
-  const once = (key, ask) => asked.get(key) ?? asked.set(key, ask()).get(key);
-  let own = null; // the clone's own host, in lower case (git is asked for the origin once)
+  const once = (key, ask) => (asked.get(key) ?? asked.set(key, answeredOnce(ask)).get(key))();
+  // the clone's own host, in lower case
+  const own = answeredOnce(() => git.origin().then((at) => HOST.exec(at ?? '')?.[1].toLowerCase() ?? null));
   const plain = Object.fromEntries(Object.entries(env).filter(([key]) => !/ENTERPRISE_TOKEN$/.test(key))); // gh's own login serves it
   /** One GET on the clone's own host -> the JSON object gh printed, null where it printed none (not there, refused, too slow), or
    * undefined for any other host: nothing is started. */
   async function fetched(host, path) {
-    if (host !== await (own ??= git.origin().then((at) => HOST.exec(at ?? '')?.[1].toLowerCase() ?? null))) return undefined;
+    if (host !== await own()) return undefined;
     const handed = env.GH_HOST?.toLowerCase() === host ? env : plain;
     const res = await proc.run({ cmd: 'gh', args: ['api', '--hostname', host, path], env: handed, cwd: root, timeoutMs: READ_MS });
     const row = res.code === 0 && !res.killedBy ? jsonOrNull(res.stdout) : null;

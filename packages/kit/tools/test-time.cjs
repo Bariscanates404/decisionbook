@@ -26,6 +26,12 @@ function timesOf(junit) {
   return ms;
 }
 
+/** The files the reporter gave no time: said by name, never counted as fast. */
+function untimed(packages, ms) {
+  const files = packages.flatMap((p) => p.files.filter((file) => !ms.has(fs.realpathSync(file))).map((file) => `${p.name}/${path.relative(p.dir, file)}`));
+  return files.length ? [`tests: not timed by the reporter: ${files.join(', ')}`] : [];
+}
+
 function timeErrors(packages, ms, factor) {
   return packages.flatMap((p) => p.files.flatMap((file) => {
     const rel = path.relative(p.dir, file);
@@ -39,10 +45,11 @@ function timeErrors(packages, ms, factor) {
 
 /** The files' times: said (the release), not judged (a load over normal), or judged, an over-budget file an error. */
 function timeVerdict(packages, ms, factor, said) {
-  if (said) return { lines: ['tests: time budget said, not judged: a release is not held by the machine\'s speed',
+  const lines = untimed(packages, ms);
+  if (said) return { lines: [...lines, 'tests: time budget said, not judged: a release is not held by the machine\'s speed',
     ...timeErrors(packages, ms, factor).map((line) => `  ${line}`)], errors: [] };
-  if (factor > NORMAL_LOAD) return { lines: [`tests: time budget not judged: load factor ${factor.toFixed(2)} > ${NORMAL_LOAD} (a normal load is at most ${NORMAL_LOAD} per CPU)`], errors: [] };
-  return { lines: [], errors: timeErrors(packages, ms, factor) };
+  if (factor > NORMAL_LOAD) return { lines: [...lines, `tests: time budget not judged: load factor ${factor.toFixed(2)} > ${NORMAL_LOAD} (a normal load is at most ${NORMAL_LOAD} per CPU)`], errors: [] };
+  return { lines, errors: timeErrors(packages, ms, factor) };
 }
 
 module.exports = { TIME_VAR, TIME_SAID, timesOf, timeVerdict };

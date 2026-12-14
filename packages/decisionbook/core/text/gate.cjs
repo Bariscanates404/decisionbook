@@ -29,6 +29,7 @@ const PERSONS = ['questions', 'danger', 'standards', 'confirm']; // the rubric r
  * where forks are short, each fork asked and not answered; else their yes), and the one call that shows it all as an add to fill. */
 function draftWhy(draft) {
   const rows = draft.unmet.map((row) => row.id);
+  if (!rows.length) return filled(WORDS.draftWhole, { id: draft.id });
   const mine = rows.filter((row) => !PERSONS.includes(row));
   const asked = draft.questions.filter((q) => !isAnswered(draft, q) && (q.blocking || (rows.includes('answers') && q.decides)));
   const open = asked.map((q) => `${shown.q(q.q)}: ${shown.text(q.text)}${putOffSaid(putOff(draft, q))}`);

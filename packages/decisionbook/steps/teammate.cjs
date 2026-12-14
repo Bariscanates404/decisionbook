@@ -8,7 +8,7 @@ const { isTheirs, sameSlot, headsOf, isAnswered } = require('../contracts/line.c
 const { planFile } = require('../contracts/shapes.cjs');
 const { sameName } = require('../base/words.cjs');
 const { errors: { fail } } = require('@atlasbound/kit');
-const { teammatesLine, theirPlan } = require('../core/text/refused.cjs');
+const { teammates } = require('../core/text/refused.cjs');
 const { isTeammates } = require('../core/sessionwork.cjs');
 const { everyRow, personOf, actorOf } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
@@ -63,11 +63,11 @@ async function teammatesLineRefused(io, filed, value) {
   if (!filed || value.t !== 'decision') return null;
   const standing = await markTeammates(io, standingLinesOf(filed.view, value));
   const [theirs] = standing.filter((d) => d.author);
-  return theirs ? teammatesLine(`${filed.view.id}/${value.key}`, theirs.author) : null;
+  return theirs ? teammates('decision-teammates', `${filed.view.id}/${value.key}`, theirs.author) : null;
 }
 
 async function closedToTheAi(io, id, code) { // a teammate's plan `id` an AI session acts on is refused (`code`), naming whose it is
   const teammate = actorOf(io).who !== 'terminal' && await teammateOf(io, id);
-  if (teammate) throw fail(...theirPlan(code, id, teammate));
+  if (teammate) throw fail(...teammates(code, id, teammate));
 }
 module.exports = { teammateOf, markTeammates, parkedWaiting, standingLinesOf, teammatesLineRefused, closedToTheAi };

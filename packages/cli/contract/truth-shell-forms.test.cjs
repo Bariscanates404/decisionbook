@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { testing: { realTimeOnce } } = require('@atlasbound/kit');
 const { replyJson, writeFiles, runAll } = require('./support.cjs');
 const { tableWorld, shellWorld, shellEvent, expectedReply, againstHuman } = require('./truth-world.cjs');
 const TABLE = require('../test/fixtures/shell-commands.json');
@@ -27,9 +28,7 @@ test('252 write and read forms by hand each name the protected file or say they 
 test('one write\'s cd chain is bounded: a 770 KB command asks that it was too long to read, inside 3 s', async () => {
   const { repo, env } = tableWorld(TABLE.policy);
   const command = `${`cd ${'a'.repeat(100)}; `.repeat(7000)}${'cd ..; '.repeat(7000)}rm app/models/user.rb`;
-  const started = Date.now();
-  await againstHuman(repo, env, [{ from: '7000 cds down and 7000 up', cwd: '', command, human: { verdict: 'ask', unplaced: true, unread: true } }]);
-  assert.ok(Date.now() - started < 3000, `answered in ${Date.now() - started} ms`);
+  await realTimeOnce(3000, () => againstHuman(repo, env, [{ from: '7000 cds down and 7000 up', cwd: '', command, human: { verdict: 'ask', unplaced: true, unread: true } }]));
 });
 
 test('the gate\'s own store made unreadable is no off switch: every write after it asks naming the failure', async () => {

@@ -9,9 +9,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const cp = require('node:child_process');
 const fs = require('node:fs');
+const path = require('node:path');
 const { catalog } = require('../../adapters/compose.cjs');
 const { groupHelp, overview } = require('../../core/help.cjs');
 const { HELP_FLAGS, argvRead } = require('../../contracts/verbs.cjs');
+const { SHAPES } = require('../../contracts/shapes.cjs');
 const { verbRow } = require('../../core/refusal.cjs');
 
 const TABLE = catalog();
@@ -22,6 +24,25 @@ const helpOf = (words) => {
   const listed = TABLE.under(words);
   return groupHelp(listed.length ? listed : [TABLE.route(words)], words);
 };
+/** The keys `value` holds that no shape names, at any depth: a reader ignores one, so a misspelt key is a promise nobody keeps. */
+function unnamed(type, value) {
+  const base = type.replace('?', '').replace('[]', '').replace('{}', '');
+  const fields = SHAPES[base];
+  if (type.includes('[]') || type.includes('{}')) return Object.values(value ?? {}).flatMap((one) => unnamed(base, one));
+  if (!fields || !value) return [];
+  return [...Object.keys(value).filter((key) => !Object.hasOwn(fields, key)).map((key) => `${base}.${key}`),
+    ...Object.entries(fields).flatMap(([key, held]) => unnamed(held, value[key]))];
+}
+
+test('no package here declares a key the manifest\'s shape does not name: a misspelt one switches its promise off in silence', () => {
+  const root = path.join(__dirname, '..', '..', '..');
+  const declared = fs.readdirSync(root).map((name) => path.join(root, name, 'package.json')).filter((file) => fs.existsSync(file))
+    .map((file) => JSON.parse(fs.readFileSync(file, 'utf8'))).filter((manifest) => manifest.atlasbound);
+  assert.ok(declared.length >= 2);
+  assert.deepEqual(declared.flatMap(({ name, atlasbound }) => unnamed('Manifest', atlasbound).map((key) => `${name}: ${key}`)), []);
+  assert.deepEqual(unnamed('Manifest', { hookconfig: [], verbs: [{ words: [], whta: 'x' }] }), ['Manifest.hookconfig', 'VerbDecl.whta']);
+});
+
 const acting = TABLE.verbs.filter((row) => (row.run || row.call) && row.run !== 'help' && row.words[0] !== 'hook');
 
 /** Runs `fn` with every child-process start and every file write of this process counted. -> the names called */

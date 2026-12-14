@@ -18,6 +18,7 @@ const { phase, flowRow } = require('./phase.cjs');
 const { readyFlow } = require('../core/flow.cjs');
 const store = require('./store.cjs');
 const { openLines, NONE } = require('../core/text/open.cjs');
+const { unreadableLine } = require('../core/text/start.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
 const { readForPlan } = require('./relied.cjs');
@@ -66,7 +67,7 @@ function researchJudged(io, view) {
 /** Not READY. `before` (the rows a write found unmet, as they were said; none: a `new` or the `ready` verb): the reply says only
  * what the write changed; with none it says every row and the one add of everything the plan still lacks. `relied`: the pins `bound`. */
 function missingAnswer(io, { view, n, bound }, before = null) {
-  const said = before ? { before } : { next: nextAdd(view, store.zonesOf(io).danger, io.session), planOn: view.method };
+  const said = before ? { before } : { next: nextAdd(view, store.bookConfig(io).danger, io.session), planOn: view.method };
   return { out: { ...unreadyState(view), ...said, relied: bound }, code: 'plan-not-ready', n };
 }
 
@@ -114,12 +115,20 @@ function lostAnswer({ view, items, n }) {
   return open.length ? { out: { ...unreadyState(view), code: 'plan-lost', open }, code: 'plan-lost', n } : null;
 }
 
-/** THE state a plan is left in, by `ready <id>` (`asked`) and by every write (`before`: the rows it found unmet): its lost item; aside
- * stays aside unless asked; its missing rows; made READY (a draft, a yes given again, asked: one parked or aside; `made`); else as is. */
+/** A plan judged while the policy does not read is told so and is not READY: its danger zones and its method are not known. -> | null */
+function tornAnswer(io, { view, n }) {
+  const { unreadable } = store.readPolicy(io);
+  const code = 'policy-unreadable';
+  return unreadable ? { out: { ...unreadyState(view), code, open: [unreadableLine(unreadable)] }, code, n } : null;
+}
+
+/** THE state a plan is left in, by `ready <id>` (`asked`) and by every write (`before`: the rows it found unmet): not judged; its lost
+ * item; aside stays aside unless asked; its missing rows; made READY (a draft, a yes given again, asked: one parked or aside; `made`);
+ * else as is. */
 async function stateLadder(io, judged, { before, asked }) {
   const { view, n } = judged;
-  const lost = lostAnswer(judged);
-  if (lost) return lost;
+  const held = tornAnswer(io, judged) ?? lostAnswer(judged);
+  if (held) return held;
   if (view.state === 'aside' && !asked) return { out: { ...unreadyState(view), state: view.state }, code: 'plan-set-aside', n };
   if (view.unmet.length) return missingAnswer(io, judged, before);
   if (readyAgain(view) || (asked && view.state !== 'ready')) return { ...await becomeReady(io, judged), made: true };

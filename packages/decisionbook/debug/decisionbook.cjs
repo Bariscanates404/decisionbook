@@ -12,7 +12,7 @@ const { openLines } = require('../core/text/open.cjs');
 const { isTrusted } = require('../steps/trust.cjs');
 const { isTheirs, isAnswered, isShown, conflictsIn, lineIn, isReplaced } = require('../contracts/line.cjs');
 const { sessionReads, keptRows, keptAt, begunOf, promptedSince, saidByPack, homeUnknown } = require('../steps/here.cjs');
-const { debugText, doctorText, tornLines } = require('../core/text/debug.cjs');
+const { debugText, doctorSaid } = require('../core/text/debug.cjs');
 const { tracedStep } = require('../run/verbs.cjs');
 const { promisesHere, journalHere } = require('../steps/surface.cjs');
 
@@ -61,8 +61,7 @@ async function decisionbook(io, args) {
 
 async function bookDoctor(io) {
   const web = readWeb(io);
-  const { merge } = await openItems(io, web);
-  return { ok: !web.refused.length && !tornLines(web).length, says: doctorText(web, openLines({ merge, unread: [], lost: [] })) };
+  return doctorSaid(web, openLines({ ...await openItems(io, web), lost: [] }));
 }
 
 module.exports = { decisionbook, bookDoctor, plansHere };

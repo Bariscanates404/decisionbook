@@ -3,8 +3,9 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // One write's standing, read ONCE: the plan's records with the write's after them, the fold moved one record at a time, other plans folded
-// once: each record judged as if those before it were written (ADR I-22). THE owner of a write ({ id, fresh, lines }, each read kept from
-// its first asking): changed through `hold` alone, its lines written by steps/store's commit; an unreadable plan refused each time asked.
+// once: each record judged as if those before it were written (ADR I-22). Every write ({ id, fresh, lines }, each read kept from its
+// first asking) is held here: changed through `hold` alone, its lines written by steps/store's commit; an unreadable plan refused each
+// time asked.
 const { errors: { fail } } = require('@atlasbound/kit');
 const { storedLine, bound, planFile } = require('../contracts/shapes.cjs');
 const { foldPlan, foldMore } = require('../core/fold.cjs');

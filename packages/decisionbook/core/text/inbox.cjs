@@ -5,7 +5,7 @@
 // PURE. What `inbox` says: what waits for the person on this branch, then in the plans pulled from other branches, one line each, on one
 // screen.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS, SHOWN: { inbox: shown }, branchWord } = require('../../contracts/codes.cjs');
+const { WORDS, shortOf, SHOWN: { inbox: shown }, branchWord } = require('../../contracts/codes.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
 const { lineAs, parkedText, putOffSaid } = require('./records.cjs');
@@ -35,13 +35,15 @@ function waitCounts(rows) {
 }
 const inboxLine = (r) => r.line ?? `- ${r.id}${pulledFrom(r)} ${WAITING[r.waits](r)}`; // an open item's line names its plan itself
 
-/** This branch's rows under their counts (or the line that none waits), then the pulled ones under theirs. */
-function inboxText({ branch, here, pulled }) {
-  const parts = [[here.length ? WORDS.inboxHere : WORDS.inboxNone, here], ...(pulled.length ? [[WORDS.inboxPulled, pulled]] : [])];
+/** The policy where it does not read (`refused`), this branch's rows under their counts (none waits: that line), the pulled ones' rows. */
+function inboxText({ branch, here, pulled, refused = [] }) {
+  const policy = refused.filter(({ code }) => code === 'policy-unreadable').map(({ code }) => `${WORDS.tell} ${shortOf(code)}.`);
+  const parts = [[here.length || policy.length ? WORDS.inboxHere : WORDS.inboxNone, here],
+    ...(pulled.length ? [[WORDS.inboxPulled, pulled]] : [])];
   const said = shown.branch(branchWord(branch));
   const [head, ...list] = parts.flatMap(([words, rows]) => [filled(words, { branch: said, ...waitCounts(rows) }),
     ...rows.map(inboxLine)]);
-  return boundedLines({ head: [head], list, tail: [], max: INBOX_BYTES, more: jsonCall('inbox') }).join('\n');
+  return boundedLines({ head: [...policy, head], list, tail: [], max: INBOX_BYTES, more: jsonCall('inbox') }).join('\n');
 }
 
 module.exports = { inboxText };

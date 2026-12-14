@@ -11,7 +11,7 @@ const { WORDS } = require('../contracts/codes.cjs');
 const { TESTS } = require('../contracts/contracttests.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
 const { boundOwnerKey } = require('../core/contracttests.cjs');
-const { boundFilesOf, confirmOf, cannotFail } = require('../core/contractconfirm.cjs');
+const { CONFIRM, boundFilesOf, confirmOf, cannotFail } = require('../core/contractconfirm.cjs');
 const { boundWhoseSaid } = require('../core/text/contracttests.helpers.cjs');
 const { confirmCall, confirmAsked } = require('../core/text/contractconfirm.cjs');
 const { fingerprintAt, contractFileOf } = require('./contractconfirm.helpers.cjs');
@@ -19,19 +19,20 @@ const { signedHere, signerTrusted, rowSigned } = require('./contractsign.cjs');
 const { openedSigner } = require('./keyopen.cjs');
 const { boundOwnerAsked, testsHere } = require('./contracttests.cjs');
 const { ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
-const { anchorHere } = require('./owner.helpers.cjs');
-const { orRefused } = require('../base/refusal.cjs');
+const { anchorHere, trustHere } = require('./trustlist.cjs');
 
 const SAYS = WORDS.contractTests;
 
-/** `rows`, each with `confirm` (core/contractconfirm); the anchor read only for a confirmation: one not read trusts no seat. */
+/** `rows`, each with `confirm` (core/contractconfirm); the anchor read only for a confirmation: where it does not read, no signature is
+ * judged and each confirmation says so. */
 function boundConfirmed(io, rows, added = []) {
-  const anchor = rows.some((row) => row.confirmed) ? orRefused(() => anchorHere(io), () => ({ seats: {} })) : { seats: {} };
+  const { anchor, failed } = rows.some((row) => row.confirmed) ? trustHere(io) : { anchor: { seats: {} } };
   const seen = new Map();
   const readNow = (file) => (seen.has(file) ? seen.get(file) : seen.set(file, fingerprintAt(io, file)).get(file));
   const keys = added.map((one) => one.key);
   return rows.map((row) => ({ row, key: signedHere(row, anchor) })).map(({ row, key }) => ({ ...row,
-    signer: key && { seat: row.confirmed.seat, key }, confirm: confirmOf(row, { key, added: keys, now: readNow }) }));
+    signer: key && { seat: row.confirmed.seat, key },
+    confirm: row.confirmed && failed?.next ? CONFIRM.anchorUnread : confirmOf(row, { key, added: keys, now: readNow }) }));
 }
 /** What the person's confirmations hold of `rows` (the bindings a work crosses), in words: a line for each binding the person has not
  * confirmed over its files as they are now, with the call they type. */

@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs } = require('@atlasbound/decisionbook');
 const { hash: { sha256 } } = require('@atlasbound/kit');
+const { LAYOUT } = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld } = require('./pinned.cjs');
 const { begin, added } = require('./world.cjs');
 
@@ -79,7 +80,7 @@ test('[I-34] each way a reading fails is its own code with a next step and no te
   const cases = [
     ['contract-pin-invalid', null, { pins: { p: { ...pinnedAt(pricing, first), note: 'read it' } } }],
     ['trust-missing', null, { trust: null, ...here(first.bytes) }],
-    ['trust-missing', null, { trust: null, ...here(first.bytes), files: { '.treaty/trust.json/x': 'a folder where the anchor was\n' } }],
+    ['contract-record-refused', 'trust-malformed', { trust: null, ...here(first.bytes), files: { [`${LAYOUT.trust}/x`]: 'a folder where the anchor was\n' } }],
     ['contract-not-local', null, { pins: { p: pinnedAt(pricing, first, { here: true }) } }],
     ['contract-host-refused', null, { hosted: { [at]: { unread: 'host' } } }],
     ['contract-unreachable', null, {}],

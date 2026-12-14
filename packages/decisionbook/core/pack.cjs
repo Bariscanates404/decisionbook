@@ -12,6 +12,7 @@ const { foldPlan, scopeOf } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
 const { skeletonOf } = require('./skeleton.cjs');
 const { areaLines, levelLines } = require('./text/pack.cjs');
+const { unreadableLine } = require('./text/start.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 
 // replaced, revised, proposed: never; the plans in the walk's order (what the task names before a neighbour), each plan's newest first
@@ -24,7 +25,7 @@ const assumedOf = (views) => views.flatMap((v) => v.assumptions.filter((a) => !a
 /** The level the gate's own rule gives a plan of these files (proposed as small, the lowest a plan may ask) and a blank plan's fill-in
  * there, from the same rubric rows (core/skeleton): core/level and core/ready, never a second rule. The level comes from the planned
  * paths, so a prompt naming no file is laid out as normal work, with the small form beside it. */
-function levelNeeds({ files, danger, risk }) {
+function levelNeeds({ files, danger = [], risk = null }) {
   const links = files.map((file) => ({ t: 'link', rel: 'plans', to: refOf('file', file) }));
   const judged = planLevel(foldPlan([{ id: 'pack', level: 'micro' }, ...links]), danger, risk);
   const unnamed = !files.length;
@@ -49,13 +50,15 @@ function listsOf({ views, first, checks, files, absent }, cut) {
 }
 
 /** The pack: `views` the area's earlier plans with `built` (none: a first task, the level line and calls only) and `picked`; `seeds` the
- * work's files; `named` the prompt's; `first` where research is sent first (none: ''); `absent` what was not found; `open` the open
- * items' lines (the lists give way); `session` whose drafts its calls name -> { text, refs, ids } (refs: `<id>/<key>`). */
-function packOf({ views, seeds = [], named = [], danger = [], risk = null, first, absent = [], open = [], session }) {
+ * work's files; `named` the prompt's; `policy` as steps/store reads it (unreadable: the level is judged without it, and the pack says
+ * so); `first` where research is sent first (none: ''); `absent` what was not found; `open` the open items' lines (the lists give way);
+ * `session` whose drafts its calls name -> { text, refs, ids } (refs: `<id>/<key>`). */
+function packOf({ views, seeds = [], named = [], policy, first, absent = [], open = [], session }) {
   const commands = views.map((v) => v.checks.map((c) => c.command).filter(Boolean));
   const paths = views.map((v) => [...scopeOf(v), ...v.built]);
   const [checks, files] = [[commands, PACK.checks], [paths, PACK.files]].map(([lists, most]) => heldCounts(lists).slice(0, most));
-  const tail = [...levelLines(levelNeeds({ files: named, danger, risk }), first, session), ...open];
+  const tail = [...levelLines(levelNeeds({ files: named, ...policy.config }), first, session),
+    ...(policy.unreadable ? [unreadableLine(policy.unreadable)] : []), ...open];
   const fit = (cut) => {
     const { lines, refs } = listsOf({ views, first: seeds[0], checks, files, absent }, cut);
     const text = [...lines, ...tail].join('\n');

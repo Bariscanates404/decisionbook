@@ -18,9 +18,10 @@ const confirmAsked = (asked) => [...asked.flatMap(({ row, files, warn }) => [fil
 /** Who signed a term's confirmation, after its state: the seat and the head of the key (none confirmed: nothing). */
 const signerSaid = (term) => (term.signer ? filled(SAYS.signedBy, { seat: shown.name(term.signer.seat), key: term.signer.key.slice(0, 12) })
   : '');
-/** What the trust anchor gained since the check's base, said where it changed: the keys added, and that they sign nothing. */
-const trustSaid = (trust) => (trust?.changed ? [filled(SAYS.trustChanged, { base: shown.text(trust.base), added: trust.added
-  .map((one) => `${shown.name(one.seat)} ${one.key.slice(0, 12)}`).join(', ') || SAYS.trustNoKey })] : []);
+/** What the trust anchor gained since the check's base, said where it changed: the keys added, and that they sign nothing; one that does
+ * not read: why, and the way out. */
+const trustSaid = ({ torn, changed, base, added } = {}) => (torn && [torn]) || (changed ? [filled(SAYS.trustChanged, {
+  base: shown.text(base), added: added.map((one) => `${shown.name(one.seat)} ${one.key.slice(0, 12)}`).join(', ') || SAYS.trustNoKey })] : []);
 /** What `contract confirm` says: whose bindings the person confirmed and signed, each term with its command and test file, or none. */
 const confirmedText = (answer) => (answer.code === 'contract-confirm-none' ? `${SAYS.confirmedNone}\n` : filled(SAYS.confirmed, {
   whose: boundWhoseSaid(answer), store: answer.store, seat: shown.name(answer.seat), terms: answer.terms.map((one) => filled(

@@ -16,7 +16,7 @@ const { isOwnAct, laterUnasked, ownRefused, comparedUnsaid, saidKept, yesOf, ans
 const { unnamedRefused, takenRecord, namesLines, signedRecord, NO_VALUE } = require('../core/whose.cjs');
 const { isLive, holdsAlone } = require('../contracts/line.cjs');
 const { isPointerTool } = require('../contracts/rubric.cjs');
-const { recordPlace, batchRefusal, noSuchLine, theirPlan } = require('../core/text/refused.cjs');
+const { recordPlace, batchRefusal, noSuchLine, teammates } = require('../core/text/refused.cjs');
 const { trackedNow } = require('./changed.cjs');
 const { sessionEvidence, actedBy } = require('./heard.cjs');
 const { hold, heldPlan, heldWeb } = require('./held.cjs');
@@ -49,11 +49,12 @@ function uncited(io, record) {
 }
 
 /** A confirm judged on the plan as the write leaves it (core/heard yesOf), with what only this step reads for it: the plan's records
- * where a session acts, the policy's zones. `stand`: where the words of the product's own yes stand. -> { amended, said? } | { refused } */
+ * where a session acts, the policy's zones (a policy that does not read refuses the yes). `stand`: where the words of the product's own
+ * yes stand. -> { amended, said? } | { refused } */
 function yesJudged(io, write, confirm, { view, evidence, stand }) {
   const acting = actedBy(evidence);
   const rows = acting.actor.who === 'prompt' ? heldPlan(io, write).rows : [];
-  return yesOf(confirm, acting, { rows, view, ...store.zonesOf(io), stand });
+  return yesOf(confirm, acting, { ...store.bookConfig(io), rows, view, stand });
 }
 
 /** A `compared` link is the person's answer to the lost item it names (core/lost), on a plan of this clone's own (a teammate clears
@@ -61,7 +62,7 @@ function yesJudged(io, write, confirm, { view, evidence, stand }) {
 async function comparedRefused(io, write, value, evidence) {
   if (value.rel !== 'compared') return null;
   const teammate = await teammateOf(io, write.id);
-  return teammate ? theirPlan('compared-theirs', write.id, teammate) : comparedUnsaid(value, actedBy(evidence));
+  return teammate ? teammates('compared-theirs', write.id, teammate) : comparedUnsaid(value, actedBy(evidence));
 }
 
 /** A put-off of a question the plan does not ask, else an act only the person gives (an aside, a put-off) that is not theirs

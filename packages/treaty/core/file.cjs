@@ -6,7 +6,7 @@
 // bytes against the consumer's trust anchor and, where there is one, the consumer's pin. Whatever handed the bytes over (a git object,
 // the host) proves nothing here: the address of the bytes, each line's canonical form, every record's place in the review and the
 // accepted revision do. An answer is a code and, for a file or a record refused, the code of why: never what a term says.
-const { hash: { sha256 } } = require('@atlasbound/kit');
+const { hash: { sha256 }, errors: { fail } } = require('@atlasbound/kit');
 const { READ, PIN } = require('../contracts/codes.cjs');
 const { recordBody, orWhy, termDelta, reliedMoved, reliedAfter } = require('../contracts/helpers.cjs');
 const { acceptedRevisions } = require('../contracts/reading.cjs');
@@ -44,8 +44,7 @@ function acceptedHead(history, contract, pin) {
   const held = !pin || (head?.revision === pin.revision && [PIN.current, PIN.withdrawn].includes(pinState(history, pin).state));
   if (!head || !held) return { code: READ.absent };
   if (head.status === 'withdrawn') return { code: READ.withdrawn };
-  const relied = pin ? pin.terms : [];
-  const whole = relied.every((id) => head.terms.some((term) => term.id === id));
+  const whole = !pin || pin.terms.every((id) => head.terms.some((term) => term.id === id));
   return whole ? { ...head, level: recordBody(accepted.at(-1)).level ?? null, line } : { code: READ.termMissing };
 }
 
@@ -53,8 +52,9 @@ function acceptedHead(history, contract, pin) {
  * the bytes, the ADDRESS of the accepted revision, its level (null: it says none) and its terms, and every revision accepted in the file
  * as { revision, terms, status } (oldest first, that one last). With a `pin` (a checked one, contracts/record pinOf): the bytes are the
  * pinned ones, the pinned revision is the accepted one of this file and holds every relied term. With none: the file of `contract` is
- * judged alone and says what it holds. The first code that applies, in the order of contracts/codes READINGS. */
-function fileReading(bytes, trust, { pin = null, contract = pin.contract }) {
+ * judged alone and says what it holds; neither: args-invalid. The first code that applies, in the order of contracts/codes READINGS. */
+function fileReading(bytes, trust, { pin, contract = pin?.contract } = {}) {
+  if (!contract) throw fail('args-invalid', 'a pin, or the contract the file is read for');
   const digest = `sha256:${sha256(bytes)}`;
   if (pin && digest !== pin.source.digest) return { code: READ.changed, why: null };
   const file = fileRecords(bytes, contract);

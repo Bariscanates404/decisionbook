@@ -12,7 +12,7 @@ const W = WORDS.bug;
 
 const bugAddedText = (o) => [filled(W.added, o), filled(W.addedNext, o)].join('\n');
 
-function bugShownText({ plan, record: b, folder, problems, unread = [] }) {
+function bugShownText({ plan, record: b, folder, problems, refused, unread = [] }) {
   const tried = b.verified && filled(W.shownTried, { ...b.verified, reason: b.verified.reason ? `: ${b.verified.reason}` : '' });
   const counted = evidenceCounted(b);
   // why a file does not count, said beside it: a screenshot no run took, or one a run took that could not be read here
@@ -20,12 +20,12 @@ function bugShownText({ plan, record: b, folder, problems, unread = [] }) {
   return [filled(W.shownHead, { ...b, state: b.outcome.state, plan }), tried || W.shownUntried,
     ...b.evidence.map((one) => filled(W.shownFile, { ...one, file: `${folder}/${one.file}`, step: one.step ? `, step ${one.step}` : '' })
       + inert(one)),
-    ...(problems.length ? [W.shownProblems, ...problems.map((one) => `  ${one}`)] : [W.shownHolds])].join('\n');
+    ...(problems.length ? [W.shownProblems, ...problems.map((one) => `  ${one}`)] : [W.shownHolds]), ...refused.map((one) => one.why)].join('\n');
 }
 
 const bugListText = ({ found, refused }) => [filled(W.listHead, { count: found.length }),
   ...found.map(({ plan, bug }) => filled(W.listLine, { ...bug, state: bug.outcome.state, plan })),
-  ...refused.map((one) => filled(W.listRefused, one))].join('\n');
+  ...refused.map((one) => one.why)].join('\n');
 
 const evidenceKeptText = ({ file, bug, row }) => filled(W.kept, { file, bug, kind: row.kind, bytes: row.bytes,
   sha: row.sha256.slice(0, 12) });
@@ -41,8 +41,7 @@ function issueCheckedText(o) {
   return [filled(W.check.unfit, o), ...o.problems.map((one) => `  ${one}`), `  ${o.why}`].join('\n');
 }
 
-const bugsPageText = ({ file, count, refused }) => [filled(W.page, { file, count }), ...refused.map((one) => filled(W.pageRefused, one))]
-  .join('\n');
+const bugsPageText = ({ file, count, refused }) => [filled(W.page, { file, count }), ...refused.map((one) => one.why)].join('\n');
 
 const hudText = (o) => [...(o.set ? [filled(W.hudSet, { word: o.on ? 'on' : 'off' })] : []), o.on ? filled(W.hudOn, o) : W.hudOff].join('\n');
 

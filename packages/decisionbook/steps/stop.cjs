@@ -5,12 +5,10 @@
 // The one decision that may block completion: git sees every write; the start is kept under the person's home. A protected file no plan
 // records blocks it; so does a plan held by a contract this machine could not get, until the last message names it; once per state of
 // the work tree, the session's READY plan with work no close records (steps/close); at every end, a finding gate (steps/finding).
-const { paths: { repoRel }, host: { mainTurns } } = require('@atlasbound/kit');
-const { reads: { transcriptBytes: TRANSCRIPT_BYTES } } = require('../contracts/bounds.json');
-const { orRefused } = require('../base/refusal.cjs');
+const { transcript: { mainTurns } } = require('@atlasbound/kit');
 const { pinsUnread, relayOwed } = require('../core/pins.cjs');
 const { relayLines } = require('../core/text/contract.cjs');
-const { stopVerdict, unclosedVerdict, unprovenVerdict, reviewFixVerdict } = require('../core/stop.cjs');
+const { stopVerdict, workVerdict, reviewFixVerdict } = require('../core/stop.cjs');
 const { sessionWork } = require('../core/sessionwork.cjs');
 const { reviewFixed } = require('../core/review.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
@@ -20,7 +18,7 @@ const { fileFor } = require('./here.helpers.cjs');
 const { guardedPolicy, changedNow } = require('./changed.cjs');
 const { closeStanding, letGo } = require('./closing.cjs');
 const store = require('./store.cjs');
-const { keepModel } = require('./model.cjs');
+const { keepModel, transcriptPart } = require('./model.cjs');
 const { proofOwed } = require('./check.cjs');
 const { keepUsage } = require('./usage.cjs');
 const { openPlan } = require('../core/web.cjs');
@@ -53,7 +51,7 @@ async function stopCheck(event, io) {
   if (held) return held;
   if (!at.rides.length || at.tree === at.kept.told) return said;
   hereKeep(io, fileFor.close(at.id), { ...at.kept, told: at.tree });
-  return unclosedVerdict(at.id, said.n);
+  return workVerdict('stop-unclosed', at.id, [at.id], said.n);
 }
 
 // what holds the turn's end on the work of the plan `at` stands on, each said once: where its method asks and this session changed a
@@ -62,7 +60,7 @@ async function workHeld(io, at, n) {
   const proof = n.moved ? await proofOwed(io, at.view) : null; // a session that changed nothing (moved) owes no plan's checks
   if (proof?.owed.length && proof.files && proof.tree !== at.kept.proofTold) {
     hereKeep(io, fileFor.close(at.id), { ...at.kept, proofTold: proof.tree });
-    return unprovenVerdict(at.id, proof.named, n);
+    return workVerdict('stop-unproven', at.id, proof.named, n);
   }
   const fixed = reviewFixed(at.view);
   if (!fixed || fixed.fixes === at.kept.fixesTold) return null;
@@ -83,11 +81,8 @@ async function unrecorded(event, io) {
   return stopVerdict({ kept: Boolean(kept), changed, moved, theirs, views, branch, again: event.stop_hook_active === true, relay });
 }
 
-/** The AI's last text in the host's transcript at `rel`: under the person's home only, its last MiB; none there: undefined. */
-function lastText(io, rel) {
-  const tail = rel ? orRefused(() => io.home.readText(rel, { maxBytes: TRANSCRIPT_BYTES, tail: true, noLink: true }), () => '') : '';
-  return mainTurns(tail).flatMap((turn) => turn.texts).at(-1);
-}
+/** The AI's last text in the host's transcript; none read there: undefined. */
+const lastText = (io, path) => mainTurns(transcriptPart(io, path, 'tail')).flatMap((turn) => turn.texts).at(-1);
 /** The failed readings of `views` the session works on (a code with a fix to pass on) that its last message does not relay: the host's
  * own message, else the transcript's, read only where one is owed -> { owed, from: where it was read and what it owed } */
 function unrelayed(io, event, views) {
@@ -95,7 +90,7 @@ function unrelayed(io, event, views) {
   const failed = views.filter((v) => v.stage !== 'closed' && worksOn(io, event.session_id, v)).flatMap(pinsUnread)
     .filter((one) => relayLines([one]).length);
   if (!failed.length) return { owed: [], from: {} };
-  const said = heard ? event.last_assistant_message : lastText(io, repoRel(io.env?.userHome(), String(event.transcript_path), true));
+  const said = heard ? event.last_assistant_message : lastText(io, event.transcript_path);
   const owed = relayOwed(failed, String(said || ''));
   return { owed, from: { [heard ? 'input' : 'transcript']: 1, owed: owed.length } };
 }

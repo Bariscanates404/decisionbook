@@ -72,7 +72,7 @@ const letGo = (io, id) => sessionNames(io).forEach((name) => {
   const rows = hereRows(io, name);
   if (!rows.length || daysBetween(rows.at(-1).at, io.clock.now()) > KEPT_DAYS) hereRemove(io, name);
   else if (id && rows.some((row) => row.id === id)) {
-    hereReplace(io, name, rows.map(({ said, ...row }) => (row.t === ROW.prompt ? row : { ...row, said })));
+    hereReplace(io, name, rows.map((row) => (row.t === ROW.prompt ? { ...row, said: [] } : row)));
   }
 });
 

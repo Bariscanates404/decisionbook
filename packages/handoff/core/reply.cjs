@@ -80,15 +80,15 @@ function dropUnsaid({ k, why }, line, { messages, dropped }) {
   const later = messages.filter((m) => numbers.has(m.n) && Date.parse(m.at) > Date.parse(line.at));
   if (!numbers.size || later.length !== numbers.size) return 'unsourced';
   const moved = later.some((m) => dropped.some((gone) => Date.parse(gone.at) >= Date.parse(m.at))); // the same instant: could not tell
-  return later.map((m) => (quotedAt(words, sentencesOf(m.text)).length ? null : 'unfound')).find(Boolean)
-    ?? whyNotSettled(words, line.text, moved ? null : k);
+  const wholes = later.map((m) => sentencesOf(m.text)).map((units) => quotedAt(words, units).map((place) => wholeOf(units, place)));
+  return wholes.some((found) => !found.length) ? 'unfound' : whyNotSettled({ words, wholes: wholes.flat() }, line.text, moved ? null : k);
 }
 
-/** Why `words` do not settle kept line `k` (its `text`): null when they do, `unrelated` (not about it, nor naming k<k>) or `no-intent`
- * (no word that says done, dropped, cancelled or changed). `k` null: the line's number names it no more. */
-function whyNotSettled(words, text, k) {
+/** Why `words`, quoted from the sentences `wholes`, do not settle kept line `k` (its `text`): null when they do, `unrelated` (not about it,
+ * nor naming k<k>) or `no-intent` (none of done, dropped, cancelled, changed is said). `k` null: the line's number names it no more. */
+function whyNotSettled({ words, wholes }, text, k) {
   if (!(k !== null && tokensOf(lowered(words)).includes(`k${k}`)) && !isAbout(words, text)) return 'unrelated';
-  return intends(words) ? null : 'no-intent';
+  return wholes.every((whole) => intends(words, whole)) ? null : 'no-intent';
 }
 
 /** `after`: per dropped line number, the commits made since that line was kept (a job's other way out). */

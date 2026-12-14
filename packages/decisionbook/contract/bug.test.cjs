@@ -50,7 +50,7 @@ test('an evidence file is kept beside its plan with its sha256: copied in, the f
   const { out } = await keptAs(io, bug, 'total.png', 'screen', '2');
   assert.deepEqual([out.file, io.fs.exists('total.png'), out.row.sha256.length, out.row.step], [`${folder}/total.png`, true, 64, 2],
     'a file this clone made stays too: a new spec kept as a trace is still the spec');
-  await keptAs(io, bug, 'fixtures/known.png', 'screen');
+  await keptAs({ ...io, start: `${io.root}/fixtures` }, bug, 'known.png', 'screen'); // typed in that folder
   assert.deepEqual([io.fs.exists('fixtures/known.png'), io.fs.exists(`${folder}/known.png`)], [true, true], 'a tracked file stays');
   const rows = planRecords(io, plan).filter((r) => r.t === 'evidence');
   assert.deepEqual(rows.map((r) => [r.bug, r.file, r.kind]), [[bug, 'total.png', 'screen'], [bug, 'known.png', 'screen']]);
@@ -96,7 +96,7 @@ test('a finding asked for by its id while a plan file does not read is refused n
   const file = `.decisionbook/${plan}.jsonl`;
   io.fs.writeAtomic(file, `<<<<<<< HEAD\n${io.fs.readText(file)}=======\n>>>>>>> theirs\n`); // an unfinished merge of the record
   for (const asked of [verbs.bugShow(io, { rest: [bug] }), bugTriedAs(io, bug, 'not-reproduced'), verbs.bugShot(io, { rest: [bug] })]) {
-    await assert.rejects(asked, (err) => err.code === 'bug-unread' && err.message.includes(`plan ${plan}: its records do not read (`)
+    await assert.rejects(asked, (err) => err.code === 'bug-unread' && err.message.includes(`${plan}.jsonl has unresolved git conflict markers`)
       && err.message.includes(`${bug}: no plan that reads holds a finding of that id`));
   }
   io.fs.remove(file);

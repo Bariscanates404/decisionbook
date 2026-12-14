@@ -4,7 +4,7 @@
 'use strict';
 // PURE. The web of every plan: each with its state among its branch's plans, its level and what it lacks; every decision line as
 // core/validity reads it; the links between plans, files, commits and decisions; and what a search or a new record finds in it.
-const { text: { lines: { escapedRe } } } = require('@atlasbound/kit');
+const { text: { lines: { escapedRe } }, said: { SPACED } } = require('@atlasbound/kit');
 const { RELS, BUILT_ON, nodeOf, refOf, refValue, refIs } = require('../contracts/shapes.cjs');
 const { WORDS, SHOWN: { web: shown } } = require('../contracts/codes.cjs');
 const { find: { stem: STEM } } = require('../contracts/bounds.json');
@@ -21,7 +21,7 @@ const { methodOf } = require('./method.cjs');
 
 // a whole word (`port` is not in report); one of `n` letters or more also finds the words its first `n` begin (`dugmesinin`: `dugmesi`)
 const wordStem = (word) => ([...word].length < STEM ? escapedRe(word) : `${escapedRe([...word].slice(0, STEM).join(''))}[\\p{L}\\p{N}]*`);
-const wordIn = (word, re = new RegExp(`(?<![\\p{L}\\p{N}])${wordStem(word)}(?![\\p{L}\\p{N}])`, 'u')) => (text) => re.test(text);
+const wordIn = (word, re = new RegExp(`(?<!${SPACED})${wordStem(word)}(?!${SPACED})`, 'u')) => (text) => re.test(text);
 
 // a draft's supersedes binds nothing; of the READY ones the newest of a branch is ready, the rest parked
 function statesOf(views) {

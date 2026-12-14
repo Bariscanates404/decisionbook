@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// Reports end to end through the public verbs, a spy port and the address filled as an opening release would fill it: only closed days
-//, a killed close, next = wire = history, a lost ack, the bounds, every answer of the server, the drops before a dial
+// Reports end to end through the public verbs, a spy port and the address filled as an opening release would fill it: only closed
+// days, a killed close, next = wire = history, a lost ack, the bounds, every answer of the server, the drops before a dial
 // (a report from before a since, of another period or policy pair; the period marked at the attempt), reset and forget, and a broken store file.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { errors: { fail } } = require('@atlasbound/kit');
+const { errors: { fail }, testing: { realTimeOnce } } = require('@atlasbound/kit');
 const telemetry = require('@atlasbound/telemetry');
 const { internals, declaredDescriptors, descriptorRow, telemetryWorld, kitTraceRow, traceLines, spyPort, addressFilled, turnedOnWorld } = require('./world.cjs');
 
@@ -47,6 +47,7 @@ const metricRows = (report, m) => report.metrics.filter((one) => one.m === m);
 const reportKeys = (io) => [...io.fs.store.keys()].filter((key) => key.startsWith(PATHS.reports)).sort();
 const attemptNow = (io) => JSON.parse(io.fs.store.get(PATHS.attempt));
 const moveTo = (io, ms) => io.clock.set(new Date(ms).toISOString());
+const dueDay = (io) => new Date(attemptNow(io).nextAt).toISOString().slice(0, 13); // the UTC day and hour the next attempt is due
 
 test.beforeEach(() => addressFilled());
 
@@ -66,6 +67,14 @@ test('[I-5] only closed days report: today, rows before since, local-only steps 
   assert.ok(metricRows(cli, 'step').some((one) => one.d.step === 'setup'));
 });
 
+test('[I-5] a host call that came in just before its day was closed is not judged: it may still be running', async () => {
+  const call = (run, event, time) => kitTraceRow({ pkg: 'cli', run, step: 'hook.in', at: dayAt(time), ms: null, ref: { event } });
+  const rows = [call('hook-8', 'Stop', '11:00:00'), call('hook-9', 'PreToolUse', '23:59:50')];
+  const io = await reportingWorld({ files: files(rows), then: '2026-11-18T00:00:30.000Z' });
+  const [cli] = reportsOf((await telemetry.next(io, {})).body);
+  assert.deepEqual(metricRows(cli, 'hook_incomplete'), [{ m: 'hook_incomplete', d: { event: 'Stop' }, n: 1 }]);
+});
+
 test('[I-5] a close killed before closed.json: closing again keeps one report per namespace and day, the same bytes', async () => {
   const io = await reportingWorld();
   await telemetry.next(io, {});
@@ -77,6 +86,20 @@ test('[I-5] a close killed before closed.json: closing again keeps one report pe
   io.fs.store.forEach((_, key) => key.startsWith(PATHS.reports) && io.fs.remove(key));
   await telemetry.next(io, {});
   assert.deepEqual(reportKeys(io), [], 'an unreadable closed.json never folds a day twice');
+});
+
+test('[I-5] a closed.json that does not read, or names a day not over yet, is counted and the reports go on from today', async () => {
+  for (const broken of ['{torn', '{"through":5}', '{"through":"2026-11-18"}', '{"through":"2030-01-01"}']) {
+    const io = await reportingWorld();
+    await telemetry.next(io, {});
+    io.fs.writeAtomic(PATHS.closed, broken);
+    await telemetry.next(io, {});
+    assert.equal(JSON.parse(io.fs.store.get(PATHS.health) ?? '{}').unreadable, 1, broken);
+    io.fs.writeAtomic('.atlasbound/trace/cli-9.ndjson', traceLines([kitTraceRow({ step: 'decisionbook.add', at: NEXT_DAY })]));
+    moveTo(io, Date.parse(NEXT_DAY) + 24 * 3600e3);
+    await telemetry.next(io, {});
+    assert.ok(reportKeys(io).some((key) => key.endsWith('/2026-11-18-db.json')), `${broken}: the next day is reported`);
+  }
 });
 
 test('[I-6] next, then send: the posted body is next\'s byte for byte, and history\'s lines joined', async () => {
@@ -113,20 +136,43 @@ test('[I-7] the answers: 429 waits its Retry-After; 5xx backs off, retried once 
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-not-due');
   moveTo(io, now + 49 * 3600 * 1000);
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-failed');
-  const first = attemptNow(io);
-  assert.ok(first.nextAt >= Date.parse(io.clock.now()) + 24 * 3600e3 && first.nextAt <= Date.parse(io.clock.now()) + 25 * 3600e3);
+  assert.equal(dueDay(io), '2026-11-21T00');
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-not-due');
-  moveTo(io, first.nextAt);
+  moveTo(io, attemptNow(io).nextAt);
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-failed');
-  assert.equal(attemptNow(io).fails, 2);
-  assert.ok(attemptNow(io).nextAt >= Date.parse(io.clock.now()) + 48 * 3600e3, 'the wait doubles');
+  assert.deepEqual([attemptNow(io).fails, dueDay(io)], [2, '2026-11-23T00'], 'the wait doubles');
   moveTo(io, attemptNow(io).nextAt);
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-rejected');
   assert.deepEqual(new Set((await telemetry.history(io, {})).reports.map((one) => one.state)), new Set(['rejected']));
   moveTo(io, attemptNow(io).nextAt);
   assert.equal((await telemetry.due(io, { net })).code, 'telemetry-nothing');
+  assert.equal(dueDay(io), '2026-11-25T00', 'again once today is a report, whatever the hour of this attempt');
   assert.equal(net.calls.length, 4, 'one dial per attempt, none for a refused batch');
   assert.deepEqual(JSON.parse(io.fs.store.get(PATHS.health)), { send_failed: 2, rejected: 1 });
+});
+
+test('[I-7] an attempt another process made between the look at the clock and the lock is seen: one post, one back-off', async () => {
+  const io = await reportingWorld();
+  const theirs = JSON.stringify({ at: NEXT_DAY, nextAt: Date.parse(NEXT_DAY) + 14 * 3600e3, fails: 1, code: 'telemetry-failed' });
+  const read = io.home.readText;
+  io.home.readText = (...args) => {
+    io.fs.writeAtomic(PATHS.attempt, theirs);
+    return read(...args);
+  };
+  const net = spyPort();
+  assert.equal((await telemetry.due(io, { net })).code, 'telemetry-not-due');
+  assert.deepEqual([net.calls.length, io.fs.store.get(PATHS.attempt)], [0, theirs]);
+  assert.equal((await telemetry.send(io, { net })).code, 'telemetry-sent', 'a person\'s send does not wait for the day');
+});
+
+test('[I-7] a command killed in the middle of its request made that day\'s attempt: the next one asks nothing until tomorrow', async () => {
+  const io = await reportingWorld();
+  const net = spyPort((body, n) => (n === 1 ? new Promise(() => {}) : spyPort().post('', body))); // the first ends in its request
+  telemetry.due(io, { net });
+  while (!net.calls.length) await new Promise(setImmediate);
+  io.fs.remove(PATHS.lock); // what the next process does with the lock of a dead one
+  assert.equal((await telemetry.due(io, { net })).code, 'telemetry-not-due');
+  assert.deepEqual([net.calls.length, dueDay(io)], [1, '2026-11-19T00']);
 });
 
 test('[I-7] the choice is read again before the post: turned off after the close, nothing dialled, the queue deleted', async () => {
@@ -139,6 +185,32 @@ test('[I-7] the choice is read again before the post: turned off after the close
   const net = spyPort();
   await telemetry.send(io, { net });
   assert.deepEqual([net.calls.length, reportKeys(io)], [0, []]);
+});
+
+test('[I-7] the choice is read again after the waiting forgets: turned off while one was asked, no report follows it', async () => {
+  const io = await reportingWorld();
+  await telemetry.send(io, { net: spyPort() });
+  await telemetry.reset(io, { flags: { forget: true }, net: spyPort(() => ({ status: 503, retryAfterS: null, text: '' })) });
+  io.clock.set('2026-11-18T08:00:00.000Z');
+  await telemetry.optIn(io, { ask: async () => true });
+  moveTo(io, Date.parse(NEXT_DAY) + 24 * 3600e3);
+  assert.deepEqual(reportsOf((await telemetry.next(io, {})).body).map((one) => one.day), ['2026-11-18'], 'a report waits');
+  const net = spyPort(() => {
+    io.home.writeAtomic(PATHS.consent, JSON.stringify({ schema: SCHEMA.consent, at: NEXT_DAY, all: 'off', modules: {}, noticed: null }));
+    return { status: 200, retryAfterS: null, text: '' };
+  });
+  await telemetry.send(io, { net });
+  assert.deepEqual(net.calls.map((one) => Object.keys(JSON.parse(one.body))[1]), ['forget']);
+  assert.ok(!reportKeys(io).some((key) => key.includes('2026-11-18')), 'what waited is deleted');
+});
+
+test('[I-7] a report of a period that another repository ended is dropped before any dial', async () => {
+  const io = await reportingWorld();
+  await telemetry.next(io, {});
+  assert.equal(reportKeys(io).length, 3, 'this repository holds reports of the period');
+  await telemetry.reset({ ...telemetryWorld({ at: NEXT_DAY }), home: io.home }, { flags: {} }); // typed in another repository
+  const net = spyPort();
+  assert.deepEqual([(await telemetry.send(io, { net })).code, net.calls.length, reportKeys(io)], ['telemetry-nothing', 0, []]);
 });
 
 test('[I-7] off m deletes only m\'s waiting reports; reset deletes what waited under the old id and makes a new one', async () => {
@@ -210,6 +282,20 @@ test('[I-7] forget: off first, pending while the server is down, done at the nex
   assert.equal((await telemetry.reset(telemetryWorld(), { flags: { forget: true } })).code, 'forget-none');
 });
 
+test('[I-7] a 200 that names no report of ours is a failed attempt; one that names some counts only those as sent', async () => {
+  for (const text of ['', '<html>', '{"results":[]}', '{"results":[{"id":"another","status":"stored"}]}']) {
+    const io = await reportingWorld();
+    const res = await telemetry.send(io, { net: spyPort(() => ({ status: 200, retryAfterS: null, text })) });
+    assert.deepEqual([res.code, res.sent, attemptNow(io).fails], ['telemetry-failed', 0, 1], text);
+    assert.equal(JSON.parse(io.fs.store.get(PATHS.health)).send_failed, 1, text);
+  }
+  const io = await reportingWorld();
+  const some = (body) => ({ status: 200, retryAfterS: null, text: JSON.stringify({ results: [{ id: reportsOf(body)[0].id, status: 'stored' }] }) });
+  const res = await telemetry.send(io, { net: spyPort(some) });
+  assert.deepEqual([res.code, res.sent], ['telemetry-sent', 1]);
+  assert.deepEqual((await telemetry.history(io, {})).reports.map((one) => one.state), ['received', 'attempted', 'attempted']);
+});
+
 test('[I-7] a broken report file is skipped and counted; the rest still leaves', async () => {
   const io = await reportingWorld();
   await telemetry.next(io, {});
@@ -268,9 +354,7 @@ test('[I-7] a waiting report survives next under a switch', async () => {
 test('[I-5] a close is linear: a day of 60 000 rows closes within two seconds', async () => {
   const many = Array.from({ length: 60000 }, (_, i) => kitTraceRow({ run: `cli-${i % 50}`, at: dayAt(`10:${String(Math.floor(i / 1000) % 60).padStart(2, '0')}:00`) }));
   const io = await reportingWorld({ files: { '.atlasbound/trace/cli-1.ndjson': traceLines(many) } });
-  const started = performance.now();
-  await telemetry.next(io, {});
-  assert.ok(performance.now() - started < 2000, `${Math.round(performance.now() - started)} ms`);
+  await realTimeOnce(2000, () => telemetry.next(io, {}));
 });
 
 test('[I-7] reset says its sentence once', async () => {

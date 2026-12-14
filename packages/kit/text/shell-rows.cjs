@@ -13,13 +13,14 @@ const TAKES = ['takes', 'out', 'chdir', 'into']; // a row's fields whose option 
 const NAMES = [...TAKES, 'glued', 'script', 'when', 'unless', 'whole']; // every option a row names
 const ASSIGNS = /^[A-Za-z_]\w*=/;
 
-const wordFits = (source, text) => source !== undefined && new RegExp(source).test(text);
-// is `name` an option of the row under one of these fields?
-const rowNames = (row, keys, name) => keys.some((key) => wordFits(row[key], name));
+/** THE reader of a row's option field: whether `word` is one of the options (or words) the row lists under `field`. */
+const optionIs = (row, field, word) => Array.isArray(row[field]) && row[field].includes(word);
+const rowNames = (row, fields, name) => fields.some((field) => optionIs(row, field, name));
 
 function unitsOf(text, row) {
-  const [, long, value] = /^(--[^=]+)(?:=([\s\S]*))?$/.exec(text) || [];
-  if (long || rowNames(row, NAMES, text)) return [[long || text, value]];
+  const equals = text.indexOf('=');
+  if (text.startsWith('--') && equals !== 2) return [equals === -1 ? [text, undefined] : [text.slice(0, equals), text.slice(equals + 1)]];
+  if (rowNames(row, NAMES, text)) return [[text, undefined]];
   return [...text.slice(1)].map((letter, k) => [`-${letter}`, text.slice(k + 2) || undefined]);
 }
 
@@ -35,7 +36,7 @@ function optionAt(parts, args, i, row) {
 
 function rowWordsOf(args, row) {
   const parts = { opts: [], files: [], at: [] };
-  const ends = row.sub !== undefined || typeof row.runs === 'number';
+  const ends = row.sub !== undefined || typeof row.runs === 'number' || row.names === true;
   const operand = (w, i, dashed) => {
     parts.at.push(i);
     parts.files.push(row.maybe && !dashed && !parts.files.length ? { ...w, maybe: true } : w);
@@ -44,43 +45,43 @@ function rowWordsOf(args, row) {
   for (let i = 0, dashed = false; i < args.length; i += 1) {
     const w = args[i];
     if (!dashed && w.word === '--') dashed = true;
-    else if (!dashed && /^-./.test(w.word)) i = optionAt(parts, args, i, row);
+    else if (!dashed && w.word.length > 1 && w.word.startsWith('-')) i = optionAt(parts, args, i, row);
     else if (w.word) dashed = operand(w, i, dashed);
   }
   return parts;
 }
 
 function outsOf(row, { opts, files }) {
-  const path = (w) => ((wordFits(row.out, w.word) && new RegExp(row.out).exec(w.word).groups) || {}).path;
-  const named = opts.filter(({ name }) => wordFits(row.out, name)).map(({ arg }) => arg);
-  return [...named, ...files.filter(path).map((w) => ({ ...w, word: path(w) }))].filter(Boolean);
+  const named = opts.filter(({ name }) => optionIs(row, 'out', name)).map(({ arg }) => arg);
+  const glued = files.filter((w) => row.outs && w.word.length > row.outs.length && w.word.startsWith(row.outs));
+  return [...named, ...glued.map((w) => ({ ...w, word: w.word.slice(row.outs.length) }))].filter(Boolean);
 }
 
 // The script operand is set aside only where no long option is one the row does not name (getopt_long takes abbreviations).
 function rowFiles(row, { opts, files }) {
-  const has = (key) => opts.some(({ name }) => wordFits(row[key], name));
+  const has = (field) => opts.some(({ name }) => optionIs(row, field, name));
   if (!has('when') && (row.unless === undefined ? row.when !== undefined : has('unless'))) return null;
-  const into = opts.find(({ name, arg }) => arg && wordFits(row.into, name));
+  const into = opts.find(({ name, arg }) => arg && optionIs(row, 'into', name));
   const all = into ? [...files, win.asFolder(into.arg)] : files;
   const unknown = opts.some(({ name }) => name.startsWith('--') && !rowNames(row, NAMES, name));
   return row.script && !has('script') && !unknown ? all.slice(1) : all;
 }
 
-const oldStyle = (row, words) => (row.bundle && /^[A-Za-z]+$/.test((words[0] || {}).word) ? [{ ...words[0], word: `-${words[0].word}` }, ...words.slice(1)] : words);
+const oldStyle = (row, words) => (row.bundle && /^[A-Za-z]+$/.test(words[0]?.word ?? '') ? [{ ...words[0], word: `-${words[0].word}` }, ...words.slice(1)] : words);
 
-// where a command a row runs ends: at the first word from `start` on that fits its `until`, else at the end of its words
+// where a command a row runs ends: at the first word from `start` on that is one of its `until`, else at the end of its words
 function runEnd(row, args, start) {
   let end = start;
-  while (end < args.length && !wordFits(row.until, args[end].word)) end += 1;
+  while (end < args.length && !optionIs(row, 'until', args[end].word)) end += 1;
   return end;
 }
-// the commands a row runs, each [start, end) of its words: from its operand n on (a number), or after each word that fits `runs`, the
-// next looked for after this one ends (find's -exec runs up to its `;` or `+`; an -exec inside that command is that command's own)
+// the commands a row runs, each [start, end) of its words: from its operand n on (a number), or after each word that is one of `runs`,
+// the next looked for after this one ends (find's -exec runs up to its `;` or `+`; an -exec inside that command is that command's own)
 function commandsRun(row, args, at) {
   if (typeof row.runs === 'number') return at[row.runs] === undefined ? [] : [[at[row.runs], runEnd(row, args, at[row.runs])]];
   const spans = [];
   for (let word = 0; word < args.length; word += 1) {
-    if (wordFits(row.runs, args[word].word)) {
+    if (optionIs(row, 'runs', args[word].word)) {
       spans.push([word + 1, runEnd(row, args, word + 1)]);
       word = spans.at(-1)[1];
     }
@@ -95,8 +96,8 @@ function interpreterOf(text) {
   const [interpreter, ...words] = (/^#!([^\n]*)/.exec(text)?.[1] ?? '').trim().split(/[ \t]+/);
   if (programOf(interpreter) !== 'env') return programOf(interpreter) || null;
   const { opts, files } = rowWordsOf(words.map((word) => ({ word, literal: true })), ENV);
-  const said = [...opts.filter(({ name, arg }) => arg && wordFits(ENV.text, name)).map(({ arg }) => arg), ...files];
+  const said = [...opts.filter(({ name, arg }) => arg && optionIs(ENV, 'text', name)).map(({ arg }) => arg), ...files];
   return programOf(said.map(({ word }) => word).find((word) => !ASSIGNS.test(word)));
 }
 
-module.exports = { commandsRun, wordFits, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };
+module.exports = { commandsRun, optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };

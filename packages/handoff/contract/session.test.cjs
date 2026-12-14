@@ -92,6 +92,9 @@ test('[I-9] an event with no usable session id and a user with no home folder ar
   assert.deepEqual(await handoff.handlers.prompt(promptEvent('../../etc', 'x'), w.io()), { code: 'handoff-no-session' });
   const homeless = world({ home: null });
   assert.deepEqual(await handoff.handlers.start(startEvent('s1'), homeless.io()), { code: 'handoff-no-home' });
-  assert.equal((await handoff.handoff(homeless.io('s1'))).text, 'handoff: this user has no home folder, so nothing is kept and nothing is said\n');
+  for (const verb of ['handoff', 'keep']) {
+    const { text, exit } = await handoff[verb](homeless.io('s1'), { rest: ['{"now": "half-way"}'] });
+    assert.deepEqual([text, exit], ['handoff: this user has no home folder, so nothing is kept and nothing is said\n', 1], verb);
+  }
   assert.equal(w.home.store.size, 0);
 });

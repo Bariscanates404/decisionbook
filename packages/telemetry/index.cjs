@@ -12,7 +12,7 @@ const { createNet } = require('./adapters/net.cjs');
 const { machineFacts } = require('./adapters/machine.cjs');
 
 const ctxOf = (io, args = {}) => ({ run: args.run ?? io.run, version: args.version ?? io.version,
-  net: args.net ?? createNet(WIRE.limits), machine: machineFacts(WIRE.os) });
+  net: args.net ?? createNet(WIRE.limits, io), machine: machineFacts(WIRE.os) });
 const verb = (fn) => (io, args = {}) => fn(io, ctxOf(io, args), args);
 
 module.exports = {

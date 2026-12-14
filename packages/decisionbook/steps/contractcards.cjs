@@ -33,7 +33,7 @@ function schemasRead(io, text) {
  * that moved, for the verbs that read a card typed and for `contract check`. */
 const schemaUnmet = (one) => one.digest !== one.said;
 
-/** cardTyped(io, word) -> { file, text, card, schemas }: the card in the file typed (read from the folder the verb was typed in), judged
+/** cardTyped(io, word) -> { file, text, card, schemas }: the card in the file typed (read from the folder the verb works from), judged
  * as every verb that reads one judges it, its path included: a card, and each schema file a term names there with exactly the bytes
  * the card says (card-schema-unread, card-schema-moved). A refusal says the digest of each schema file the card does not say, by the
  * term's place in the card: no word of a card that is not one is said back. */

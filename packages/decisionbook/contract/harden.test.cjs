@@ -66,7 +66,7 @@ test('the session start tells when protection changed since the last session her
   assert.doesNotMatch(textOf(await session(io)), /changed since/, 'said once');
   io.fs.writeAtomic(CONFIG, 'torn');
   assert.match((await decisionbook.doctor(io)).says, /^refused \.decisionbook\/config\.json \(policy-unreadable\): repair it: the protect policy in \.decisionbook\/config\.json cannot be read/u, 'doctor says what to do');
-  assert.match(textOf(await session(io)), /no longer protected: lib\/\*\*, app\/\*\*; the config cannot be read[^]*\(policy-unreadable: not valid JSON\)\.$/,
+  assert.match(textOf(await session(io)), /no longer protected: lib\/\*\*, app\/\*\*; the config cannot be read[^]*\(policy-unreadable: \.decisionbook\/config\.json line 1: not valid JSON; repair it\)\.$/,
     'a torn config is told to the person, never a quiet allow');
   assert.match(JSON.stringify(io.home.readText([...io.home.store.keys()].find((k) => k.endsWith('seen.json')))), /"policy\\":null/,
     'and the look is kept, so the next readable one is compared');
@@ -95,8 +95,12 @@ test('a READY plan that came with a commit is asked once, naming who it came fro
   assert.match(first.reason, /this READY plan was not confirmed on this machine[^]*\(it came with a commit from Mallory\)/);
   assert.match((await decisionbook.debug.decisionbook(io, {})).text, /not confirmed on this machine, so the gate asks the person once/);
   assert.equal((await handlers.postEdit({ ...edit, hook_event_name: 'PostToolUse', tool_use_id: 'other' }, io)).code, 'trust-none', 'another write is no yes');
+  assert.equal((await handlers.postEdit({ ...edit, hook_event_name: 'PostToolUse', tool_use_id: undefined }, io)).code, 'trust-none', 'nor is a write the host names no id of');
   assert.equal((await handlers.postEdit({ ...edit, hook_event_name: 'PostToolUse' }, io)).code, 'trust-kept', 'the asked write ran: the person said yes');
   assert.deepEqual([(await handlers.preEdit(editEvent('src/report/b.js'), io)).code], ['gate-in-scope'], 'asked once');
+  const { io: other } = await arrived();
+  await handlers.preEdit(editEvent('src/report/a.js'), other); // an ask the host gave no id of
+  assert.equal((await handlers.postEdit({ ...edit, hook_event_name: 'PostToolUse' }, other)).code, 'trust-none', 'a write with an id never answers it');
   assert.equal((await handlers.preEdit(editEvent('src/report/a.js'),
     bookWorld({ files: { [`.decisionbook/${id}.jsonl`]: io.fs.readText(`.decisionbook/${id}.jsonl`) } }))).verdict, 'allow', 'no config there: nothing guarded');
 });
@@ -138,11 +142,11 @@ test('a link in .decisionbook/ is never read: a plan or a config that is a link 
   nodeFs.symlinkSync(path.join(home, 'creds.jsonl'), path.join(root, '.decisionbook/stolen.jsonl'));
   const io = { ...bookWorld(), fs: kit.io.createFs(root), root };
   const shown = await decisionbook.debug.decisionbook(io, {});
-  assert.deepEqual(shown.out.refused, [{ id: 'stolen', code: 'path-link' }]);
+  assert.deepEqual(shown.out.refused.map(({ id, code }) => [id, code]), [['stolen', 'path-link']]);
   assert.doesNotMatch(JSON.stringify(shown) + (await verbs.resume(io, {})).text, /ghp_/);
   nodeFs.symlinkSync(path.join(home, 'creds.jsonl'), path.join(root, CONFIG));
   const started = await handlers.session({ hook_event_name: 'SessionStart', source: 'startup' }, io);
-  assert.deepEqual([started.code, /cannot be read[^]*\(path-link: /.test(textOf(started))], ['policy-unreadable', true],
+  assert.deepEqual([started.code, /cannot be read[^]*\(path-link: \.decisionbook\/config\.json; repair it\)/.test(textOf(started))], ['policy-unreadable', true],
     'a linked config is unreadable, told, never read');
 });
 

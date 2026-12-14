@@ -55,8 +55,11 @@ const YES = 'yes\n';
 const typedYes = (env = {}) => ({ env: { ...env, NODE_OPTIONS: `${PASSWD} --require ${path.join(__dirname, 'tty-preload.cjs')}` }, input: YES });
 const SKIP = new Set(['node_modules', 'test', 'contract']);
 
+/** A package as an install holds it. An install holds no release data: of it a world keeps the Node floor alone, which a world's cli reads there. */
 function copyPackage(from, to) {
   fs.cpSync(from, to, { recursive: true, filter: (src) => !SKIP.has(path.basename(src)) });
+  const release = path.join(to, 'release.json');
+  if (fs.existsSync(release)) fs.writeFileSync(release, JSON.stringify({ engines: JSON.parse(fs.readFileSync(release, 'utf8')).engines }));
 }
 
 /** A linked file has one mode: with no write bit, a test that writes through a link fails at that line (EACCES) instead of reaching every world of the
@@ -418,8 +421,9 @@ function heard(res, lost) {
   return res;
 }
 
-/** The one port row setup wrote for an event and a matcher value, and a hook's reply as JSON ({} for silence). */
-const portRow = (repo, event, value) => commandsFor(readSettings(repo), event, value).find((c) => c.includes(' hook '));
+/** The port's rows among `commands`; the one setup wrote for an event and a matcher value; a hook's reply as JSON ({} for silence). */
+const portOf = (commands) => commands.filter((c) => c.includes(' hook '));
+const portRow = (repo, event, value) => portOf(commandsFor(readSettings(repo), event, value))[0];
 const replyJson = (res) => JSON.parse(res.out.trim() || '{}');
 
 /** `make`'s answer, made at the first call and kept: one world per file, each test going on where the one before left it. */
@@ -457,5 +461,5 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
 // what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
 module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
-  makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
+  makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

@@ -25,14 +25,14 @@ const { hereRows } = require('./here.cjs');
 const { pinsHere } = require('./relied.cjs');
 const store = require('./store.cjs');
 
-/** What a check judges bound tests by, from the runs kept -> { tests, runs, unproven, keys, said, failsOn }: for a plan (`id`) its tree
- * and runs, the commands its close waits for, the keys of the cards and pins it names or crosses; with none, each binding's own tree,
- * the runs kept for bound commands, and every card and pin (keys null). */
 // the flags with the plan --plan names, read once
 const withView = (io, flags) => ({ ...flags, view: flags.plan ? store.readWeb(io).views.find((one) => one.id === flags.plan)
   ?? store.readPlan(io, flags.plan) : null });
 // what the anchor is judged against: --base, else the plan's start with --plan, else HEAD
 const trustBase = ({ base, view }) => base ?? (view ? sinceHead(view) : 'HEAD');
+/** What a check judges bound tests by, from the runs kept -> { tests, runs, unproven, keys, said, failsOn }: for a plan (`id`) its tree
+ * and runs, the commands its close waits for, the keys of the cards and pins it names or crosses; with none, each binding's own tree,
+ * the runs kept for bound commands, and every card and pin (keys null). */
 async function judgedBy(io, { plan: id = null, view }, rows) {
   const by = { said: { plan: id, ran: null }, failsOn: boundTermsFail };
   if (!id) return { ...by, tests: await boundTrees(io, rows), runs: testRunsHere(io), unproven: null, keys: null };

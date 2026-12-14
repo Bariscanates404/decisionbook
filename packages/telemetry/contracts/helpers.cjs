@@ -4,7 +4,7 @@
 'use strict';
 // Telemetry's helper module: the small helpers its core and steps share, each over what it is handed. What may leave is core/leave.cjs's.
 const { traced, lock: { withLock }, errors: { fail, isFail } } = require('@atlasbound/kit');
-const { PATHS, validate } = require('./shapes.cjs');
+const { PATHS, WIRE, validate } = require('./shapes.cjs');
 
 const HOUR_MS = 3600 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -14,14 +14,22 @@ const daysAgo = (day, today) => (Date.parse(today) - Date.parse(day)) / DAY_MS;
 const addTo = (counts, kind, n) => Object.assign(counts, n > 0 ? { [kind]: (counts[kind] ?? 0) + n } : {});
 /** A JSON record of a store (the repository's or the home's), or `fallback` when it is absent or does not read. */
 const recordAt = (store, key, fallback = null) => validate.jsonOrNull(store.readText(key, { noLink: true }) ?? '') ?? fallback;
+/** The last attempt here (`attempt.json`), or null. */
+const attemptOf = (io) => {
+  const held = recordAt(io.fs, PATHS.attempt);
+  return held && validate.refusal('Attempt', held) === null ? held : null;
+};
 /** A JSON record written whole, as one line. */
 const writeRecord = (store, key, value) => store.writeAtomic(key, `${JSON.stringify(value)}\n`);
+/** The attempt made now, the next one `wait` ms on. */
+const writeAttempt = (io, { code, fails, wait }, at = io.clock.now()) => writeRecord(io.fs, PATHS.attempt,
+  { at, nextAt: Date.parse(at) + wait, fails, code });
 /** A report file: line 1 its bytes, as written once; line 2 its state. */
 const reportText = (line, state) => `${line}\n${JSON.stringify(state)}\n`;
 /** Random bytes as hex: a report's id, a period's id and token. */
 const randomHex = (bytes) => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes))).toString('hex');
-/** Whole minutes below `minutes`, in ms: spreads the attempts of many machines. */
-const jitterMs = (minutes) => Math.floor(Math.random() * minutes) * 60000;
+/** From `now` into the first hour of the UTC day `days` on, in ms (spread: many machines); 24 h would miss who starts earlier tomorrow. */
+const untilDay = (now, days) => days * DAY_MS - (Date.parse(now) % DAY_MS) + Math.floor(Math.random() * WIRE.limits.jitterMinutes) * 60000;
 /** A trace row's host event, as its closed list will word it. */
 const hostEvent = (row) => row.ref?.event ?? 'other';
 /** A state that does not report, and why. */
@@ -50,5 +58,5 @@ function codedAnswer(err) {
 /** `fn` under the one sender lock, never waited for. */
 const withSendLock = (io, fn) => withLock(io, PATHS.lock, fn, 0);
 
-module.exports = { HOUR_MS, DAY_MS, daysAgo, addTo, recordAt, writeRecord, reportText, randomHex, jitterMs, hostEvent, closedState,
-  choiceEntry, onUnderPair, noticeCovers, modulesNamed, tracedOut, codedAnswer, withSendLock };
+module.exports = { DAY_MS, daysAgo, addTo, recordAt, attemptOf, writeRecord, writeAttempt, reportText, randomHex, untilDay, hostEvent,
+  closedState, choiceEntry, onUnderPair, noticeCovers, modulesNamed, tracedOut, codedAnswer, withSendLock };

@@ -12,15 +12,11 @@ const spaceName = ({ space }) => (space.packages.length === 1 && space.packages[
 const WHEN = { 'telemetry-on': (state) => `, ${dayOf(state.since)}`, 'telemetry-default': () => ` until ${WIRE.betaUntil}` };
 const whyOf = (state, killed, kept) => (state.code === 'telemetry-killed' ? `${killed} is set in this process${kept ? '; your choice is kept: on, once it is unset' : ''}` : `${shortOf(state.code)}${WHEN[state.code]?.(state) ?? ''}`);
 
-/** One line per rule that holds: ON for the namespaces on, OFF for the rest, each with why. */
+/** One line per rule that holds: ON for the namespaces on, OFF for the rest, each with why (a why belongs to one of the two). */
 function stateLines({ states, killed, overridden }) {
-  const groups = new Map();
-  states.forEach((state) => {
-    const key = `${state.on ? 'ON' : 'OFF'} for |(${whyOf(state, killed, overridden)})`;
-    groups.set(key, [...(groups.get(key) ?? []), spaceName(state)]);
-  });
   if (!states.length) return [TEXT.noModule];
-  return [...groups.entries()].map(([key, names]) => `telemetry: ${key.replace('|', `${names.join(', ')} `)}`);
+  return [...Map.groupBy(states, (state) => whyOf(state, killed, overridden))]
+    .map(([why, alike]) => `telemetry: ${alike[0].on ? 'ON' : 'OFF'} for ${alike.map(spaceName).join(', ')} (${why})`);
 }
 
 function hereLines({ here }) {
