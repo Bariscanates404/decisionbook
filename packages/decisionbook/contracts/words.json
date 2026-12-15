@@ -569,6 +569,7 @@
       "no-source": "these words are not in a message the person typed in this session, and the record gives no \"source\" to read them at: where the person told you them, copy the whole sentence from their message; where {who} wrote them (an issue, a comment), add \"source\": that address, and copy the words from there",
       "unreadable": "these words are not in a message the person typed in this session, and nothing can be read at \"{source}\": a source is the address of an issue or a comment (https://<host>/<owner>/<repo>/issues/<n>#issuecomment-<id>) or a committed <file>:<line>. Where the person told you them, copy the whole sentence from their message and leave \"source\" out",
       "unreachable": "{source} could not be read (gh did not give it), and the words are not in a message the person typed here: ask the person, and record what they type",
+      "no-login": "{source} could not be read: the person's gh holds no login for {host}, and the words are not in a message the person typed here. The person logs in at their own terminal, gh auth login --hostname {host}; then send the same call again. Or ask the person, and record what they type",
       "not-committed": "{source} is not committed: a line no commit holds is no one's words yet",
       "not-there": "{source} was read, and these words are not there as written: copy them from it exactly, whole sentences"
     },

@@ -24,7 +24,7 @@ async function create({ rest }, io) {
   await newBesideOpen(io, branch, values.filter(isPlanLink).map(plannedPath), values);
   const head = await io.git.head();
   for (;;) { // ends: each turn another process took an id, and `taken` then hands a later one
-    const id = planIdOf(String(asked.title || ''), io.clock.now(), store.taken(io));
+    const id = planIdOf(String(asked.title || ''), io.clock.now(), store.taken(io), branch);
     const plan = { ...asked, schema: SCHEMA, t: 'plan', id, branch, head };
     const untitled = typeof plan.title === 'string' && !/[\p{L}\p{N}]/u.test(plan.title);
     const bad = [...bound.problems('plan', plan), ...(untitled ? [WORDS.titleEmpty] : [])];

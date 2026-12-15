@@ -331,6 +331,13 @@ test('an id already taken is numbered from two on, a plan\'s and a finding\'s al
   }
 });
 
+test('a plan\'s id holds its title\'s words in ASCII; a title with none (Japanese) gives the branch\'s, and with no branch `plan`', () => {
+  const [now, free] = ['2026-11-02T06:00:00.000Z', () => false];
+  const words = [['Çarpım fix', 'feature/x'], ['発送済みの注文をキャンセルできるようにする', 'feature/cancel-shipped'], ['発送', undefined]]
+    .map(([title, branch]) => planIdOf(title, now, free, branch).slice('2026-11-02-'.length, -'-xxxx'.length));
+  assert.deepEqual(words, ['carpim-fix', 'feature-cancel-shipped', 'plan']);
+});
+
 test('the hunt agent is told every lens and stage a finding may name, and no other', () => {
   const told = fs.readFileSync(path.join(__dirname, '..', '..', 'commands', 'bug-hunt-agent.md'), 'utf8').split('\n').find((line) => line.startsWith('found-by: '));
   const named = told.slice(told.indexOf(': ', 'found-by: '.length) + 2, -1).split('; for a finding the writing of end-to-end tests raised before you (handed to you in the prompt): ');

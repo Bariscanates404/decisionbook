@@ -59,7 +59,7 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   // is null as the root says it (off by choice when `journalOff`, else not installed)
   // `deadline`, a handler's own as the hook port hands it: no port runs here, so it never passes unless a test hands one that did
   return { fs, home, typed: (word) => fs.readText(word), clock, deadline: { left: () => Infinity, past: () => false }, proc: kit.io.proc, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
-    identity: async () => ({ name: PERSON, from: 'git' }), tracker: { read: async (address) => comments[address] ?? null }, terminal: person, above: [], heard: () => heard, guardedWay: () => guardedWay, research: () => research,
+    identity: async () => ({ name: PERSON, from: 'git' }), tracker: { read: async (address) => comments[address] ?? null, host: async () => ({ host: null, served: null }) }, terminal: person, above: [], heard: () => heard, guardedWay: () => guardedWay, research: () => research,
     actor(prompts) {
       const walk = () => this.above && { chain: [['-zsh'], ...this.above], leader: 0 }; // under a login shell that leads the terminal
       const seat = { env: { get: () => null }, input: { isTTY: !this.session && this.terminal }, proc: { ancestry: walk } };

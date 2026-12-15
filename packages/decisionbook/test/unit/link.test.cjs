@@ -20,12 +20,13 @@ const ORIGIN_FORMS = [
   ['https://x-access-token@github.com/example-org/shop.git', { kind: 'github', base: SHOP_WEB }],
   ['git@github.com:example-org/shop.git', { kind: 'github', base: SHOP_WEB }],
   ['ssh://git@github.com/example-org/shop.git', { kind: 'github', base: SHOP_WEB }],
-  ['ssh://git@ssh.github.com:443/example-org/shop.git', { kind: 'github', base: 'https://ssh.github.com/example-org/shop' }],
-  ['https://github.example.com/team/shop.git', { kind: 'github', base: 'https://github.example.com/team/shop' }],
   ['https://gitlab.com/group/sub/shop.git', { kind: 'gitlab', base: 'https://gitlab.com/group/sub/shop' }],
   ['git@gitlab.com:group/sub/shop.git', { kind: 'gitlab', base: 'https://gitlab.com/group/sub/shop' }],
   ['https://deploy:glpat-exampletoken00@gitlab.example.com:8443/group/shop.git',
     { kind: 'gitlab', base: 'https://gitlab.example.com:8443/group/shop' }],
+  ['https://github.example.com/team/shop.git', null], // the word in a name makes no GitHub
+  ['ssh://git@ssh.github.com:443/example-org/shop.git', null],
+  ['https://notgithub.com/example-org/shop.git', null],
   ['https://bitbucket.org/example-org/shop.git', null],
   ['git@code.example.com:example-org/shop.git', null],
   ['/srv/git/shop.git', null],
@@ -36,7 +37,16 @@ const ORIGIN_FORMS = [
 ];
 
 test('an origin of GitHub or GitLab in every form git writes reads as the web address of the repository; any other is none', () => {
-  for (const [url, read] of ORIGIN_FORMS) assert.deepEqual(originOf(url), read, String(url));
+  for (const [url, read] of ORIGIN_FORMS) assert.deepEqual(originOf(url, null), read, String(url));
+});
+
+test('a company\'s GitHub is known by the host the person\'s gh is set for, whatever its name; without it it is none', () => {
+  const read = { kind: 'github', base: 'https://git.corp.example/team/shop' };
+  for (const url of ['git@git.corp.example:team/shop.git', 'https://Git.Corp.example/team/shop.git', 'ssh://git@git.corp.example:2222/team/shop.git']) {
+    assert.deepEqual([originOf(url, 'git.corp.example'), originOf(url, null), originOf(url, 'github.corp.example')], [read, null, null], url);
+  }
+  assert.deepEqual(originOf('https://acme.ghe.com/team/shop', 'acme.ghe.com'), { kind: 'github', base: 'https://acme.ghe.com/team/shop' });
+  assert.deepEqual(originOf('https://github.com/example-org/shop.git', 'git.corp.example'), { kind: 'github', base: SHOP_WEB }, 'github.com is GitHub whatever gh is set for');
 });
 
 test('no link built from an origin keeps the user or the token its URL held', () => {

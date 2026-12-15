@@ -13,7 +13,7 @@ const { WORDS } = require('../contracts/codes.cjs');
 const { familyOf } = require('../core/method.cjs');
 const { methodMovedWhy } = require('../core/text/method.cjs');
 const { reviewRead, reviewPack, stepServed, roundOf, notServedWhy, reviewStates } = require('../core/review.cjs');
-const { isTime, secondsBetween } = require('../base/time.cjs');
+const { isTime, secondsSince } = require('../base/time.cjs');
 const METHOD = require('../contracts/method.json');
 const { transcriptPart } = require('./model.cjs');
 const { countTurns, turnsSpent } = require('./usage.cjs');
@@ -55,7 +55,7 @@ function agentRun(turns, skill) {
 // where every row has a price, its cost in cents
 function runNumbers(view, served, turns, now) {
   const first = turns.find((turn) => isTime(turn.at))?.at;
-  return { round: roundOf(view, served), ...(first && { seconds: Math.max(0, secondsBetween(first, now)) }), ...turnsSpent(turns) };
+  return { round: roundOf(view, served), ...(first && { seconds: secondsSince(first, now) }), ...turnsSpent(turns) };
 }
 
 /** What every review agent's stop reads first: the branch's READY plan and the agent's own rows (its transcript's first MiB, where the

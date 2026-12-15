@@ -115,9 +115,10 @@ test('setup allows the draft write and the commands of /handoff, never `handoff 
   const { repo, env } = wired();
   protect(repo, ['app/**', '**/*.json']);
   const allow = readSettings(repo).permissions.allow;
-  for (const rule of [`Write(/${DRAFTS}/**)`, `Edit(/${DRAFTS}/**)`, 'Bash(atlasbound handoff)', 'Bash(atlasbound handoff keep:*)']) {
+  for (const rule of [`Edit(/${DRAFTS}/**)`, 'Bash(atlasbound handoff)', 'Bash(atlasbound handoff keep:*)']) {
     assert.ok(allow.includes(rule), `${rule} in ${allow.join(', ')}`);
   }
+  assert.deepEqual(allow.filter((rule) => rule.startsWith('Write(')), [], 'the host matches a path in no Write rule and warns of one');
   assert.deepEqual(allow.filter((rule) => /^Bash\(atlasbound handoff(?: drop)?:\*\)$/.test(rule)), [], 'no rule that lets `handoff drop` start');
   const decided = (payload) => hookDecisionOf(fire(repo, portRow(repo, 'PreToolUse', payload.tool_name), { session_id: 's1', cwd: repo,
     hook_event_name: 'PreToolUse', ...payload }, env));

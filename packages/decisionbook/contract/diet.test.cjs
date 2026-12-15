@@ -226,3 +226,14 @@ test('the plan\'s phases are trace rows: created, READY, the first allowed write
     'the person\'s turns and the tool calls DecisionBook saw since the phase before');
   assert.ok(rows.every((row) => Number.isInteger(row.n.seconds)));
 });
+
+test('a plan made while the clock ran a year ahead: with the clock right again its first write passes and counts no seconds', async () => {
+  const w = await dietWorld();
+  const right = w.io.clock.now;
+  w.io.clock.now = () => right().replace('2026-', '2027-');
+  const { id } = await frozen(w);
+  w.io.clock.now = right;
+  assert.deepEqual(ruling(await w.edit(EXPORT)), ['allow', 'gate-in-scope'], 'no row of the trace is refused for a time below zero');
+  const first = stepRows(w.io, 'plan.phase').at(-1);
+  assert.deepEqual([Object.keys(first.codes), first.n.seconds, first.ref.plan], [['phase-first-write'], 0, id]);
+});

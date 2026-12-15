@@ -6,19 +6,19 @@
 // (its review runs too), and how many open plans stopped on the way. No id, text, name or path is read into any of them.
 const { isAnswered } = require('../contracts/line.cjs');
 const { isBookFile } = require('../contracts/shapes.cjs');
-const { secondsBetween, daysBetween, isTime } = require('../base/time.cjs');
+const { secondsSince, daysBetween, isTime } = require('../base/time.cjs');
 const { ages: { staleDays: STALE_DAYS } } = require('../contracts/bounds.json');
 
 /** A plan as it first becomes READY at `now`: the seconds since it was opened, its research records, its questions, those a person
  * answered, and those routed to someone else. */
-const readyFlow = (view, now) => ({ ...(isTime(view.at) && { seconds: Math.max(0, secondsBetween(view.at, now)) }),
+const readyFlow = (view, now) => ({ ...(isTime(view.at) && { seconds: secondsSince(view.at, now) }),
   research: view.research.length + view.pointers.length, questions: view.questions.length,
   answered: view.questions.filter((q) => isAnswered(view, q)).length, routed: view.questions.filter((q) => q.to).length });
 
 /** A plan as it is closed at `now`: the seconds since it first became READY (none for one closed before any READY), the seconds since
  * it was opened (`total`), and the later sessions that went on with it. */
-const closedFlow = (view, now) => ({ ...(isTime(view.builtAt) && { seconds: Math.max(0, secondsBetween(view.builtAt, now)) }),
-  ...(isTime(view.at) && { total: Math.max(0, secondsBetween(view.at, now)) }), resumes: view.resumes.length });
+const closedFlow = (view, now) => ({ ...(isTime(view.builtAt) && { seconds: secondsSince(view.builtAt, now) }),
+  ...(isTime(view.at) && { total: secondsSince(view.at, now) }), resumes: view.resumes.length });
 
 /** The lines a plan's own commits (`own`, each with git's lines per file: file -> [added, removed]) added and removed in the work's
  * files, the store's own records (the plan's file, the policy) never counted, as close names the work's files; a commit read without

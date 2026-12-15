@@ -152,7 +152,20 @@ test('an issue read back is checked against its finding; a pass marks it issued,
   assert.equal(shown.plan, plan);
   await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-uncommitted' }, 'its record changed since the commit');
   issueGit(dir, 'config', 'remote.origin.url', '/srv/git/shop.git');
-  await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-host', message: /shop\.git: not a GitHub.*bug show \S+ prints/u });
+  await assert.rejects(verbs.bugIssue(io, { rest: [bug] }), { code: 'evidence-host', message: /shop\.git: read as not GitHub.*bug show \S+ prints/u });
+});
+
+test('an issue on a company\'s GitHub is built where gh is set for its host, and refused with the way on where not', async () => {
+  const { io, bug, dir } = await issueClone();
+  issueGit(dir, 'add', '-A');
+  issueGit(dir, 'commit', '-q', '-m', 'the finding and its evidence');
+  issueGit(dir, 'config', 'remote.origin.url', 'git@git.corp.invalid:example-org/shop.git');
+  const asked = (gh) => verbs.bugIssue({ ...io, tracker: { host: async () => ({ host: 'git.corp.invalid', served: gh ? 'git.corp.invalid' : null }) } }, { rest: [bug] });
+  const { out } = await asked(true);
+  assert.ok(out.body.includes('](https://git.corp.invalid/example-org/shop/blob/') && !out.body.includes('github.com'), out.body);
+  const refusal = await asked(false).then(() => null, (err) => err);
+  assert.equal(refusal.code, 'evidence-host');
+  for (const part of ['shop.git: read as not GitHub (the host is not github.com, and your gh is not set for it)', 'gh auth login --hostname git.corp.invalid, or GH_HOST=git.corp.invalid']) assert.ok(refusal.message.includes(part), refusal.message);
 });
 
 test('a kept file that became a link is its finding\'s problem at a turn\'s end and in show, never a throw', async () => {

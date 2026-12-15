@@ -3,9 +3,9 @@
     "name": "cli"
   },
   "caps": {
-    "pipeline": 4269,
+    "pipeline": 4279,
     "debug": 299,
-    "tests": 13423,
+    "tests": 13432,
     "spawns": 3494
   },
   "slow": [

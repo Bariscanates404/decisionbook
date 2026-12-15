@@ -31,7 +31,20 @@ test('the skill is named after its folder and says in its description when to lo
   const lines = SKILL_TEXT.split('---\n')[1].split('\n');
   assert.ok(lines.includes('name: decisionbook-contracts'));
   const description = lines.find((line) => line.startsWith('description: '));
-  for (const phrase of ['what contracts', 'are they protected', 'create the contracts for', 'add a contract', '`contracts <module>`', '`add contract <words>`']) assert.ok(description.includes(phrase), phrase);
+  for (const phrase of ['what contracts', 'are they protected', 'create the contracts for', 'add the contracts of', 'find the contracts of', 'add a contract',
+    '`contracts <module>`', '`add contract <words>`']) assert.ok(description.includes(phrase), phrase);
+});
+
+test('the skill names the model and effort of its own turn, and its text refuses to find on a model below Fable or Opus', () => {
+  const frontmatter = SKILL_TEXT.split('---\n')[1].split('\n');
+  for (const line of ['model: opus', 'effort: xhigh']) assert.ok(frontmatter.includes(line), line);
+  const said = SKILL_TEXT.split('\n').map((line) => line.trim()).join(' ');
+  for (const phrase of ['**Finding is for Fable or Opus only.**', 'You are not Fable or Opus: do not find and do not draft',
+    'Below Opus at effort xhigh contract finding performs poorly', 'Contract finding performs poorly below Opus at effort xhigh.',
+    'It needs Fable or Opus: type `/model opus` and `/effort xhigh`, or `/decisionbook-contracts <module>`, then ask again.',
+    'cards the person already said yes to may be written by any model', 'in plan mode, in auto mode or under a company\'s model restrictions the session keeps its model',
+    'this skill asks for Opus at effort xhigh for its turn']) assert.ok(said.includes(phrase), phrase);
+  assert.equal(said.includes('by itself'), false, 'a typed command asks for its model: the session can keep its own');
 });
 
 test('every atlasbound command the skill names is a contract verb, and never a scan or a consumers list', () => {

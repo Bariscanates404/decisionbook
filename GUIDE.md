@@ -194,7 +194,10 @@ reads that address itself (through your own `gh`) and refuses the record when th
 a clone with no remote reads none; such a record is refused like one whose words could not be read. An enterprise token of
 your environment (`GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`) is handed to that `gh` only when your own `GH_HOST` names
 that host; otherwise `gh` reads with the login it holds for the host (`gh auth login`; on Windows it is handed `APPDATA`, where
-that login lives, and `LOCALAPPDATA`, `USERPROFILE`, `SystemRoot`, nothing else). A
+that login lives, and `LOCALAPPDATA`, `USERPROFILE`, `SystemRoot`). It is also handed your company's certificate authority and
+proxy where your shell names them (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `HTTPS_PROXY`, `HTTP_PROXY`,
+`NO_PROXY`), and nothing else. Where your `gh` holds no login for that host, the refusal says so and names
+`gh auth login --hostname <host>`. A
 sentence you said for yourself ("the rest is fine as you suggested") is yours, never a colleague's. It settles the
 open questions only: a decision a colleague made is replaced by words of yours that name it, or by your answer when your
 AI asks you about that decision by name (`replace-blanket` otherwise). The same holds wherever you pass their words on:
@@ -315,11 +318,23 @@ type (`string`, `integer`, `number`, `boolean`, `timestamp`, `object` or `array`
 (OpenAPI, JSON Schema, protobuf, Prisma) is referenced by its path and never copied; the card keeps its digest, and `contract check`
 says `schema moved` when the file changes.
 
-**Find and add contracts with your AI.** Say "Create the contracts for the payments module." or type `/decisionbook contracts payments`.
-The AI asks one question to fix the module's scope, reads the edges in both directions (what comes in and what goes out), leaves out
-what is no contract and says so, and lists the contracts by level with the file and line each rests on and a short list of what it is
-not sure of. It shows every card whole, checks each with `atlasbound decisionbook contract draft <card file>` and asks "I will add them
-in this form, OK?". Nothing is written into your repository before your yes. To add one contract, say "Add a contract: shipping posts
+**Find and add contracts with your AI.** Say "Create the contracts for the payments module." or "Add the contracts of payments.", or
+type `/decisionbook contracts payments`. Below Opus at effort xhigh contract finding performs poorly, so finding is for Fable or Opus
+only: typed as the skill's own slash command (a `/` before `decisionbook-contracts payments`) the turn asks for Opus at effort
+xhigh (in plan mode, in auto mode or under your company's model restrictions the session keeps its model, and
+`CLAUDE_CODE_EFFORT_LEVEL` keeps its effort); on a smaller model the AI tells
+you so, finds nothing and stops; on Fable or Opus it reminds you of the effort once. The AI takes the module's scope from the one folder that carries its name and says it; it
+asks one question only when it takes more than one glob to say the module (several folders, a module spread over layers). It
+reads the edges in both directions (what comes in, what goes out, and what the module leans on in another module of your
+repository) and says in its answer who takes what from the module and what the module takes from others; a module with more
+than 15 other sides is carded whole, never as a sample. It finds each edge's other side, in another repository too when that one is on your machine (it asks you once where it is when it cannot find
+it), leaves out what is no contract and says so, and lists the contracts by level with the file and line each rests on and a short
+list of what it is not sure of, a disagreement between the two sides among them. It shows every card whole, checks each with
+`atlasbound decisionbook contract draft <card file>` and asks "I will add them in this form, OK?". Nothing is written into your
+repository before your yes. Your own notes for finding, in `contracts/finding.md` (what an edge looks like in your code, paths to
+leave out, who the other sides are, rules you want kept), are read first and never changed by the AI. When the module has cards
+already, the AI compares them with the code as it is now and says what is unchanged, changed, new and gone; it deletes or
+rewrites no card without your yes. To add one contract, say "Add a contract: shipping posts
 /webhooks/shipping with orderId, status and a time", or type `/decisionbook add contract` and your words: the AI turns them into one
 card, asks only what the words lack, shows it and asks again before it writes.
 
@@ -615,8 +630,8 @@ nowhere it does not already go. The README's experiment shows what it did, and d
 ## Record format
 
 A plan is one file, `.decisionbook/<id>.jsonl`: one JSON object per line, appended, never rewritten. The id is the date,
-the title's words and four hex characters of the moment it was started (`2026-11-04-login-times-out-3f9a`; `-2` when taken); an id
-written by an earlier version stays as it is. Each line is stamped with `at`, the time it
+the title's words in ASCII (a title with none, such as a Japanese one, gives the branch's) and four hex characters of the moment it was
+started (`2026-11-04-login-times-out-3f9a`; `-2` when taken); an id written by an earlier version stays as it is. Each line is stamped with `at`, the time it
 was stored. The first line is the `plan` record and carries `"schema": "decisionbook-record/1"`. Readers ignore unknown
 keys; a changed field takes a new major version, and a file of another schema is refused, not guessed at.
 

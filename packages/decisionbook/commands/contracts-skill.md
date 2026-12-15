@@ -1,6 +1,8 @@
 ---
 name: decisionbook-contracts
-description: Every question or task about the contracts of a module. A contract is a structure an outside party expects from a module, or the module expects from an outside party, at its edge (HTTP API, webhook, event, a stored file or table another party reads, an exported function). Load it BEFORE you read a card or answer, when the person asks "what contracts does <module> have", "are they protected", "are they tested", "which are confirmed or signed", says "create the contracts for <module>", "add a contract: ...", "what does <module> promise", "test the contracts", or when the decisionbook command hands over `contracts <module>` or `add contract <words>`.
+description: Every question or task about the contracts of a module. A contract is a structure an outside party expects from a module, or the module expects from an outside party, at its edge (HTTP API, webhook, event, a stored file or table another party reads, an exported function). Load it BEFORE you read a card or answer, when the person asks "what contracts does <module> have", "are they protected", "are they tested", "which are confirmed or signed", says "create the contracts for <module>", "add the contracts of <module>", "find the contracts of <module>", "add a contract: ...", "what does <module> promise", "test the contracts", or when the decisionbook command hands over `contracts <module>` or `add contract <words>`.
+model: opus
+effort: xhigh
 ---
 # The contracts of a module
 
@@ -81,18 +83,78 @@ Words: "What contracts does this module have?", "Are they protected?", "Which ar
 5. End with the three numbers of the last message (below). Change nothing: a question opens no plan.
 
 ## Find the contracts of a module
-Words: "Create the contracts for the payments module.", or `contracts payments` handed over by the decisionbook command.
+Words: "Create the contracts for the payments module.", "Add the contracts of payments.", "Find the contracts of payments.", or
+`contracts payments` handed over by the decisionbook command. These words ask for every contract of the module, both ways: never
+answer them with the one-contract steps of "Add one contract".
 
-1. **Scope: one question, then stop.** Propose the module's globs from the folder names that match the word and ask one question:
-   "Is this the module: <globs>?" A module spread over layers is a list of globs the person names. Read no source file before the
-   answer; skip the question only when the person's message already names the paths.
+**Finding is for Fable or Opus only.** Below Opus at effort xhigh contract finding performs poorly: it leaves real contracts
+out. Typed as `/decisionbook-contracts <module>`, this skill asks for Opus at effort xhigh for its turn, but in plan mode, in auto
+mode or under a company's model restrictions the session keeps its model, and `CLAUDE_CODE_EFFORT_LEVEL` keeps its effort; loaded any
+other way it runs on the session's own model. So look at the model you are before you search. You are not Fable or Opus: do not find and do
+not draft; say once "Contract finding performs poorly below Opus at effort xhigh. It needs Fable or Opus: type `/model opus` and
+`/effort xhigh`, or `/decisionbook-contracts <module>`, then ask again." and stop (cards the person already said yes to may be
+written by any model). You are Fable or Opus: name your model in your first line, and say once that finding performs poorly below
+Opus at effort xhigh (`/effort xhigh` sets it; Fable is measured at high), because you cannot see the session's effort.
+
+**The person's own notes come first.** When `contracts/finding.md` exists, read it before you search and follow it. It is the
+person's file about the edges of this repository, in their words: what an edge looks like here (a decorator, a base class, a queue
+helper, a naming rule), paths to leave out, who the counterparties are and where their repositories stand, rules they want as
+`decision` terms. Never write or change it. When the person tells you such a thing in the chat, use it at once and give them the
+line to add to that file.
+
+1. **Scope: find it yourself, ask only when the names leave it open.** Search the folder and file names for the module's word.
+   - ONE glob says the module (one folder or one service carries the word and no other code does): that is the scope. Say it in
+     your first line ("Scope: `cart/**`, 3 files; not in it: the web module's cart page, the deployment files") and go on without
+     a question. The cards show the scope again, so the person can still correct it.
+   - It takes two or more globs to say it, or nothing matches (several folders carry the word, the module is spread over
+     layers): the names leave it open, so propose the globs and ask one question, "Is this the module: <globs>?", then stop. Read
+     no source file before the answer.
+   - The person's message names the paths: take them.
 2. **Read the edges both ways** with a text search that works in any language, then open each hit and read around it. What enters:
    routes, webhook receivers, consumed events, exports other folders import, tables others read, files others read. What leaves: SDK
-   and HTTP calls, emitted events, outgoing webhooks, files written for others.
+   and HTTP calls, emitted events, outgoing webhooks, files written for others, and what the module's edge leans on in another
+   module of this repository (an access guard, an audit or event sender, a shared error handler, another module's client, store
+   or model, a schema file its routes are generated from): one `expects` contract per such module, never one for a helper
+   everybody imports (logging, formatting, configuration reads, a general HTTP client or request builder, a crypto, validation
+   or schema helper). A health or metrics route is a card only when the code or the person's notes name who reads it; otherwise
+   it is one line on the "not sure" list.
+   **Two sweeps find the edges inside the repository; run both and say both lists in your answer**, one line per other module.
+   The module is what the scope says: a folder, a layer or a file beside it is another module, also inside one service or one
+   package tree.
+   - who takes from the module: search every file OUTSIDE the scope for the names of the module's files and of what they export
+     (an import, a require, an include, a mount, a tag in a template). Every user found is a `provides` contract: one card per
+     thing taken (the functions, the type, the route table, the component), an `export` term for each name. A link to one of
+     the module's own screens is no such user: a page, its address and the navigation to it stay out, as the list of "Not
+     contracts" above says.
+   - what the module takes: list every import in the scope's own files that points outside the scope, inside this repository.
+     Every provider is an `expects` contract when a change in it would change what this module's own counterparties get or may
+     do: a guard decides who may call, an audit sender what is recorded, a service, store, mapper or model what a route answers,
+     an error handler what a caller sees. Left out, each by name: a provider that changes none of that, and every helper
+     named above (also shared constants, types and request schemas).
+   **Then find the other side of every edge.** Search the whole repository for who calls the route, consumes the event, imports the
+   export or serves the path the module calls, and keep its `file:line`. An edge whose other side is not in this repository (a
+   route nothing here calls, a call to an address that comes from configuration, a browser app or a backend of the same company)
+   has it in another repository:
+   - look for it beside this one (the parent folder) and under the names the configuration gives; when it is on this machine,
+     read the other side there: the caller's method and path, the fields it sends and reads, the provider's route, fields and statuses;
+   - when you cannot find or read it, say so and ask the person once where it is checked out, together with your other questions;
+   - `with` names that repository; a repository of the same company is level 3, never 2;
+   - where the two sides disagree (a path, a method, a field or a status one side sends or expects and the other does not), the
+     term says what this module's code does and the disagreement goes on the "not sure" list with both `file:line`s. Never settle
+     it silently.
 3. **Drop what is no contract** and say it in one line ("Left out: 14 in-module helpers, the audit table, log text").
 4. **Group into 3 to 15 contracts**, one per counterparty and thing exchanged (the route another module calls, one event, what the
-   module expects from one outside provider: its calls and its webhook together). List them by level 1, 2, 3, each with its side and
-   its `file:line` evidence, then one short "not sure" list for what the code did not settle.
+   module expects from one outside provider: its calls and its webhook together). A small module may honestly have fewer: never
+   pad the list. **A big module is never a sample:** when the module has more than 15 counterparties, list every one of them
+   first, one line each with its `file:line`. Every one of them then stands in a card as a term of its own: where they are
+   many and alike (thirty bookmark services), one card holds several of a kind, and the cards may pass 15 (`contract draft`
+   warns then: say it, and name the sub-folders the person could make modules of their own). Never leave a counterparty out
+   to stay under 15, and if you stop before the list is done, say by name which are in a card and which are left. List them
+   by level 1, 2, 3, each with its side and its `file:line`
+   evidence, then one short "not sure" list for what the code did not settle. **Every term whole:** a typed term carries every field this side sends or reads on the wire,
+   every status and error code it returns or branches on, every event name. Follow a value to where it is built or parsed (a
+   model, a serializer, a schema file, the arguments of the SDK call), not the handler alone. A card that would pass 40 lines is
+   split by the thing exchanged; a field is never dropped to fit.
 5. **Draft without touching the repository.** Write each card with your Write tool to `.atlasbound/drafts/<module>-<contract>.card.json`
    and run `atlasbound decisionbook contract draft .atlasbound/drafts/<module>-<contract>.card.json`. It changes no file:
    it refuses with the field named, prints the card as a person reads it with its line count, and warns over 40 lines and
@@ -104,6 +166,20 @@ Words: "Create the contracts for the payments module.", or `contracts payments` 
 7. **After the yes**, write each card to `contracts/<module>/<contract>.card.json` and run `contract draft` on it again. If the
    write is refused because it needs a plan, follow the refusal and say so.
 8. **Offer the tests** (below), then **print the signing commands** (below). The last message counts (below).
+
+## A later run: the module already has cards
+When `contracts/<module>/` holds cards, finding again is a comparison with the code as it is now, never a second set of cards.
+
+1. Read every card there, then read the edges and their other sides as in steps 1 to 4 above; the scope is the cards' own.
+2. Say four lists, each row with its `file:line`:
+   - **unchanged**: the count only; leave these files exactly as they are;
+   - **changed**: a term whose wire differs from the code now (a field, a status, a path, a name): old, new, and who relies on it;
+   - **new**: an edge no card holds;
+   - **gone**: a card or term whose edge is no longer in the code. Where a caller or a consumer still relies on it, that is a
+     break to tell the person first, not a card to delete.
+3. Draft only the changed and the new cards (steps 5 and 6 above: every such card shown whole, the changed terms named), then ask.
+   Never delete a card and never rewrite one without the person's yes. A changed card whose test the person confirmed waits for
+   their `contract confirm` again: say so.
 
 ## Add one contract
 Words: "Add a contract: shipping posts /webhooks/shipping with orderId, status shipped or delivered, an ISO time", or

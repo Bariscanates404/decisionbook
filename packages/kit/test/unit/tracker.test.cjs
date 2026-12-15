@@ -10,17 +10,19 @@ const { io: { createTracker, ghEnvOn }, paths: { childEnv } } = require('@atlasb
 
 const COMMENT = 'https://tracker.invalid/shop/web/issues/12#issuecomment-3';
 const ORIGIN = 'https://tracker.invalid/shop/web.git';
-/** A tracker over a scripted gh: `answers` by the path asked; every call is kept. `origin`: the clone's remote address, as git gives it. */
-function ghScripted(answers, origin = ORIGIN, env = {}) {
-  const [calls, handed, asks] = [[], [], []];
+/** A tracker over a scripted gh: `answers` by the path asked; every call is kept. `origin`: the clone's remote address, as git gives it;
+ * `login`: whether that gh holds a login for the host it is asked about (`gh auth token`, kept in `logins`, apart from the reads). */
+function ghScripted(answers, origin = ORIGIN, env = {}, login = true) {
+  const [calls, handed, asks, logins] = [[], [], [], []];
   const proc = { run: async ({ cmd, args, env: given }) => {
+    if (args[0] === 'auth') return logins.push([cmd, ...args]) && { code: login ? 0 : 1, stdout: login ? 'a-token-never-kept\n' : '' };
     calls.push([cmd, ...args]);
     handed.push(given);
     const said = answers[args.at(-1)];
     if (said?.killedBy) return { code: null, killedBy: said.killedBy, stdout: '' };
     return said === undefined ? { code: 1, stdout: '' } : { code: 0, stdout: typeof said === 'string' ? said : JSON.stringify(said) };
   } };
-  return { tracker: createTracker({ proc, env, root: '/repo', git: { origin: async () => asks.push(1) && origin } }), calls, asks, handed };
+  return { tracker: createTracker({ proc, env, root: '/repo', git: { origin: async () => asks.push(1) && origin } }), calls, asks, handed, logins };
 }
 
 test('a comment and an issue are read at their own path of the host the address names, once each', async () => {
@@ -47,6 +49,33 @@ test('what is no address of a tracker is null; an address gh does not give, or t
   for (const source of ['Slack', 'a call with Emma', 'http://tracker.invalid/shop/web/issues/12', 'docs/a.txt:3']) assert.equal(await tracker.read(source), null, source);
   assert.equal(calls.length, 0, 'nothing is asked for what is no address');
   for (const n of [3, 4, 5]) assert.deepEqual(await tracker.read(`https://tracker.invalid/shop/web/issues/12#issuecomment-${n}`), { unread: 'unreachable' }, `comment ${n}`);
+});
+
+test('an address gh does not give is unread as no-login where gh holds no login for the clone\'s host, asked once', async () => {
+  const own = 'https://tracker.invalid/shop/web/issues/12';
+  const { tracker, logins } = ghScripted({}, ORIGIN, {}, false);
+  assert.deepEqual([await tracker.read(own), await tracker.read(COMMENT)], [{ unread: 'no-login' }, { unread: 'no-login' }]);
+  assert.deepEqual(logins, [['gh', 'auth', 'token', '--hostname', 'tracker.invalid']]);
+  const named = ghScripted({}, ORIGIN, { GH_HOST: 'tracker.invalid' }, false);
+  assert.deepEqual(await named.tracker.read(own), { unread: 'no-login' }, 'GH_HOST names the host and no token is there: still no login');
+  const other = ghScripted({}, ORIGIN, {}, false);
+  assert.deepEqual([await other.tracker.read('https://elsewhere.invalid/shop/web/issues/12'), other.logins], [{ unread: 'unreachable' }, []], 'another host is asked nothing');
+});
+
+test('the clone\'s own host, and whether the person\'s gh is set for it: GH_HOST names it, or gh holds a login', async () => {
+  const hostWith = async (origin, env, login) => { const { tracker, logins, calls } = ghScripted({}, origin, env, login); return [await tracker.host(), logins.length, calls.length]; };
+  assert.deepEqual(await hostWith('git@Git.Corp.invalid:shop/web.git', {}, true), [{ host: 'git.corp.invalid', served: 'git.corp.invalid' }, 1, 0]);
+  assert.deepEqual(await hostWith('git@git.corp.invalid:shop/web.git', {}, false), [{ host: 'git.corp.invalid', served: null }, 1, 0]);
+  assert.deepEqual(await hostWith('git@git.corp.invalid:shop/web.git', { GH_HOST: 'Git.Corp.invalid' }, false), [{ host: 'git.corp.invalid', served: 'git.corp.invalid' }, 0, 0]);
+  assert.deepEqual(await hostWith('git@git.corp.invalid:shop/web.git', { GH_HOST: 'elsewhere.invalid', GH_ENTERPRISE_TOKEN: 'a-token' }, false), [{ host: 'git.corp.invalid', served: null }, 1, 0]);
+  assert.deepEqual(await hostWith('/srv/git/shop.git', {}, true), [{ host: null, served: null }, 0, 0], 'a clone with no origin on a host has none');
+});
+
+test('gh is handed the company\'s certificate authority and proxy as the person\'s shell names them', () => {
+  const shell = { SSL_CERT_FILE: '/etc/ca.pem', SSL_CERT_DIR: '/etc/ca', NODE_EXTRA_CA_CERTS: '/etc/ca.pem', HTTPS_PROXY: 'http://proxy:3128', HTTP_PROXY: 'http://proxy:3128',
+    NO_PROXY: 'localhost', https_proxy: 'http://proxy:3128', http_proxy: 'http://proxy:3128', no_proxy: 'localhost', AWS_SECRET_ACCESS_KEY: 'never' };
+  const handed = childEnv({ pick: (keys) => Object.fromEntries(keys.filter((key) => key in shell).map((key) => [key, shell[key]])), realOf: () => null }, ghEnvOn('linux'), '/repo');
+  assert.deepEqual(Object.keys(handed).filter((key) => key !== 'PATH').sort(), Object.keys(shell).filter((key) => key !== 'AWS_SECRET_ACCESS_KEY').sort());
 });
 
 const ISSUE = { body: 'The fee.' };
@@ -101,7 +130,7 @@ test('an enterprise token reaches gh only where the person\'s own GH_HOST names 
 });
 
 test('[I-53] on Windows gh is also handed its login folder, state, home and SystemRoot, and still no secret or other variable', () => {
-  const was = 'PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME'.split(' ');
+  const was = 'PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME SSL_CERT_FILE SSL_CERT_DIR NODE_EXTRA_CA_CERTS HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy'.split(' ');
   const shell = Object.fromEntries([...was, ...'APPDATA LOCALAPPDATA USERPROFILE SystemRoot ANTHROPIC_API_KEY AWS_SECRET_ACCESS_KEY ATLASBOUND_SECRET ComSpec PATHEXT TEMP TMP NODE_OPTIONS'.split(' ')].map((key) => [key, `C:\\${key}`]));
   const handed = childEnv({ pick: (keys) => Object.fromEntries(keys.filter((key) => key in shell).map((key) => [key, shell[key]])), realOf: () => null }, ghEnvOn('win32'), 'C:\\repo');
   assert.deepEqual([Object.keys(handed).sort(), ghEnvOn('darwin'), ghEnvOn('linux')], [[...was, 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'SystemRoot'].sort(), was, was]);

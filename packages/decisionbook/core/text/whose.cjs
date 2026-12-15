@@ -8,8 +8,8 @@ const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { refused: shown } } = require('../../contracts/codes.cjs');
 
 /** `who`'s words the person did not type, which the product did not read at the record's source either (`why`: core/whose notRead). */
-const unproven = (why, { who, source, heard }) => [filled(WORDS.unproven[why], { who: shown.by(who), source: shown.source(source ?? '') }),
-  (heard || []).length ? '' : WORDS.unseen].filter(Boolean).join('. ');
+const unproven = (why, { who, source, heard }) => [filled(WORDS.unproven[why], { who: shown.by(who), source: shown.source(source ?? ''),
+  host: URL.canParse(source) ? new URL(source).host : '' }), (heard || []).length ? '' : WORDS.unseen].filter(Boolean).join('. ');
 
 /** Someone else's standing decisions (`lines`) a blanket answer would replace: which, whose, and the way on. */
 const blanket = (lines) => filled(WORDS.blanket, {

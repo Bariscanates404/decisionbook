@@ -2,6 +2,53 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.29.1
+
+Repairs: AtlasBound's own settings file is named when it does not read, a clock that ran ahead leaves no question behind, and a
+company's own GitHub works under any host name. Contracts: your AI finds a module's contracts more fully, and only on Fable or Opus.
+
+- Fixed: when AtlasBound's own settings file is no JSON, `atlasbound doctor`, a command's refusal and the hook's note name the file and
+  the line where it breaks (`.atlasbound/cli/config.json line 3: not valid JSON`), or say that it is empty. Before, they said
+  `config-invalid: not valid JSON` and no file.
+- Fixed: a plan made while the machine's clock ran ahead, the clock then set right: the first edit inside that READY plan passes.
+  Before, it asked once (`hook-lost: decisionbook.preEdit (trace-invalid)`) and gave no cause.
+- Fixed: a company's own GitHub is known by your `gh`, not by the letters of its name. `atlasbound decisionbook bug issue` builds
+  its links for github.com and for the host your own `gh` is set for (`gh auth login --hostname <host>`, or `GH_HOST`). Before, a
+  host was GitHub only when its name held "github": `git.example.com` or `example.ghe.com` was refused (`evidence-host`). A host
+  your `gh` is not set for is now refused in those words, with the two ways to make it so. GitLab is known by its name, as before.
+  Stricter than before: a host named `github.<company>` is GitHub now only when your `gh` is logged in for it or `GH_HOST` names it
+  (before, its name was enough). An origin through GitHub's ssh on port 443 (`ssh://git@ssh.github.com:443/...`) is refused too;
+  before, its links were built on `ssh.github.com`, where no issue is.
+- Fixed: when a teammate's words on an issue cannot be read because your `gh` holds no login for your company's host, the refusal
+  says so and names `gh auth login --hostname <host>`. Before, it said "could not be read (gh did not give it)" for every cause.
+- Fixed: the `gh` that reads an issue is handed your company's certificate authority and proxy where your shell names them
+  (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`). Before, they did not reach it,
+  so an issue on a host behind a company authority or a proxy was not read. GUIDE and PRIVACY name them.
+- Fixed: Claude Code no longer warns at every start that an allow rule of the project "is not matched by file permission checks".
+  Setup allows the AI's drafts folder by `Edit(/.atlasbound/drafts/**)` alone, which Claude Code applies to its Write tool too; the
+  `Write(/.atlasbound/drafts/**)` rule beside it matched nothing. `atlasbound update` in a repository set up before takes it out.
+- Fixed: a plan whose title holds no word in Latin letters, such as a Japanese title, takes its branch's words in its id
+  (`2026-12-15-feature-cancel-order-3f9a` on `feature/cancel-order`). Before, every such plan was `<date>-plan-<4 hex>`. Ids stay
+  ASCII; the title stays in the plan as it was written. An id made before stays as it is.
+- In 0.29.0 already, and missing from its notes: a line of Claude Code's PowerShell tool is read by PowerShell's rules. Its `\` is a
+  folder's, so a path that leaves your repository and comes back through a wildcard (`Move-Item x ..\r*\.tre*\trust.json -Force`) is
+  judged as the same path in a sh line: the trust list is refused, a settings file or a record of AtlasBound asks you. A wildcard in
+  the place of a guarded folder's dot behind such a glob (`..\r*\?treaty\trust.json`) is judged too. Your signing key and AtlasBound's
+  folder in your home are refused in PowerShell's spellings as well (`~\.atlasbound\...`, `$HOME\...`, `$env:USERPROFILE\...`); before
+  0.29.0 only their `/` spellings were.
+- Changed: finding a module's contracts ("create the contracts for payments", `/decisionbook contracts payments`). The AI now
+  takes the scope without a question when one folder is the module and asks when it takes more than one glob; it lists who in your
+  repository takes from the module and what the module takes from others, and cards both; it reads the other side of an edge in
+  another repository when that one is on your machine and asks you once where it is when it is not; a module with more than 15
+  other sides is carded whole, never as a sample; your own notes in `contracts/finding.md` are read first; a module that has cards
+  is compared with the code (unchanged, changed, new, gone) and no card is deleted or rewritten without your yes.
+- Changed: below Opus at effort xhigh contract finding performs poorly, so it runs on Fable or Opus only. Typed as
+  `/decisionbook-contracts <module>`, the turn asks for Opus at effort xhigh, and so does every other use of that typed command; in
+  plan mode, in auto mode or under your company's model restrictions the session keeps its model, and `CLAUDE_CODE_EFFORT_LEVEL`
+  keeps its effort. Asked in words or through `/decisionbook contracts <module>`, the skill runs on your
+  session's model: on a smaller one the AI tells you "Contract finding performs poorly below Opus at effort xhigh", finds nothing
+  and stops. It cannot see your session's effort, so on Fable or Opus it says once that `/effort xhigh` is the setting.
+
 ## 0.29.0
 
 Repairs: a file of yours that does not read is named and kept as it is, a file keeps its mode, and the daily report goes more often.

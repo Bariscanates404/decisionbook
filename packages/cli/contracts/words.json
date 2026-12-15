@@ -298,6 +298,8 @@
     "adapters": {
       "tasks": "tasks: the question, the command, the fields to read",
       "traceDays": "Config.hookTraceDays: at least 1 day",
+      "configBreaks": "{file} line {line}: not valid JSON",
+      "configEmpty": "{file}: empty, not valid JSON",
       "manifest": "the product manifest",
       "boundProject": "{env}, the session project directory",
       "boundStart": "the directory it was given or started in",

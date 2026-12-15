@@ -210,6 +210,14 @@ test('[I-12] io.config: a key a package\'s hooks read reaches its handler, froze
   fs.writeFileSync(path.join(repo, '.atlasbound', 'cli', 'config.json'), JSON.stringify({ schema: 'config/2' }));
   assert.match(run(world.bin, ['status', '--target', repo]).err, /^atlasbound: schema-major: config config\/2/m);
   assert.match(run(world.bin, ['doctor', '--target', repo]).out, /^ {2}config refused: schema-major: config config\/2: this view read the shipped config/m);
+  // a file cut short, and an empty one: doctor and the refusal of a verb name the file, and the line where it breaks
+  const torn = (text) => {
+    fs.writeFileSync(path.join(repo, '.atlasbound', 'cli', 'config.json'), text);
+    return [run(world.bin, ['doctor', '--target', repo]).out.split('\n').find((line) => line.includes('config refused')), run(world.bin, ['status', '--target', repo]).err.split('\n')[0]];
+  };
+  assert.deepEqual(torn('{\n  "schema": "config/1",\n  "gateSw'), ['  config refused: config-invalid: .atlasbound/cli/config.json line 3: not valid JSON: this view read the shipped ' +
+    'config; every other verb refuses until the file reads', 'atlasbound: config-invalid: .atlasbound/cli/config.json line 3: not valid JSON (not a valid configuration)']);
+  assert.equal(torn('')[0].startsWith('  config refused: config-invalid: .atlasbound/cli/config.json: empty, not valid JSON: '), true);
 });
 
 test('a cli config that does not read: the hook still writes its coded rows, doctor degrades naming the file', () => {

@@ -5,7 +5,9 @@
 // THE port to the person's own `gh`, one GET a read: an issue or a comment at its address, a file as one commit holds it. `gh` is started
 // for one host only, the one this clone's origin names (no record, variable or file names another; no remote, none), and is handed an
 // enterprise token only where the person's own GH_HOST names that host. No URL is handed to any program: a read asks one API path, and
-// what came counts only where it says it is that address's. No address is null; another host's or an ungiven one is unread.
+// what came counts only where it says it is that address's. No address is null; another host's or an ungiven one is unread. Whether
+// the person's gh is set for the clone's host is gh's own answer from its settings (`gh auth token`, its exit code alone: nothing is
+// sent, and the token it prints is not kept).
 const { answeredOnce } = require('../base/errors.cjs');
 const { jsonOrNull } = require('../contracts/validate.cjs');
 const { FORMS } = require('../base/source.cjs');
@@ -16,7 +18,9 @@ const HOST = /^(?:(?:https?|ssh|git)(?:\+ssh)?:\/\/(?:[^/@]*@)?|[^/@:]+@(?=[^/:]
 const READ_MS = 15000;
 // all the person's `gh` runs on and reads its login from, as a starter of the product hands it on; on Windows also its login (APPDATA),
 // state (LOCALAPPDATA), home (USERPROFILE) and SystemRoot (Go opens no socket without it); gh.exe is found here and starts nothing else
-const ghEnvOn = (platform) => `PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME${platform === 'win32' ? ' APPDATA LOCALAPPDATA USERPROFILE SystemRoot' : ''}`.split(' ');
+// a company's own certificate authority and its proxy, by the names the person's shell gives them to gh (a proxy's also in small letters)
+const COMPANY_NET = 'SSL_CERT_FILE SSL_CERT_DIR NODE_EXTRA_CA_CERTS HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy';
+const ghEnvOn = (platform) => `PATH HOME GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR XDG_CONFIG_HOME ${COMPANY_NET}${platform === 'win32' ? ' APPDATA LOCALAPPDATA USERPROFILE SystemRoot' : ''}`.split(' ');
 const PLACED = { host: 'gitHost', owner: 'hostName', repo: 'hostName', commit: 'commit', path: 'recordsPath' }; // a file's address, by its forms
 
 /** What the host's answer for a file holds -> { bytes }, or why it is not that file: `moved` (it names another address, or no file),
@@ -28,8 +32,9 @@ function handedFile(row, { host, owner, repo, commit, path }) {
   return { bytes: Buffer.from(row.content, 'base64') };
 }
 
-/** createTracker({ proc, env, root, git }) -> read(address): { text } (the body) | { unread } | null; file(source): { bytes } |
- * { unread: host | unreachable | moved | too-large }. An address is asked once. */
+/** createTracker({ proc, env, root, git }) -> read(address): { text } (the body) | { unread: unreachable | no-login } | null;
+ * file(source): { bytes } | { unread: host | unreachable | moved | too-large }; host(): { host, served } (the clone's own host or null,
+ * and that host again where the person's gh is set for it, else null). An address is asked once. */
 function createTracker({ proc, env, root, git }) {
   const asked = new Map();
   const once = (key, ask) => (asked.get(key) ?? asked.set(key, answeredOnce(ask)).get(key))();
@@ -38,10 +43,12 @@ function createTracker({ proc, env, root, git }) {
   const plain = Object.fromEntries(Object.entries(env).filter(([key]) => !/ENTERPRISE_TOKEN$/.test(key))); // gh's own login serves it
   /** One GET on the clone's own host -> the JSON object gh printed, null where it printed none (not there, refused, too slow), or
    * undefined for any other host: nothing is started. */
+  const ghOn = (host, args) => proc.run({ cmd: 'gh', args, env: env.GH_HOST?.toLowerCase() === host ? env : plain, cwd: root, timeoutMs: READ_MS });
+  // whether the person's gh holds a login for `host`
+  const loggedIn = (host) => once(`login ${host}`, async () => (await ghOn(host, ['auth', 'token', '--hostname', host])).code === 0);
   async function fetched(host, path) {
     if (host !== await own()) return undefined;
-    const handed = env.GH_HOST?.toLowerCase() === host ? env : plain;
-    const res = await proc.run({ cmd: 'gh', args: ['api', '--hostname', host, path], env: handed, cwd: root, timeoutMs: READ_MS });
+    const res = await ghOn(host, ['api', '--hostname', host, path]);
     const row = res.code === 0 && !res.killedBy ? jsonOrNull(res.stdout) : null;
     return row !== null && typeof row === 'object' && !Array.isArray(row) ? row : null;
   }
@@ -51,8 +58,12 @@ function createTracker({ proc, env, root, git }) {
     const path = `repos/${owner}/${repo}/issues/${comment ? `comments/${comment}` : number}`;
     return once(whole, async () => {
       const row = Object(await fetched(host, path));
-      return typeof row.body === 'string' && String(row.html_url).startsWith(`https://${host}/${owner}/${repo}/`) ? { text: row.body } : { unread: 'unreachable' };
+      if (typeof row.body === 'string' && String(row.html_url).startsWith(`https://${host}/${owner}/${repo}/`)) return { text: row.body };
+      return { unread: host === await own() && !(await loggedIn(host)) ? 'no-login' : 'unreachable' };
     });
+  }, async host() {
+    const host = await own();
+    return { host, served: host !== null && (env.GH_HOST?.toLowerCase() === host || await loggedIn(host)) ? host : null };
   }, file(source) {
     const placed = Object.entries(PLACED).every(([field, form]) => typeof source[field] === 'string' && FORMS[form].test(source[field]));
     if (!placed) return Promise.resolve({ unread: 'host' });

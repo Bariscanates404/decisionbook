@@ -71,9 +71,19 @@ function forHook(read, keys) {
   return { ...theirs, schema, hookTraceDays: Number.isInteger(days) && days >= 1 ? days : CONFIG.hookTraceDays };
 }
 
+/** The config file's text as its value; a text that is no JSON is config-invalid by the file's name and the line where it breaks. */
+function configJson(text) {
+  try {
+    return validate.json(text, 'config-invalid');
+  } catch (err) {
+    if (!err.broken) throw err;
+    throw fail('config-invalid', filled(err.broken.empty ? W.configEmpty : W.configBreaks, { file: CONFIG_FILE, ...err.broken }));
+  }
+}
+
 function configOf(fs, hook) {
   const text = fs.readText(CONFIG_FILE);
-  const read = text === null ? {} : validate.json(text, 'config-invalid');
+  const read = text === null ? {} : configJson(text);
   const value = hook ? forHook(read, finder().catalog.hookConfig) : validate.shape('Config', read);
   if (!hook && value.hookTraceDays === 0) throw fail('config-invalid', W.traceDays);
   if (value.schema && value.schema !== CONFIG.schema) throw fail('schema-major', `config ${value.schema}`);

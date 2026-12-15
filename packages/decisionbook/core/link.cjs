@@ -10,7 +10,8 @@
 // scheme (http, https, ssh, git), user, host, port, path; or user, host and path in git's short form `user@host:path`
 const FULL = /^(https?|ssh|git):\/\/(?:[^@/]+@)?([^/:@]+)(?::(\d+))?\/(.+)$/i;
 const SHORT = /^(?:[^@/:]+@)?([^/:@]+):(?!\/\/)(.+)$/;
-const KINDS = ['github', 'gitlab'];
+// a host's kind: GitHub where it is github.com or the host the person's gh is set for (`ghHost`), GitLab where its name holds the word
+const hostKind = (host, ghHost) => (['github.com', ghHost].includes(host) && 'github') || (host.includes('gitlab') && 'gitlab');
 // what each host calls the four places: an evidence file as its raw bytes, a commit, a branch, a file's line at a commit
 const FORMS = {
   github: { evidence: (base, at, path) => `${base}/blob/${at}/${path}?raw=true`, commit: (base, at) => `${base}/commit/${at}`,
@@ -29,12 +30,13 @@ function remoteParts(text) {
 }
 
 /** The origin URL as the web knows the repository -> { kind, base }; null where it is no remote of a GitHub or GitLab host (a local
- * folder, another host). A web origin keeps its scheme and port; ssh's port is no web port and goes. */
-function originOf(url) {
+ * folder, another host). `ghHost`: the host the person's gh is set for, or null. A web origin keeps its scheme and port; ssh's port
+ * is no web port and goes. */
+function originOf(url, ghHost) {
   const parts = remoteParts(String(url ?? '').trim().replace(/\/+$/, ''));
   if (!parts) return null;
   const host = parts.host.toLowerCase();
-  const kind = KINDS.find((word) => host.includes(word));
+  const kind = hostKind(host, ghHost);
   const path = parts.path.replace(/^\/+/, '').replace(/\.git$/i, '').replace(/\/+$/, '');
   if (!kind || path.split('/').filter(Boolean).length < 2) return null;
   const port = parts.web && parts.port ? `:${parts.port}` : '';

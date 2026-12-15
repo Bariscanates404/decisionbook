@@ -672,7 +672,9 @@ lives only in chat.
    reproduced (dropped), or not run (blocked, with why; a missing test user is named).
 4. **Issue it, on your word.** `bug issue <id>` builds the title and body from the record alone, in one short format (summary,
    environment, numbered steps with each step's screenshot under it, expected, actual, control, the in-app evidence collapsed, links),
-   with each image linked at the commit that holds it. Commit the records with the work (`git add .decisionbook` and your usual commit), push,
+   with each image linked at the commit that holds it. The links are built for an origin on GitHub (github.com, or the host your
+   own `gh` is set for: `gh auth login --hostname <host>`, or `GH_HOST`) or on GitLab (a host whose name holds `gitlab`); any other
+   origin is refused with those words. Commit the records with the work (`git add .decisionbook` and your usual commit), push,
    and run the printed `gh issue create`. Then `bug check <id>` reads the issue back and judges it; a hand edit that breaks it opens the
    finding again until it is fixed or you yourself say in the chat that you changed it.
 5. **See them all.** `atlasbound decisionbook bugs` makes a page of every finding: cards with their screenshots and state, the

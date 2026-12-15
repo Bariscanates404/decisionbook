@@ -34,13 +34,15 @@ async function unheldWhy(io, { commit, path }, bug, folder) {
   return (await io.git.onRemote(commit)) ? null : filled(WORDS.bug.check.unpushed, { commit: commit.slice(0, 7) });
 }
 
-/** What an issue of finding `id` rests on, each refused with why: the finding's ground, an origin on GitHub or GitLab, its evidence and
- * plan committed, each kept file in that commit as kept. -> { plan, bug, origin, held } */
+/** What an issue of finding `id` rests on, each refused with why: the finding's ground, an origin on GitHub (github.com, or the host
+ * the person's gh is set for) or GitLab, its evidence and plan committed, each kept file in that commit as kept.
+ * -> { plan, bug, origin, held } */
 async function issueGround(io, id) {
   const { plan, bug } = findingGround(io, id);
   const url = await io.git.origin();
-  const origin = originOf(url);
-  if (!origin) throw fail('evidence-host', filled(W.host, { origin: url ?? W.noOrigin, id }));
+  const { host, served } = await io.tracker.host();
+  const origin = originOf(url, served);
+  if (!origin) throw fail('evidence-host', filled(W.host, { origin: url ?? W.noOrigin, id, host: host ?? W.itsHost }));
   const held = await findingHeld(io, plan, id);
   if (held.dirty || !held.commit) throw fail('evidence-uncommitted', filled(W.commitFirst, { id, keys: held.keys.join(' ') }));
   const folder = evidenceFolder(plan, id);

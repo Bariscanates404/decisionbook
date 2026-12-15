@@ -8,9 +8,9 @@ const { host: { mcpTool, DRAFTS }, paths: { OWN_STORE, dirOf } } = require('@atl
 const { serversOf } = require('./host.cjs');
 
 /** The rules setup allows: each free verb with whatever follows it, each `alone` verb only as typed alone (its sub-verbs still ask), the
- * session's write tool in the drafts folder (from the project's root: a leading `/` in a project's settings), the read-only tools. */
+ * session's file writes in the drafts folder (an Edit rule: the only one whose path the host matches; from the root), the read tools. */
 const allowOf = ({ free, alone = [], bin, manifests = [] }) => [...free.map((words) => `Bash(${bin} ${words}:*)`),
-  ...alone.map((words) => `Bash(${bin} ${words})`), ...['Write', 'Edit'].map((tool) => `${tool}(/${DRAFTS}**)`),
+  ...alone.map((words) => `Bash(${bin} ${words})`), `Edit(/${DRAFTS}**)`,
   ...serversOf(manifests).flatMap((server) => server.free.map((tool) => mcpTool(server.name, tool)))];
 
 /** The rules setup denies: the folder of each signing key a package declares, under the product's store in `home`, from the root

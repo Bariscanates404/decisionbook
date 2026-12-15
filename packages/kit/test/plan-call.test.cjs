@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { ROOT, loadPackages, shippedOf } = require('../tools/packages.cjs');
 
-const SLASH = /(?<![\w@./-])\/decisionbook\b/;
+const SLASH = /(?<![\w@./-])\/decisionbook(?![\w-])/;   // the plan command itself, not /decisionbook-contracts (another command)
 const ALLOWED = [{ file: 'cli/contracts/modules.json', line: /^\s*"(what|loses)": / }, { file: 'decisionbook/commands/decisionbook.md', line: /^# \/decisionbook$/ }];
 
 const linesWith = (re) => loadPackages(ROOT).flatMap(({ name, dir }) => shippedOf(dir).flatMap((rel) => fs.readFileSync(path.join(dir, rel), 'utf8').split('\n')

@@ -64,7 +64,10 @@ The daily usage report described under Telemetry, and nothing else.
   of the repository is sent with it; an address on any other host is never asked. An enterprise token of your environment is handed to
   that `gh` only when your own `GH_HOST` names that host; otherwise `gh` reads with the login it holds for it.
   On Windows that `gh` is also handed `APPDATA`, `LOCALAPPDATA`, `USERPROFILE` and `SystemRoot`, so it finds the login `gh auth login`
-  keeps under `%AppData%\GitHub CLI`; no other variable of your environment reaches it.
+  keeps under `%AppData%\GitHub CLI`. It is handed your company's certificate authority and proxy where your shell names them
+  (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`); no other variable of your
+  environment reaches it. Whether that `gh` holds a login for the host is asked of `gh` itself (`gh auth token`, of which only
+  the exit code is read): that sends nothing.
 
 ## Telemetry
 
