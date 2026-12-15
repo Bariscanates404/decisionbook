@@ -1,5 +1,27 @@
 # Security
 
+Written for the people who review software before their company uses it. This page covers release 0.29.1 of the npm package
+`atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the telemetry and licence service
+AtlasBound runs. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
+and Japanese: https://atlasbound.dev/en/security/
+
+## At a glance
+
+- **No third-party npm dependencies and no install scripts.** Neither published package declares an npm dependency or an
+  install script. Each carries only its own modules, as JavaScript, with no native binary. They need Node.js 22 or later and use
+  your system's `git`; DecisionBook uses `gh` for GitHub reads.
+- **DecisionBook runs on your machine, with no AtlasBound account or server.** `atlasbound telemetry off` stops usage reports.
+  With `ATLASBOUND_TELEMETRY=0` in its environment, a process also makes no deletion request, and so opens no connection to
+  AtlasBound at all.
+- **Team is self-hosted, on machines you run.** We operate no hosted Team. A Team server makes no automatic usage report or update
+  request to AtlasBound, and it verifies its licence file offline.
+- **Your source code is not sent to AtlasBound.** Neither package sends source code to us. To your own Team server, a push sends
+  plan files, which may quote code, the `CODEOWNERS` file and repository metadata; a repository set to *mirrored* is cloned by
+  Team from your git host, source included. "Data flow" lists every transfer.
+- **A usage report you can inspect and stop.** On by default during the beta, after the product has shown its notice.
+  `atlasbound telemetry next` prints the next report before it is sent, `atlasbound telemetry history` prints the reports still
+  kept in the repository with their state, and `atlasbound telemetry off` stops reports for your user.
+
 ## Supported versions
 
 | Version | Supported |
@@ -21,6 +43,139 @@ problem, what you expected and what happened. Please keep the details out of pub
 
 Reports are reviewed as maintainer capacity permits. There is no response deadline and no bounty. Fixes go to the latest
 release.
+
+## Data flow
+
+What the command line, the Team client and the Team server send, and what a licence purchase shares.
+
+| Where | What |
+|---|---|
+| **Stays on the developer's machine** | Source code, step traces and drafts stay in the clone; the sentences a person typed and the handoff notes stay in the home folder `~/.atlasbound/`. Plan records and drafts can quote what a person typed. |
+| **In the repository** | `.decisionbook/` holds plan records as JSON lines: questions, answers, decisions and the AI's assumptions, each marked as whose. Once committed, they travel with git, like your code. |
+| **To your Team server** | Every call carries the machine token, a connection id with its sequence number, and fingerprints of the clone's root commits and of its origin's address. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the file's reference, digest and revision, never its content; an acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
+| **To AtlasBound** | Usage reports, and a deletion request when you ask for one. For a licence purchase, Paddle sends us the transaction, and the buyer's browser sends the organisation's id and name to claim the licence file. |
+| **To your own git host** | DecisionBook uses your own `gh` and its login to read an issue or comment that a record cites, or a pinned contract file, only on the host your clone's `origin` names. The request names the repository and what it reads, and carries no content of your files. |
+| **To your AI provider** | The product calls no model. What its hooks add to a Claude Code session becomes part of that session's context, which Claude Code handles by your organisation's settings and your model provider's terms. |
+| **In no field of any request** | The usage report has no field for code, prompts, answers, names or paths. Team calls have no field for the clone's path, the origin's address as written or the git e-mail; they do carry the origin's fingerprint, contract references and plan text as written. |
+
+Every field of the usage report, and every file the package keeps: [PRIVACY.md](PRIVACY.md).
+
+## Storage and retention
+
+| Where | What, and for how long |
+|---|---|
+| **Plan records** | Appended to `.decisionbook/` and kept for as long as your repository keeps them. Closing a plan again can replace a close record that is not committed yet. |
+| **The developer's machine** | Hook traces: the latest 14 days that have one, by default. Command traces: until you remove them. Usage reports: bodies older than 14 days are pruned, within 1 MiB unsent and 2 MiB sent. In `~/.atlasbound/`, a session's sentences are cleared when its plan closes, and session files idle for more than 30 days are pruned. |
+| **The home folder** | `~/.atlasbound/` is created for your user only on macOS and Linux (folders 0700, files 0600); on Windows it has the permissions of your user profile. `atlasbound uninstall --purge` removes a repository's local stores and keeps plan records that git tracks. |
+| **Your Team server** | Team keeps its data, mirrors included, as files in one store folder, with no database. Back it up while Team is stopped or idle, together with any mail outbox and deployment settings you keep elsewhere. Disk encryption, backups and access to the machine are yours to run. |
+| **AtlasBound's telemetry service** | A daily job deletes each report 30 days after the UTC day it arrived. Monthly totals per module, release and OS are kept for about 13 months, leaving out groups of fewer than 10 period ids. The service stores no IP address, request header or time of day; Cloudflare processes the IP address to deliver the request, and the deployment has request logging and log export off. Totals hold no period id. |
+
+## Protection
+
+- **HTTPS with a verified certificate between machines.** `team-client` verifies the server's certificate over `https://`; your
+  company's own certificate authority is added through `NODE_EXTRA_CA_CERTS`. Plain `http://` is accepted only for this
+  machine's own names (`localhost`, `127.0.0.1`, `[::1]`); any other http address is refused before a connection is made.
+- **TLS ends at your proxy.** Team serves plain http on one port and listens on `127.0.0.1` by default; any other address needs
+  proxy mode. In proxy mode Team marks its session cookie `Secure` and requires the header that carries each client's address.
+  Let only the proxy reach Team's port, have the proxy set that header, and add `Strict-Transport-Security` at the proxy.
+- **Signed contracts.** A contract revision carries an Ed25519 signature over canonical JSON (RFC 8785) and its record type.
+  DecisionBook verifies the pinned version in the local clone before a plan that relies on it is READY.
+- **Signed licences, checked offline.** A licence file names one organisation id and carries an Ed25519 signature. Team verifies
+  it on your server, offline, against the public keys built into the package, and refuses a file signed by any other key. Expiry
+  is judged by the latest of the server clock, the latest time the store has recorded and the file's signed issue time, so a
+  clock set back does not revive an ended licence.
+- **Keys and passwords.** A new contract signing key is made on the developer's own device and kept in the home folder,
+  encrypted with a passphrase. Team stores passwords as scrypt hashes with a salt per seat. A machine token's value is shown only
+  when it is made.
+- **Tools started directly, never through a shell.** `git` and `gh` are started with argument lists, never through a shell. The
+  command line's own local `git` calls allow no network protocol; Team's mirrors use git's transport, as mirroring needs.
+
+## Access
+
+- **Seats and teams in Team.** Administrators invite, suspend, resume and revoke seats. A seat reads a repository's plans only
+  when one of its teams holds the repository, and, for a restricted one, when one of its teams is allowed. Administrators see
+  every repository's settings. After a seat is revoked, its browser sessions and machine tokens are refused.
+- **Machine tokens bound to one clone.** A developer makes a token on the Team page. Its first accepted call binds it to that
+  repository and that clone's connection; a call for another repository or connection is refused.
+- **Limits on password tries.** Team counts wrong passwords in fixed windows. After 5 for one login from one address in a
+  15-minute window, that pair is refused until the window ends; after 10 from one address in a 1-minute window, that address is
+  refused until the window ends. A separate per-login limit slows browsers that never signed in. Put a per-address request limit
+  in your proxy as well.
+- **Commands an AI session is refused.** When the command line recognises its caller as an AI session, it refuses
+  `atlasbound whoami --name`, `atlasbound protect --none`, turning telemetry on, uninstalling, and the contract `key`, `trust`,
+  `publish` and `accept` steps. A record says whose words it holds: a person's answer, or an assumption of the AI.
+
+## Telemetry
+
+- **When.** During the beta, until 2027-03-31 UTC, it is on by default for the command line, DecisionBook and Handoff, after the
+  product has shown its notice. After a command, at most one automatic attempt is made per repository and UTC day; an attempt
+  can carry the reports of several finished days, and `atlasbound telemetry send` makes one more attempt when you run it. Hooks
+  and the Team server send no usage report.
+- **What it holds.** Counts, time ranges, outcome codes, module and policy ids, the release when known, Node's major version, the
+  OS family, the UTC day, whether you chose or the default applied, and a flag when the clock went back. Each report has its own
+  id, a period id that changes every 30 days or on reset, and a hash of the deletion token. Never code, prompts, answers, names or
+  paths. [PRIVACY.md](PRIVACY.md) lists every field.
+- **See it.** `atlasbound telemetry next` prints the body the next attempt would post and sends nothing. `atlasbound telemetry
+  history` prints each report still kept in that repository, with its state and its exact bytes.
+- **Stop it.** `atlasbound telemetry off` stops reports for your user, in every repository. For managed machines, set
+  `ATLASBOUND_TELEMETRY=0` in the environment of every process that runs the product (`DO_NOT_TRACK` and `CI` work too): such a
+  process makes no report and no deletion request. Local traces are still written. You can also block `api.atlasbound.dev` at
+  your firewall.
+- **Delete it.** `atlasbound telemetry reset --forget` turns telemetry off for your user and asks the server to delete the reports
+  of the period ids that sent them. A request can stay pending until the server answers; `atlasbound telemetry status` shows its
+  state.
+
+## Switching each part off
+
+| Part | How |
+|---|---|
+| Telemetry | `atlasbound telemetry off` for your user; `ATLASBOUND_TELEMETRY=0` for every process on managed machines. |
+| A repository's link to Team | `team-client off <repository folder>` stops new calls through the clone's saved connection. Revoke its machine token on the Team page to end the credential itself. |
+| DecisionBook and Handoff in a repository | `atlasbound uninstall`, typed at a terminal of your own with the phrase it asks for, removes what setup wrote and says what it kept. `atlasbound uninstall --purge` also removes the repository's local stores, its folder in the home folder and plan records git does not track. |
+| The Team server | Stop its process. While it runs, Team answers your clients and fetches the repositories set to mirrored. Only if you set them up, it sends invite and reset mail through your SMTP server and sends bodyless https requests, with VAPID authorisation, to the browsers' push services. |
+
+## Team: network setups
+
+From another machine, Team is reached by https with a verified certificate, over a VPN or a tunnel too.
+
+| Setup | State |
+|---|---|
+| On the server's own machine | `http://127.0.0.1:8787` on the default port, with no proxy and no certificate: for one person, or for a trial. |
+| Office network or VPN, behind your TLS proxy | Team's own test suite covers a TLS proxy with a company certificate authority. In our separate lab run of release 0.29.0, the office path through a TLS proxy passed 36 of 36 checks, and remote developers through a WireGuard VPN passed 26 of 26. |
+| Cloudflare Tunnel | In our separate lab run of release 0.29.0, developers reached Team through a Cloudflare Tunnel with a publicly trusted certificate: 19 of 19 checks passed. Validate other tunnel services in your environment. |
+| GitHub on your own host name | Team mirrors any repository its git and credentials can read. On a developer's machine, DecisionBook reads through `gh` on your clone's origin host, whatever its name, once `gh` is logged in for that host; it hands `gh` your certificate authority and proxy variables. |
+| Validate in your environment | A forward proxy between developers' machines and Team or `api.atlasbound.dev` is outside what we have tested. |
+
+## Supported platforms
+
+- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.1 package was run on macOS
+  before it was published, including an upgrade from the previous release. The README's Windows section says what was run on
+  Windows.
+- DecisionBook Team needs Node.js 22 or later and git. Its install guide for your engineers ships inside the package
+  (`INSTALL-FOR-AI.md`): it covers the machine, the address, who ends TLS, where the store lives, the repositories, the teams and
+  the first administrator, and asks for ok on every row of `team doctor` against the deployed address.
+
+## Supply chain (the 0.29.1 tarballs)
+
+- No install scripts (no `preinstall`, `install` or `postinstall`) in either package or in any package inside them.
+- No third-party runtime dependency: `atlasbound` holds six `@atlasbound/*` packages and the Team package four, each inside its
+  tarball; no `require` of anything but Node.js built-ins and these packages.
+- No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts). Every file in both tarballs is mode 0644:
+  no setuid, nothing writable by group or others.
+- `atlasbound` 0.29.1: 418 files, 2.61 MB unpacked. The Team package 0.29.1: 410 files, 1.65 MB unpacked. Both carry the npm
+  registry's signature (`npm audit signatures`).
+
+## What this tool is and is not
+
+The DecisionBook gate is a process guard: it keeps an honest AI agent on its plan. It is not a sandbox and not a security
+boundary. It reads an AI's write tools and the text of a shell command, never what a program does once it runs, so it does
+not stop deliberately hostile code or a compromised agent. Examples from the review below:
+
+- A program that builds its target path at run time (`node tool.js`, the path decoded inside the script) was allowed; the
+  same path written in the command was asked.
+- Git commands that write the working tree, such as `git checkout -- .`, were allowed.
+- A crashed gate or malformed input gives "ask", never a silent allow. Under Claude Code's `bypassPermissions` mode an "ask"
+  is not shown, so the tool runs. If you rely on the gate, do not use that mode.
 
 ## Latest security review
 
@@ -47,7 +202,7 @@ The nine questions:
 8. What leaves the machine, and can an organisation turn it off for everyone?
 9. Is the npm tarball clean (install scripts, dependencies, binaries, file modes)?
 
-**Result: no critical and no high finding.** Seven low notes, with no change asked for this version:
+**Result: no critical and no high finding.** Seven low notes, with no change asked for that version:
 
 1. Claude Code's `bypassPermissions` mode shows no "ask", so a gate verdict of "ask" (also the one a crashed, slow or unsure
    gate falls back to) lets the tool run there.
@@ -71,46 +226,9 @@ AI were refused. Contracts use Ed25519 signatures over canonical JSON (RFC 8785)
 the code, not run end to end). `gh` and `git` are started with no shell, with argument lists, checked values, a fixed list of
 environment variables and git hooks switched off; `gh` reads only from the host of the clone's own `origin`.
 
-## What this tool is and is not
+Not tested in that review:
 
-The DecisionBook gate is a process guard: it keeps an honest AI agent on its plan. It is not a sandbox and not a security
-boundary. It reads an AI's write tools and the text of a shell command, never what a program does once it runs, so it does
-not stop deliberately hostile code or a compromised agent. Examples from the review:
-
-- A program that builds its target path at run time (`node tool.js`, the path decoded inside the script) was allowed; the
-  same path written in the command was asked.
-- Git commands that write the working tree, such as `git checkout -- .`, were allowed.
-- A crashed gate or malformed input gives "ask", never a silent allow. Under Claude Code's `bypassPermissions` mode an "ask"
-  is not shown, so the tool runs. If you rely on the gate, do not use that mode.
-
-## Supply chain (the 0.26.0 tarball)
-
-- No install scripts (no `preinstall` or `postinstall`) in the package or in any of the six packages inside it.
-- No third-party runtime dependency: the six `@atlasbound/*` packages ship inside the tarball.
-- No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts); nothing group- or other-writable, no setuid.
-- Exactly one executable file: the bin shim `atlasbound.cjs` (0755).
-- The tarball (268 files, 1.66 MB unpacked) carries the npm registry's signature.
-- The home store `~/.atlasbound/` is created private on macOS and Linux (folders 0700, files 0600, a wider existing one is
-  tightened); the signing key and the consent and person records are 0600.
-
-## What leaves the machine
-
-- Only telemetry: at most once per UTC day for each repository, one report per module and finished day to
-  api.atlasbound.dev, holding counts, time ranges and outcome codes; never code, prompts, answers, names or paths.
-  `atlasbound telemetry next` prints it before it leaves. Every field: [PRIVACY.md](PRIVACY.md).
-- It goes after a command has answered (`setup` too), never from a hook. Every hook, `doctor`, and every `debug` and `report`
-  command run with no network; a failed send is tried again on a later day.
-- Off for everyone, with no step per person: set `DO_NOT_TRACK` (any value but empty or `0`), `ATLASBOUND_TELEMETRY=0` or
-  `CI` in the environment; the process it is set in makes and sends nothing, so set it for the whole session. For one person:
-  `atlasbound telemetry off`. An organisation can also block api.atlasbound.dev.
-- No update check. The only other host the package reaches is your clone's own `origin`, through your own `gh`, to read an
-  issue comment a record quotes or a pinned contract; nothing of the repository is sent with it. Its own `git` calls allow
-  no network protocol.
-- What the hooks add to your Claude Code session goes to the model provider that session already uses, like the rest of it.
-
-## Not tested yet
-
-- Windows and Linux: this review ran on macOS only.
+- Windows and Linux: it ran on macOS only.
 - A worst-case slow input or a very large plan built to push the gate past its deadline.
 - Contract trust, accept and publish end to end with a real provider key and a real `gh` call (read from the code).
 - A protected source file written past the gate: setting protection is for the person only, so the git and program cases
