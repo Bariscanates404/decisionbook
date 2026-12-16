@@ -1,8 +1,8 @@
 # Security
 
 Written for the people who review software before their company uses it. This page covers release 0.29.2 of the npm package
-`atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the telemetry and licence service
-AtlasBound runs. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
+`atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the services
+AtlasBound runs: the hosted Team, telemetry and licences. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
 and Japanese: https://atlasbound.dev/en/security/
 
 ## At a glance
@@ -13,11 +13,12 @@ and Japanese: https://atlasbound.dev/en/security/
 - **DecisionBook runs on your machine, with no AtlasBound account or server.** `atlasbound telemetry off` stops usage reports.
   With `ATLASBOUND_TELEMETRY=0` in its environment, a process also makes no deletion request, and so opens no connection to
   AtlasBound at all.
-- **Team is self-hosted, on machines you run.** We operate no hosted Team. A Team server makes no automatic usage report or update
-  request to AtlasBound, and it verifies its licence file offline.
-- **Your source code is not sent to AtlasBound.** Neither package sends source code to us. To your own Team server, a push sends
-  plan files, which may quote code, the `CODEOWNERS` file and repository metadata; a repository set to *mirrored* is cloned by
-  Team from your git host, source included. "Data flow" lists every transfer.
+- **Team: hosted by us, or on machines you run.** On the Team we host (`team.atlasbound.dev`, on Cloudflare), each organisation
+  has a database of its own, and no repository is cloned. On your own server, Team makes no automatic usage report or update
+  request to AtlasBound. Both verify a licence file offline.
+- **No source file is sent to AtlasBound.** Neither package sends a source file to us. A push to Team sends plan files, which may
+  quote code, the `CODEOWNERS` file and repository metadata: to us if we host your Team, otherwise to your own server. Only a Team
+  you run yourself clones a repository, source included, and only one you set to mirrored. "Data flow" lists every transfer.
 - **A usage report you can inspect and stop.** On by default during the beta, after the product has shown its notice.
   `atlasbound telemetry next` prints the next report before it is sent, `atlasbound telemetry history` prints the reports still
   kept in the repository with their state, and `atlasbound telemetry off` stops reports for your user.
@@ -53,7 +54,7 @@ What the command line, the Team client and the Team server send, and what a lice
 | **Stays on the developer's machine** | Source code, step traces and drafts stay in the clone; the sentences a person typed and the handoff notes stay in the home folder `~/.atlasbound/`. Plan records and drafts can quote what a person typed. |
 | **In the repository** | `.decisionbook/` holds plan records as JSON lines: questions, answers, decisions and the AI's assumptions, each marked as whose. Once committed, they travel with git, like your code. |
 | **To your Team server** | Every call carries the machine token, a connection id with its sequence number, and fingerprints of the clone's root commits and of its origin's address. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the file's reference, digest and revision, never its content; an acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
-| **To AtlasBound** | Usage reports, and a deletion request when you ask for one. For a licence purchase, Paddle sends us the transaction, and the buyer's browser sends the organisation's id and name to claim the licence file. |
+| **To AtlasBound** | Usage reports, and a deletion request when you ask for one. If we host your Team, also everything the Team row above lists. For a licence purchase, Paddle sends us the transaction, and the buyer's browser sends the organisation's id and name to claim the licence file. |
 | **To your own git host** | DecisionBook uses your own `gh` and its login to read an issue or comment that a record cites, or a pinned contract file, only on the host your clone's `origin` names. The request names the repository and what it reads, and carries no content of your files. |
 | **To your AI provider** | The product calls no model. What its hooks add to a Claude Code session becomes part of that session's context, which Claude Code handles by your organisation's settings and your model provider's terms. |
 | **In no field of any request** | The usage report has no field for code, prompts, answers, names or paths. Team calls have no field for the clone's path, the origin's address as written or the git e-mail; they do carry the origin's fingerprint, contract references and plan text as written. |
@@ -67,7 +68,8 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 | **Plan records** | Appended to `.decisionbook/` and kept for as long as your repository keeps them. Closing a plan again can replace a close record that is not committed yet. |
 | **The developer's machine** | Hook traces: the latest 14 days that have one, by default. Command traces: until you remove them. Usage reports: bodies older than 14 days are pruned, within 1 MiB unsent and 2 MiB sent. In `~/.atlasbound/`, a session's sentences are cleared when its plan closes, and session files idle for more than 30 days are pruned. |
 | **The home folder** | `~/.atlasbound/` is created for your user only on macOS and Linux (folders 0700, files 0600); on Windows it has the permissions of your user profile. `atlasbound uninstall --purge` removes a repository's local stores and keeps plan records that git tracks. |
-| **Your Team server** | Team keeps its data, mirrors included, as files in one store folder, with no database. Back it up while Team is stopped or idle, together with any mail outbox and deployment settings you keep elsewhere. Disk encryption, backups and access to the machine are yours to run. |
+| **The Team we host** | One database for each organisation, run by Cloudflare, with a history of 30 days from which we can restore it; no copy outside Cloudflare. Request logging and log export are off. One operator's key, held by AtlasBound, opens, lists, restores and deletes organisations. We delete an organisation when its administrator asks. |
+| **A Team server you run** | Team keeps its data, mirrors included, as files in one store folder, with no database. Back it up while Team is stopped or idle, together with any mail outbox and deployment settings you keep elsewhere. Disk encryption, backups and access to the machine are yours to run. |
 | **AtlasBound's telemetry service** | A daily job deletes each report 30 days after the UTC day it arrived. Monthly totals per module, release and OS are kept for about 13 months, leaving out groups of fewer than 10 period ids. The service stores no IP address, request header or time of day; Cloudflare processes the IP address to deliver the request, and the deployment has request logging and log export off. Totals hold no period id. |
 
 ## Protection
@@ -75,7 +77,7 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 - **HTTPS with a verified certificate between machines.** `team-client` verifies the server's certificate over `https://`; your
   company's own certificate authority is added through `NODE_EXTRA_CA_CERTS`. Plain `http://` is accepted only for this
   machine's own names (`localhost`, `127.0.0.1`, `[::1]`); any other http address is refused before a connection is made.
-- **TLS ends at your proxy.** Team serves plain http on one port and listens on `127.0.0.1` by default; any other address needs
+- **On your own server, TLS ends at your proxy.** Team serves plain http on one port and listens on `127.0.0.1` by default; any other address needs
   proxy mode. In proxy mode Team marks its session cookie `Secure` and requires the header that carries each client's address.
   Let only the proxy reach Team's port, have the proxy set that header, and add `Strict-Transport-Security` at the proxy.
 - **Signed contracts.** A contract revision carries an Ed25519 signature over canonical JSON (RFC 8785) and its record type.
@@ -144,7 +146,7 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 | Telemetry | `atlasbound telemetry off` for your user; `ATLASBOUND_TELEMETRY=0` for every process on managed machines. |
 | A repository's link to Team | `team-client off <repository folder>` stops new calls through the clone's saved connection. Revoke its machine token on the Team page to end the credential itself. |
 | DecisionBook and Handoff in a repository | `atlasbound uninstall`, typed at a terminal of your own with the phrase it asks for, removes what setup wrote and says what it kept. `atlasbound uninstall --purge` also removes the repository's local stores, its folder in the home folder and plan records git does not track. |
-| The Team server | Stop its process. While it runs, Team answers your clients and fetches the repositories set to mirrored. Only if you set them up, it sends invite and reset mail through your SMTP server and sends bodyless https requests, with VAPID authorisation, to the browsers' push services. |
+| The Team server | If we host it, ask us to delete your organisation. If you run it, stop its process. While it runs, Team answers your clients and fetches the repositories set to mirrored. Only if you set them up, it sends invite and reset mail through your SMTP server and sends bodyless https requests, with VAPID authorisation, to the browsers' push services. |
 
 ## Team: network setups
 
