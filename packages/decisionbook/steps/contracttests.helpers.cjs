@@ -9,11 +9,11 @@ const treaty = require('@atlasbound/treaty');
 const { paths: { resolveFrom, repoRel, inStore } } = require('@atlasbound/kit');
 const { ruleOf } = require('../contracts/codes.cjs');
 const { TESTS, MERGED, isPlainWord, testsText } = require('../contracts/contracttests.cjs');
-const { isBookFile } = require('../contracts/shapes.cjs');
+const { isBookFile, CARDS } = require('../contracts/shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { boundOwnerKey, testsOrdered } = require('../core/contracttests.cjs');
 const { keepLine } = require('./attributes.cjs');
-const { CARDS, cardFileOf } = require('./contractcards.helpers.cjs');
+const { cardFileOf } = require('./contractcards.helpers.cjs');
 const { AS_DATA } = require('./relied.cjs');
 
 const TREATY = `${treaty.LAYOUT.pins.split('/')[0]}/`;

@@ -2,6 +2,21 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.29.2
+
+Contracts: while your AI finds a module's contracts it reads your code and writes only the contract cards: the gate refuses each write
+to your code that it can read.
+
+- Fixed: "take the answer you proposed" in a contract finding no longer changes your code. From the moment a session loads the
+  contracts skill until it opens a plan (`atlasbound decisionbook new`), DecisionBook's gate refuses every write it can read to a file
+  of the repository outside `contracts/` and `.atlasbound/drafts/`: Edit, Write, NotebookEdit, and a shell command that names its
+  target (a redirection, `rm`, `mv`, `cp`, `tee`, `sed -i`, a whole folder). This holds in a repository with no protected paths too.
+  The refusal (`contract-finding-code`, new) names the file and says how to change code: a plan, or a new session. Before, an AI
+  could take those words as leave to change code. One limit: a shell command whose writes the gate cannot read from its words, such
+  as a script, a build, `git stash` or a path in a variable, is not caught.
+- Changed: the contracts skill says so too. A finding never proposes a change to code as an answer; a break it finds in the code is
+  told to you. The plan for the contract tests comes first, as before, and ends the finding.
+
 ## 0.29.1
 
 Repairs: AtlasBound's own settings file is named when it does not read, a clock that ran ahead leaves no question behind, and a

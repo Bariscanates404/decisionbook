@@ -9,7 +9,7 @@ const ROWS = [
   ['path-absolute', 'absolute path refused'],
   ['path-outside-repo', 'path outside the repository refused'],
   ['path-empty', 'empty path refused'],
-  ['path-link', 'a symbolic or hard link is never written through'],
+  ['path-link', 'a symbolic or hard link is refused: this file is never used through one'],
   ['io-read-failed', 'a file could not be read'],
   ['io-read-too-large', 'a file is past the size this read allows'],
   ['io-read-not-utf8', 'a file holds bytes that are not UTF-8'],

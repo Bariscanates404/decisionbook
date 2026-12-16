@@ -1,6 +1,6 @@
 # Security
 
-Written for the people who review software before their company uses it. This page covers release 0.29.1 of the npm package
+Written for the people who review software before their company uses it. This page covers release 0.29.2 of the npm package
 `atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the telemetry and licence service
 AtlasBound runs. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
 and Japanese: https://atlasbound.dev/en/security/
@@ -87,6 +87,18 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 - **Keys and passwords.** A new contract signing key is made on the developer's own device and kept in the home folder,
   encrypted with a passphrase. Team stores passwords as scrypt hashes with a salt per seat. A machine token's value is shown only
   when it is made.
+- **The Team client sends only what it names, with a token from a file only you can read.** `team-client push` refuses a plan
+  file or `CODEOWNERS` that is a symbolic or hard link, or lies in a linked folder, and then sends nothing; every file it sends is
+  read before its first request, and the file it opened must be the very file it checked. A machine token is read only from a
+  file that only its user may read (its mode and owner, judged on the file it reads the token from) and that holds one machine
+  token, never from a command's words. On Windows, which keeps no mode bits, the file's access list is yours to set; on Linux and
+  macOS an access-list grant to others is not read. A connection file (`.team/connection.json`) that git tracks, in the index or
+  the last commit and in any case of its letters, and a `.team` that is a link, are refused before the token file is read.
+- **A contract finding reads code and does not change it.** From the moment an AI session loads the contracts skill until it opens
+  a plan (`atlasbound decisionbook new`), the pre-edit gate refuses every write it can read (Edit, Write, NotebookEdit, or a shell
+  command's named targets) to a file of the repository outside `contracts/` and `.atlasbound/drafts/`, whether or not any path is
+  protected. Nothing is put back afterwards, so your own work in the clone is never touched. One limit: a shell command whose
+  writes the gate cannot read from its words, such as a script, a build, `git stash` or a path in a variable, is not caught.
 - **Tools started directly, never through a shell.** `git` and `gh` are started with argument lists, never through a shell. The
   command line's own local `git` calls allow no network protocol; Team's mirrors use git's transport, as mirroring needs.
 
@@ -108,8 +120,8 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 ## Telemetry
 
 - **When.** During the beta, until 2027-03-31 UTC, it is on by default for the command line, DecisionBook and Handoff, after the
-  product has shown its notice. After a command, at most one automatic attempt is made per repository and UTC day; an attempt
-  can carry the reports of several finished days, and `atlasbound telemetry send` makes one more attempt when you run it. Hooks
+  product has shown its notice. After a command, an automatic attempt is made at most once per UTC day for each repository; an
+  attempt can carry the reports of several finished days, and `atlasbound telemetry send` makes one more attempt when you run it. Hooks
   and the Team server send no usage report.
 - **What it holds.** Counts, time ranges, outcome codes, module and policy ids, the release when known, Node's major version, the
   OS family, the UTC day, whether you chose or the default applied, and a flag when the clock went back. Each report has its own
@@ -148,21 +160,21 @@ From another machine, Team is reached by https with a verified certificate, over
 
 ## Supported platforms
 
-- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.1 package was run on macOS
+- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.2 package was run on macOS
   before it was published, including an upgrade from the previous release. The README's Windows section says what was run on
   Windows.
 - DecisionBook Team needs Node.js 22 or later and git. Its install guide for your engineers ships inside the package
   (`INSTALL-FOR-AI.md`): it covers the machine, the address, who ends TLS, where the store lives, the repositories, the teams and
   the first administrator, and asks for ok on every row of `team doctor` against the deployed address.
 
-## Supply chain (the 0.29.1 tarballs)
+## Supply chain (the 0.29.2 tarballs)
 
 - No install scripts (no `preinstall`, `install` or `postinstall`) in either package or in any package inside them.
 - No third-party runtime dependency: `atlasbound` holds six `@atlasbound/*` packages and the Team package four, each inside its
   tarball; no `require` of anything but Node.js built-ins and these packages.
 - No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts). Every file in both tarballs is mode 0644:
   no setuid, nothing writable by group or others.
-- `atlasbound` 0.29.1: 418 files, 2.61 MB unpacked. The Team package 0.29.1: 410 files, 1.65 MB unpacked. Both carry the npm
+- `atlasbound` 0.29.2: 419 files, 2.61 MB unpacked. The Team package 0.29.2: 411 files, 1.65 MB unpacked. Both carry the npm
   registry's signature (`npm audit signatures`).
 
 ## What this tool is and is not

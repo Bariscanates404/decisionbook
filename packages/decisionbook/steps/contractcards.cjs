@@ -9,11 +9,11 @@ const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, hash: { sha256 }, paths: { resolveFrom, repoRel }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, ruleOf } = require('../contracts/codes.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
-const { bound } = require('../contracts/shapes.cjs');
+const { bound, CARDS } = require('../contracts/shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { anyOverlap } = require('../base/glob.cjs');
 const { AS_DATA } = require('./relied.cjs');
-const { CARDS, cardFrom } = require('./contractcards.helpers.cjs');
+const { cardFrom } = require('./contractcards.helpers.cjs');
 
 /** Each schema file the terms in a card's text name by a path of the repository, read -> [{ at, term, path, said, digest, unread }]:
  * the term's place in the card (from 1) and id, the digest it says (null: none), the address of the file's bytes in the work tree

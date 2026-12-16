@@ -115,6 +115,9 @@ function childEnv(env, keys, root) {
 
 // HOST paths: their bytes stay and no NFC touches them (on a byte-exact disk that would name another directory).
 const parentDir = (dir) => path.dirname(dir);
+/** Each host path from `root`'s child down to `file` under it, in this host's separators: the places a walk for links looks at. */
+const hostChain = (root, file) => path.relative(root, file).split(path.sep)
+  .map((_, at, parts) => path.join(root, ...parts.slice(0, at + 1)));
 const nameOf = (spelling) => path.basename(spelling);
 // the program a command word names: its last part, any case (a disk that folds case runs RM as rm), no .exe, @version or trailing version
 const programOf = (word) => String(word ?? '').split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/(?<=.)@.*$/, '')
@@ -151,5 +154,5 @@ const inStore = (key) => `${key}/`.startsWith(OWN_STORE);
 const hereKey = (root, pkg, ...names) => [`${OWN_STORE}${pkg}-here`, sha256(root).slice(0, 16), ...names].join('/');
 
 module.exports = { hostPath,
-  pathKey, keyOf, foldedKey, isKey, under, dirOf, speller, repoRel, join, childEnv, parentDir, nameOf, programOf, resolveFrom,
+  pathKey, keyOf, foldedKey, isKey, under, dirOf, speller, repoRel, join, childEnv, parentDir, hostChain, nameOf, programOf, resolveFrom,
   folderAfter, upward, hereKey, OWN_STORE, inStore, commandNames, windowsProgram, winFolder, windowsFolders };

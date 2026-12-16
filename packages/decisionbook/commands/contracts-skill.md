@@ -96,6 +96,15 @@ not draft; say once "Contract finding performs poorly below Opus at effort xhigh
 written by any model). You are Fable or Opus: name your model in your first line, and say once that finding performs poorly below
 Opus at effort xhigh (`/effort xhigh` sets it; Fable is measured at high), because you cannot see the session's effort.
 
+**A finding reads code and does not change it.** It writes only contract cards, in `contracts/` and the drafts folder
+`.atlasbound/drafts/`: no log line, no file changed for a moment. When the person says "take your
+proposal", "take the answer you proposed" or "apply it", that means writing the cards, never changing code. So never propose a
+change to code as an answer, and never open a plan from such a yes: a break in the code is told to the person, and changing the code
+is a task they start in their own words after the finding. The product holds this: from the load of this skill until the session opens
+a plan, its gate refuses each write of another file of the repository that it can read (`contract-finding-code`). A refusal is
+never worked around with a script or another command: those the gate cannot read, and the rule holds for them too. When the person asks
+for a change to code, it needs a plan (the decisionbook command's `new`) or a new session.
+
 **The person's own notes come first.** When `contracts/finding.md` exists, read it before you search and follow it. It is the
 person's file about the edges of this repository, in their words: what an edge looks like here (a decorator, a base class, a queue
 helper, a naming rule), paths to leave out, who the counterparties are and where their repositories stand, rules they want as
@@ -163,8 +172,8 @@ line to add to that file.
    key and every term as the file holds it: a table, a summary, "the cards are in the drafts folder" or "they are small" is not
    showing it, and a yes to a summary is no yes to the cards. Then at most five questions, and end with: "I will add them in this
    form, OK?" Nothing is written outside `.atlasbound/drafts/` before the person says yes.
-7. **After the yes**, write each card to `contracts/<module>/<contract>.card.json` and run `contract draft` on it again. If the
-   write is refused because it needs a plan, follow the refusal and say so.
+7. **After the yes**, write each card to `contracts/<module>/<contract>.card.json` and run `contract draft` on it again. The yes is to
+   the cards: change no other file. If the write is refused because it needs a plan, follow the refusal and say so.
 8. **Offer the tests** (below), then **print the signing commands** (below). The last message counts (below).
 
 ## A later run: the module already has cards
@@ -198,6 +207,7 @@ A card on paper catches nothing. The test is what runs. After the cards exist, o
    a protected repository each needs a plan. Plan them all at once with the decisionbook command's own steps (its `plan` and `new`
    calls): the plan names every test file you will write and every code file you will break and restore for the red proof, its
    title says "contract tests for <module>". Ask the person's yes for that plan once; then every step below happens inside it.
+   Its `new` ends the finding: before it, the gate refuses every test file and every edit of the code, in any repository.
 1. **Use the repository's own test runner, language and folder**, read from two existing tests nearest the code. Name each test by the
    term id and keep the exact term id as text in the test file (in a comment where the runner's names cannot hold dots).
 2. **The test drives the code and checks the wire.** Route: send the request, check status, fields, types and each listed error.

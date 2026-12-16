@@ -3,12 +3,12 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // THE file-IO owner: absent is null, never '' or []; a write is atomic and never goes through a link; a read follows links unless `noLink`
-// ('symbolic' lets a hard link through).
-// Named limit: a PARENT directory swapped after its check is followed (whoever can do that could write the target anyway).
+// ('symbolic' lets a hard link through). A `noLink` read judges the file it opened (its type, its names, the file the walk found), so a
+// folder swapped after the walk reads nothing. Named limit: a write's PARENT swapped after its check is followed.
 const fs = require('node:fs');
 const os = require('node:os');
 const { isUtf8 } = require('node:buffer');
-const { under, dirOf, repoRel, join, parentDir, nameOf, resolveFrom } = require('../base/paths.cjs');
+const { under, dirOf, repoRel, join, parentDir, hostChain, nameOf, resolveFrom } = require('../base/paths.cjs');
 const { fail, isFail } = require('../base/errors.cjs');
 
 const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']); // the last: a name longer than a disk holds is on no disk
@@ -54,19 +54,30 @@ function cutAt({ key, maxBytes, tail, head }, size) {
   return tail ? size - maxBytes : 0;
 }
 
+/** The file a read opened, judged: a regular one, and under `noLink` the very file the walk found (`walked`), with no second name. */
+function openedJudged(st, { key, noLink, walked }) {
+  if (!st.isFile()) throw fail('io-read-failed', `${key}: not a regular file`);
+  const swapped = walked && (st.dev !== walked.dev || st.ino !== walked.ino);
+  if (swapped || (noLink && noLink !== 'symbolic' && st.nlink > 1)) throw fail('path-link', key);
+  return st;
+}
+/** Whether others than its user may read or write a file, as its descriptor's mode and owner say (ssh's rule for a key); POSIX ACL grants
+ * are not read, and Windows keeps no mode bits (its ACLs are the operator's): false there. */
+const reachedByOthers = (st) => process.platform !== 'win32' && (Boolean(st.mode & 0o077) || st.uid !== process.getuid());
+
 /** A file over maxBytes is refused, but with `tail` it gives its last maxBytes bytes (its first line may be cut) and with `head` its first
  * (its last line may be cut). */
 function readBounded(impl, file, opts) {
-  const { key, noLink, maxBytes, wholeUtf8, raw } = opts;
+  const { key, noLink, maxBytes, wholeUtf8, raw, withReach } = opts;
   const fd = impl.openSync(file, noLink ? READ | O_NOFOLLOW : READ);
   try {
-    const st = impl.fstatSync(fd);
-    if (!st.isFile()) throw fail('io-read-failed', `${key}: not a regular file`);
+    const st = openedJudged(impl.fstatSync(fd), opts);
     const from = st.size > maxBytes ? cutAt(opts, st.size) : null;
     const bytes = from === null ? impl.readFileSync(fd) : Buffer.alloc(maxBytes);
     if (from !== null) impl.readSync(fd, bytes, 0, maxBytes, from);
     if (wholeUtf8 && !isUtf8(bytes)) throw fail('io-read-not-utf8', key);
-    return raw ? bytes : bytes.toString('utf8'); // `raw`: the bytes as the disk holds them, for a hash or a copy of a file that is no text
+    const read = raw ? bytes : bytes.toString('utf8'); // `raw`: the bytes as the disk holds them, for a hash or a copy of a file that is no text
+    return withReach ? { text: read, othersReach: reachedByOthers(st) } : read;
   } finally {
     impl.closeSync(fd);
   }
@@ -116,15 +127,16 @@ function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
   return hold === null ? disk : holding(disk, hold);
 }
 
-/** A link at any place of a key's path refuses it, and at its end a second name of the file (but `symbolicOnly`). */
+/** A link at any place of a key's path refuses it (a Windows junction too: node names it a link), and at its end a second name of the
+ * file (but `symbolicOnly`). -> what the walk found at the end, or null. */
 function linksRefused({ impl, root }, file, key, symbolicOnly = false) {
-  const base = String(root).replace(/\/+$/, '');
-  const parts = file.slice(base.length + 1).split('/');
-  parts.forEach((_, i) => {
-    const st = impl.lstatSync(`${base}/${parts.slice(0, i + 1).join('/')}`, { throwIfNoEntry: false });
-    const hardLinked = !symbolicOnly && i === parts.length - 1 && st?.isFile() && st.nlink > 1;
+  const chain = hostChain(root, file);
+  return chain.reduce((_, at, i) => {
+    const st = impl.lstatSync(at, { throwIfNoEntry: false });
+    const hardLinked = !symbolicOnly && i === chain.length - 1 && st?.isFile() && st.nlink > 1;
     if (st && (st.isSymbolicLink() || hardLinked)) throw fail('path-link', key);
-  });
+    return st ?? null;
+  }, null);
 }
 
 function diskFs(root, impl, modes) {
@@ -160,8 +172,8 @@ function diskFs(root, impl, modes) {
   }
   return {
     readText: (key, { noLink = false, maxBytes = READ_CAP, wholeUtf8 = false, ...how } = {}) => orNull((p) => {
-      if (noLink) refuseLinks(p, key, noLink === 'symbolic');
-      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, ...how });
+      const walked = noLink ? refuseLinks(p, key, noLink === 'symbolic') : null;
+      return readBounded(impl, p, { key, noLink, maxBytes, wholeUtf8, walked, ...how });
     }, key, noLink),
     real: (key) => orNull((p) => realKey(impl, root, p), key),
     keyAt: (hostPath) => keyAt(impl, root, hostPath),

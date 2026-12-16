@@ -19,6 +19,7 @@ const SCHEMA = 'decisionbook-record/1';
 const DIR = '.decisionbook';
 const isBookFile = (key) => key.startsWith(`${DIR}/`); // a file of the store itself: a plan's records, the policy; never the work
 const CONFIG = `${DIR}/config.json`;
+const CARDS = Object.freeze({ folder: 'contracts', suffix: '.card.json' }); // a contract card: contracts/<module>/<contract>.card.json
 const METHODS_DIR = `${DIR}/methods`; // a repository's own development methods (core/method), one file each, the person's alone
 const PLAN_END = '.jsonl';
 /** A plan's file in the store, by its id (`*`: every plan's); and the id a name in the store's folder holds, null where it is
@@ -160,6 +161,6 @@ function refuseSecrets(items, place) {
   if (at >= 0) throw fail('record-secret', `${place(at)}: ${secretField(items[at])}`);
 }
 
-module.exports = { SCHEMA, DIR, isBookFile, CONFIG, METHODS_DIR, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave,
+module.exports = { SCHEMA, DIR, isBookFile, CONFIG, CARDS, METHODS_DIR, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave,
   RELS, BUILT_ON, SHAPES, shapeOf, bound, isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems,
   shapesTold, refuseSecrets };

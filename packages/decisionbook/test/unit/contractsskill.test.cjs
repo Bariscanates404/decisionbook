@@ -83,3 +83,11 @@ test('the /decisionbook command hands the contract phrases and questions to the 
   for (const phrase of ['`contracts <module>`', '`add contract <words>`', 'asks about contracts', 'decisionbook-contracts', 'opens no plan']) assert.ok(
     command.includes(phrase), phrase);
 });
+
+test('the skill says a finding changes no code, its yes writes cards alone, and the plan of the tests ends it', () => {
+  const said = readShipped('commands/contracts-skill.md').replaceAll('\n   ', ' ').replaceAll('\n', ' ');
+  for (const phrase of ['**A finding reads code and does not change it.**', 'no log line, no file changed for a moment',
+    'When the person says "take your proposal", "take the answer you proposed" or "apply it", that means writing the cards, never changing code.',
+    'never propose a change to code as an answer, and never open a plan from such a yes', 'until the session opens a plan, its gate refuses each write',
+    'The yes is to the cards: change no other file.', 'Its `new` ends the finding']) assert.ok(said.includes(phrase), phrase);
+});

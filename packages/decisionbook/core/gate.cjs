@@ -131,10 +131,15 @@ function reasonOf(out, why = '') {
   return gateReason({ code: out.code, file: out.file, why, noOne: out.verdict === 'deny' && personsOnly(out.code) });
 }
 
-/** The verdict of a write; one that is no allow holds the reason of every cause that answers it, and their codes (`causes`). */
+/** The verdict of a write; one that is no allow holds the reason of every cause that answers it, and their codes (`causes`). A contract
+ * finding (`forbidden`) refuses what the ladder does not refuse already. */
 function gateVerdict(asked) {
   const causes = causesOf(asked);
   const out = verdictBy('write', causes[0].code, { file: asked.file, ...(causes[0].plan ? { plan: causes[0].plan } : {}) }, asked.mode);
+  if (out.verdict !== 'deny' && asked.forbidden()) {
+    const refused = verdictBy('write', 'contract-finding-code', { file: asked.file });
+    return { ...refused, reason: reasonOf(refused), causes: [refused.code] };
+  }
   if (out.verdict === 'allow') return out;
   // the verdict's own reason, then one for every other cause that holds its plan, last why the trust list does not read
   const reasons = causes.map((cause) => reasonOf({ ...out, code: cause.code }, cause.why));

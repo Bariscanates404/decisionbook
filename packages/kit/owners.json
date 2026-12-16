@@ -12,10 +12,10 @@
     "slack": 20,
     "why": 200,
     "title": 120,
-    "pipeline": 4474,
+    "pipeline": 4489,
     "debug": 47,
     "dev": 2857,
-    "tests": 8366
+    "tests": 8383
   },
   "slow": [
     "contract/hard.test.cjs",

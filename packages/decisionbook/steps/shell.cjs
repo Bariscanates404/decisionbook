@@ -17,6 +17,7 @@ const { guardOf } = require('./host.cjs');
 const { anyOverlap, folderOf, isGlob } = require('../base/glob.cjs');
 const { isGuarded, causeCounts } = require('../core/gate.cjs');
 const { preEdit } = require('./gate.cjs');
+const { findingForbids } = require('./contractfinding.cjs');
 const { unplacedOut, shellRead } = require('./shell.helpers.cjs');
 const { guardedPolicy } = require('./changed.cjs');
 const { sawCall } = require('./phase.cjs');
@@ -44,13 +45,13 @@ const rootedKey = (io, host) => io.fs.keyAt(host) ?? (holdsRoot(io, host) ? '' :
 const isFolder = (io, key, spelled) => key === '' || (key !== null && (FOLDER.test(spelled) || io.fs.list(key) !== null));
 
 // a written folder's hosts: a file under it at both depths and the person-only files (policy, methods, a declared guarded folder) under it;
-// the repository's methods, where there are any, are sealed whether or not anything is protected
-function folderAt(io, key, host) {
+// the repository's methods, where there are any, are sealed whether or not anything is protected, and a contract finding writes no code
+function folderAt(io, session, { key, host }) {
   const methods = io.fs.list(METHODS_DIR) === null ? [] : [`${METHODS_DIR}/**`];
   const own = [CONFIG, ...methods, ...(guardOf(io) ? [`${guardOf(io).dir}/**`] : [])];
   const underOf = (files) => files.filter((file) => key === '' || file.startsWith(`${key}/`)).map((file) => resolveFrom(io.root, file));
   const hosts = [...ANY.map((rest) => resolveFrom(key === '' ? io.root : host, rest)), ...underOf(own)];
-  return { folder: `${key || '.'}/`, hosts: globReaches(io, key, own) ? hosts : underOf(methods) };
+  return { folder: `${key || '.'}/`, hosts: globReaches(io, key, own) || findingForbids(io, session, `${key}/`) ? hosts : underOf(methods) };
 }
 
 /** A write's path with the folder's name typed where a glob in it, or in a folder the line moved to, leads back here (backIn's first). */
@@ -59,13 +60,13 @@ function typedPath(io, dir, path) {
   return back === resolveFrom(dir, path) ? path : `${back}${FOLDER.test(path) ? '/' : ''}`;
 }
 
-function landingOf(io, dir, { path: written, from = [], maybe }) {
+function landingOf(io, session, dir, { path: written, from = [], maybe }) {
   const path = typedPath(io, dir, written);
   const spelled = isGlob(path) ? `${folderOf(path) || (path.startsWith('/') ? '' : '.')}/` : path;
   const host = resolveFrom(dir, spelled);
   const key = rootedKey(io, host);
   if (!isFolder(io, key, spelled)) return maybe && !fileThere(io, key) ? null : { hosts: [host] };
-  return from.length ? { more: from.map((source) => ({ path: nameOf(source), cd: [host] })) } : folderAt(io, key, host);
+  return from.length ? { more: from.map((source) => ({ path: nameOf(source), cd: [host] })) } : folderAt(io, session, { key, host });
 }
 
 function folderOut({ folder, hosts }, said, mode) {
@@ -95,7 +96,7 @@ async function judgedAll(io, event, read, past) {
   for (let i = 0; i < targets.length && !got.unread; i += 1) {
     const dir = past() ? null : folderAfter(targets[i].cd, event.cwd || io.root, past);
     got.unread = dir === null;
-    const place = got.unread ? null : landingOf(io, dir, targets[i]);
+    const place = got.unread ? null : landingOf(io, event.session_id, dir, targets[i]);
     if (place && place.more) targets.push(...place.more.map((one) => ({ ...one, copied: true })));
     else if (place) {
       // a copy's landing may be a folder not there yet: it is judged, and never joins the plan as a file

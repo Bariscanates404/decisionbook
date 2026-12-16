@@ -21,6 +21,7 @@ const trust = require('./trust.cjs');
 const { readOnce } = require('./heard.cjs');
 const { sessionModel } = require('./model.cjs');
 const { skillsLoaded } = require('./skill.cjs');
+const { findingForbids } = require('./contractfinding.cjs');
 const { testsFirstTold, writeOrder } = require('./tests.cjs');
 
 // the trace code of the model an edit inside a READY plan ran on: its family, or unread
@@ -75,7 +76,7 @@ async function preEdit(event, io, { dry = false } = {}) {
   const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personOnly(event, io, file, text);
   const plans = isGuarded(config, file) ? await plansUnder(io, config) : {};
   const asked = { ...config, file, mode: event.permission_mode, person, trusted: (view) => trust.isTrusted(io, view),
-    ours: (view) => worksOn(io, event.session_id, view),
+    ours: (view) => worksOn(io, event.session_id, view), forbidden: () => findingForbids(io, event.session_id, file),
     session: readOnce(() => ({ model: sessionModel(io, event.session_id, event), skills: skillsLoaded(io, event.session_id) })) };
   const out = gateVerdict({ ...asked, ...plans });
   const said = await promised(event, io, await broughtBy(event, io, { out, web: plans.web, dry }));

@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 12947,
+    "pipeline": 12987,
     "debug": 68,
-    "tests": 15959
+    "tests": 16030
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -80,6 +80,7 @@
     "run/contractverbs.cjs": "the contract verbs' rows of the verb table: each is the one traced step decisionbook.contract; the rows have no step of their own",
     "steps/contractviews.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins and the cards listed or read, the codes say how each reading ended",
     "steps/contractviews.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/contractviews' reads of a card's contract file and of the pins that rely on it",
+    "steps/contractfinding.cjs": "inside decisionbook.gate and decisionbook.shell (run/verbs): the refusal it decides is their verdict's code, contract-finding-code",
     "steps/contractcards.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): a card read from text for the verb that asked; a refusal is a code and a field's name",
     "steps/contracttests.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for the binding verb and the unbind verb: n counts the rows the file then holds; a refusal is the row's error code",
     "steps/contractrun.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for contract check --run: its answer says how many commands ran",

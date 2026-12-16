@@ -517,6 +517,23 @@ test('[I-23] readText with no link: a link at the file or at a parent is refused
   assert.throws(() => fs.readText('in/hard.md', { noLink: true }), (e) => kit.errors.isFail(e, 'path-link'));
 }));
 
+test('[I-23] a no-link read judges the file it opened: a folder linked or a second name made after the walk reads nothing', () => inTmp((dir) => {
+  kit.io.createFs(dir).writeAtomic('in/plan.md', 'mine');
+  nodeFs.mkdirSync(path.join(dir, 'out'));
+  nodeFs.writeFileSync(path.join(dir, 'out/plan.md'), 'theirs');
+  const afterWalk = (swap) => kit.io.createFs(dir, { impl: { ...nodeFs, openSync: (...args) => swap() ?? nodeFs.openSync(...args) } });
+  const swapped = afterWalk(() => nodeFs.renameSync(path.join(dir, 'in'), path.join(dir, 'held')) ?? nodeFs.symlinkSync(path.join(dir, 'out'), path.join(dir, 'in')));
+  assert.throws(() => swapped.readText('in/plan.md', { noLink: true }), (e) => kit.errors.isFail(e, 'path-link'));
+  nodeFs.rmSync(path.join(dir, 'in'));
+  nodeFs.renameSync(path.join(dir, 'held'), path.join(dir, 'in'));
+  const named = afterWalk(() => nodeFs.linkSync(path.join(dir, 'in/plan.md'), path.join(dir, 'out/second.md')));
+  assert.throws(() => named.readText('in/plan.md', { noLink: true }), (e) => kit.errors.isFail(e, 'path-link'));
+  nodeFs.chmodSync(path.join(dir, 'in/plan.md'), 0o600);
+  assert.deepEqual(kit.io.createFs(dir).readText('in/plan.md', { withReach: true }), { text: 'mine', othersReach: false });
+  nodeFs.chmodSync(path.join(dir, 'in/plan.md'), 0o640);
+  assert.equal(kit.io.createFs(dir).readText('in/plan.md', { withReach: true }).othersReach, process.platform !== 'win32');
+}));
+
 test('[I-23] readText of whole UTF-8: bytes decide, a literal replacement character is text and a bad byte is refused by code', () => inTmp((dir) => {
   const fs = createFs(dir);
   nodeFs.writeFileSync(path.join(dir, 'literal.py'), Buffer.from('x = "�"\n', 'utf8'));

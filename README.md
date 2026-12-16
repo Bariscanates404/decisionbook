@@ -353,7 +353,8 @@ Release 0.28.1 was run on macOS from its packed package with no model the same w
 Release 0.28.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
 Release 0.28.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
 Release 0.29.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.3 and one from 0.28.1.
-This release, 0.29.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.0.
+Release 0.29.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.0.
+This release, 0.29.2, was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -390,6 +391,13 @@ used it, CHANGELOG.md says what it sent and how to remove what it left in your h
 open before you upgraded keeps that product's server running in memory, still sending: close every such session and start it
 again, then run `atlasbound leftovers`, which names what is left and any such server that still runs.
 
+## Security
+
+No third-party npm dependencies and no install scripts; your source code is not sent to AtlasBound; DecisionBook Team is
+self-hosted, on machines you run. [SECURITY.md](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) says, for a security review, what
+goes where, what is kept and for how long, how it is protected, who can do what, how to turn each part off, and how to report a
+vulnerability privately.
+
 ## Free, and for teams
 
 **Free: this package.** Everything above, with no account and no sign-up, for one person or for a team. A team shares it
@@ -412,7 +420,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.29.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.29.2`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

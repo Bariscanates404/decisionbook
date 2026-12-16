@@ -6,10 +6,9 @@
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, canonical: { strictRead } } = require('@atlasbound/kit');
 const { ruleOf } = require('../contracts/codes.cjs');
-const { bound } = require('../contracts/shapes.cjs');
+const { bound, CARDS } = require('../contracts/shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 
-const CARDS = Object.freeze({ folder: 'contracts', suffix: '.card.json' });
 const BOM = '\u{feff}';
 /** Where the card named <module>/<contract> lies in a repository. */
 const cardFileOf = (name) => `${CARDS.folder}/${name}${CARDS.suffix}`;
@@ -34,4 +33,4 @@ function cardFrom(text, file = null) {
   });
 }
 
-module.exports = { CARDS, cardFileOf, cardFrom };
+module.exports = { cardFileOf, cardFrom };
