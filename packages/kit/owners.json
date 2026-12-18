@@ -14,8 +14,8 @@
     "title": 120,
     "pipeline": 4489,
     "debug": 47,
-    "dev": 2857,
-    "tests": 8383
+    "dev": 2870,
+    "tests": 8391
   },
   "slow": [
     "contract/hard.test.cjs",

@@ -2,6 +2,14 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.29.3
+
+The code is that of 0.29.2; the README changed. It works with DecisionBook Team 0.29.3.
+
+- Changed: the README says that DecisionBook Team is hosted by us, or runs on your company's own server, with ten seats free and
+  more under a licence from AtlasBound, and that no source file is sent to AtlasBound. Nothing in this package sends anything to
+  Team.
+
 ## 0.29.2
 
 Contracts: while your AI finds a module's contracts it reads your code and writes only the contract cards: the gate refuses each write

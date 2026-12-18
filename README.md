@@ -76,7 +76,7 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | Understand the two tools | [DecisionBook](#what-decisionbook-does) · [Handoff](#what-handoff-does) |
 | Choose how a plan is built, proven and reviewed | [Development methods](#development-methods) |
 | Use it with a team | [Teams and git](GUIDE.md#teams-and-git) |
-| Keep the questions and answers between colleagues on your company's own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
+| Keep the questions and answers between colleagues in one place, hosted by us or on your own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
 | Know what is kept where, and what is sent | [Local by design](#local-by-design) · [Privacy](PRIVACY.md) |
 | Fix a setup that does not work | [Troubleshooting](GUIDE.md#troubleshooting) |
 | Read the measured results and their caveats | [The long-task experiment](#one-long-task-experiment) |
@@ -354,7 +354,8 @@ Release 0.28.2 was run on macOS from its packed package with no model the same w
 Release 0.28.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
 Release 0.29.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.3 and one from 0.28.1.
 Release 0.29.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.0.
-This release, 0.29.2, was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
+Release 0.29.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
+This release, 0.29.3, was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.2.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -393,8 +394,8 @@ again, then run `atlasbound leftovers`, which names what is left and any such se
 
 ## Security
 
-No third-party npm dependencies and no install scripts; your source code is not sent to AtlasBound; DecisionBook Team is
-self-hosted, on machines you run. [SECURITY.md](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) says, for a security review, what
+No third-party npm dependencies and no install scripts; no source file is sent to AtlasBound; DecisionBook Team is
+hosted by us, or runs on machines of your own. [SECURITY.md](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) says, for a security review, what
 goes where, what is kept and for how long, how it is protected, who can do what, how to turn each part off, and how to report a
 vulnerability privately.
 
@@ -405,10 +406,10 @@ through git: commit `.decisionbook/` (its `config.json` too, so what you protect
 gets the plans and the decisions in the words they were given. The handoff note stays in the home folder of the machine
 it was written on. GUIDE.md's [teams and git](GUIDE.md#teams-and-git) says what travels and what does not.
 
-**Team: on your company's own server.** For what git does not carry: one shared place where a team, signed in, reads its
+**Team: hosted by us, or on your company's own server.** For what git does not carry: one shared place where a team, signed in, reads its
 plans and decisions without waiting for a push, and a plan's open question reaches the colleague who decides. It is a
-package of its own, under its own licence: a company runs it on its own network, with ten seats free and more under a
-licence from AtlasBound. Nothing in this package sends anything to it.
+package of its own, under its own licence: use the one we host at https://atlasbound.dev, or run it on your own network, with ten
+seats free and more under a licence from AtlasBound. Nothing in this package sends anything to it.
 
 ## AtlasBound and Bound
 
@@ -420,7 +421,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.29.2`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.29.3`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

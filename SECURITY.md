@@ -1,6 +1,6 @@
 # Security
 
-Written for the people who review software before their company uses it. This page covers release 0.29.2 of the npm package
+Written for the people who review software before their company uses it. This page covers release 0.29.3 of the npm package
 `atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the services
 AtlasBound runs: the hosted Team, telemetry and licences. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
 and Japanese: https://atlasbound.dev/en/security/
@@ -68,7 +68,7 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 | **Plan records** | Appended to `.decisionbook/` and kept for as long as your repository keeps them. Closing a plan again can replace a close record that is not committed yet. |
 | **The developer's machine** | Hook traces: the latest 14 days that have one, by default. Command traces: until you remove them. Usage reports: bodies older than 14 days are pruned, within 1 MiB unsent and 2 MiB sent. In `~/.atlasbound/`, a session's sentences are cleared when its plan closes, and session files idle for more than 30 days are pruned. |
 | **The home folder** | `~/.atlasbound/` is created for your user only on macOS and Linux (folders 0700, files 0600); on Windows it has the permissions of your user profile. `atlasbound uninstall --purge` removes a repository's local stores and keeps plan records that git tracks. |
-| **The Team we host** | One database for each organisation, run by Cloudflare, with a history of 30 days from which we can restore it. Once a day we also take an encrypted copy, kept outside Cloudflare on a machine of ours for at most 30 days. Request logging and log export are off. One operator's key, held by AtlasBound, opens, lists, copies, restores and deletes organisations. We delete an organisation when its administrator asks. |
+| **The Team we host** | One database for each organisation, run by Cloudflare, with a history of 30 days from which we can restore it. Every day we also take an encrypted copy, kept outside Cloudflare on a machine of ours for at most 30 days. Request logging and log export are off. One operator's key, held by AtlasBound, opens, lists, copies, restores and deletes organisations. We delete an organisation when its administrator asks. |
 | **A Team server you run** | Team keeps its data, mirrors included, as files in one store folder, with no database. Back it up while Team is stopped or idle, together with any mail outbox and deployment settings you keep elsewhere. Disk encryption, backups and access to the machine are yours to run. |
 | **AtlasBound's telemetry service** | A daily job deletes each report 30 days after the UTC day it arrived. Monthly totals per module, release and OS are kept for about 13 months, leaving out groups of fewer than 10 period ids. The service stores no IP address, request header or time of day; Cloudflare processes the IP address to deliver the request, and the deployment has request logging and log export off. Totals hold no period id. |
 
@@ -162,21 +162,21 @@ From another machine, Team is reached by https with a verified certificate, over
 
 ## Supported platforms
 
-- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.2 package was run on macOS
+- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.3 package was run on macOS
   before it was published, including an upgrade from the previous release. The README's Windows section says what was run on
   Windows.
 - DecisionBook Team needs Node.js 22 or later and git. Its install guide for your engineers ships inside the package
   (`INSTALL-FOR-AI.md`): it covers the machine, the address, who ends TLS, where the store lives, the repositories, the teams and
   the first administrator, and asks for ok on every row of `team doctor` against the deployed address.
 
-## Supply chain (the 0.29.2 tarballs)
+## Supply chain (the 0.29.3 tarballs)
 
 - No install scripts (no `preinstall`, `install` or `postinstall`) in either package or in any package inside them.
 - No third-party runtime dependency: `atlasbound` holds six `@atlasbound/*` packages and the Team package four, each inside its
   tarball; no `require` of anything but Node.js built-ins and these packages.
 - No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts). Every file in both tarballs is mode 0644:
   no setuid, nothing writable by group or others.
-- `atlasbound` 0.29.2: 419 files, 2.61 MB unpacked. The Team package 0.29.2: 411 files, 1.65 MB unpacked. Both carry the npm
+- `atlasbound` 0.29.3: 419 files, 2.62 MB unpacked. The Team package 0.29.3: 435 files, 1.75 MB unpacked. Both carry the npm
   registry's signature (`npm audit signatures`).
 
 ## What this tool is and is not
