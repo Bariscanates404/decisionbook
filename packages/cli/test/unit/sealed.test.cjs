@@ -11,6 +11,8 @@ const path = require('node:path');
 const { io: kitIo } = require('@atlasbound/kit');
 const { portGates } = require('../../steps/sealed.cjs');
 const { deadlineOf } = require('../../adapters/deadline.cjs');
+const { createFinder } = require('../../adapters/packages.cjs');
+const { catalog } = require('../../adapters/compose.cjs');
 
 const DEADLINE = deadlineOf({ elapsedMs: () => 0 }, [], 'PreToolUse', 0); // a call whose clock stands still: no read of it runs out
 
@@ -232,6 +234,23 @@ test('a line naming a protected file or its folder passes only where every comma
   assert.deepEqual([...settings, ...trust].map(codeOf), [...settings.map(() => 'ask cli.own-file'), ...trust.map(() => 'deny cli.trust-sealed')]);
   const reads = ['git log -c --oneline -- .claude/settings.json', 'diff <(git show HEAD:.treaty/trust.json) .treaty/trust.json'];
   assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'), 'readers, inside a substitution too, still read');
+});
+
+test('the product\'s own looking verbs read a link that names the trust list\'s folder; a write beside one, or a trust, does not', () => {
+  const { sealed, keys, trustFiles } = createFinder(kitIo.createFs).packages({}).manifestOf('decisionbook'); // the installed rows
+  const { io } = wiredIo({ manifests: [{ sealed, keys, trustFiles }] });
+  io.catalog.verbs = catalog().verbs;
+  const codeOf = gateOf(io);
+  const link = `https://git.example.invalid/o/r/blob/${'a'.repeat(40)}/.treaty/provided/m/c.jsonl`;
+  const reads = [`atlasbound decisionbook contract diff p --source ${link}`, `atlasbound decisionbook contract show --source ${link} --contract c --json`,
+    `${io.machine.bin} decisionbook contract show --source ${link} --contract c`];
+  const writes = [`atlasbound decisionbook contract diff p --source ${link} > .treaty/trust.json`, `X=1 atlasbound decisionbook contract show --source ${link}`,
+    `atlasbound decisionbook contract show --source ${link} && cp x .treaty/trust.json`, `node w.js ${link}`,
+    `atlasbound decisionbook contract test x --source ${link}`, // a verb of the product that does not only look, though `contract` does
+    './atlasbound decisionbook contract show .treaty/trust.json', `/tmp/x/atlasbound decisionbook contract diff p --source ${link}`]; // impostors
+  assert.deepEqual(reads.map(codeOf), reads.map(() => 'pass'), 'a contract file\'s link holds /.treaty/: reading it writes nothing, for either gate');
+  assert.deepEqual(writes.map(codeOf), writes.map(() => 'deny cli.trust-sealed'), 'a redirection, a variable, a chain, another verb or program, a script named so');
+  assert.equal(codeOf(`atlasbound decisionbook contract trust --source ${link} --key k`), 'deny cli.person-only', 'the person\'s verb is never a look');
 });
 
 test('a line that names the ignore file asks only for a write placed on it; a settings file in the same line still asks', () => {

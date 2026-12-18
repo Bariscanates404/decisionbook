@@ -15,9 +15,11 @@ const { paths: { OWN_STORE, dirOf, resolveFrom, repoRel }, host: { SHELL_TOOLS, 
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { keyReach, judgedTexts } = require('./keysealed.helpers.cjs');
+const { looksVerb } = require('./person.cjs');
 // whether a call writes the trust list `file`: a write tool whose target is it (case folded: the disk may not tell case apart); a shell
 // line that names its folder (any copy, find or cd into it reaches it), or holds a word the shell expands whose literal start leads there,
-// and does not only read (kit's lineReadsOnly: an unknown program, a substituted one, a script, a redirection, is a write)
+// and does not only read (kit's lineReadsOnly: an unknown program, a substituted one, a script, a redirection, is a write; the product's
+// own looking verbs read, a link of a contract file names the folder in its path)
 function writesTrust(io, payload, file) {
   const [text] = judgedTexts(payload);
   if (Object.hasOwn(WRITE_TOOLS, payload.tool_name)) {
@@ -28,7 +30,7 @@ function writesTrust(io, payload, file) {
   const folder = dirOf(file) || file;
   const named = spelledOf(text, at.home).toLowerCase().includes(folder.toLowerCase())
     || expandsTo(text, resolveFrom(io.root, folder).toLowerCase(), at);
-  return named && !lineReadsOnly(text, writtenBy(text, () => false, { lang: at.lang }));
+  return named && !lineReadsOnly(text, writtenBy(text, () => false, { lang: at.lang }), (words) => looksVerb(io, words));
 }
 // what of the key the call reaches -> 'key-sealed' (its text holds the key's path), 'key-folder-read' (a read that descends from the key
 // folder or above it), or null

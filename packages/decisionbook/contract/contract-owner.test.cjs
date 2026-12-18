@@ -7,11 +7,11 @@
 // its owner named, read and verified on this machine, and a moved pin continues the line it was on.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verbs } = require('@atlasbound/decisionbook');
+const { verbs, relayed } = require('@atlasbound/decisionbook');
 const { typedSecret } = require('./confirming.cjs');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
-const { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf } = require('./pinned.cjs');
+const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld, contractCardOf } = require('./pinned.cjs');
 const { PERSON } = require('./world.cjs');
 
 const ORIGIN = 'https://git.platewise.invalid/platewise/platewise-core.git';
@@ -63,7 +63,8 @@ test('trust adds a seat\'s key or a policy to the anchor and writes it whole; a 
   const policy = `sha256:${'a'.repeat(64)}`;
   await verbs.contractTrust(io, { flags: { seat: 'emma', key } });
   const second = await verbs.contractTrust(io, { flags: { policy } });
-  assert.deepEqual([first.out, second.out], [{ code: 'contract-trust-kept', seats: 1, policies: 0 }, { code: 'contract-trust-kept', seats: 1, policies: 1 }]);
+  assert.deepEqual([first.out, second.out], [{ code: 'contract-trust-kept', seats: 1, policies: 0, added: [{ seat: 'emma', kind: 'person', key }] },
+    { code: 'contract-trust-kept', seats: 1, policies: 1, added: [] }]);
   assert.deepEqual(JSON.parse(io.fs.readText(treaty.LAYOUT.trust)), { seats: { emma: { kind: 'person', keys: [key] } }, administrators: [], policies: [policy] });
   for (const flags of [{ seat: 'emma' }, { seat: 'emma', key: 'short' }, { policy: 'sha256:xyz' }, { seat: 'emma', key, policy }, { seat: 'emma', key, kind: 'robot' }]) {
     assert.deepEqual(await stopped(verbs.contractTrust(io, { flags })), ['plan-args'], JSON.stringify(flags));
@@ -71,6 +72,36 @@ test('trust adds a seat\'s key or a policy to the anchor and writes it whole; a 
   io.fs.writeAtomic(treaty.LAYOUT.trust, '{"seats":[]}');
   assert.deepEqual((await stopped(verbs.contractTrust(io, { flags: { policy } }))).slice(0, 1), ['contract-record-refused']);
   assert.equal(io.fs.readText(treaty.LAYOUT.trust), '{"seats":[]}');
+});
+
+test('trust --source adds a relayed copy\'s signers only for the keys its person typed, under them alone, joining no seat held', async () => {
+  const [pricing, forger] = [providerOf(), providerOf()]; // the forger re-signs the same terms under the seat emma with its own key
+  const [first, forged] = [pricing.revise([TERMS.minor]), forger.revise([TERMS.minor])];
+  const io = pinnedWorld();
+  const linkAt = (digit) => `https://${HOST}/platewise/platewise-core/blob/${commitOf(digit)}/${pricing.path}`;
+  const trust = (flags) => verbs.contractTrust(io, { flags });
+  const kept = (signers) => relayed.kept(io.home, relayedOf(pricing, first, { signers }));
+  const [emma] = relayedOf(pricing, first).signers;
+  const [fake] = relayedOf(forger, forged).signers;
+  const refusedAs = async (flags) => [(await stopped(trust(flags)))[0], io.fs.readText(treaty.LAYOUT.trust)];
+  assert.deepEqual(await refusedAs({ source: linkAt(1), key: emma.key }), ['contract-copy-missing', null], 'no copy here');
+  kept(null);
+  relayed.kept(io.home, relayedOf(forger, forged, { commit: commitOf(2) }));
+  assert.deepEqual(await stopped(trust({ source: linkAt(1) })), ['plan-args'], 'the provider\'s key is typed, never taken from the courier');
+  for (const flags of [{ source: linkAt(1), key: fake.key }, { source: linkAt(2), key: emma.key }]) {
+    assert.deepEqual(await refusedAs(flags), ['contract-key-other', null], 'a key the person did not type, a re-signed forgery too');
+  }
+  const other = { ...emma, key: kit.sign.keyPair().publicKey };
+  for (const [signers, why] of [[[other], 'signer-unknown'], [[emma, { ...other, seat: 'mallory' }], 'signers-other']]) {
+    kept(signers);
+    assert.deepEqual(await refusedAs({ source: linkAt(1), key: signers.map((one) => one.key).join(',') }), ['contract-record-refused', null], why);
+  }
+  kept(null);
+  assert.deepEqual((await trust({ source: linkAt(1), key: emma.key })).out, { code: 'contract-trust-kept', seats: 1, policies: 1, added: [emma] });
+  const anchor = io.fs.readText(treaty.LAYOUT.trust);
+  assert.deepEqual(JSON.parse(anchor), { ...pricing.trust, administrators: [] });
+  assert.deepEqual(await refusedAs({ source: linkAt(2), key: fake.key }), ['contract-seat-held', anchor], 'a forger\'s key never joins a seat trusted here');
+  assert.deepEqual(await stopped(trust({ source: linkAt(1), key: emma.key, seat: 'emma' })), ['plan-args'], 'a link names its seats');
 });
 
 test('[I-37] publish appends four signed records that stand under treaty\'s review; a changed term is a new revision of it', async () => {

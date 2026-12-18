@@ -27,6 +27,9 @@ function exactBytes(text, size) {
   return bytes.length === size && bytes.toString('base64url') === text ? bytes : null;
 }
 
+/** Whether `text` is an Ed25519 public key in the carried form: its raw 32 bytes as base64url, in its one spelling. */
+const isPublicKey = (text) => exactBytes(text, SIZE.publicKey) !== null;
+
 function ed25519Key(make, form) {
   try {
     const key = make();
@@ -61,4 +64,4 @@ function verify(type, value, { signature, publicKey }) {
   if (!given || !crypto.verify(null, bytes, key, given)) throw fail('signature-invalid');
 }
 
-module.exports = Object.freeze({ keyPair, publicKeyOf, sign, verify });
+module.exports = Object.freeze({ keyPair, publicKeyOf, isPublicKey, sign, verify });

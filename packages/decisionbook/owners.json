@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 12987,
+    "pipeline": 13159,
     "debug": 68,
-    "tests": 16030
+    "tests": 16096
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -49,6 +49,7 @@
     "steps/contract.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): the reader and the pins read for show and check",
     "steps/shell.helpers.cjs": "inside the traced step decisionbook.shell (steps/shell): the verdict of a write it cannot place",
     "steps/relied.cjs": "inside the traced step that asked for the reading, decisionbook.contract (run/contractverbs); the reading a READY judgement makes is its own row ready.contracts: n counts the pins read and the ones verified, the codes say how each ended",
+    "steps/relayed.cjs": "inside the reading of steps/relied and the trust verb (decisionbook.contract, run/contractverbs), and in DecisionBook Team's client, which keeps a copy: no row of its own",
     "steps/owner.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the terms of what was published or accepted; a refusal is the row's error code, never a key or a term",
     "steps/owner.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs): steps/owner's reads of the key",
     "steps/trustlist.cjs": "inside the traced step that reads the trust list (a contract verb, a reading, the open items); a list that does not read is that step's refusal or reading, by its code",

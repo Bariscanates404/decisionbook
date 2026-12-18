@@ -10,6 +10,7 @@ const { decisionbook, bookDoctor: doctor, plansHere } = require('./debug/decisio
 const { promptsOf } = require('./steps/here.cjs');
 const { readWeb, planRows, plansOf } = require('./steps/store.cjs');
 const { pinsHere } = require('./steps/relied.cjs');
+const { relayedKept, relayedRead, relayedOffered } = require('./steps/relayed.cjs');
 const { planMeasures } = require('./core/measure.cjs');
 const { bookHomeKey } = require('./steps/here.helpers.cjs');
 const codes = require('./contracts/codes.cjs');
@@ -25,4 +26,8 @@ module.exports = { SHAPES, codes, vocabulary, verbs, handlers, gateRead, doctor,
   answers: { plans: (io) => plansHere(io), prompts: promptsOf,
     measures: (io, { since }) => plansOf(io).views.flatMap((view) => planMeasures(view, since)) },
   // for a reader of other trees, which writes nothing: the plans' folder, each plan as the verbs fold it, a plan's records, pins by name
-  reader: { dir: DIR, web: (io) => readWeb(io), rows: (io, id) => planRows(io, id), pins: (io) => pinsHere(io) } };
+  reader: { dir: DIR, web: (io) => readWeb(io), rows: (io, id) => planRows(io, id), pins: (io) => pinsHere(io) },
+  // for a courier of contract files (DecisionBook Team): what a provider's offer carries of its own file at a commit of its clone, the
+  // copy a consumer's machine keeps of one in the home for every reading here, and what a copy holds as its own signers verify it
+  relayed: { offered: relayedOffered, kept: relayedKept, read: relayedRead,
+    get seatKinds() { return require('@atlasbound/treaty').ENUMS.seatKind; } } }; // treaty's shapes load only where a signer is judged

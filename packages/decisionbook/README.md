@@ -213,9 +213,9 @@ The ten verbs, all under `atlasbound decisionbook contract`:
 | `contract check [<pin>...] [--plan <id>] [--offline]` | anyone | reads and verifies each pin and says no term; exit 1 unless every one is verified |
 | `contract diff <pin> --source <link> \| --local <commit>` | anyone | what moved between the pinned version and another, by term id; the added and changed terms in a frame; the line that accepts it |
 | `contract draft <card file>` | anyone | reads one contract card (`contract-card/1`, the file typed, wherever it lies), judges it as a publish does and shows it as a person reads it: level, side, scope, each term in one line, its lines and bytes, how many tracked files each scope glob matches, the digest of each schema file a term names. It refuses what is no card naming the field (a key written twice, a scope glob that can cross no plan or every plan, a schema path outside the repository's own files) and a card whose schema file is absent or is not the bytes the card says, with the digest to write; a refusal says back no word of the file. It warns over 40 lines (or their bytes), over 15 cards in one module, of a scope glob that matches no tracked file and of a broad one; writes nothing |
-| `contract offline on \| off` | the person | this clone's switch: on, a pinned file is read from the clone's own git objects only |
+| `contract offline on \| off` | the person | this clone's switch: on, a pinned file is read on this machine only (the clone's own git objects and the copies Team relayed here), and no host is asked |
 | `contract key --seat <id>` | the person | makes this device's signing key once, in the home folder, and says its public half only |
-| `contract trust --seat <id> --key <public key> \| --policy <address>` | the person | adds a key or a policy to this repository's trust anchor |
+| `contract trust --seat <id> --key <public key> \| --policy <address> \| --source <link> --key <public key>[,...]` | the person | adds a key or a policy to this repository's trust anchor; with `--source`, the signers (seat, kind, key) and policies the copy Team relayed here of the file at that link names, only where their keys are exactly the ones typed with `--key`, as the provider's own `contract key` line says them, compared outside Team (`contract-key-other`), none of them joins a seat the anchor already holds with other keys (`contract-seat-held`: that goes through `--seat --key`), the file verifies under them alone and they are exactly what its records need (`contract-record-refused`, `signers-other`); nothing is written on a refusal; `contract-copy-missing` where no copy is here. A key Team handed is never trusted for being in Team |
 | `contract publish <module> <contract> --terms <card file>` | the person | signs a revision of the module's contract file from its contract card: four records appended, which must stand as a consumer reads them; the revision carries the card's level, and the answer says the seat, the key and the policy a consumer's owner trusts. A bare list of terms is no card (`card-malformed`); a card whose side is `expects` is committed and tested, never published (`card-expects`); the card is judged exactly as `contract draft` judges it, its path and its schema files' bytes included; a card that says the terms and the level the accepted revision says is refused with that revision and its file named (`contract-revision-same`), and the same terms at another level are signed as a new record of the same revision address, so a pin on it stays |
 | `contract accept <pin> --digest <d> --revision <r> --source <link> \| --local <commit>` | the person | writes the pin, only for exactly the bytes and the revision named, read and verified on this machine; a `--paths` glob holding `\` or a quote (cmd.exe keeps quotes) is refused, `contract-paths-invalid`, with the globs written with `/` |
 
@@ -229,8 +229,17 @@ is a link or a folder is refused as `contract-attributes-invalid`, naming it, be
 the verb again. A contract file a checkout already turned to CRLF is refused by `publish` as
 `contract-file-invalid`, and its next step says so and gives the fix: `git rm --cached -q -- <file>`, then `git checkout HEAD -- <file>`.
 
-**A reading** is made on this machine: the file's bytes come from the clone's own git objects when the commit is there, else through
-your own `gh` login on the host of the clone's `origin` (no other host is asked, and no address is ever a URL with a token in it).
+**A reading** is made on this machine, and its bytes come from ONE order: the clone's own git objects when the commit is there, else the
+copy DecisionBook Team relayed to this machine for exactly that address (host, owner, repository, commit, path), else your own `gh`
+login on the host of the clone's `origin` (no other host is asked, and no address is ever a URL with a token in it). A copy is kept by
+`team-client contract status` in the home folder (under `~/.atlasbound/`, one file per address and digest, at most 2 MiB, the base64
+of a contract file of at most treaty's 1 MB with its keys; a larger or torn one, or one whose bytes are not its digest's, reads
+`contract-file-invalid`, `copy-invalid`), so a consumer whose own access cannot open the provider's repository, or whose provider is
+on another host, still reads it, and a reading asks no server. A pin's reading asks for the copy of the pin's own digest: a copy of
+other bytes for the same address is no copy of it, and the reading goes on to the host. A link typed with no digest reads the one copy
+of its address; where two are kept (two offers of other bytes) it reads none (`copies-several`). Copies are never pruned and stay
+readable on this machine after its person loses the repository's or Team's access: they are what was verified, kept. Where the bytes came from changes nothing that is judged;
+a reading says it (`via`: `git`, `team` or `host`; `access` is `checked` only for `host`).
 Treaty judges the bytes against the trust anchor: the digest, each record's canonical form and signature, the accepted line, the
 revision the pin names, the terms it relies on. A reading that fails is one line with its code and the next step
 (`contract-pin-invalid`, `trust-missing`, `contract-not-local`, `contract-host-refused`, `contract-unreachable`,

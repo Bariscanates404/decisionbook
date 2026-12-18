@@ -5,13 +5,13 @@
 // PURE. What the person's contract verbs build before anything is written: the trust anchor with one more key or policy, the four
 // signed records of a revision, the pin a consumer accepts. Data in, data out; the step (steps/owner) reads and writes the files.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS }, canonical: { canonical }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, source: { FORMS }, canonical: { canonical }, text: { lines: { filled } }, hash, sign } = require('@atlasbound/kit');
 const { WORDS, ruleOf } = require('./codes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 
 const { LAYOUT, READ } = treaty;
-const PUBLIC_KEY = /^[A-Za-z0-9_-]{43}$/; // an Ed25519 public key as treaty carries it: raw, base64url
 const ADDRESS = /^sha256:[0-9a-f]{64}$/;
+const isAddress = (word) => ADDRESS.test(String(word));
 const isPlainName = (word) => typeof word === 'string' && FORMS.name.test(word); // a flag given no value is no name
 const flagList = (words) => String(words).split(',').filter(Boolean);
 /** A time cut to its second, as a record and a pin carry it. */
@@ -25,11 +25,19 @@ const unreadAs = (code) => (err) => {
 };
 const policyAsked = ({ seat, key, policy, remove }) => (seat === undefined && key === undefined && !remove && ADDRESS.test(String(policy))
   ? { policy } : null);
-/** What `contract trust` was asked: { seat, key, kind, remove } or { policy }; null where the flags are neither form. */
+/** Whether `signer` is one seat's key as an anchor holds it: { seat, kind, key }, each in its form. */
+const isSigner = (signer) => isPlainName(signer?.seat) && treaty.ENUMS.seatKind.includes(signer.kind) && sign.isPublicKey(signer.key);
+/** What `contract trust` was asked: { seat, key, kind, remove }, { policy } or { source, keys } (the link of a file Team relayed here and
+ * the public keys its provider said outside Team); null where the flags are none of these forms. */
 function trustAsked(flags) {
-  const { seat, key, kind = 'person', remove } = flags;
+  const { seat, key, kind = 'person', remove, source } = flags;
+  if (source !== undefined) {
+    const keys = flagList(key ?? '');
+    const alone = [seat, flags.policy, remove].every((flag) => flag === undefined) && typeof source === 'string';
+    return alone && keys.length && keys.every((one) => sign.isPublicKey(one)) ? { source, keys } : null;
+  }
   if (flags.policy !== undefined) return policyAsked(flags);
-  return isPlainName(seat) && PUBLIC_KEY.test(String(key)) && ['person', 'service'].includes(kind) ? { seat, key, kind, remove: Boolean(remove) } : null;
+  return isSigner({ seat, kind, key }) ? { seat, key, kind, remove: Boolean(remove) } : null;
 }
 /** The anchor with that added once (a policy, or a seat's key: a known seat keeps its kind), or with `remove` that key taken out. */
 function anchorWith(held, { seat, key, kind, policy, remove }) {
@@ -38,6 +46,21 @@ function anchorWith(held, { seat, key, kind, policy, remove }) {
   if (remove) return held.seats[seat] ? { ...held, seats: { ...held.seats, [seat]: { ...held.seats[seat], keys } } } : held;
   const known = held.seats[seat] ?? { kind, keys: [] };
   return { ...held, seats: { ...held.seats, [seat]: { ...known, keys: [...new Set([...known.keys, key])] } } };
+}
+
+/** The anchor with each signer and policy of `trust` ({ signers, policies }) added once (anchorWith). */
+const anchorWithAll = (held, { signers, policies }) => [...signers, ...policies.map((policy) => ({ policy }))].reduce(anchorWith, held);
+/** What a consumer's anchor needs to verify the contract file `text` as the provider's `anchor` verifies it: { signers: each record's
+ * seat with the kind `anchor` gives it and the key that signed, policies: the address of each policy snapshot a record carries }, once
+ * each, in one order. A signer `anchor` does not hold: contract-record-refused (the file does not verify there either). */
+function trustNeeded(text, anchor) {
+  const records = text.split('\n').filter(Boolean).map(treaty.recordFromText);
+  const signers = new Map(records.map(({ signed: { author }, key }) => {
+    if (!anchor.seats[author]) throw fail('contract-record-refused', author);
+    return [`${author} ${key}`, { seat: author, kind: anchor.seats[author].kind, key }];
+  }));
+  return { signers: [...signers.keys()].sort().map((both) => signers.get(both)),
+    policies: [...new Set(records.map(({ signed }) => hash.address(signed.policy)))].sort() };
 }
 
 /** Where the contract file a module provides lies in its repository, unless its owner types another path. */
@@ -118,6 +141,6 @@ function acceptedAs(name, held, pin) {
     to: { commit: pin.source.commit, revision: pin.revision, digest: pin.source.digest }, terms: pin.terms };
 }
 
-module.exports = { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText,
-  revisionSame, saysAlready, publishedAs, providedFile,
+module.exports = { isPlainName, isAddress, isSigner, secondOf, unreadFail, trustAsked, anchorWith, anchorWithAll, trustNeeded, signerPolicy,
+  headRecord, revisionSigned, grownText, revisionSame, saysAlready, publishedAs, providedFile,
   acceptAsked, pinAsked, acceptedAs };

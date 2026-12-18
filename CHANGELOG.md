@@ -2,6 +2,23 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.30.0
+
+It goes with DecisionBook Team 0.30.0.
+
+- New: a pinned contract file is read where your own access cannot open it. A reading takes the file's bytes from ONE order: this clone's
+  git objects when the commit is here, else the copy DecisionBook Team relayed to this machine for exactly that address and the pin's
+  digest, else your own `gh` on the host of this clone's `origin`. A copy is judged exactly as a file from git (digest, each record's
+  form and signature, the accepted line, the revision, the relied terms); a copy of other bytes is no copy of the pin, and the host is
+  asked. A reading says where its bytes came from (`via`: `git`, `team` or `host`).
+- New: `contract trust --source <link> --key <public key>[,...]` (the person's, at their own terminal) adds to this repository's trust
+  anchor the signers and policies of the relayed copy of that file, only where their keys are exactly the ones typed, as the provider's
+  own `contract key` line says them, compared outside Team (`contract-key-other`), none joins a seat trusted here with other keys
+  (`contract-seat-held`), and the file verifies under them alone; else nothing is written. A key is never trusted for being in Team.
+- Changed: `contract offline on` and `--offline` read on this machine only: the clone's git objects and the copies relayed here.
+- Fixed: an AI session's `contract show` or `contract diff` of a link whose path names the trust list's folder is no longer refused as
+  a write of the trust list; a redirection, a chain or another program on the same line still is.
+
 ## 0.29.3
 
 The code is that of 0.29.2; the README changed. It works with DecisionBook Team 0.29.3.

@@ -64,7 +64,7 @@ const pinsHeldWhy = (unread, moved) => [...(unread.length ? [unread.map((one) =>
 /** What the person's own verbs say: the key's public half and the line a consumer trusts it with, the anchor's counts, the revision
  * published, the version a pin is on now and the ids of the terms it relies on there. Never the private key, never a term's words. */
 const keyText = (o) => `${filled(W.keySaid, { ...o, state: W.keyStates[o.code], call: CALL })}${o.rekey ? `\n${o.rekey}` : ''}`;
-const trustText = (o) => filled(W.trustSaid, o);
+const trustText = (o) => [...o.added.map((one) => filled(W.trustAdded, one)), filled(W.trustSaid, o)].join('\n');
 const publishedText = (o) => [filled(W.publishedSaid, { ...o, level: levelSaid(o.level), replaces: o.replaces ?? W.noTerms }),
   filled(W.publishedTrust, o), ...(o.onDisk ? [filled(W.organisationOnDisk, { organisation: o.onDisk })] : [])].join('\n');
 const acceptedText = (o) => filled(W.acceptedSaid, { ...o, ...o.to, commit: shortCommit(o.to.commit),

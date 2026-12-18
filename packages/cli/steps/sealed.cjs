@@ -14,7 +14,7 @@ const { paths: { resolveFrom, folderAfter, dirOf, nameOf, OWN_STORE }, host: { W
 const { changesOwn } = require('../core/sealed.cjs');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
-const { shellRefused } = require('./person.cjs');
+const { shellRefused, looksVerb } = require('./person.cjs');
 const { keySealed } = require('./keysealed.cjs');
 const { userHost } = require('./host.cjs');
 
@@ -99,9 +99,10 @@ function byShell(io, payload, own, deadline) {
   const said = read.writes.map((write) => (past() ? null : [folderAfter(write.cd, at.cwd, past), write])).filter((one) => one?.[0])
     .flatMap(([dir, write]) => backIn(resolveFrom(dir, write.path), io.root).map((host) => reached(host, write.from))).find(Boolean);
   if (said) return { code: 'own-file', file: said };
-  // a line naming one or its folder (or a word the shell may expand to one) asks, past the time too, unless it only reads (lineReadsOnly)
+  // a line naming one or its folder (or a word the shell may expand to one) asks, past the time too, unless it only reads (lineReadsOnly;
+  // the product's own looking verbs read: a contract file's link names the trust list's folder in its path)
   const named = own.named(command, at);
-  const writes = named && (past() || !lineReadsOnly(command, read));
+  const writes = named && (past() || !lineReadsOnly(command, read, (words) => looksVerb(io, words)));
   // a patch git reads from its standard input shows no name (`unseen`): it may write any file under the top, a host settings file too
   const file = (writes ? named : null) ?? (read.unseen ? own.holds(io.root, true) : null);
   return file ? { code: 'own-file', file } : null;

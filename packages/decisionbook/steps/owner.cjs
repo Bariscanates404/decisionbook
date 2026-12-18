@@ -6,30 +6,56 @@
 // a contract a module here provides, a consumer's pin. Each writes its file whole (and .gitattributes' line once) and commits nothing; the
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS }, hash, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, source: { FORMS }, hash, text: { lines: { filled } }, canonical: { canonical } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
-const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, signerPolicy, headRecord, revisionSigned, grownText, revisionSame,
-  saysAlready, publishedAs, providedFile, acceptAsked, pinAsked, acceptedAs } = require('../contracts/signing.cjs');
+const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, anchorWithAll, trustNeeded, signerPolicy, headRecord,
+  revisionSigned, grownText, revisionSame, saysAlready, publishedAs, providedFile, acceptAsked, pinAsked,
+  acceptedAs } = require('../contracts/signing.cjs');
 const { personOf, hereAdd } = require('./here.cjs');
 const { files: { yes: YES }, rows: { yes: KIND } } = require('../contracts/home.json');
 const { pinsHere, placeAsked, createReader, AS_DATA } = require('./relied.cjs');
 const { keepExact, treatyWrite } = require('./attributes.cjs');
 const { signerHere } = require('./owner.helpers.cjs');
-const { anchorHere } = require('./trustlist.cjs');
+const { anchorHere, EMPTY } = require('./trustlist.cjs');
 const { organisationOf } = require('./contractorigin.cjs');
 const { openedSigner } = require('./keyopen.cjs');
 const { cardToSign } = require('./contractcards.cjs');
+const { relayedAt, relayedRead } = require('./relayed.cjs');
 
 const { LAYOUT } = treaty;
+
+/** The anchor `held` with what `asked` adds -> { trust, keys: the seats' keys added }: a key or a policy as typed, or each signer and
+ * policy of the copy Team relayed here of the file at the link `asked.source`, only where its keys are exactly the ones the person typed
+ * from their provider (contract-key-other), none joins a seat the anchor holds with other keys (contract-seat-held), the file verifies
+ * under them alone and they are exactly what its records need (else the reading's refusal, or contract-record-refused, signers-other).
+ * The keys come from the provider, never from the courier; nothing is written on a refusal. */
+function anchorAsked(io, held, asked) {
+  if (!asked.source) return { trust: anchorWith(held, asked), keys: asked.key && !asked.remove ? [asked] : [] };
+  const copy = relayedAt(io.home, placeAsked({ source: asked.source })) ?? { code: 'contract-copy-missing' };
+  if (!copy.bytes) throw unreadFail(copy);
+  if (canonical(copy.signers.map((one) => one.key).sort()) !== canonical([...new Set(asked.keys)].sort())) {
+    throw unreadFail({ code: 'contract-key-other', why: copy.signers.map((one) => one.seat).join(',') });
+  }
+  const joins = copy.signers.find(({ seat, key }) => held.seats[seat] && !held.seats[seat].keys.includes(key));
+  if (joins) throw unreadFail({ code: 'contract-seat-held', why: joins.seat });
+  const read = relayedRead(copy);
+  if (read.code !== VERIFIED) throw unreadFail(read);
+  const needed = trustNeeded(String(copy.bytes), anchorWithAll(EMPTY, copy));
+  if (canonical(needed) !== canonical({ signers: copy.signers, policies: copy.policies })) {
+    throw unreadFail({ code: treaty.READ.refused, why: 'signers-other' });
+  }
+  return { trust: anchorWithAll(held, copy), keys: copy.signers };
+}
 
 async function contractTrust({ flags }, io) {
   const asked = trustAsked(flags);
   if (!asked) throw fail('plan-args', WORDS.usage.contractTrust);
-  const trust = anchorWith(anchorHere(io), asked);
+  const { trust, keys } = anchorAsked(io, anchorHere(io), asked);
   treatyWrite(io, LAYOUT.trust, `${JSON.stringify(trust, null, 2)}\n`);
-  if (asked.key && !asked.remove) hereAdd(io, YES, { kind: KIND.trust, seat: asked.seat, key: asked.key }); // trusted here (contracttrust)
-  const out = { code: 'contract-trust-kept', seats: Object.keys(trust.seats).length, policies: trust.policies.length };
+  for (const { seat, key } of keys) hereAdd(io, YES, { kind: KIND.trust, seat, key }); // trusted here (contracttrust)
+  const out = { code: 'contract-trust-kept', seats: Object.keys(trust.seats).length, policies: trust.policies.length,
+    added: keys.map(({ seat, kind, key }) => ({ seat, kind, key })) };
   return { out, code: out.code, n: {} };
 }
 

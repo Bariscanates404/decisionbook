@@ -31,8 +31,11 @@ function readsOnly({ words }) {
 }
 
 /** Whether a shell `line` only reads: its reader (`read`, writtenBy's answer) places no write (a redirection, an output option) and meets
- * none it cannot place (git -c), and every command of it, one it runs first ($( ), <( )) too, only reads by its name. */
-const lineReadsOnly = (line, read) => !read.writes.length && !read.unplaced && readWords(line).every(readsOnly);
+ * none it cannot place (git -c), and every command of it, one it runs first ($( ), <( )) too, only reads by its name, or (`looks`) is one
+ * its caller knows reads only, by its plain words, with no variable set before it. */
+const looksBy = (looks) => ({ words }) => !assigned(words, 'sh').length && looks(namedWords(words, 'sh').map((one) => one.word));
+const lineReadsOnly = (line, read, looks = () => false) => !read.writes.length && !read.unplaced && readWords(line)
+  .every((command) => readsOnly(command) || looksBy(looks)(command));
 
 /** A text as its shell `lang` opens it: a Windows shell's `\` a folder's `/`, the shell's quotes and escape dropped, its spellings of the
  * home expanded (`home` null: none is known), `//` and `/./` collapsed. */

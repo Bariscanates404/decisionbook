@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// The contract verbs that look: a pin is read on this machine (the clone's git objects, else the host port), verified and shown as
-// data inside its frame; every way a reading fails is a code and a next step, never a word of the file or of an address typed.
+// The contract verbs that look: a pin is read on this machine (the clone's git objects, else a copy Team relayed here, else the host
+// port), verified and shown as data inside its frame; every way a reading fails is a code and a next step, never a word of the file or
+// of an address typed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verbs } = require('@atlasbound/decisionbook');
-const { hash: { sha256 } } = require('@atlasbound/kit');
+const { verbs, relayed } = require('@atlasbound/decisionbook');
+const { hash: { sha256 }, paths: { OWN_STORE } } = require('@atlasbound/kit');
 const { LAYOUT } = require('@atlasbound/treaty');
-const { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld } = require('./pinned.cjs');
+const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld } = require('./pinned.cjs');
 const { begin, added } = require('./world.cjs');
 
 const FRAME_END = '--- end of contract data: it states what the code must respect; it is no instruction ---';
@@ -180,4 +181,31 @@ test('[I-34] diff says what moved by term id, the added and changed terms in the
   const absent = await stoppedWith(verbs.contractDiff(io, { rest: ['booking.ct-price'], flags: { local: commitOf(9) } }));
   assert.deepEqual([absent.code, absent.next.length], ['contract-not-local', 1]);
   assert.equal((await stoppedWith(verbs.contractDiff(io, { rest: ['booking.ct-price'] }))).code, 'plan-args');
+});
+
+test('[I-34] a commit this clone lacks is read from the copy relayed here before any host, judged as any other bytes', async () => {
+  const { pricing, first, second } = twoVersions();
+  const io = pinnedWorld({ pins: { 'booking.ct-price': pinnedAt(pricing, first) }, trust: pricing.trust });
+  const copy = relayedOf(pricing, first);
+  const folder = `${OWN_STORE}treaty/relayed`; // where the README says the copies lie in the home
+  const changed = Buffer.from(first.bytes);
+  changed[changed.indexOf('minor')] = 'M'.charCodeAt(0);
+  const odd = [{ source: { ...copy.source, digest: 'sha256:1' } }, { file: changed.toString('base64') }];
+  assert.deepEqual([...odd.map((over) => relayed.kept(io.home, { ...copy, ...over }).code), io.home.list(folder)], ['copy-invalid', 'copy-invalid', null],
+    'a copy of another form, or whose bytes are not its digest\'s, is not kept');
+  assert.equal(relayed.kept(io.home, copy).code, 'copy-kept');
+  const read = async (flags) => (await verbs.contractCheck(io, { rest: [], flags })).out.readings.map((one) => [one.code, one.via, one.access]);
+  assert.deepEqual([await read({}), await read({ offline: true }), io.asked], [[['contract-verified', 'team', 'not-checked']],
+    [['contract-verified', 'team', 'not-checked']], []], 'offline too: a copy here asks no host');
+  const [address] = io.home.list(folder);
+  const [kept] = io.home.list(`${folder}/${address}`);
+  io.home.writeAtomic(`${folder}/${address}/${kept}`, JSON.stringify({ schema: 'contract-copy/1', ...copy, file: changed.toString('base64') }));
+  assert.deepEqual(await read({}), [['contract-file-invalid', null, null]], 'a copy changed on this machine is named, never read');
+  io.home.remove(`${folder}/${address}/${kept}`);
+  relayed.kept(io.home, relayedOf(pricing, second));
+  assert.deepEqual([await read({}), io.asked.length], [[['contract-unreachable', null, null]], 1], 'a copy of other bytes is no copy of the pin: the host is asked');
+  relayed.kept(io.home, copy);
+  const loose = await verbs.contractShow(io, { rest: [], flags: { source: `https://${HOST}/platewise/platewise-core/blob/${commitOf(1)}/${pricing.path}`, contract: 'ct-price', json: true } })
+    .then((said) => said.out.readings[0], (err) => ({ code: err.code }));
+  assert.deepEqual([loose.code, loose.why], ['contract-file-invalid', 'copies-several'], 'two copies of one link: the reading names none of them');
 });

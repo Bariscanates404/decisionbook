@@ -1,6 +1,6 @@
 # Security
 
-Written for the people who review software before their company uses it. This page covers release 0.29.3 of the npm package
+Written for the people who review software before their company uses it. This page covers release 0.30.0 of the npm package
 `atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the services
 AtlasBound runs: the hosted Team, telemetry and licences. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
 and Japanese: https://atlasbound.dev/en/security/
@@ -27,7 +27,7 @@ and Japanese: https://atlasbound.dev/en/security/
 
 | Version | Supported |
 |---|---|
-| 0.29.x | yes |
+| 0.30.x | yes |
 | older | no: please update to the latest release |
 
 ## Report a vulnerability
@@ -53,11 +53,11 @@ What the command line, the Team client and the Team server send, and what a lice
 |---|---|
 | **Stays on the developer's machine** | Source code, step traces and drafts stay in the clone; the sentences a person typed and the handoff notes stay in the home folder `~/.atlasbound/`. Plan records and drafts can quote what a person typed. |
 | **In the repository** | `.decisionbook/` holds plan records as JSON lines: questions, answers, decisions and the AI's assumptions, each marked as whose. Once committed, they travel with git, like your code. |
-| **To your Team server** | Every call carries the machine token, a connection id with its sequence number, and fingerprints of the clone's root commits and of its origin's address. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the file's reference, digest and revision, never its content; an acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
+| **To your Team server** | Every call carries the machine token, a connection id with its sequence number, and fingerprints of the clone's root commits and of its origin's address. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the signed contract file itself (its terms' words included) with its address, digest and revision, and the public keys and policy addresses of its signers, never a private key; Team keeps that file and those keys, and hands them to the seats of the repositories it is offered to. An acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
 | **To AtlasBound** | Usage reports, and a deletion request when you ask for one. If we host your Team, also everything the Team row above lists. For a licence purchase, Paddle sends us the transaction, and the buyer's browser sends the organisation's id and name to claim the licence file. |
 | **To your own git host** | DecisionBook uses your own `gh` and its login to read an issue or comment that a record cites, or a pinned contract file, only on the host your clone's `origin` names. The request names the repository and what it reads, and carries no content of your files. |
 | **To your AI provider** | The product calls no model. What its hooks add to a Claude Code session becomes part of that session's context, which Claude Code handles by your organisation's settings and your model provider's terms. |
-| **In no field of any request** | The usage report has no field for code, prompts, answers, names or paths. Team calls have no field for the clone's path, the origin's address as written or the git e-mail; they do carry the origin's fingerprint, contract references and plan text as written. |
+| **In no field of any request** | The usage report has no field for code, prompts, answers, names or paths. Team calls have no field for the clone's path, the origin's address as written or the git e-mail; they do carry the origin's fingerprint, plan text as written, and the signed contract files a person offers with their signers' public keys. |
 
 Every field of the usage report, and every file the package keeps: [PRIVACY.md](PRIVACY.md).
 
@@ -81,7 +81,10 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
   proxy mode. In proxy mode Team marks its session cookie `Secure` and requires the header that carries each client's address.
   Let only the proxy reach Team's port, have the proxy set that header, and add `Strict-Transport-Security` at the proxy.
 - **Signed contracts.** A contract revision carries an Ed25519 signature over canonical JSON (RFC 8785) and its record type.
-  DecisionBook verifies the pinned version in the local clone before a plan that relies on it is READY.
+  DecisionBook verifies the pinned version on the developer's machine before a plan that relies on it is READY, the same way whether
+  its bytes came from the clone, from Team or from the git host: Team only carries a contract file. The first trust of a provider's
+  key is never taken from Team: the person types the key as the provider's own `contract key` line says it, compared outside Team, and
+  the product refuses a relayed file signed with any other key.
 - **Signed licences, checked offline.** A licence file names one organisation id and carries an Ed25519 signature. Team verifies
   it on your server, offline, against the public keys built into the package, and refuses a file signed by any other key. Expiry
   is judged by the latest of the server clock, the latest time the store has recorded and the file's signed issue time, so a
@@ -162,21 +165,21 @@ From another machine, Team is reached by https with a verified certificate, over
 
 ## Supported platforms
 
-- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.29.3 package was run on macOS
+- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.30.0 package was run on macOS
   before it was published, including an upgrade from the previous release. The README's Windows section says what was run on
   Windows.
 - DecisionBook Team needs Node.js 22 or later and git. Its install guide for your engineers ships inside the package
   (`INSTALL-FOR-AI.md`): it covers the machine, the address, who ends TLS, where the store lives, the repositories, the teams and
   the first administrator, and asks for ok on every row of `team doctor` against the deployed address.
 
-## Supply chain (the 0.29.3 tarballs)
+## Supply chain (the 0.30.0 tarballs)
 
 - No install scripts (no `preinstall`, `install` or `postinstall`) in either package or in any package inside them.
 - No third-party runtime dependency: `atlasbound` holds six `@atlasbound/*` packages and the Team package four, each inside its
   tarball; no `require` of anything but Node.js built-ins and these packages.
 - No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts). Every file in both tarballs is mode 0644:
   no setuid, nothing writable by group or others.
-- `atlasbound` 0.29.3: 419 files, 2.62 MB unpacked. The Team package 0.29.3: 435 files, 1.75 MB unpacked. Both carry the npm
+- `atlasbound` 0.30.0: 421 files, 2.63 MB unpacked. The Team package 0.30.0: 437 files, 1.77 MB unpacked. Both carry the npm
   registry's signature (`npm audit signatures`).
 
 ## What this tool is and is not

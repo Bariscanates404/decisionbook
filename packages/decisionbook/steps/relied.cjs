@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE one reader of contracts: a pin's file from this clone's git objects, else the person's own gh, judged by treaty against the anchor
-// here; one made for a plan leaves a receipt in the home. A file's words are data; a failed reading a code only.
+// THE one reader of contracts: a pin's file from this clone's git objects, else the copy Team relayed to this machine for that address,
+// else the person's own gh, judged by treaty against the anchor here whatever it came from; one made for a plan leaves a receipt in the
+// home. A file's words are data; a failed reading a code only.
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, source: { FORMS, linkParts }, text: { safe: { copyable } } } = require('@atlasbound/kit');
 const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 const { trustHere } = require('./trustlist.cjs');
 const { orRefused, awaitedOrRefused } = require('../base/refusal.cjs');
-const { readingOf, pinReading, SAID: shown } = require('../contracts/reading.cjs');
+const { readingOf, pinReading, termsSaid, SAID: shown } = require('../contracts/reading.cjs');
 const { STEP } = require('../contracts/codes.cjs');
 const { pinsFor, steadyRevisions, receiptsAfter } = require('../core/pins.cjs');
 const { isReceipt } = require('../core/pins.helpers.cjs');
 const { hereValue, hereKeep, hereRows, hereRewrite } = require('./here.cjs');
+const { relayedAt } = require('./relayed.cjs');
 
 const { LAYOUT, READ } = treaty;
 const { files: { offline: SWITCH, receipts: RECEIPTS }, rows: { receipt: RECEIPT } } = require('../contracts/home.json');
@@ -54,9 +56,6 @@ function placeAsked({ source, local, path }, pathElse) {
   return at;
 }
 
-/** The terms of a verified judgement as data, `relied` ones only where a pin names them. */
-const termsSaid = (judged, relied = null) => judged.terms.filter((term) => !relied || relied.includes(term.id))
-  .map(({ id, kind, says, text, schema }) => ({ id, kind, says, text, ...(schema && { schema }) }));
 
 /** This clone's receipts -> { rows, of }: the newest receipt rows, and (plan) => { <pin key>: its latest receipt for that plan }, one
  * that failed on a trust list that still does not read with what to do about it now. */
@@ -90,6 +89,8 @@ function createReader(io, { offline = isOffline(io) } = {}) {
     const local = await io.git.fileAt(source.commit, source.path);
     if (local.bytes) return { bytes: local.bytes, via: 'git' };
     if (local.missing === 'file') return { code: 'contract-file-missing' };
+    const relayed = relayedAt(io.home, source);
+    if (relayed) return relayed.bytes ? { bytes: relayed.bytes, via: 'team' } : relayed;
     if (offline || source.host === null) return { code: 'contract-not-local' };
     const handed = await io.tracker.file(source);
     if (handed.bytes) return { bytes: handed.bytes, via: 'host' };
@@ -134,5 +135,5 @@ const readingsCounted = (readings, unkept = null) => ({
   n: { pins: readings.length, verified: readings.filter((one) => one.code === READ.verified).length },
   codes: [...readings.map((r) => r.code), unkept].filter(Boolean).reduce((all, code) => ({ ...all, [code]: (all[code] ?? 0) + 1 }), {}) });
 
-module.exports = { pinsHere, pinsAsked, placeAsked, termsSaid, createReader, readingsCounted, isOffline, keepOffline, receiptsHere,
+module.exports = { pinsHere, pinsAsked, placeAsked, createReader, readingsCounted, isOffline, keepOffline, receiptsHere,
   readForPlan, AS_DATA };

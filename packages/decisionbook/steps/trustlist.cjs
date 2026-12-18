@@ -31,4 +31,4 @@ function anchorHere(io) {
   return anchor;
 }
 
-module.exports = { trustIn, trustHere, anchorHere };
+module.exports = { trustIn, trustHere, anchorHere, EMPTY };

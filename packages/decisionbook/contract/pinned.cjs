@@ -54,6 +54,13 @@ const pinnedAt = (provider, version, { commit = commitOf(1), here = false, consu
   source: { host: here ? null : HOST, owner: here ? null : 'platewise', repo: here ? null : 'platewise-core', commit, path, digest: version.digest },
   revision: version.revision, terms, accepted: { by: 'Amy', at: AT } });
 
+/** The copy DecisionBook Team hands a consumer's machine of `version` of `provider`'s file at `commit` on the host: its bytes and the
+ * signers and policies its provider's anchor names (`signers`: other ones). */
+const relayedOf = (provider, version, { commit = commitOf(1), signers = null } = {}) => ({ contract: provider.contract,
+  source: { host: HOST, owner: 'platewise', repo: 'platewise-core', commit, path: provider.path, digest: version.digest }, revision: version.revision,
+  signers: signers ?? Object.entries(provider.trust.seats).map(([seat, { kind, keys: [key] }]) => ({ seat, kind, key })),
+  policies: provider.trust.policies, file: version.bytes.toString('base64') });
+
 /** A book world with `pins` ({ name: pin }) and the trust anchor committed, `objects` ({ commit: { path: bytes } }) in the clone's git and
  * `hosted` ({ 'commit:path': the host port's answer }); `asked` lists what the host port was asked. */
 function pinnedWorld({ pins = {}, trust = null, objects = {}, hosted = {}, files = {}, ...rest } = {}) {
@@ -71,4 +78,4 @@ function pinnedWorld({ pins = {}, trust = null, objects = {}, hosted = {}, files
   return Object.assign(io, { asked });
 }
 
-module.exports = { HOST, TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf };
+module.exports = { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld, contractCardOf };

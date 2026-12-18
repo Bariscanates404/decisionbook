@@ -8,8 +8,8 @@
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { VERIFIED, SAID: shown } = require('../contracts/reading.cjs');
-const { pinsAsked, placeAsked, termsSaid, createReader, readingsCounted, keepOffline } = require('./relied.cjs');
+const { VERIFIED, SAID: shown, termsSaid } = require('../contracts/reading.cjs');
+const { pinsAsked, placeAsked, createReader, readingsCounted, keepOffline } = require('./relied.cjs');
 const { pinsRead } = require('./contract.helpers.cjs');
 
 async function contractCheck(args, io) {

@@ -64,6 +64,16 @@ async function typedOrRefused(ask, info = '') {
 /** The verbs of this install only a person may run, as a person reads them: `modules off`, `protect --none`. */
 const personRows = (verbs) => verbs.filter((row) => row.by === 'person').map((row) => [...row.words, ...(row.when ?? [])].join(' '));
 
+// whether a command's plain words run a verb of this install that only looks (`looks: true`): the product's own bare name (found on the
+// PATH, no folder in it) or exactly this install's bin, then exactly that verb's words (the longest verb they begin wins, so `contract
+// trust` is never read as `contract`); `./atlasbound`, a wrapper or an interpreter is no verb of ours
+function looksVerb(io, [name, ...rest]) {
+  if (![PRODUCT, io.machine.bin].includes(name)) return false;
+  const runs = io.catalog.verbs.filter((row) => row.words.every((word, i) => rest[i] === word))
+    .sort((a, b) => b.words.length - a.words.length);
+  return Boolean(runs[0]?.looks);
+}
+
 /** The port's gate of a shell command: one naming a verb only a person runs is denied, with the command they type; else null. */
 function shellRefused(io, event, payload) {
   const command = event === PORT_GATE.event && Object.hasOwn(SHELL_TOOLS, payload.tool_name) ? (payload.tool_input || {}).command : null;
@@ -92,4 +102,5 @@ function hostCall(io, event) {
   return { heard: host, codes: { [code]: 1 }, plain: host ? [] : [`atlasbound: ${code} (${why}): ${shortOf(code)}`] };
 }
 
-module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, personRows, shellRefused, hostCall };
+module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, personRows, shellRefused, hostCall,
+  looksVerb };

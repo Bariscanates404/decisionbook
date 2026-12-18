@@ -10,6 +10,7 @@
 const { fail, isFail, MSG_CAP } = require('../base/errors.cjs');
 const { plainRead } = require('../base/canonical.cjs');
 const { FORMS } = require('../base/source.cjs');
+const { isPublicKey } = require('../base/sign.cjs');
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isInt = (v) => Number.isInteger(v) && v >= 0;
@@ -70,6 +71,7 @@ const typesOf = (isCode) => ({
   ref: (v) => typeof v === 'string' && /^[^\n:"'`=]{1,256}:[1-9]\d*$/.test(v),
   digest: isHex64,
   address: (v) => typeof v === 'string' && v.startsWith('sha256:') && isHex64(v.slice(7)), // what base/hash `address` gives
+  publicKey: isPublicKey, // what base/sign carries
   utc: (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v), // one width and one zone, so the order of the text is the order of time
   code: isCode,
   counts: (v) => isObj(v) && Object.values(v).every(isInt),
