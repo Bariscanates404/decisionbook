@@ -12,6 +12,7 @@ const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 const { trustNeeded, anchorWithAll } = require('../contracts/signing.cjs');
 const { SCHEMA, relayedFolder, relayedKey, isCopyOf } = require('../contracts/relayed.cjs');
 const { termsSaid } = require('../contracts/reading.cjs');
+const { WORDS: { contract: W } } = require('../contracts/codes.cjs');
 const { readingLines } = require('../core/text/contract.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { trustHere, EMPTY } = require('./trustlist.cjs');
@@ -58,7 +59,7 @@ function relayedRead({ bytes, contract, signers, policies, source }, provider = 
   if (judged.code !== READ.verified) return { code: judged.code, why: judged.why ?? null };
   const terms = termsSaid(judged);
   return { code: judged.code, why: null, revision: judged.revision, level: judged.level, terms,
-    frame: readingLines({ state: 'verified', pin: null, provider, contract, source, terms }) };
+    frame: readingLines({ state: 'verified', pin: W.relayedCopy, provider, contract, source, terms }) }; // a copy, never a pin of a reader
 }
 
 /** relayedOffered(io, source) -> what a provider's offer of its own file at `source` carries: the bytes this clone's git objects hold at

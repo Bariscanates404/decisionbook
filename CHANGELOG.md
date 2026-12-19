@@ -2,6 +2,13 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.30.1
+
+It goes with DecisionBook Team 0.30.1.
+
+- Changed: a contract read from the copy DecisionBook Team carried to this machine heads its data frame with "(the copy Team
+  carries)", where it said "(not pinned)": the copy is the file its provider offered, not a file without a pin.
+
 ## 0.30.0
 
 It goes with DecisionBook Team 0.30.0.

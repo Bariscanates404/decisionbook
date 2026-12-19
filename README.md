@@ -356,7 +356,8 @@ Release 0.29.0 was run on macOS from its packed package with no model the same w
 Release 0.29.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.0.
 Release 0.29.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
 Release 0.29.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.2.
-This release, 0.30.0, was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.3.
+Release 0.30.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.3.
+This release, 0.30.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.0.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -422,7 +423,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.30.0`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.30.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between
