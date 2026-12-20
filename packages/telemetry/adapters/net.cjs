@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE network port, the only fetch: one POST, https or http on this machine, no redirect, a 3 s bound, the content type and Node fetch's
-// fixed headers (user-agent node, accept, accept-language, sec-fetch-mode, accept-encoding). It answers the status, a 429's Retry-After
-// (whole seconds, at most a week) and at most answerBytes of the body; a network failure is one code, never what the far side said.
+// THE network port, the only fetch: one POST (a report) or one GET (the registry's latest release, kit run/update), https or http on this
+// machine, no redirect, a 3 s bound or the caller's, the content type and Node fetch's fixed headers (user-agent node, accept,
+// accept-language, sec-fetch-mode, accept-encoding). It answers the status, a 429's Retry-After (whole seconds, at most a week) and at
+// most answerBytes of the body; a network failure is one code, never what the far side said.
 const { errors: { fail } } = require('@atlasbound/kit');
 
 const TIMEOUT_MS = 3000;
@@ -35,13 +36,13 @@ function createNet({ timeoutMs = TIMEOUT_MS, answerBytes }, { proc, env } = {}) 
   const proxied = () => env.get('NODE_USE_ENV_PROXY') === '1' || (env.get('NODE_OPTIONS') ?? '').split(' ').includes('--use-env-proxy');
   const named = async (hostname) => LOOPBACK.includes(hostname) || proxied() || (await proc.run({ cmd: process.execPath,
     args: ['-e', LOOKUP, hostname], env: { SystemRoot: env.get('SystemRoot') ?? undefined }, timeoutMs })).code === 0;
-  async function post(url, body) {
+  async function asked(url, request) {
     if (!dialable(url)) throw fail('net-url-refused');
     const { hostname } = new URL(url);
     const signal = AbortSignal.timeout(timeoutMs);
     if (!(await named(hostname))) throw fail('net-failed', 'no name');
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'error', signal });
+      const res = await fetch(url, { ...request, redirect: 'error', signal });
       const wait = Number.parseInt(res.headers.get('retry-after') ?? '', 10);
       return { status: res.status, retryAfterS: Number.isSafeInteger(wait) && wait >= 0 ? Math.min(wait, WEEK_S) : null,
         text: await bodyOf(res, answerBytes) };
@@ -49,7 +50,9 @@ function createNet({ timeoutMs = TIMEOUT_MS, answerBytes }, { proc, env } = {}) 
       throw fail('net-failed', err.name);
     }
   }
-  return { post };
+  const post = (url, body) => asked(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  const get = (url) => asked(url, { method: 'GET' });
+  return { post, get };
 }
 
 module.exports = { createNet };

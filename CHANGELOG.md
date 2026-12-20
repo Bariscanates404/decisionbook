@@ -2,6 +2,19 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.30.2
+
+It goes with DecisionBook Team 0.30.2.
+
+- New: after a command a person runs at a terminal, one line on stderr says when a newer release is out, and the command that
+  updates it: `npm install -g atlasbound` (DecisionBook Team's own client names its own line). The npm registry is asked which release is the latest at most once in 24 hours (`GET
+  https://registry.npmjs.org/atlasbound/latest`, nothing of yours in it), and its answer is kept in `~/.atlasbound/update-notice/`. A
+  registry that does not answer changes nothing. Never in an AI session, a hook, CI, or with `NO_UPDATE_NOTIFIER` or
+  `ATLASBOUND_NO_UPDATE_NOTICE` set. `atlasbound telemetry off` and `ATLASBOUND_TELEMETRY=0` do not stop it; those two do. A
+  company's own npm registry (`npm_config_registry`, by https) is asked instead of the public one.
+- New: `atlasbound doctor` colours its lines at a terminal: what holds green, a problem red, what was not measured yellow. The words
+  stay as they were. `NO_COLOR` turns colour off, `FORCE_COLOR` turns it on where no terminal is; an AI session never gets it.
+
 ## 0.30.1
 
 It goes with DecisionBook Team 0.30.1.

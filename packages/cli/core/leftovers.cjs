@@ -14,7 +14,7 @@ const { hookLines, withoutRows } = require('./host.cjs');
 
 const OLD_HOOK = /atlasbound[^"'\s\\/]*[\\/]+engine[\\/]+hooks[\\/]/i; // the earlier product's hooks folder, either separator
 const SERVER = 'atlasbound';
-// in ~/.atlasbound, by name: this product keeps only its `<package>-here` folders there
+// in ~/.atlasbound, by name: the earlier product's files; this product's own folders and files there have other names
 const LEFT_FILES = /^(?:credentials|egress-.+|identity\.json|level\.json|demo\.json|config\.project\.cjs|update-check\.json)$/;
 const OBSERVATORY = '.mcp-observatory'; // the earlier product's event store in the home: a folder per repository, and its own
 // a command line of the earlier product's MCP server: its script, or its `mcp serve` verb (this product has neither), either separator

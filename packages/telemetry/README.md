@@ -2,7 +2,8 @@
 
 The one package allowed on the network. It reads the product's own trace, folds each closed day into one report per module of counts,
 ranges and closed words, and sends it only for a module a person turned on. Nothing a repository wrote (code, a path, a name, a value)
-has a field to ride in. The address is data (`contracts/wire.json`): one service; with the row empty nothing is dialled.
+has a field to ride in. The address is data (`contracts/wire.json`): one service; with the row empty nothing is dialled. Its port also
+carries the update notice's one GET (kit run/update says where: the npm registry's latest release of a package), which sends nothing.
 
 ## Flows the tests prove
 

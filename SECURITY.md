@@ -1,6 +1,6 @@
 # Security
 
-Written for the people who review software before their company uses it. This page covers release 0.30.1 of the npm package
+Written for the people who review software before their company uses it. This page covers release 0.30.2 of the npm package
 `atlasbound` (DecisionBook and Handoff) and of DecisionBook Team, a separate npm package, and the services
 AtlasBound runs: the hosted Team, telemetry and licences. It names the commands that let you inspect telemetry and check a Team installation. The same facts, in English
 and Japanese: https://atlasbound.dev/en/security/
@@ -12,10 +12,10 @@ and Japanese: https://atlasbound.dev/en/security/
   your system's `git`; DecisionBook uses `gh` for GitHub reads.
 - **DecisionBook runs on your machine, with no AtlasBound account or server.** `atlasbound telemetry off` stops usage reports.
   With `ATLASBOUND_TELEMETRY=0` in its environment, a process also makes no deletion request, and so opens no connection to
-  AtlasBound at all.
+  AtlasBound at all. The daily update check asks the npm registry, not AtlasBound; `ATLASBOUND_NO_UPDATE_NOTICE=1` or `NO_UPDATE_NOTIFIER=1` stops it.
 - **Team: hosted by us, or on machines you run.** On the Team we host (`team.atlasbound.dev`, on Cloudflare), each organisation
   has a database of its own, and no repository is cloned. On your own server, Team makes no automatic usage report or update
-  request to AtlasBound. Both verify a licence file offline.
+  request; a developer's `team-client` asks the npm registry at most once in 24 hours for the latest release, as `atlasbound` does. Both verify a licence file offline.
 - **No source file is sent to AtlasBound.** Neither package sends a source file to us. A push to Team sends plan files, which may
   quote code, the `CODEOWNERS` file and repository metadata: to us if we host your Team, otherwise to your own server. Only a Team
   you run yourself clones a repository, source included, and only one you set to mirrored. "Data flow" lists every transfer.
@@ -51,10 +51,11 @@ What the command line, the Team client and the Team server send, and what a lice
 
 | Where | What |
 |---|---|
-| **Stays on the developer's machine** | Source code, step traces and drafts stay in the clone; the sentences a person typed and the handoff notes stay in the home folder `~/.atlasbound/`. Plan records and drafts can quote what a person typed. |
+| **Stays on the developer's machine** | Source code, step traces and drafts stay in the clone; the sentences a person typed and the handoff notes stay in the home folder `~/.atlasbound/`, and so do `team-client`'s update-check codes (`~/.atlasbound/trace/`, codes only, 14 days). Plan records and drafts can quote what a person typed. |
 | **In the repository** | `.decisionbook/` holds plan records as JSON lines: questions, answers, decisions and the AI's assumptions, each marked as whose. Once committed, they travel with git, like your code. |
-| **To your Team server** | Every call carries the machine token, a connection id with its sequence number, and fingerprints of the clone's root commits and of its origin's address. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the signed contract file itself (its terms' words included) with its address, digest and revision, and the public keys and policy addresses of its signers, never a private key; Team keeps that file and those keys, and hands them to the seats of the repositories it is offered to. An acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
+| **To your Team server** | Every call carries the machine token, a connection id with its sequence number, fingerprints of the clone's root commits and of its origin's address, and the release of its `team-client`. A push sends the changed plan files as they are, the branch name and plan ids, the `CODEOWNERS` file if there is one, and the top-level folder names. A question sends its id, text, options, the paths its plan names, who it is for and a deadline; receiving answers sends receipts. A contract offer sends the signed contract file itself (its terms' words included) with its address, digest and revision, and the public keys and policy addresses of its signers, never a private key; Team keeps that file and those keys, and hands them to the seats of the repositories it is offered to. An acceptance sends the module and the pinned version. Team keeps a git mirror, source included, only of a repository set to mirrored. |
 | **To AtlasBound** | Usage reports, and a deletion request when you ask for one. If we host your Team, also everything the Team row above lists. For a licence purchase, Paddle sends us the transaction, and the buyer's browser sends the organisation's id and name to claim the licence file. |
+| **To the npm registry** | At most once in 24 hours, after a command a person runs at a terminal, `atlasbound` and `team-client` ask `https://registry.npmjs.org/<package>/latest` which release is the latest: a GET with Node's own headers and nothing of yours (the registry sees the machine's address, as with any npm install); a registry `npm_config_registry` names is asked instead, by https only (plain http only on the machine itself). The answer is kept in `~/.atlasbound/update-notice/`. Never in an AI session, a hook or CI, or with `NO_UPDATE_NOTIFIER` or `ATLASBOUND_NO_UPDATE_NOTICE` set. |
 | **To your own git host** | DecisionBook uses your own `gh` and its login to read an issue or comment that a record cites, or a pinned contract file, only on the host your clone's `origin` names. The request names the repository and what it reads, and carries no content of your files. |
 | **To your AI provider** | The product calls no model. What its hooks add to a Claude Code session becomes part of that session's context, which Claude Code handles by your organisation's settings and your model provider's terms. |
 | **In no field of any request** | The usage report has no field for code, prompts, answers, names or paths. Team calls have no field for the clone's path, the origin's address as written or the git e-mail; they do carry the origin's fingerprint, plan text as written, and the signed contract files a person offers with their signers' public keys. |
@@ -136,7 +137,7 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
   history` prints each report still kept in that repository, with its state and its exact bytes.
 - **Stop it.** `atlasbound telemetry off` stops reports for your user, in every repository. For managed machines, set
   `ATLASBOUND_TELEMETRY=0` in the environment of every process that runs the product (`DO_NOT_TRACK` and `CI` work too): such a
-  process makes no report and no deletion request. Local traces are still written. You can also block `api.atlasbound.dev` at
+  process makes no report and no deletion request. It still makes the daily update check: add `ATLASBOUND_NO_UPDATE_NOTICE=1` or `NO_UPDATE_NOTIFIER=1` to stop that too. Local traces are still written. You can also block `api.atlasbound.dev` at
   your firewall.
 - **Delete it.** `atlasbound telemetry reset --forget` turns telemetry off for your user and asks the server to delete the reports
   of the period ids that sent them. A request can stay pending until the server answers; `atlasbound telemetry status` shows its
@@ -146,7 +147,8 @@ Every field of the usage report, and every file the package keeps: [PRIVACY.md](
 
 | Part | How |
 |---|---|
-| Telemetry | `atlasbound telemetry off` for your user; `ATLASBOUND_TELEMETRY=0` for every process on managed machines. |
+| Telemetry | `atlasbound telemetry off` for your user; `ATLASBOUND_TELEMETRY=0` for every process on managed machines. Neither stops the update check (next row). |
+| The update notice | `ATLASBOUND_NO_UPDATE_NOTICE=1` (or `NO_UPDATE_NOTIFIER=1`) in the environment: no registry is asked and nothing is said. |
 | A repository's link to Team | `team-client off <repository folder>` stops new calls through the clone's saved connection. Revoke its machine token on the Team page to end the credential itself. |
 | DecisionBook and Handoff in a repository | `atlasbound uninstall`, typed at a terminal of your own with the phrase it asks for, removes what setup wrote and says what it kept. `atlasbound uninstall --purge` also removes the repository's local stores, its folder in the home folder and plan records git does not track. |
 | The Team server | If we host it, ask us to delete your organisation. If you run it, stop its process. While it runs, Team answers your clients and fetches the repositories set to mirrored. Only if you set them up, it sends invite and reset mail through your SMTP server and sends bodyless https requests, with VAPID authorisation, to the browsers' push services. |
@@ -165,21 +167,21 @@ From another machine, Team is reached by https with a verified certificate, over
 
 ## Supported platforms
 
-- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.30.1 package was run on macOS
+- `atlasbound` works with Claude Code on macOS, Linux, and Windows with Git Bash; the packed 0.30.2 package was run on macOS
   before it was published, including an upgrade from the previous release. The README's Windows section says what was run on
   Windows.
 - DecisionBook Team needs Node.js 22 or later and git. Its install guide for your engineers ships inside the package
   (`INSTALL-FOR-AI.md`): it covers the machine, the address, who ends TLS, where the store lives, the repositories, the teams and
   the first administrator, and asks for ok on every row of `team doctor` against the deployed address.
 
-## Supply chain (the 0.30.1 tarballs)
+## Supply chain (the 0.30.2 tarballs)
 
 - No install scripts (no `preinstall`, `install` or `postinstall`) in either package or in any package inside them.
 - No third-party runtime dependency: `atlasbound` holds six `@atlasbound/*` packages and the Team package four, each inside its
   tarball; no `require` of anything but Node.js built-ins and these packages.
 - No native or binary files (no `.node`, `.so`, `.dylib`, `.wasm`, no shell scripts). Every file in both tarballs is mode 0644:
   no setuid, nothing writable by group or others.
-- `atlasbound` 0.30.1: 421 files, 2.63 MB unpacked. The Team package 0.30.1: 442 files, 1.88 MB unpacked. Both carry the npm
+- `atlasbound` 0.30.2: 426 files, 2.66 MB unpacked. The Team package 0.30.2: 447 files, 1.89 MB unpacked. Both carry the npm
   registry's signature (`npm audit signatures`).
 
 ## What this tool is and is not

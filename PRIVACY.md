@@ -5,8 +5,10 @@ This describes the package `atlasbound` (the shared base, the command line, Deci
 ## Where it runs
 
 On your machine, inside your repository, when your AI session (Claude Code) calls its hooks or when you type an `atlasbound` command.
-Your code, your records and your prompts stay there. Its code opens one kind of network connection: the daily usage report described
-under Telemetry, to a service AtlasBound runs.
+Your code, your records and your prompts stay there. Its code opens two kinds of network connection: the daily usage report described
+under Telemetry, to a service AtlasBound runs, and, at most once in 24 hours after a command you type at a terminal, one GET of
+`https://registry.npmjs.org/atlasbound/latest` that asks which release is the latest and sends nothing of yours (its answer is kept in
+`~/.atlasbound/update-notice/`; never in an AI session, a hook or CI, or with `NO_UPDATE_NOTIFIER` or `ATLASBOUND_NO_UPDATE_NOTICE` set).
 
 ## What it stores, and where
 
@@ -45,6 +47,8 @@ such modes, so there it has the permissions it inherits from your user profile:
   one you typed), with the day. It is sent nowhere; `atlasbound whoami` shows it, and only you change it.
 - `telemetry-consent.json`: your choice per module. `telemetry-period.json`: a random id that changes every 30 days and the token that
   can delete what it sent.
+- `update-notice/atlasbound.json`: the update check's last answer: its schema, the package's name, when it was asked, the latest
+  release the registry named and, when it did not answer, why (a code). Nothing of yours.
 
 `atlasbound uninstall`, typed by you at a plain terminal with the phrase it names, takes back what setup wrote and removes the product's
 own folders in `.atlasbound/` (`cli`, `trace` and `telemetry`). `atlasbound uninstall --purge` also deletes
@@ -53,7 +57,10 @@ keeps the team's files and says what is left in `~/.atlasbound/`, which `rm -rf 
 
 ## What it sends
 
-The daily usage report described under Telemetry, and nothing else.
+The daily usage report described under Telemetry, and the update check: at most once in 24 hours, after a command you type at a
+terminal, one GET of `https://registry.npmjs.org/atlasbound/latest` (or, by https, of the registry `npm_config_registry` names) that sends nothing
+of yours; the registry sees the machine's address, as with any npm install. Nothing else. `ATLASBOUND_NO_UPDATE_NOTICE=1` or `NO_UPDATE_NOTIFIER=1` stops the update check;
+the telemetry switches do not.
 
 - Your code, your records, your prompts and your paths are never sent by this package, and neither is what analytics measures.
 - The texts the hooks add to your AI session become part of that session, which your own AI provider receives under your own account, as
@@ -115,7 +122,8 @@ event it answered (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop
 The command line's own counts include how often and how long it ran each module's hook handlers, also of a module whose telemetry you
 turned off: not which module, not what the handler did.
 
-`DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` and `CI` stop the process they are set in from making or sending a report. What that process did
+`DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` and `CI` stop the process they are set in from making or sending a report (the update check
+has its own switches: `ATLASBOUND_NO_UPDATE_NOTICE=1` or `NO_UPDATE_NOTIFIER=1`). What that process did
 is still in the local trace; if a later process runs without the switch while telemetry is on, that day's report counts it. Set the
 switch for your whole session, or use `atlasbound telemetry off`, to keep a day out.
 

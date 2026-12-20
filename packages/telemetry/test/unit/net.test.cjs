@@ -57,6 +57,18 @@ test('an answer that breaks off before its body is whole is net-failed, never a 
   });
 });
 
+test('get asks with no body and no header of ours, and answers as post does', async () => {
+  const seen = {};
+  await withServer((req, res) => {
+    Object.assign(seen, { method: req.method, url: req.url, headers: req.headers });
+    res.end('{"version":"0.30.2"}');
+  }, async (url) => {
+    assert.deepEqual(await createNet(limits).get(`${url}/atlasbound/latest`), { status: 200, retryAfterS: null, text: '{"version":"0.30.2"}' });
+    assert.deepEqual([seen.method, seen.url, seen.headers['content-length'] ?? null], ['GET', '/atlasbound/latest', null]);
+    assert.ok(!Object.keys(seen.headers).some((name) => ['authorization', 'cookie'].includes(name) || name.includes('atlasbound')));
+  });
+});
+
 test('a redirect is refused: a body never follows an answer somewhere else', async () => {
   let followed = 0;
   await withServer((req, res) => {

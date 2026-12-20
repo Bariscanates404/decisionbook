@@ -147,7 +147,7 @@ To take it all out again: `atlasbound uninstall` (you type the phrase it names, 
 | **Work records** | Plain JSON lines in `.decisionbook/`, one file per plan, appended and never rewritten; yours to review and commit with the code. |
 | **Handoff** | A note per branch and short excerpts of your messages, in your home folder (`~/.atlasbound/`), never in the repository. |
 | **Model use** | The product calls no model. What its hooks add to your Claude Code session becomes part of that session, which goes to the model provider your session already uses, under your account, like the rest of the session. |
-| **Network** | Your code never leaves your machine. During the beta one thing does: a daily usage report of step counts, time ranges and outcome codes, which helps us find the product's faults. It starts once its notice has been shown to you, `atlasbound telemetry next` prints every byte before it leaves, and `atlasbound telemetry off` turns it off. |
+| **Network** | Your code never leaves your machine. During the beta two things do: a daily usage report of step counts, time ranges and outcome codes, which helps us find the product's faults (it starts once its notice has been shown to you, `atlasbound telemetry next` prints every byte before it leaves, and `atlasbound telemetry off` turns it off), and, at most once in 24 hours after a command you type at a terminal, a GET that asks the npm registry which release is the latest (`ATLASBOUND_NO_UPDATE_NOTICE=1` or `NO_UPDATE_NOTIFIER=1` turns it off). |
 | **Analytics** | Off until you turn it on in a repository (`atlasbound analytics on`, yours only). Then DecisionBook measures each plan opened from then on, from the plan's own records: the time to its first READY, the grounding gaps found, the time to its close. `atlasbound analytics` shows it; nothing of it is stored apart from the switch, and nothing is sent. `atlasbound analytics off` stops it. |
 | **Package** | Node.js built-ins only: no dependencies, no bundled third-party code, no install scripts. |
 
@@ -357,7 +357,8 @@ Release 0.29.1 was run on macOS from its packed package with no model the same w
 Release 0.29.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
 Release 0.29.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.2.
 Release 0.30.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.3.
-This release, 0.30.1, was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.0.
+Release 0.30.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.0.
+This release, 0.30.2, was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.1.
 CHANGELOG.md lists each change.
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
@@ -423,7 +424,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.30.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.30.2`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

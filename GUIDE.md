@@ -540,7 +540,9 @@ on the line too. What READY needs at each level, from the rubric (`contracts/rub
   the impact on shared consumers, 5 forks, a risk and a rollback.
 
 **Switches the product reads.** `DO_NOT_TRACK` set to any value but empty or `0`, `ATLASBOUND_TELEMETRY=0` and `CI` turn
-telemetry off for the process they are set in, whatever else says; no variable turns it on. Handoff's
+telemetry off for the process they are set in, whatever else says; no variable turns it on. `ATLASBOUND_NO_UPDATE_NOTICE`,
+`NO_UPDATE_NOTIFIER` and `CI`, set to a value that is not empty, keep the update notice away; the telemetry switches do not. `NO_COLOR` turns `doctor`'s colours off and
+`FORCE_COLOR` turns them on where no terminal is (`0` or `false` off). Handoff's
 one context notice comes when a session passes 55 % of its model's context window; it reads Claude Code's own
 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` and `CLAUDE_CODE_DISABLE_1M_CONTEXT` to know that window.
 

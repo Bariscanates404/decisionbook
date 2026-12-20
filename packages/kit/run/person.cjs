@@ -70,13 +70,16 @@ const isAiName = (name) => RULES.aiNames.includes(String(name).trim().toLowerCas
 /** Is a hook's ask put to a person in this permission mode? In any other it passes with no one asked, so its gate must deny. */
 const asksPerson = (mode) => RULES.askingModes.includes(mode || 'default');
 
+/** The AI session variables `env` (kit's env) holds: any one marks a process of an AI session. */
+const aiSessionMarks = (env) => RULES.aiSessionEnv.filter((name) => env.get(name) !== null);
+
 /** The actor of this process, for the composition root: the seat is read once, and the ancestors only where a terminal with no mark
  * is there (it costs one listing of the machine's processes). `said`: called with each answer, for the root's trace row. */
 function createActor({ env, proc, input, said }) {
   let seat = null;
   function seated() {
     if (seat) return seat;
-    const marks = RULES.aiSessionEnv.filter((name) => env.get(name) !== null);
+    const marks = aiSessionMarks(env);
     const tty = Boolean(input.isTTY);
     seat = seatOf({ tty, marks, walk: tty && !marks.length ? proc.ancestry(RULES.aiHosts.levels) : null });
     return seat;
@@ -102,4 +105,4 @@ function hostCalled(caller) {
   return commandNames(caller.words, RULES.aiHosts.names) ? { host: true, why: 'host-socket' } : { host: false, why: 'parent-not-host' };
 }
 
-module.exports = { saidAfter, isAiName, asksPerson, createActor, hostCalled };
+module.exports = { saidAfter, isAiName, asksPerson, aiSessionMarks, createActor, hostCalled };

@@ -3,9 +3,9 @@
     "name": "telemetry"
   },
   "caps": {
-    "pipeline": 1253,
+    "pipeline": 1264,
     "debug": 52,
-    "tests": 1309
+    "tests": 1321
   },
   "traceAs": {
     "run/telemetry.cjs": "the verb table: each verb is one record of its own step (collect, send, due, next, history, reset, consent-on, consent-off, consent-status, hint, notice)",

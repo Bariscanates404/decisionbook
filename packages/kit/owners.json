@@ -12,10 +12,10 @@
     "slack": 20,
     "why": 200,
     "title": 120,
-    "pipeline": 4497,
+    "pipeline": 4684,
     "debug": 47,
-    "dev": 2870,
-    "tests": 8391
+    "dev": 2908,
+    "tests": 8512
   },
   "slow": [
     "contract/hard.test.cjs",
@@ -27,6 +27,8 @@
     "run/child.cjs": "the starter of a background child, inside its caller's step: the caller's records say what it did",
     "run/person.cjs": "the answer to who acts, told to the composition root with every answer: the cli writes its row (step actor) in one format",
     "run/store.cjs": "the seal's answer, inside the step of the gate that asks: that gate writes the coded row (STORE_SEALED)",
-    "run/scripts.cjs": "the readers a gate hands the shell reader, inside the step of the gate that reads the command"
+    "run/scripts.cjs": "the readers a gate hands the shell reader, inside the step of the gate that reads the command",
+    "run/colour.cjs": "the colour of a line, a pure answer the writing edge asks: nothing happens that a record could say",
+    "run/update.cjs": "the update notice, after the verb: the caller writes its code in its own row (the cli under cli.verb)"
   }
 }

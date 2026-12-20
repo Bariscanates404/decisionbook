@@ -14,6 +14,7 @@ const { noticeOf } = require('./protect.cjs');
 const { nameUnread } = require('../core/whoami.cjs');
 const { moduleRows, moduleStateOf, moduleLine } = require('./modules.cjs');
 const GONE_SHOWN = 4;
+const TONES = { measured: 'ok', 'not-measured': 'skip', problem: 'problem', failed: 'problem' }; // a row's colour by its health or state
 const row = (name, state, health, says = null) => ({ name, state, health, says });
 const absent = (io, name) => (io.catalog.modules.base.includes(name) ? row(name, 'not-installed', 'problem', W.required) : row(name, 'not-installed', 'not-measured'));
 
@@ -94,9 +95,12 @@ const wiredText = (w) => (w === null ? W.nothingToWire : w ? 'wired' : W.notWire
 const packageColumns = (plainName) => (p) => [plainName(p.name), SAID[p.state] || p.state, p.state === 'installed' ? wiredText(p.wired) : '',
   p.state === 'not-installed' ? '' : SAID[p.health] || p.health, [p.says, p.from && filled(W.from, { from: p.from })].filter(Boolean).join('; ')];
 
+/** Doctor's text, and the tone of each of its lines (ok, problem, skip; null: plain): argv colours a line by its verdict where a terminal
+ * reads it, after the scrub, and never changes a word. */
 function doctorSays(view, plainName) {
+  const toned = (tone) => (line) => [line, tone];
   const toDo = view.advice.length ? [TO_DO, ...view.advice.map((line) => `  ${line}`)] : [];
-  const packageRows = view.packages.map(packageColumns(plainName));
+  const packageRows = columns(view.packages.map(packageColumns(plainName))).map((line, i) => [line, TONES[view.packages[i].health]]);
   const gone = [...new Set(view.host.missing.map((d) => filled(W.gone, { what: d.what, name: d.what === 'hook' ? d.name.split(' ')[0] : d.name })))];
   const notWired = gone.length > GONE_SHOWN ? [...gone.slice(0, GONE_SHOWN), filled(W.goneMore, { n: gone.length - GONE_SHOWN })] : gone;
   const unmeasured = [...view.packages.filter((p) => p.state === 'installed' && p.health === 'not-measured'), ...view.probes.filter((p) => p.state === 'not-measured')];
@@ -106,23 +110,24 @@ function doctorSays(view, plainName) {
   const manifests = view.problems.filter((p) => p.from === 'manifest').map((p) => filled(MANIFEST_INVALID, { name: p.name }));
   const gaps = view.capabilities.filter((c) => c.state === 'capability-missing').map((c) => filled(W.gap, c));
   const answering = view.capabilities.filter((c) => c.state === 'answers').length;
-  const promised = [filled(W.promised, { answering, n: view.capabilities.length }), ...gaps];
+  const promised = [[filled(W.promised, { answering, n: view.capabilities.length }), gaps.length ? 'problem' : 'ok'], ...gaps.map(toned('problem'))];
   // drift is mended by update: it keeps the modules and writes this version's rows (another version's rows differ)
-  const lines = [filled(W.head, { root: view.root }), ...config, ...view.modules.map(moduleLine), ...columns(packageRows), ...notWired,
-    ...manifests,
-    ...(view.problems.some((p) => p.from === 'modules') ? [W.noModuleRow] : []),
-    ...(view.missing.length ? [W.wireAgain] : []), ...(view.protectedPaths ? [view.protectedPaths] : []), ...promised, W.machine,
-    ...view.probes.map((p) => `  ${p.name.padEnd(16)}${SAID[p.state] || p.state}  ${p.says}`),
-    ...toDo, closing];
-  return `${lines.join('\n')}\n`;
+  const rows = [[filled(W.head, { root: view.root }), null], ...config.map(toned('problem')), ...view.modules.map(moduleLine).map(toned(null)),
+    ...packageRows, ...[...notWired, ...manifests, ...(view.problems.some((p) => p.from === 'modules') ? [W.noModuleRow] : []),
+      ...(view.missing.length ? [W.wireAgain] : [])].map(toned('problem')),
+    ...[...(view.protectedPaths ? [view.protectedPaths] : [])].map(toned(null)), ...promised, [W.machine, null],
+    ...view.probes.map((p) => [`  ${p.name.padEnd(16)}${SAID[p.state] || p.state}  ${p.says}`, TONES[p.state]]),
+    ...toDo.map(toned(null)), [closing, view.ok ? 'ok' : 'problem']];
+  const lines = rows.flatMap(([text, tone]) => text.split('\n').map((line) => [line, tone])); // a row of several lines: each in its tone
+  return { text: `${lines.map(([line]) => line).join('\n')}\n`, tones: lines.map(([, tone]) => tone) };
 }
 
 async function doctor(args, io) {
   const view = await viewOf(io);
   const hint = await hintOf(io, args.flags);
+  const said = doctorSays(view, io.catalog.plain);
   return { out: view, n: { problems: view.problems.length, probesFailed: view.probes.filter((p) => p.state === 'failed').length },
-    codes: view.ok ? {} : { 'doctor-problem': 1 }, text: `${doctorSays(view, io.catalog.plain)}${hint ? `${hint}\n` : ''}`,
-    exit: view.ok ? 0 : 1 };
+    codes: view.ok ? {} : { 'doctor-problem': 1 }, text: `${said.text}${hint ? `${hint}\n` : ''}`, tones: said.tones, exit: view.ok ? 0 : 1 };
 }
 
 /** What this install says of itself in closed words, for a text a person sends by hand (any package may ask it: io.installFacts): the

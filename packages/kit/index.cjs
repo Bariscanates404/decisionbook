@@ -28,6 +28,9 @@ module.exports = {
   lock: require('./run/lock.cjs'),
   child: require('./run/child.cjs'),
   person: require('./run/person.cjs'),
+  colour: require('./run/colour.cjs'),
+  update: require('./run/update.cjs'),
+  version: require('./base/version.cjs'),
   store: require('./run/store.cjs'),
   scripts: require('./run/scripts.cjs'),
   said: { ...require('./text/said.cjs'), ...require('./text/said-words.cjs'), ...require('./text/unspaced.cjs') },
@@ -39,6 +42,7 @@ module.exports = {
   io: { createFs, scratch, createGit, createTrace, createTracker, clock: require('./io/clock.cjs'), env: require('./io/env.cjs'),
     proc: { ...require('./io/proc.cjs'), ...require('./io/ps.cjs') }, ghEnv: GH_ENV, ghEnvOn },
   get testing() {
-    return { ...require('./testing/fake-io.cjs'), ...require('./testing/trash.cjs'), ...require('./testing/real-time.cjs') };
+    return { ...require('./testing/fake-io.cjs'), ...require('./testing/trash.cjs'), ...require('./testing/real-time.cjs'),
+      ...require('./testing/world.cjs') };
   },
 };

@@ -12,6 +12,7 @@ const { lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, rea
 const TABLE = require('./shell.json');
 const { optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, commandsRun, interpreterOf } = require('./shell-rows.cjs');
 const { programOf } = require('../base/paths.cjs');
+const { isDigits } = require('../base/text.cjs');
 
 const INPUTS = ['<<', '<<-', '<<<', '<', '<&']; // what feeds a command's standard input: of several, the shell takes the last
 const DEPTH = 4; // a command string in a command string in ...: deeper is unplaced
@@ -27,10 +28,9 @@ const ITEM = { word: 'item', literal: false, subs: [], why: 'shell-handed' }; //
 const EVERY = '*'; // every variable: an emptied environment
 const DRIVE = new RegExp(TABLE.sets.drive, 'i');
 const STATEMENTS = TABLE.sets.statements.map((source) => new RegExp(source, 'i'));
-const isNumber = (text) => text !== '' && [...text].every((char) => char >= '0' && char <= '9');
 // a variable that names what a shell or git runs (shell.json `sets.unplaced`): one of its names, or a numbered start and its number
 const namesProgram = (name) => TABLE.sets.unplaced.names.includes(name)
-  || TABLE.sets.unplaced.numbered.some((start) => name.startsWith(start) && isNumber(name.slice(start.length)));
+  || TABLE.sets.unplaced.numbered.some((start) => name.startsWith(start) && isDigits(name.slice(start.length)));
 // the variable a word names where the name is written out (`NAME`, `NAME=$value`, quoted or not); one that only expands names none here
 const variableOf = (w) => /^["']?([A-Za-z_]\w*)(?=\W|$)/.exec(w.literal ? w.word : spelled(w))?.[1] ?? [];
 

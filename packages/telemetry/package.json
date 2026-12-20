@@ -34,6 +34,7 @@
         "help": {"line": "make one attempt now; the product attempts on its own, at most once per UTC day for each repository", "when": "seldom", "example": "atlasbound telemetry send", "changes": "the reports here leave this machine only when telemetry is on and this build has an address"} }
     ],
     "free": ["telemetry status"],
-    "provides": { "hint": "hint", "due": "due", "startLine": "notice" }
+    "provides": { "hint": "hint", "due": "due", "startLine": "notice",
+      "latestRelease": "latestRelease" }
   }
 }

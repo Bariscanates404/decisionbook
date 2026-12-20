@@ -4,8 +4,10 @@
 'use strict';
 // @atlasbound/telemetry: every verb is `(io, args)`; `net` defaults to the one real port and `machine` to this machine's facts. A module
 // registers by its descriptor and the counts its steps trace: it gets no handle of its own, no id, address, network client or free JSON.
+// `latestRelease` is the update notice's one ask (kit run/update), through the same port, because no other open file dials.
+const { update: { registryAsk, releaseAnswered } } = require('@atlasbound/kit');
 const { isCode } = require('./contracts/codes.cjs');
-const { ENUMS, WIRE, PATHS } = require('./contracts/shapes.cjs');
+const { ENUMS, WIRE, PATHS, validate } = require('./contracts/shapes.cjs');
 const run = require('./run/telemetry.cjs');
 const { renderTelemetry, doctorOf } = require('./debug/telemetry.cjs');
 const { createNet } = require('./adapters/net.cjs');
@@ -14,12 +16,18 @@ const { machineFacts } = require('./adapters/machine.cjs');
 const ctxOf = (io, args = {}) => ({ run: args.run ?? io.run, version: args.version ?? io.version,
   net: args.net ?? createNet(WIRE.limits, io), machine: machineFacts(WIRE.os) });
 const verb = (fn) => (io, args = {}) => fn(io, ctxOf(io, args), args);
+/** The release the npm registry names as the package `name`'s latest, or a coded failure (kit run/update). */
+async function latestRelease(io, name) {
+  const { url, timeoutMs } = registryAsk(name, io.env);
+  const { status, text } = await createNet({ ...WIRE.limits, timeoutMs }, io).get(url);
+  return releaseAnswered(status, validate.jsonOrNull(text));
+}
 
 module.exports = {
   vocabulary: { steps: ENUMS.step, isCode },
   status: verb(run.consentStatus), optIn: verb(run.turnOn), optOut: verb(run.turnOff), next: verb(run.nextShown),
   history: verb(run.historyKept), reset: verb(run.resetNow), send: verb(run.sendNow), due: verb(run.dueNow), hint: verb(run.hintSaid),
-  notice: verb(run.noticeSaid),
+  notice: verb(run.noticeSaid), latestRelease,
   doctor: async (io) => doctorOf(await run.consentStatus(io, ctxOf(io))),
   debug: { telemetry: verb(run.lookOnly), render: renderTelemetry },
   spareStores: () => [PATHS.store],

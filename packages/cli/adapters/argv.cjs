@@ -5,12 +5,12 @@
 // THE argv port: the only process.argv reader and the only place a verb's exit code is set; a refusal is `atlasbound: <code>: <detail>`
 // on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with the usage line for a command typed
 // wrong.
-const { traced, errors: { fail, isFail }, paths, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
+const { traced, errors: { fail, isFail }, paths, colour: { painted }, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
 const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt, mayAttempt } = require('../contracts/verbs.cjs');
 const { shortOf, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { overview, everyCommand, groupHelp, wrap } = require('../core/help.cjs');
-const { compose, catalog, productVersion, stopChildren, killChildrenNow, stopBound } = require('./compose.cjs');
+const { compose, catalog, productVersion, installUpdateNotice, stopChildren, killChildrenNow, stopBound } = require('./compose.cjs');
 const { hookPort, stdinText } = require('./hook.cjs');
 const { verbRow, valueRefused, unknownVerb, withUsage, oddTopFlag, refusalSaid } = require('../core/refusal.cjs');
 const { setup, uninstall } = require('../steps/setup.cjs');
@@ -31,6 +31,7 @@ const UNWIND_MS = 3000; // from the last child's end to the run's own: a bound f
 let composed = null; // the io of this process, once there is one: what an interrupt records through
 let interrupted = false;
 let afterAnswer = null; // telemetry's daily attempt, when this verb may make one: run once its answer is written
+let noticeAfter = false; // the update notice, once a verb ran for a person here (no hook, no bounded child): after its answer too
 
 const parse = (argv) => argvRead(catalog().verbs, argv);
 
@@ -208,6 +209,7 @@ async function verbRun(argv, parsed, row) {
     throw draftKept(err, draft);
   });
   afterAnswer = mayAttempt(row) && !stopBound() ? () => io.answer('due', {}) : null; // none for a process its starter bounded
+  noticeAfter = !stopBound();
   return row.pkg ? res.out || {} : res;
 }
 
@@ -217,14 +219,28 @@ function render(res, flags) {
   if (res.out === undefined && !res.text) return '';
   const scrubbed = (_, value) => (typeof value === 'string' ? secrets.scrub(value) : value);
   const json = () => JSON.stringify(res.out ?? null, scrubbed).replace(/[\u2028\u2029]/gu, (end) => `\\u${end.charCodeAt(0).toString(16)}`);
-  return flags.json || !res.text ? `${json()}\n` : secrets.scrub(res.text);
+  return flags.json || !res.text ? `${json()}\n` : coloured(secrets.scrub(res.text), res.tones);
 }
+/** A verb's text with each line in the tone its verb gave it (`tones`, one a line), where this process's stdout shows colour (compose);
+ * after the scrub, which takes every control character out of a verb's own text. */
+const coloured = (text, tones) => (tones && composed?.colour
+  ? text.split('\n').map((line, i) => painted(line, tones[i] ?? null, true)).join('\n') : text);
 const saidRefusal = (err) => refusalSaid(err, (code) => Boolean(composed && composed.trace.knows(code)));
 
+/** The update notice (adapters/compose) on stderr, after the answer; what kept it from asking or reading is a trace row, never the
+ * verb's. */
+const updateLineSaid = () => noticeAfter && installUpdateNotice(composed).then(({ line, code }) => {
+  if (line) process.stderr.write(`${line}\n`);
+  if (code) composed.trace.event(composed.run, 'cli.verb', { code, msg: 'update notice' });
+}, (err) => composed.trace.event(composed.run, 'cli.verb', { code: isFail(err) ? err.code : 'unexpected-error',
+  msg: `update notice: ${err.name}` }));
+
 /** Flush, then leave, so a hung handler's timer or handle cannot hold the process open; once a signal came (`owner`: before this call), the
- * interrupt's own call owns the exit. Telemetry's attempt runs between the two: it changes neither answer nor code (a failure: one row). */
+ * interrupt's own call owns the exit. Telemetry's attempt and the update notice run between the two: they change neither answer nor code
+ * (a failure: one row). */
 const leave = (text, code, owner = interrupted) => process.stdout.write(text, () => Promise.resolve(afterAnswer?.())
   .catch((err) => composed.trace.event(composed.run, 'cli.verb', { code: 'unexpected-error', msg: `telemetry due: ${err.name}` }))
+  .then(updateLineSaid)
   .finally(() => owner === interrupted && process.exit(code)));
 const finish = (text, code) => (interrupted ? process.stdout.write(text) : leave(text, code));
 
@@ -241,7 +257,8 @@ function watchInterrupts(work) {
   Object.entries(INTERRUPTS).forEach(([signal, code]) => process.on(signal, () => {
     if (interrupted) return;
     interrupted = true;
-    afterAnswer = null; // an interrupted process makes no attempt
+    afterAnswer = null; // an interrupted process makes no attempt, and says no notice
+    noticeAfter = false;
     stopFor(signal, work).catch((err) => process.stderr.write(saidRefusal(err).line)).then(() => leave('', code));
   }));
 }

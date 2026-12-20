@@ -1,0 +1,12 @@
+{
+  "$comment": [
+    "The colour of a line a person reads at a terminal, read only by run/colour.cjs: the code that starts each tone and the one that ends it.",
+    "`off`: the variable that turns colour off, whatever its value (no-color.org). `force`: the one that turns it on where no terminal is, unless",
+    "its value is one of `forceOff` (Node's own reading of it). An AI session never gets colour: it reads the words, not the codes."
+  ],
+  "tones": { "ok": "\u001b[32m", "problem": "\u001b[31m", "skip": "\u001b[33m" },
+  "reset": "\u001b[39m",
+  "off": "NO_COLOR",
+  "force": "FORCE_COLOR",
+  "forceOff": ["0", "false"]
+}

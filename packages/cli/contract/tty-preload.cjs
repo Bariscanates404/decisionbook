@@ -7,11 +7,19 @@
 // this process under a login shell that leads the terminal's session, under the root, with no AI host above. TTY_PRELOAD_ABOVE puts more
 // ancestors' command lines between that shell and the root (a test's AI host, a multiplexer, or a depth); TTY_PRELOAD_SHELL is the
 // parent's command line instead of the login shell; TTY_PRELOAD_LEADS makes this process lead the session itself (a pseudo-terminal
-// opened for it alone); TTY_PRELOAD_OUT makes stdout a terminal too (what the bin prints is a person's to read).
+// opened for it alone); TTY_PRELOAD_OUT makes stdout a terminal too (what the bin prints is a person's to read), TTY_PRELOAD_ERR stderr
+// (where the update notice goes). TTY_PRELOAD_DNS=hang stands for a resolver that never answers: a name lookup gets no answer for a
+// minute and holds the process open meanwhile, as a lookup under way in the system's resolver does.
 const childProcess = require('node:child_process');
+const dns = require('node:dns');
 
+const HUNG_MS = 60000;
 Object.defineProperty(process.stdin, 'isTTY', { value: true });
 if (process.env.TTY_PRELOAD_OUT) Object.defineProperty(process.stdout, 'isTTY', { value: true });
+if (process.env.TTY_PRELOAD_ERR) Object.defineProperty(process.stderr, 'isTTY', { value: true });
+if (process.env.TTY_PRELOAD_DNS === 'hang') {
+  dns.lookup = (host, options, answer) => setTimeout(() => (answer ?? options)(Object.assign(new Error(`${host}: no answer`), { code: 'EAI_AGAIN' })), HUNG_MS);
+}
 const real = childProcess.spawnSync;
 const above = (process.env.TTY_PRELOAD_ABOVE || '').split('|').filter(Boolean);
 const self = `${process.pid} ${process.ppid} ${process.env.TTY_PRELOAD_LEADS ? 'Ss+' : 'S+'} node atlasbound`;

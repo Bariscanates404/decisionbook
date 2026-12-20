@@ -10,7 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { testing: { trash, countSpawn, SPAWNS_VAR }, paths: { hereKey }, hash: { sha256 } } = require('@atlasbound/kit');
+// every row of every trace file of a repository (kit testing traceRowsIn): what a debug view or a run is checked against
+const { testing: { trash, countSpawn, SPAWNS_VAR, traceRowsIn: traceRows }, paths: { hereKey }, hash: { sha256 } } = require('@atlasbound/kit');
 
 const made = [];
 const shared = new Map();
@@ -384,9 +385,6 @@ function snapshot(dir, { trace = true } = {}) {
   return out;
 }
 
-/** Every row of every trace file of a repository, read line by line here (no product code): what a debug view or a run is checked against. */
-const traceRows = (repo) => fs.readdirSync(path.join(repo, '.atlasbound', 'trace')).flatMap((name) => fs.readFileSync(path.join(repo, '.atlasbound', 'trace',
-  name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)));
 
 /** A hand-made trace row, and a trace file of them planted in a repository's store. */
 const traceRow = (over) => ({ v: 1, seq: 1, at: '2099-01-01T00:00:00.000Z', in: null, out: null, ms: 1, ok: true, n: {}, codes: {}, ref: null, err: null,
@@ -461,5 +459,5 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
 // what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
 module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
-  makeRepo, protect, git, run, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
+  makeRepo, protect, git, run, startedRun, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

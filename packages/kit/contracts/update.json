@@ -1,0 +1,17 @@
+{
+  "$comment": [
+    "The update notice, read only by run/update.cjs. `registry`: where a package's `latest` release is asked, by each package's own network",
+    "port, unless one of `registryEnv` (npm's own setting, as npm reads it) names another; `timeoutMs`: the whole ask, answer included; `everyMs`: how long one answer is kept before the registry is asked again (a day).",
+    "`quiet`: the variables that keep the notice away, whatever their value: a CI run, the common opt-out of every npm tool, and this",
+    "product's own. `folder`: under the product's store in the person's home, one record per package; `schema`: that record's. `line`:",
+    "what is said, `install` the command the caller names for its own update."
+  ],
+  "registry": "https://registry.npmjs.org",
+  "registryEnv": ["npm_config_registry", "NPM_CONFIG_REGISTRY"],
+  "timeoutMs": 1500,
+  "everyMs": 86400000,
+  "quiet": ["CI", "NO_UPDATE_NOTIFIER", "ATLASBOUND_NO_UPDATE_NOTICE"],
+  "folder": "update-notice",
+  "schema": "update-notice/1",
+  "line": "A newer AtlasBound is out: {latest} (you have {installed}). Update: {install}"
+}

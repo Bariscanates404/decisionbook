@@ -38,6 +38,8 @@ const unmarked = (text) => text.normalize('NFD').replace(/\p{M}/gu, ''); // lett
 const shortSha = (sha) => String(sha).slice(0, 8);
 const dayOf = (at) => String(at).slice(0, 10);
 const shortId = (id) => String(id).slice(0, 8);
+const isDigits = (text) => text !== '' && [...text].every((char) => char >= '0' && char <= '9'); // a whole number written out, no sign
 const escapedRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'); // text as a regex source matching itself
 
-module.exports = { linesOf, lineCount, counted, indentOf, blockEnd, CONT, IDENT, escapedRe, filled, unmarked, shortSha, dayOf, shortId };
+module.exports = { linesOf, lineCount, counted, indentOf, blockEnd, CONT, IDENT, escapedRe, filled, unmarked, shortSha, dayOf, shortId,
+  isDigits };

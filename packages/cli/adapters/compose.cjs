@@ -6,7 +6,8 @@
 // by name: discover the packages (adapters/packages), read their manifests, build the shared io, give each package the answers its manifest
 // needs from the package whose manifest provides them. How a verb opens the repository is ONE mode word (contracts/shapes MODES).
 const { io: kitIo, errors: { fail, isFail }, paths: { parentDir, nameOf, upward, childEnv, resolveFrom }, trace: { TRACE_DIR },
-  child: { handedStop, selfCheck }, person: { createActor }, text: { lines: { filled } } } = require('@atlasbound/kit');
+  child: { handedStop, selfCheck }, person: { createActor }, colour: { colourOn }, update: { updateNoticeOf },
+  text: { lines: { filled } } } = require('@atlasbound/kit');
 const { isCode, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const validate = require('../contracts/validate.cjs');
 const { CONFIG, CONFIG_FILE, STEPS, MODES } = require('../contracts/shapes.cjs');
@@ -212,11 +213,24 @@ function compose({ start, mode = 'work', replay, anywhere = false }) {
   // a child its starter bounded (the one process handed a stop) says in its starter's row how it ended; null = its verb ran whole
   const childEnded = (code) => (handedStop(kitIo.env) ? loader.answer('childEnded', { pid: process.pid, code }) : null);
   const whole = Object.freeze({ ...shared, trace, host, terminal, machine: machineOf(),
+    colour: colourOn({ tty: stdio.out.isTTY, env: kitIo.env }), // whether argv colours a verb's lines by their tones (kit run/colour)
     packages: Object.freeze({ ...found, ...loader, catalog }), catalog, answer: loader.answer, configRefused, childEnded });
   return whole;
 }
 
+/** The latest release of `name`, asked through the one network port of the open packages: the answer telemetry provides on `io`. */
+async function latestThroughTelemetry(io, name) {
+  const latest = await io.answer('latestRelease', name);
+  if (latest === null) throw fail('package-not-installed', 'telemetry, the network port the registry is asked through');
+  return latest;
+}
+/** The update notice of this install for the person at this terminal, after a verb run on `io` (kit run/update): { line, code }. */
+const installUpdateNotice = (io) => updateNoticeOf({ tty: process.stderr.isTTY, env: kitIo.env, home: userHomeFs, clock: kitIo.clock,
+  latestRelease: (name) => latestThroughTelemetry(io, name) }, { name: PRODUCT, installed: productVersion(),
+  install: `npm install -g ${PRODUCT}` });
+
 // the verb table of this install; the hard stop a starter handed this process (null for a person's own run), and the stop that awaits
 // nothing, for the bin's verb start
-module.exports = { compose, catalog: () => finder().catalog, clock: kitIo.clock, productVersion, stopChildren: kitIo.proc.stopAll,
+module.exports = { compose, catalog: () => finder().catalog, clock: kitIo.clock, productVersion, installUpdateNotice,
+  stopChildren: kitIo.proc.stopAll,
   killChildrenNow: kitIo.proc.killAllNow, stopBound: () => handedStop(kitIo.env) };

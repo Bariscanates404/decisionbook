@@ -23,6 +23,7 @@ const ROWS = [
   ['config-invalid', 'not a valid configuration'],
   ['store-empty', 'nothing published yet'],
   ['not-found', 'no such entry'],
+  ['registry-unanswered', 'the package registry did not say which release is the latest'],
   ['unexpected-error', 'an uncoded error (see the trace step)'],
   // why a shell write is unplaced (text/shell writtenBy `why`)
   ['shell-word-expands', 'the word naming the file expands (a variable, a glob, a command)'],
