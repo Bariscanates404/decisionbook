@@ -66,8 +66,8 @@ function commitSubject({ title, issues, subject = shown.title(title) }) { // the
   return `${subject}${tags.length ? ` (${tags.join(', ')})` : ''}`;
 }
 
-/** The one commit a close leaves to make: the plan record alone, the work being committed. */
-const recordCommit = (id) => filled(WORDS.closeCommit, { id, file: planFile(id) });
+/** The one commit a close leaves to make: the plan record alone, the work being committed; none where git ignores the plan's file. */
+const recordCommit = (id, outOfGit = false) => filled(outOfGit ? WORDS.closeOutOfGit : WORDS.closeCommit, { id, file: planFile(id) });
 /** The commit of the plan's work not committed yet (`rides`), made before its close. */
 function workCommit(o) {
   const [subject, ...files] = [commitSubject(o), ...o.rides].map(shellWord);
@@ -79,8 +79,8 @@ function closedText(o) {
   if (['plan-close-empty', 'plan-close-done'].includes(o.code)) return `${o.id}: ${shortOf(o.code)}`;
   const unplanned = o.unplanned ? `; ${filled(WORDS.closeUnplanned, { n: o.unplanned })}` : '';
   const other = counted(o.other, WORDS.otherUnit);
-  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit: recordCommit(o.id) }), ...o.open]
-    .join('\n');
+  const commit = recordCommit(o.id, o.outOfGit);
+  return [filled(WORDS.closedLine, { id: o.id, counts: shippedCounts(o), other, unplanned, commit }), ...o.open].join('\n');
 }
 
 module.exports = { writtenText, closedText, recordCommit, workCommit };

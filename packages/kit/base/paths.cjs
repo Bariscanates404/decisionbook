@@ -84,10 +84,18 @@ function join(dir, rel) {
 const inside = (root, dir) => dir === root || dir.startsWith(`${root.replace(/\/+$/, '')}${path.sep}`);
 
 // The repository must never bring its own tool: a child's PATH keeps only absolute directories outside `root` (`real`: where a spelling
-// leads, so a link into it is inside).
+// leads, so a link into it is inside; a folder the disk will not answer for is judged by its spelling).
 function pathOutside(value, root, real = () => null) {
   const base = real(root) ?? root;
-  return value.split(path.delimiter).filter((dir) => path.isAbsolute(dir) && !inside(root, dir) && !inside(base, real(dir) ?? dir))
+  const leads = (dir) => {
+    try {
+      return real(dir) ?? dir;
+    } catch (err) {
+      if (typeof err?.syscall !== 'string') throw err;
+      return dir;
+    }
+  };
+  return value.split(path.delimiter).filter((dir) => path.isAbsolute(dir) && !inside(root, dir) && !inside(base, leads(dir)))
     .join(path.delimiter);
 }
 

@@ -34,6 +34,8 @@ test('atlasbound --help: USAGE and first steps on top, the person\'s own named, 
   for (const row of table.filter((r) => r.by === 'person')) {
     assert.match(all, new RegExp(`atlasbound ${row.words.join(' ')} [^]*?\\((--none: )?you only\\)`), row.words.join(' '));
   }
+  const { personOnly } = JSON.parse(run(helpWorld().bin, ['debug', 'who', '--json'], { cwd: makeRepo() }).out);
+  assert.ok(all.split('\n  atlasbound')[0].split('\n').map((line) => line.trim()).join(' ').includes(`refused: ${personOnly.join(', ')}`), 'the heading names what debug who names');
   assert.ok(all.indexOf('you run these') < all.indexOf('your AI session runs these'));
   assert.deepEqual([...wide(said), ...wide(all)], [], 'no line past 100 columns');
 });

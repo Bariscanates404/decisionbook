@@ -82,6 +82,7 @@ During the beta (until 2027-03-31) telemetry is on by default for the command li
 for each repository, after a command you or your AI session runs there (never from a hook), it sends one report per module and finished day
 to AtlasBound, through a Cloudflare Worker at api.atlasbound.dev, to find the product's faults and slow steps and to see where a plan's
 flow stops. A UTC day can begin inside your own day (at 09:00 in Japan), so two requests of a repository can fall in one day of yours.
+In a clone connected to a DecisionBook Team server, the same reports and a deletion request go to that Team server, its one data home, and never to AtlasBound (to our own server only where we host your Team). A repository whose committed `.team/home.json` names a Team server (`team-client connect` writes it), or a machine with `ATLASBOUND_DATA_HOME=<Team URL>` set, holds them on the machine while the clone is not connected yet (at most 14 days), never sending them to AtlasBound; so does a linked worktree of a connected clone, or a clone whose connection file is gone. `atlasbound telemetry status` says where they go.
 `atlasbound telemetry send` is one more attempt, made when it is run.
 
 Nothing is counted for a report before its notice has been shown to you, and no day before that one is ever reported. The notice is
@@ -142,7 +143,7 @@ row goes with its last report. A month's totals are made when the first of its r
 that takes your reports, and the totals, which hold no id, stay.
 
 See: `atlasbound telemetry next` (the exact request, before it leaves) and `history`. Stop: `atlasbound telemetry off [module]`. Delete:
-`atlasbound telemetry reset --forget`. Your choice is kept in your home folder, so `atlasbound telemetry off` typed in any folder holds
+`atlasbound telemetry reset --forget`; a deletion goes only to the server your reports went to. Your choice is kept in your home folder, so `atlasbound telemetry off` typed in any folder holds
 for every repository. The reports are kept in each repository, so typed outside one it cannot reach a report already waiting in a
 repository: while telemetry is off that report never leaves, and `atlasbound telemetry off` typed in that repository deletes it. `atlasbound uninstall` removes the reports kept here; to have the server's copy deleted, run
 `atlasbound telemetry reset --forget` first (otherwise it expires in 30 days).

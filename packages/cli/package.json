@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/cli",
-  "version": "0.0.0",
+  "version": "0.33.1",
   "private": true,
   "description": "The composition root and the only reader of argv: one verb table, one hook port, one host writer.",
   "license": "AGPL-3.0-only",
@@ -10,6 +10,6 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.0.0"
+    "@atlasbound/kit": "0.33.1"
   }
 }

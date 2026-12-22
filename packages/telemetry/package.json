@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/telemetry",
-  "version": "0.0.0",
+  "version": "0.33.1",
   "private": true,
   "description": "A daily usage report per module a person chooses: counts, ranges and closed words, every byte shown first. The only package that may use the network.",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.0.0"
+    "@atlasbound/kit": "0.33.1"
   },
   "atlasbound": {
     "verbs": [
@@ -22,8 +22,8 @@
         "help": {"usage": "[module]", "when": "only if you want to send the report to help the product", "example": "atlasbound telemetry on db", "changes": "your choice, kept in ~/.atlasbound"} },
       { "words": ["telemetry", "off"], "anywhere": true, "call": "optOut", "render": "debug.render", "what": "[module] turn telemetry off, all or one module; anyone may, an AI session too",
         "help": {"usage": "[module]", "when": "whenever you change your mind", "example": "atlasbound telemetry off", "changes": "your choice, kept in ~/.atlasbound, and the reports waiting here"} },
-      { "words": ["telemetry", "status"], "anywhere": true, "call": "status", "render": "debug.render", "noWords": true, "looks": true, "what": "on or off per module, why, where reports would go and what waits here",
-        "help": {"line": "say whether telemetry is on or off per module, why, and where reports would go", "when": "to check what is set", "example": "atlasbound telemetry status", "changes": "nothing"} },
+      { "words": ["telemetry", "status"], "anywhere": true, "call": "status", "render": "debug.render", "noWords": true, "looks": true, "flags": ["--catalogue"], "what": "on or off per module, why, where reports would go and what waits here",
+        "help": {"line": "say whether telemetry is on or off per module, why, and where reports would go", "when": "to check what is set", "flags": {"--catalogue": "with --json, every count a module may send too"}, "example": "atlasbound telemetry status", "changes": "nothing"} },
       { "words": ["telemetry", "next"], "anywhere": true, "call": "next", "render": "debug.render", "noWords": true, "what": "print the exact request the next attempt would post; sends nothing",
         "help": {"when": "to see every byte before it leaves", "example": "atlasbound telemetry next", "changes": "finished days become reports here, and a waiting report that may no longer leave is deleted; nothing leaves"} },
       { "words": ["telemetry", "history"], "anywhere": true, "call": "history", "render": "debug.render", "noWords": true, "looks": true, "what": "print every report made here, its state and exact bytes",
@@ -35,6 +35,7 @@
     ],
     "free": ["telemetry status"],
     "provides": { "hint": "hint", "due": "due", "startLine": "notice",
-      "latestRelease": "latestRelease" }
+      "latestRelease": "latestRelease" },
+    "needs": { "dataHome": null, "dataHomePost": null }
   }
 }

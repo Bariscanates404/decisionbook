@@ -4,7 +4,7 @@
 'use strict';
 // The queue's owner: closed days of the trace folded into one immutable report per namespace and day (its bytes written once, never
 // re-serialised), the reports kept here with their state, their bounds, and telemetry's own health counts. Runs under the sender lock.
-const { trace: { TRACE_DIR }, hash, text: { lines: { dayOf } }, time: { isoAt } } = require('@atlasbound/kit');
+const { trace: { TRACE_DIR, fileDayOf }, hash, text: { lines: { dayOf } }, time: { isoAt } } = require('@atlasbound/kit');
 const { handleFor, countedBy } = require('../core/registry.cjs');
 const { foldDay } = require('../core/fold.cjs');
 const { redact } = require('../core/redact.cjs');
@@ -14,7 +14,6 @@ const { DAY_MS, daysAgo, addTo, recordAt, writeRecord, reportText, randomHex } =
 const { periodNow } = require('./period.cjs');
 
 const REPORT = /^(\d{4}-\d{2}-\d{2})-([a-z][a-z0-9]*)\.json$/u;
-const FILE_DAY = /(20\d{2})-?([01]\d)-?([0-3]\d)/u; // hooks-2026-11-18, cli-20261118…; a name with no day (a test's run id) is read too
 const { limits } = WIRE;
 const BOUNDS = { unsent: { days: limits.queueDays, bytes: limits.queueBytes },
   kept: { days: limits.historyDays, bytes: limits.historyBytes } };
@@ -80,8 +79,7 @@ function rowsByDay(io, { through, today, now }) {
   let torn = 0;
   let over = 0;
   let read = 0; // at most closeRows rows per close: the rest is counted, so one close stays bounded on the person's verb
-  const fileDay = (name) => FILE_DAY.exec(name)?.slice(1).join('-');
-  const due = (name) => !fileDay(name) || (fileDay(name) > through && daysAgo(fileDay(name), today) <= limits.queueDays + 1);
+  const due = (name) => !fileDayOf(name) || (fileDayOf(name) > through && daysAgo(fileDayOf(name), today) <= limits.queueDays + 1);
   for (const name of (io.fs.list(TRACE_DIR) || []).filter((one) => one.endsWith('.ndjson') && due(one))) {
     const { rows, refused } = validate.kept(io.fs.readText(`${TRACE_DIR}/${name}`) || '', 'TraceRow', (row) => !row.ref?.self);
     torn += refused.length;

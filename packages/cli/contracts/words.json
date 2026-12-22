@@ -77,7 +77,11 @@
     ["actor-ai", "the AI acts and nothing shows a person behind it; could not tell reads the same"],
     ["inject-handshake-unread", "the package that declares the MCP server exports no handshake text to start it with, so debug inject cannot measure it; nothing was written"],
     ["analytics-on", "analytics is on here: plans opened since then are measured on this machine"],
-    ["analytics-off", "analytics is off here: nothing is measured, and no plan is read for it"]
+    ["analytics-off", "analytics is off here: nothing is measured, and no plan is read for it"],
+    ["pin-held", "nothing was changed here"],
+    ["pin-invalid", "pin takes a release version (x.y.z) or off"],
+    ["pin-kept", "a version pin was written at the top of this repository"],
+    ["pin-removed", "the version pin of this repository was removed"]
   ],
   "words": {
     "manifestInvalid": "  manifest-invalid {name}",
@@ -122,9 +126,9 @@
     },
     "setup": {
       "last": "next: atlasbound doctor  checks what setup wired and ends \"doctor: ok\"; then restart your AI session",
-      "ignoreCommit": "commit .gitignore: it holds no machine path",
-      "ignoreSame": ".gitignore is as it was: nothing to commit",
-      "outOfGit": "  {ignore}; the files that name this machine stay out of git{mcp}",
+      "toCommit": "commit these, they hold no machine path: {files}",
+      "noneToCommit": "nothing to commit",
+      "outOfGit": "  {commit}; the files that name this machine stay out of git{mcp}",
       "outOfGitMcp": ", .mcp.json too: it names this machine's node and install",
       "offHere": "{name} is off here (its module is off)",
       "offVerbs": "  {off}: its verbs are off, the rest works",
@@ -277,6 +281,9 @@
       "noGate": "not measured: no module on here gates an edit",
       "hookSilent": "the hook did not answer: {why}",
       "answered": "the port answered {verdict} for a file no plan names ({gates} {reads} it){asks}",
+      "denied": "deny ({code}) for {file}, which is protected",
+      "planLets": "{file} is protected and this branch's plan answers {verdict} ({code}) for it, so no denial was asked for",
+      "notDenied": "the port answered {verdict} for {file}, which is protected: a denial ({code}) was due, so the gate holds nothing back here",
       "reads": "reads",
       "bothRead": "both read",
       "noIgnored": "not wired: none of the files setup keeps out of git is here",
@@ -317,7 +324,7 @@
     "help": {
       "exit": "0 done · 1 refused: stderr says atlasbound: <code>: <why>, and nothing was done · 2 typed wrong: a word or flag it does not take, with its usage line",
       "groups": [
-        "you run these (\"you only\": an AI session is refused):",
+        "you run these; for those marked \"you only\" an AI session is refused: {verbs}",
         "your AI session runs these (you seldom need to):",
         "checking and debugging (you or the AI; they change nothing):"
       ],
@@ -433,6 +440,22 @@
       "closedNone": "  time to close        not measured: no measured plan is closed yet",
       "gaps": "  grounding gaps       {n} distinct, in {plans} of {measured} measured",
       "invalid": "  not counted          {n} measures stamped before their plan was opened (a clock set back)"
+    },
+    "pin": {
+      "none": "no version is pinned here: the update notice names the latest release; atlasbound pin <x.y.z> pins one",
+      "pinned": "this repository stays on AtlasBound {version} (you have {installed}); the update notice names it, never the latest",
+      "unread": "{file} holds no release version (x.y.z), so it pins nothing: atlasbound pin <x.y.z> writes it again, atlasbound pin off removes it",
+      "kept": "pinned: this repository stays on AtlasBound {version}, kept in {file}; commit it so that every clone is told the same",
+      "differs": "you have {installed}: {install}",
+      "removed": "the pin is gone ({file} removed): commit that; the update notice names the latest release again",
+      "noneToRemove": "no version was pinned here: nothing was changed",
+      "teamOutside": "{said} Install: {install}",
+      "leftover": "{file} is left here and ignored, since the team holds the version: atlasbound pin off removes it",
+      "probeNone": "no version pinned here",
+      "probeSame": "this repository stays on {version}, as installed",
+      "probeDiffers": "this repository stays on {version}, you have {installed}; fix: {install}",
+      "probeTeam": "{holds}",
+      "probeTeamOutside": "{holds}; this computer is outside it: {said} fix: {install}"
     }
   }
 }

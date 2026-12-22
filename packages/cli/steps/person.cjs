@@ -61,9 +61,6 @@ async function typedOrRefused(ask, info = '') {
   if (!(await ask(info))) throw fail('phrase-not-typed');
 }
 
-/** The verbs of this install only a person may run, as a person reads them: `modules off`, `protect --none`. */
-const personRows = (verbs) => verbs.filter((row) => row.by === 'person').map((row) => [...row.words, ...(row.when ?? [])].join(' '));
-
 // whether a command's plain words run a verb of this install that only looks (`looks: true`): the product's own bare name (found on the
 // PATH, no folder in it) or exactly this install's bin, then exactly that verb's words (the longest verb they begin wins, so `contract
 // trust` is never read as `contract`); `./atlasbound`, a wrapper or an interpreter is no verb of ours
@@ -102,5 +99,5 @@ function hostCall(io, event) {
   return { heard: host, codes: { [code]: 1 }, plain: host ? [] : [`atlasbound: ${code} (${why}): ${shortOf(code)}`] };
 }
 
-module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, personRows, shellRefused, hostCall,
+module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, shellRefused, hostCall,
   looksVerb };

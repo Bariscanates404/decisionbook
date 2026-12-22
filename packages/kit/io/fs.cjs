@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const { isUtf8 } = require('node:buffer');
-const { under, dirOf, repoRel, join, parentDir, hostChain, nameOf, resolveFrom } = require('../base/paths.cjs');
+const { under, dirOf, repoRel, join, parentDir, hostChain, nameOf, resolveFrom, inStore } = require('../base/paths.cjs');
 const { fail, isFail } = require('../base/errors.cjs');
 
 const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']); // the last: a name longer than a disk holds is on no disk
@@ -20,6 +20,9 @@ const APPEND = O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW;
 const READ_CAP = 256 * 1024 * 1024;
 const OPEN = { dir: 0o777, file: 0o666, tight: false }; // the umask decides
 const PRIVATE = { dir: 0o700, file: 0o600, tight: true };
+// the product's own store in a repository: as private, but a disk that refuses the change of mode (another user's folder shared by its
+// group, a container's, some mounted disks) keeps the write; doctor names a store left wide
+const STORE = { ...PRIVATE, refusable: true };
 const NOWHERE = { ...Object.fromEntries(['readText', 'readBytes', 'real', 'keyAt', 'list', 'mtimeMs', 'modeOf'].map((name) => [name, () => null])),
   exists: () => false, placeAt: async () => null }; // the disk under root null
 let temps = 0;
@@ -118,13 +121,23 @@ function holding(disk, dir) {
 }
 
 /** `private` (a person's home): what this fs makes is the user's alone, folders 0700 and files 0600, and a wider one is tightened at its
- * next write. Root null (a verb outside any repository): no folder, so nothing is found and what is written stays in this process. */
+ * next write; else its own store alone is so. Root null (outside any repository): nothing is found, what is written stays in memory. */
 function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
   if (root === null) return holding(NOWHERE, '');
-  const text = diskFs(root, impl, own ? PRIVATE : OPEN);
+  const text = diskFs(root, impl, (key) => ((own && PRIVATE) || (inStore(key) ? STORE : OPEN)));
   // a file's bytes as the disk holds them (a screenshot's sha256 is of those), never through a link; over maxBytes: refused
   const disk = { ...text, readBytes: (key, { maxBytes = READ_CAP } = {}) => text.readText(key, { noLink: true, maxBytes, raw: true }) };
   return hold === null ? disk : holding(disk, hold);
+}
+
+/** A file or folder brought to `mode` where it is wider; `refusable`: a disk that refuses keeps it as it is. */
+function broughtTo(impl, file, mode, refusable) {
+  if ((impl.statSync(file).mode & 0o777 & ~mode) === 0) return;
+  try {
+    impl.chmodSync(file, mode);
+  } catch (err) {
+    if (!refusable) throw err;
+  }
 }
 
 /** A link at any place of a key's path refuses it (a Windows junction too: node names it a link), and at its end a second name of the
@@ -139,12 +152,13 @@ function linksRefused({ impl, root }, file, key, symbolicOnly = false) {
   }, null);
 }
 
-function diskFs(root, impl, modes) {
+function diskFs(root, impl, modesOf) {
   const at = (key) => under(root, key);
   const folderAt = (dir) => (dir === '' ? root : at(dir)); // '' is the root's own key, a folder's only: what dirOf gives a file of the root
   const tighten = (key, mode) => { // each folder of the key under the root, then the key itself
     const parts = key.split('/');
-    if (modes.tight && mode !== null) parts.forEach((_, i) => impl.chmodSync(at(parts.slice(0, i + 1).join('/')), i < parts.length - 1 ? modes.dir : mode));
+    const { tight, dir, refusable } = modesOf(key);
+    if (tight && mode !== null) parts.forEach((_, i) => broughtTo(impl, at(parts.slice(0, i + 1).join('/')), i < parts.length - 1 ? dir : mode, refusable));
   };
   function orNull(op, key, noLink = false, file = at(key)) { // a refused key (path-*) stays its own code, outside the try
     try {
@@ -161,7 +175,7 @@ function diskFs(root, impl, modes) {
     const file = at(key);
     try {
       refuseLinks(file, key);
-      if (make) impl.mkdirSync(folderAt(dirOf(key)), { recursive: true, mode: modes.dir });
+      if (make) impl.mkdirSync(folderAt(dirOf(key)), { recursive: true, mode: modesOf(key).dir });
       const made = op(file);
       if (made !== false) tighten(key, mode);
       return made;
@@ -182,15 +196,15 @@ function diskFs(root, impl, modes) {
     exists: (key) => orNull((p) => Boolean(impl.statSync(p)), key) === true,
     mtimeMs: (key) => orNull((p) => impl.statSync(p).mtimeMs, key), // an order to look in, never a verdict on the bytes
     modeOf: (key) => orNull((p) => impl.statSync(p).mode & 0o777, key), // doctor names a store wider than PRIVATE
-    writeAtomic: (key, text) => changing(key, (file) => replace(impl, file, text, modes), { mode: modes.file }),
-    append: (key, text) => changing(key, (file) => impl.appendFileSync(file, text, { flag: APPEND, mode: modes.file }),
-      { mode: modes.file }),
+    writeAtomic: (key, text) => changing(key, (file) => replace(impl, file, text, modesOf(key)), { mode: modesOf(key).file }),
+    append: (key, text) => changing(key, (file) => impl.appendFileSync(file, text, { flag: APPEND, mode: modesOf(key).file }),
+      { mode: modesOf(key).file }),
     remove: (key) => changing(key, (file) => impl.rmSync(file, { force: true }), { make: false }),
     removeEmpty: (key) => changing(key, (dir) => unless('ENOTEMPTY', () => impl.rmdirSync(dir)), { make: false }), // a folder that holds nothing
-    makeDir: (key) => changing(key, (dir) => void impl.mkdirSync(dir, { recursive: true, mode: modes.dir }),
-      { make: false, mode: modes.dir }),
+    makeDir: (key) => changing(key, (dir) => void impl.mkdirSync(dir, { recursive: true, mode: modesOf(key).dir }),
+      { make: false, mode: modesOf(key).dir }),
     createExclusive: (key, text) => changing(key, (file) => unless('EEXIST',
-      () => impl.writeFileSync(file, text, { flag: 'wx', mode: modes.file })), { mode: modes.file }),
+      () => impl.writeFileSync(file, text, { flag: 'wx', mode: modesOf(key).file })), { mode: modesOf(key).file }),
     rename: (from, to) => changing(to, (file) => unless('ENOENT', () => {
       refuseLinks(at(from), from);
       impl.renameSync(at(from), file);

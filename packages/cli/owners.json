@@ -3,9 +3,9 @@
     "name": "cli"
   },
   "caps": {
-    "pipeline": 4329,
-    "debug": 299,
-    "tests": 13670,
+    "pipeline": 4488,
+    "debug": 300,
+    "tests": 13941,
     "spawns": 3500
   },
   "slow": [
@@ -20,6 +20,7 @@
     "steps/said.cjs": "Inside the hook port's hook.out record (adapters/hook): its n counts the items, the texts said and the short forms; its rows are the file .atlasbound/cli/said/<session>.jsonl.",
     "steps/modules.cjs": "Modules and modulesSet are the cli's `modules` record (argv's table); modulesChosen refuses before any record, so a refused choice writes nothing; offOf works inside the hook port's hook.out record.",
     "steps/whoami.cjs": "The whoami verb is the cli's `whoami` record (argv's table); setup's part works inside the setup record, its line one of setup's rows.",
+    "steps/pin.cjs": "The pin verb is the cli's `pin` record (argv's table); doctor's row works inside the probes record, the notice's read inside cli.verb.",
     "steps/person.cjs": "Inside the cli.verb record's place: a refusal is one coded event (person-only) under cli.verb, written before the verb's own record.",
     "steps/keysealed.helpers.cjs": "Inside the key gate (steps/keysealed): pure readings of a call's spellings, no record of its own.",
     "steps/keysealed.cjs": "Inside the hook port's hook.out record (adapters/hook): a refusal of a key file or a trust list write is one coded event (key-sealed, trust-sealed) under cli.verb.",

@@ -40,7 +40,9 @@ async function read({ spaces }, io) {
   const held = consentHeld(io);
   const states = namespaceStates(io, spaces, held);
   const codes = states.reduce((all, state) => ({ ...all, [state.code]: (all[state.code] ?? 0) + 1 }), {});
-  return { out: { states, killed: held.killed, address: Boolean(WIRE.url) }, n: { on: states.filter((state) => state.on).length }, codes };
+  const stored = held.killed ? namespaceStates(io, spaces, { ...held, killed: null }) : null; // what holds once the switch is unset
+  return { out: { states, stored, killed: held.killed, address: Boolean(WIRE.url) },
+    n: { on: states.filter((state) => state.on).length }, codes };
 }
 
 /** A command's choice (core/consent `choiceAfter`): off is anyone's and never refused; a record that does not read is written anew. */

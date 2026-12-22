@@ -16,6 +16,7 @@ const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { shellRefused, looksVerb } = require('./person.cjs');
 const { keySealed } = require('./keysealed.cjs');
+const { PIN_FILE } = require('../core/pin.cjs');
 const { userHost } = require('./host.cjs');
 
 /** `io` whose disks (the repository, the home, any folder the machine opens) answer no key for a name they cannot hold: no file of the
@@ -35,16 +36,17 @@ function namesHeld(io) {
 
 /** THE rows of the seal, by the disk each is on (a folder's key ends in `/`). In the repository: the settings file and the .gitignore
  * block it shares with the person (`kind`: only a change of the product's entries asks), and what any write of asks: each installed
- * package's sealed records, the host's other settings file and each command file this install placed; where the host keeps the user's
- * own files, both settings files. -> `at(host)`: the row a path is in, any case, with its text; `holds(host, rooted)`: the folder written
- * that holds one (`rooted`: the disk's own folder too); `named(command, at)`, the ignore file apart: the first a command's text names, else
- * the first folder that holds one it names (a command may reach all it holds: `find .claude -delete`, a lost `cd`), else one a word the
- * shell expands may lead to (kit's leadsIn, `at` { home, cwd, root, lang }), as the person reads the file. */
+ * package's sealed records, the repository's version pin (core/pin), the host's other settings file and each command file this install
+ * placed; where the host keeps the user's own files, both settings files. -> `at(host)`: the row a path is in, any case, with its text;
+ * `holds(host, rooted)`: the folder written that holds one (`rooted`: the disk's own folder too); `named(command, at)`, the ignore file
+ * apart: the first a command's text names, else the first folder that holds one it names (a command may reach all it holds: `find
+ * .claude -delete`, a lost `cd`), else one a word the shell expands may lead to (kit's leadsIn, `at` { home, cwd, root, lang }), as the
+ * person reads the file. */
 function ownFiles(io) {
   const { settings, ignore, marks, whole } = io.host.ownFiles;
   const user = userHost(io);
   const disks = [{ fs: io.fs, said: (key) => key, files: [{ key: settings, kind: 'settings' }, { key: ignore, kind: 'ignore', marks },
-    ...[...io.packages.installed().manifests.flatMap((manifest) => manifest.sealed ?? []), ...whole()].map((key) => ({ key }))] },
+    ...[...io.packages.installed().manifests.flatMap((manifest) => manifest.sealed ?? []), PIN_FILE, ...whole()].map((key) => ({ key }))] },
   ...(user ? [{ fs: user.fs, said: (key) => `${user.said}/${key}`, files: [user.settings, user.local].map((key) => ({ key })) }] : [])];
   const on = (host, pick, rooted = false) => disks.reduce((found, disk) => { // `rooted`: the disk's own folder counts, as the key ''
     const key = found === null ? disk.fs.keyAt(host) ?? (rooted && disk.fs.keyAt(resolveFrom(host, '**')) === '**' ? '' : null) : null;

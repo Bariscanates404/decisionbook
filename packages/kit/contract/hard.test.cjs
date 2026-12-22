@@ -193,6 +193,35 @@ test('a private folder\'s file is the user\'s alone: each write tightens it and 
   assert.deepEqual(modes('a/b', 'a/b/made.txt', 'a/c'), ['700', '600', '700'], 'a wide one is tightened at its next write');
 }));
 
+test('in a repository the product\'s own store is the user\'s alone, and every other file is as the umask has it', () => inTmp(async (dir) => {
+  const fs = createFs(dir);
+  const modeOf = (key) => (nodeFs.statSync(path.join(dir, key)).mode & 0o777).toString(8);
+  nodeFs.mkdirSync(path.join(dir, '.atlasbound'), { mode: 0o755 }); // as an earlier version left it
+  fs.append('.atlasbound/trace/day.ndjson', 'x');
+  nodeFs.writeFileSync(path.join(dir, 'beside.txt'), 'x');
+  fs.writeAtomic('src/a.txt', 'x');
+  assert.deepEqual(['.atlasbound', '.atlasbound/trace', '.atlasbound/trace/day.ndjson'].map(modeOf), ['700', '700', '600']);
+  assert.equal(modeOf('src/a.txt'), modeOf('beside.txt'));
+}));
+
+test('a disk that refuses a change of mode stops no write in a repository\'s own store, where only what is too wide is touched', () => inTmp(async (dir) => {
+  const [store, folder] = ['.atlasbound', '.atlasbound/trace'].map((key) => path.join(dir, key));
+  nodeFs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  nodeFs.chmodSync(store, 0o775); // another user's, shared by its group
+  const asked = new Set();
+  const impl = { ...nodeFs, chmodSync: (file) => {
+    asked.add(file);
+    throw Object.assign(new Error('not permitted'), { code: 'EPERM' });
+  } };
+  const fs = createFs(dir, { impl });
+  fs.append('.atlasbound/trace/day.ndjson', 'x');
+  fs.writeAtomic('.atlasbound/config.json', '{}');
+  assert.deepEqual([fs.readText('.atlasbound/trace/day.ndjson'), fs.readText('.atlasbound/config.json')], ['x', '{}']);
+  assert.deepEqual([...asked], [store]);
+  nodeFs.mkdirSync(path.join(dir, 'wide'), { mode: 0o755 });
+  assert.throws(() => createFs(dir, { impl, private: true }).append('wide/a.txt', 'x'), { code: 'io-write-failed' }, 'a person\'s home stays strict');
+}));
+
 test('a file written again keeps the mode its owner gave it, past the umask too; in a private folder it is the user\'s alone', () => inTmp(async (dir) => {
   const file = path.join(dir, 'a.json');
   const modeNow = () => (nodeFs.statSync(file).mode & 0o777).toString(8);

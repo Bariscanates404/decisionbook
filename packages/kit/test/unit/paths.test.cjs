@@ -249,6 +249,14 @@ for (const [name, given, kept] of [
   });
 }
 
+test('childEnv PATH: a folder the disk will not answer for is judged by its spelling, and breaks no child', () => {
+  const realOf = (dir) => {
+    if (dir === '/odd') throw Object.assign(new Error('EIO'), { code: 'EIO', syscall: 'realpath', path: dir });
+    return dir;
+  };
+  assert.equal(childEnv({ ...envOf('/odd:/usr/bin'), realOf }, ['PATH'], REPO).PATH, '/odd:/usr/bin');
+});
+
 test('childEnv PATH: a repository directory whose name no key can hold is still inside', () => {
   assert.equal(childEnv({ ...envOf('/work/repo/C:x/bin:/usr/bin'), realOf: () => null }, ['PATH'], REPO).PATH, '/usr/bin');
 });

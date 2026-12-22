@@ -19,6 +19,7 @@ const { debugRuns } = require('../debug/trace.cjs');
 const { debugShell } = require('../debug/shell.cjs');
 const { debugWho } = require('../debug/who.cjs');
 const { whoami } = require('../steps/whoami.cjs');
+const { pin } = require('../steps/pin.cjs');
 const { debugInject } = require('./inject.cjs');
 const { leftovers, leftoversRemove } = require('../steps/leftovers.cjs');
 const { analyticsStatus, analyticsSet, analyticsSummary } = require('../steps/analytics.cjs');
@@ -36,8 +37,8 @@ let noticeAfter = false; // the update notice, once a verb ran for a person here
 const parse = (argv) => argvRead(catalog().verbs, argv);
 
 // the cli's own verbs, by their rows' `run`; a verb's trace step is its first word, a debug verb's its words
-const LOCAL = { setup, update: setup, doctor, status, modules, modulesSet, whoami, leftovers, leftoversRemove, analytics: analyticsSummary,
-  analyticsStatus, analyticsSet, debugTrace: debugRuns, debugDoctor, debugShell, debugInject, debugWho };
+const LOCAL = { setup, update: setup, doctor, status, modules, modulesSet, whoami, pin, leftovers, leftoversRemove,
+  analytics: analyticsSummary, analyticsStatus, analyticsSet, debugTrace: debugRuns, debugDoctor, debugShell, debugInject, debugWho };
 const ownStep = ({ words }) => (words[0] === 'debug' ? words.join('.') : words[0]);
 
 /** The repository help speaks of, opened only to look; null outside one, where no module is on or off. */

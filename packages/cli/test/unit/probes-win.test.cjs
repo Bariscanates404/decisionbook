@@ -30,7 +30,7 @@ function windowsIo(answers = {}) {
   } };
   const io = { root: ROOT, version: '0.25.0', fs: { list: () => null, exists: () => false }, git: { unignored: async () => [] },
     env: { get: (k) => env[k] ?? null, userHome: () => 'C:\\home\\dev', pick: (keys) => Object.fromEntries(keys.filter((k) => env[k]).map((k) => [k, env[k]])), realOf: () => null },
-    proc, host: { gateProbe: '.atlasbound/doctor-probe' }, packages: { load: () => ({}) },
+    proc, host: { gateProbe: '.atlasbound/doctor-probe' }, packages: { load: () => ({}) }, answer: async () => null,
     machine: { platform: 'win32', node: '25.6.1', floor: '22', exec: NODE, bin: BIN, fsAt, releases: () => [] } };
   return { io, spawned };
 }
@@ -49,6 +49,15 @@ test('on Windows doctor starts no /bin/sh: paths and gate run this install\'s no
   const gate = spawned.find((c) => c.args.includes('hook'));
   assert.deepEqual([gate.cmd, gate.args], [NODE, [BIN, 'hook', 'PreToolUse']]);
   assert.equal(JSON.parse(gate.stdin).hook_event_name, 'PreToolUse');
+});
+
+test('a protected file the branch\'s plan lets through is said, and the port is not asked: its allow would be the first write', async () => {
+  const { io, spawned } = windowsIo();
+  const said = { protect: { out: { example: 'src/a.js' } }, planGate: { guarded: true, verdict: 'allow', code: 'plan-covers' } };
+  const { out } = await probed(CONTEXT, { ...io, answer: async (name) => said[name] });
+  const row = out.find((r) => r.name === 'gate answering');
+  assert.deepEqual([row.state, row.says.includes('src/a.js is protected and this branch\'s plan answers allow (plan-covers)')], ['measured', true], row.says);
+  assert.equal(spawned.filter((call) => call.args.includes('hook')).length, 1);
 });
 
 test('on Windows `on PATH` finds npm\'s atlasbound.cmd by PATHEXT, asks it through cmd.exe; no "open to others" from mode bits',

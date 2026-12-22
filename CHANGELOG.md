@@ -2,6 +2,74 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.33.1
+
+It goes with DecisionBook Team 0.33.1. 0.33.0 was not published on its own: its lines, below, ship in this release.
+
+- Fixed: a repository connected to Team before 0.32.0 had no `.team/home.json`, so a colleague's clone of it that was not connected yet sent
+  its usage reports to AtlasBound. After the update run `atlasbound update` in a connected clone: it writes the file, and one person
+  commits it (`git add -f .team/home.json`, also where git ignores it). A file that is there, here or on the branch your colleagues clone, stays as it is.
+
+## 0.33.0
+
+It goes with DecisionBook Team 0.33.0.
+
+- Changed (breaking for a program that reads it): `atlasbound telemetry status --json` answers short. Each entry of `states` names its
+  module and packages only; every count a module may send comes with `--catalogue`. `overridden` is gone; `stored` is new: the choice you
+  made, where a switch in the environment stands over it.
+- Changed: turning telemetry on or off begins its answer with what is so now. Under `ATLASBOUND_TELEMETRY=0` or `DO_NOT_TRACK=1`, its
+  status names the switch and says your stored choice beside it.
+- Fixed: a clone connected to DecisionBook Team whose Team module or connection is off, on a branch without the committed
+  `.team/home.json`, could send its daily reports to AtlasBound. It keeps them on the machine now, and `atlasbound telemetry status` and
+  `atlasbound doctor` say what is off and the command that turns it on. The same holds in a linked worktree of a connected clone and in a
+  clone whose connection file is gone, and none of these asks the npm registry for a newer version.
+- Fixed: a deletion you asked for (`atlasbound telemetry reset --forget`) goes only to the server your reports went to. From a clone that
+  reports to another server it waits. What an earlier release sent to AtlasBound is never said deleted by your Team server's answer: from a
+  connected clone it waits until you run the command in a repository that is not connected.
+- Fixed: what the product writes in its own store in a repository can be read by your user alone (folders 700, files 600); what was
+  wider is closed at its next write. A disk that has no such permissions is written as before.
+- New: with paths protected, `atlasbound doctor` also asks the gate about a protected file and expects a denial: a gate that lets every
+  edit through is a failed row.
+- Changed: `setup` names the files to commit, `help --all` names the commands only a person may run, and `protect --help` says that you
+  choose the paths and an AI session asks you.
+- Fixed: each package inside the tarball says the release's version, not 0.0.0.
+
+## 0.32.1
+
+It goes with DecisionBook Team 0.32.1.
+
+- Fixed: the update notice names the newer release in its install line (`npm install -g atlasbound@<v>`): a plain
+  `npm install -g atlasbound` gives npm's `latest`, which may be another release.
+
+## 0.32.0
+
+It goes with DecisionBook Team 0.32.0. 0.31.0 was not published on its own: its lines, below, ship in this release.
+
+- New: plans out of git, shared through DecisionBook Team. A repository whose `.gitignore` holds `.decisionbook/` keeps its
+  plans out of git; with Team, `team-client sync` brings each clone the records of its branch's plans (Guide, "Plans out of
+  git (with Team)").
+- Fixed: `close` of a plan whose file git ignores printed a `git add` of the plan record that git refuses; it now says the
+  record needs no commit.
+- Changed: telemetry has one data home. In a clone connected to a DecisionBook Team server, the daily reports and a deletion request
+  go to that server instead of AtlasBound. A repository's committed `.team/home.json` (written by `team-client connect`) or
+  `ATLASBOUND_DATA_HOME=<Team URL>` on a machine keeps the reports of a clone not connected yet on the machine (`telemetry-held`, at
+  most 14 days): nothing reaches AtlasBound. `atlasbound telemetry status` says where they go. The switches are as before.
+- Changed: with a data home set, the daily update notice asks no registry outside (only a mirror `npm_config_registry` names), and
+  `atlasbound doctor` shows one row: `data home: <url> (everything goes here)` or `data home: none (vendor telemetry: on|off)`.
+  `ATLASBOUND_DATA_HOME` is a lock: a repository that names another server sends nothing anywhere.
+
+## 0.31.0
+
+It goes with DecisionBook Team 0.31.0.
+
+- New: `atlasbound pin <x.y.z>` keeps a repository on one AtlasBound release, in `.atlasbound-version` at its top, which you commit.
+  The update notice then names that release instead of the latest (and asks no registry), and `atlasbound doctor` says when this
+  machine runs another. It warns and never blocks; `atlasbound pin off` takes it away, and `atlasbound pin` says what holds the
+  version. It is yours only, at your own terminal: an AI session is refused it, and an AI edit of the file asks you first.
+- New: where DecisionBook Team holds the version (its administrators' version policy), the team's setting stands: the update notice
+  names the team's release, its deadline and the one line that installs both packages, and `atlasbound pin` says so and changes
+  nothing.
+
 ## 0.30.2
 
 It goes with DecisionBook Team 0.30.2.

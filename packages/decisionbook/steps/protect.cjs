@@ -52,8 +52,10 @@ const GLOBS = { source: (candidates) => candidates.map((c) => c.glob), none: () 
 const protectAnswer = (flags, rest) => ['source', 'none'].find((name) => flags[name]) || (rest.length && 'chosen');
 const coveredAlready = (globs, config) => globs.map((glob) => [glob, config.protect.find((had) => had !== glob && globCovers(had, glob))])
   .filter(([, by]) => by); // a path a glob protected already holds is said, never added again
-const shownAnswer = (config, candidates) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer,
-  current: config.protect.length ? config.protect : null, candidates });
+// `example`: a tracked file the globs protect, or null, for whoever asks the gate about one (the cli's doctor)
+const shownAnswer = (config, candidates, tracked) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer,
+  current: config.protect.length ? config.protect : null, candidates,
+  example: tracked.find((key) => config.protect.some((glob) => globCovers(glob, key))) ?? null });
 
 // taking protection away is the person's grave act (the verb's row says so, and the cli lets no one else through): `ask` shows what
 // goes and answers whether they typed the phrase that names the act (the cli's one question of it)
@@ -69,7 +71,7 @@ async function protect({ rest, flags, door = 'protect-command', ask = null }, io
   const tracked = await trackedNow(io);
   const candidates = candidatesOf(tracked);
   const answer = protectAnswer(flags, rest);
-  if (!answer) return { out: shownAnswer(config, candidates), code: 'protect-shown' };
+  if (!answer) return { out: shownAnswer(config, candidates, tracked), code: 'protect-shown' };
   const words = typedWords(io, rest);
   const typed = GLOBS[answer](candidates, words, tracked);
   if (answer === 'source' && !typed.length) throw fail('protect-refused', WORDS.protectNoSource);

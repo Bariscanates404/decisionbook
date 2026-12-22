@@ -15,6 +15,7 @@ const { releaseProbe } = require('./release.cjs');
 const { platformOf } = require('../core/windows.cjs');
 const { leftoversOf } = require('./leftovers.cjs');
 const { leftoverSaid, alsoSaid, nextSaid, leftoversLine } = require('../core/leftovers.cjs');
+const { pinProbe } = require('./pin.cjs');
 
 const SELF_CHECK = { [SELF_ENV]: '1' };
 const SESSION = 'atlasbound-doctor-probe';
@@ -138,8 +139,33 @@ function gatesOf(manifests) {
   return { names: [...new Set(gating.map((m) => m.gate?.name ?? filled(W.gateName, { name: m.name })))], asks };
 }
 
-/** Silence is the port's allow and a failure its visible line, so the two never read alike; the command run is this install's row, never
- * the settings file's. */
+/** The port asked about an edit of `file`, by the command of this install's row -> { verdict, reason }, or { problem }. Silence is the
+ * port's allow and a failure its visible line, so the two never read alike. */
+async function portAnswer(io, command, file) {
+  const payload = { session_id: SESSION, cwd: io.root, hook_event_name: 'PreToolUse', tool_name: 'Edit',
+    tool_input: { file_path: `${io.root}/${file}`, old_string: '', new_string: '' } };
+  const { cmd, args } = platformOf(io.machine).portRun(io.machine, command, ['hook', 'PreToolUse']);
+  const res = await ask(io, cmd, args, { stdin: JSON.stringify(payload), marks: SELF_CHECK }); // its rows are the self-check's
+  if (res.code !== 0) return { problem: filled(W.hookSilent, { why: whyNot(res) }) };
+  const reply = res.stdout.trim() ? validate.json(firstLine(res.stdout)) : {};
+  if (reply.systemMessage) return { problem: reply.systemMessage.replace(`${PRODUCT}: `, '') };
+  const { permissionDecision: verdict = 'allow', permissionDecisionReason: reason = '' } = reply.hookSpecificOutput ?? {};
+  return { verdict, reason };
+}
+
+/** The denial the port owes with paths protected -> { file, code }: a protected file (`example` of what `protect` answers) and the code
+ * the gate's own dry reading gives it, plan-none where no plan names it. A file the branch's plan lets through is said ({ says }) and the
+ * port not asked: its allow would count as the plan's first write. {}: nothing is protected here. */
+async function denialDue(io) {
+  const file = (await io.answer('protect', {}))?.out.example;
+  if (!file) return {};
+  const read = await io.answer('planGate', { file });
+  if (read.guarded && read.verdict !== 'deny') return { says: filled(W.planLets, { file, verdict: read.verdict, code: read.code }) };
+  return { file, code: read.guarded ? read.code : 'plan-none' };
+}
+
+/** The gate asked about a file no plan names and about a protected one; the command run is this install's row, never the settings
+ * file's. */
 async function gateProbe(io, { plan, manifests }) {
   const wired = portCommands(plan.settings, 'PreToolUse');
   if (!wired.length) return unmeasured(W.noGateRow);
@@ -147,14 +173,14 @@ async function gateProbe(io, { plan, manifests }) {
   if (wired.some((row) => row !== command)) return unmeasured(W.notOurs);
   const { names: gates, asks } = gatesOf(manifests);
   if (!gates.length) return unmeasured(W.noGate);
-  const payload = { session_id: SESSION, cwd: io.root, hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: `${io.root}/${io.host.gateProbe}`, old_string: '', new_string: '' } };
-  const { cmd, args } = platformOf(io.machine).portRun(io.machine, command, ['hook', 'PreToolUse']);
-  const res = await ask(io, cmd, args, { stdin: JSON.stringify(payload), marks: SELF_CHECK }); // its rows are the self-check's
-  if (res.code !== 0) return failed(filled(W.hookSilent, { why: whyNot(res) }));
-  const reply = res.stdout.trim() ? validate.json(firstLine(res.stdout)) : {};
-  if (reply.systemMessage) return failed(reply.systemMessage.replace(`${PRODUCT}: `, ''));
-  const verdict = (reply.hookSpecificOutput || {}).permissionDecision || 'allow';
-  return measured(filled(W.answered, { verdict, gates: gates.join(' and '), reads: gates.length > 1 ? W.bothRead : W.reads, asks }));
+  const due = await denialDue(io);
+  const answers = await Promise.all([io.host.gateProbe, due.file].filter(Boolean).map((file) => portAnswer(io, command, file)));
+  const broken = answers.find((answer) => answer.problem);
+  if (broken) return failed(broken.problem);
+  const [{ verdict }, kept] = answers;
+  if (kept && !(kept.verdict === 'deny' && kept.reason.includes(due.code))) return failed(filled(W.notDenied, { ...due, verdict: kept.verdict }));
+  const answered = filled(W.answered, { verdict, gates: gates.join(' and '), reads: gates.length > 1 ? W.bothRead : W.reads, asks });
+  return measured([answered, kept ? filled(W.denied, due) : due.says].filter(Boolean).join('; '));
 }
 
 /** Setup keeps the files that name this machine out of git by name (in the team's block or this clone's own); git is asked whether it
@@ -190,7 +216,7 @@ function leftoversProbe(io) {
 
 const PROBES = [['node', nodeProbe], ['git', gitProbe], ['paths', pathsProbe], ['home', homeProbe], ['on PATH', onPathProbe], ['hooks firing', hooksProbe],
   ['mcp handshake', mcpProbe], ['gate answering', gateProbe], ['git ignores', ignoredProbe], ['team notice', noticeProbe],
-  ['release files', releaseProbe], ['leftovers', leftoversProbe]];
+  ['release files', releaseProbe], ['leftovers', leftoversProbe], ['version pin', pinProbe]];
 
 /** One after the other: `hooks firing` reads the trace before the gate probe writes to it. */
 async function probed(context, io) {

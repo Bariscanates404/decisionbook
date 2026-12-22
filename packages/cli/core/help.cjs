@@ -21,6 +21,8 @@ const aloneFlags = (rows) => [...SAID.map((row) => [row.said, row.means, row.sho
   ...Object.entries(rows.find((r) => r.words.join(' ') === 'help')?.help?.flags ?? {})];
 // what the help sorts the rows by
 const IS = { debug: (r) => r.words[0] === 'debug', ai: (r) => Boolean(r.help?.ai), person: (r) => r.by === 'person' };
+/** The verbs only a person runs, as a person reads them: `modules off`, `protect --none`. */
+const personRows = (rows) => rows.filter(IS.person).map((row) => [...row.words, ...(row.when ?? [])].join(' '));
 const GROUPS = [[W.groups[0], (r) => !IS.ai(r) && !IS.debug(r)], [W.groups[1], (r) => IS.ai(r) && !IS.debug(r)], [W.groups[2], IS.debug]];
 // a `what` that begins with the words a verb takes (`<run>: the run's stored answers`)
 const HEAD = /^((?:<[^>]*>|\[[^\]]*\]|\||\.\.\.|\s)+):\s/;
@@ -120,7 +122,8 @@ function overview({ version, rows, steps, slash, off }) {
 /** Every command with its line, in three groups, a person's own marked. */
 function everyCommand(rows) {
   return GROUPS.map(([title, fits]) => [title, rows.filter(fits)]).filter(([, these]) => these.length)
-    .flatMap(([title, these]) => ['', title, groupHelp(these, [])]).slice(1).join('\n');
+    .flatMap(([title, these]) => ['', wrap(filled(title, { verbs: personRows(rows).join(', ') }), '  ', ''), groupHelp(these, [])])
+    .slice(1).join('\n');
 }
 
 /** The first word of the table closest to a mistyped one (at most two edits away), or null. */
@@ -145,4 +148,4 @@ const TYPED = { command: (dest) => dest.split('/').at(-1).replace(/\.md$/, ''), 
 const slashOf = (placed) => [...new Map(placed.filter((c) => TYPED[c.kind]).map((c) => [c.dest, c])).values()]
   .map((c) => ({ pkg: c.pkg, name: `/${TYPED[c.kind](c.dest)}` }));
 
-module.exports = { overview, everyCommand, groupHelp, usageLine, wrap, closestVerb, slashOf, aloneFlags };
+module.exports = { overview, personRows, everyCommand, groupHelp, usageLine, wrap, closestVerb, slashOf, aloneFlags };

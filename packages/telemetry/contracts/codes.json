@@ -74,6 +74,14 @@
       "the server refused the request; it is not retried"
     ],
     [
+      "data-home-conflict",
+      "ATLASBOUND_DATA_HOME on this machine names another Team server than this repository's mark or connection: nothing is sent anywhere until they agree"
+    ],
+    [
+      "telemetry-held",
+      "a data home (your company's Team server) is set for this repository or machine and this clone hands it nothing now (atlasbound telemetry status says why): the reports wait here (14 days), never sent to AtlasBound"
+    ],
+    [
       "no-endpoint",
       "this build has no address; nothing was dialled, the reports wait here (14 days)"
     ],
@@ -83,7 +91,7 @@
     ],
     [
       "forget-pending",
-      "the server could not be reached: deletion pending, tried once a day for 14 days (it holds only the old random id and its deletion token)"
+      "deletion pending: the server that holds the reports could not be reached, tried once a day for 14 days, or it is another repository's and is asked from there (it holds only the old random id and its deletion token)"
     ],
     [
       "forget-none",
@@ -149,9 +157,19 @@
     "hint": "Telemetry is not on. A person can turn it on: atlasbound telemetry on · what it is: atlasbound telemetry status",
     "relay": "Telemetry, for the person (say this to them as it is): AtlasBound's daily usage report turns on during the beta once its notice is shown to them at the next session start. It holds step counts, time ranges and outcome codes, the version, Node major and OS family; never code, prompts, names or paths. Every byte: atlasbound telemetry next · Stop: atlasbound telemetry off",
     "goes": "goes to: {url}, at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook",
+    "goesTeam": "goes to: your Team server {server}, this repository's data home (never to AtlasBound), at most once per UTC day, from a command you or your AI session runs; never from a hook",
+    "held": "held here: a data home ({server}) is set for this repository or machine; {why}. Nothing goes to AtlasBound, and the reports wait here (14 days)",
+    "heldWhy": {
+      "unconnected": "this clone is not connected to it (Team shows the connect line under Settings, Machines)",
+      "module": "this clone is connected, but the Team module is off or not installed here; a person turns it on: atlasbound modules on team",
+      "connection": "this clone is connected, but its connection is switched off; to turn it on: team-client on ."
+    },
     "noAddress": "this build has no address: nothing is sent, whatever is chosen. Reports you turn on are made and kept here only (atlasbound telemetry next | history); a release that can send tells you at setup before anything leaves.",
     "onEmpty": "This build has no address to send to. Turning it on makes the daily reports here so you can read them; nothing leaves.",
     "see": "see: atlasbound telemetry next | history · stop: atlasbound telemetry off · delete: atlasbound telemetry reset --forget",
+    "changed": "done: telemetry is now {act} for {names}; your choice is kept on this machine",
+    "everyModule": "every module here",
+    "stored": "your stored choice",
     "noModule": "telemetry: OFF (no module here reports)",
     "forgetWaits": "a deletion request waits for the server ({n}); atlasbound telemetry status says when it is done",
     "wouldPost": "the next attempt would post {bytes} bytes, exactly (nothing was sent by this command):",

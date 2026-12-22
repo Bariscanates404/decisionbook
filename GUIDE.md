@@ -176,6 +176,17 @@ it is (the `.gitignore` block, the team notice) stays as it came, and uninstall 
 **Plans follow branches.** A plan records the branch it was started on, and the gate looks for a plan on the branch you
 are on. Merging a branch brings its plan files with it.
 
+**Plans out of git (with Team).** Where the plan files must not reach git, add one line `.decisionbook/` to `.gitignore`,
+outside setup's marked block, and commit `.gitignore` (where plans were committed before, `git rm -r --cached .decisionbook`
+first). There is no setting for it: the line is the switch. The hooks, the gate and every verb work as before on each
+clone's own files. Git then carries no plan to a teammate, so DecisionBook Team does: in a clone connected to Team,
+`team-client sync` sends the plans and appends to each plan file the records Team holds of the checked-out branch's plans
+that the file lacks, a fresh clone included. It only appends, record by record, so nothing written on this machine is
+lost. A clone not connected to Team keeps its plans on this machine alone. `close` then prints no commit for the plan
+record ("needs no commit: git ignores ..."). A colleague's answer brought by `receive` stays committed under
+`.team/answers/`: a decision counts as their words only from a committed file, so do not ignore that folder.
+`atlasbound uninstall --purge` deletes the plan folder, and nothing of it is in the history.
+
 **Someone else's decision.** A colleague is credited only for words that are theirs; everything else you say is your own
 decision, and what nobody stated is marked as assumed. *You relay it*: paste their words in a form that names them, and
 they are recorded as theirs, relayed by you ("said in session"), with the whole sentence beside it. The forms are a chat
@@ -493,9 +504,17 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
   outcome codes goes to api.atlasbound.dev, at most once per UTC day for each repository. `atlasbound telemetry next` prints
   every byte before it leaves and `history` what left; `atlasbound telemetry off`, typed in any folder, stops it for every
   repository;
-  `atlasbound telemetry reset --forget` has the server's copy deleted. Every field: PRIVACY.md.
+  `atlasbound telemetry reset --forget` has the server's copy deleted. In a clone connected to your company's DecisionBook Team,
+  the reports go to that Team server instead, never to AtlasBound; a committed `.team/home.json` or `ATLASBOUND_DATA_HOME` holds
+  them on the machine until the clone is connected. Every field: PRIVACY.md.
 - **Analytics:** off until you turn it on in a repository. On, `atlasbound analytics` shows what DecisionBook measured from
   the plans opened since then, read from their own records; only the switch is stored, and nothing of it is sent.
+- **Team analytics:** in a clone connected to your company's DecisionBook Team with its module on, `team-client sync` sends that
+  Team server the counts and sums of ten measures of each finished day and of the day under way (plans to READY and their times, questions,
+  gate stops, tokens, prompts and waits), only where the repository's Analytics is on: on a company's own server it is, until
+  an administrator turns it off; where we host Team, an administrator turns it on. They go to your own
+  Team server, never to AtlasBound, and the telemetry switch above neither stops nor starts them; a person's own numbers show only
+  to an administrator who turned per-person on.
 - **Removing it:** `atlasbound uninstall`, and `--purge` for the data it kept.
 
 ## Settings
@@ -509,6 +528,7 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 | `.atlasbound/cli/config.json` `hookTraceDays` | how many days of hook trace files are kept (default 14, at least 1) | you, by hand |
 | `atlasbound modules`, `modules on` / `off <module>` | which modules are wired in this repository; turning one off keeps its data | `on` and `off` are yours only |
 | `atlasbound analytics on` / `off` | local analytics in this clone: on, each plan opened from then on is measured from its own records (time to first READY, grounding gaps, time to close) and `atlasbound analytics` shows it; the switch is `analytics` in `.atlasbound/cli/config.json`; nothing is sent | `on` is yours only, at your own terminal; `off` anyone's, your AI session too |
+| `atlasbound pin <x.y.z>` / `pin off` | the one AtlasBound release this repository stays on, in `.atlasbound-version` at its top, which you commit; the update notice then names that release instead of the latest (and asks no registry), and `doctor` says when this machine has another; it warns, never blocks; where an add-on holds the version for the repository, its setting stands and `pin` says so; `atlasbound pin` says what holds it | yours only, at your own terminal; an AI edit of the file asks you first |
 | `atlasbound telemetry on` / `off` | telemetry for your user on this machine, in every repository, typed in any folder; a report already waiting in a repository never leaves while it is off, and `atlasbound telemetry off` typed in that repository deletes it | `on` is yours only, at a plain terminal |
 
 **Levels.** A plan runs at one of three levels: `micro` (a small fix), `normal` or `critical`. The agent proposes the level

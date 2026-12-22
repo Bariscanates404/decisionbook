@@ -61,8 +61,8 @@ sign:      keyPair() ──> { publicKey: raw 32 bytes in base64url, privateKey:
 ## Expected behaviour
 
 - Absent is `null`, never `''`, `[]` or `0` pretending to be measured; a failure is a coded error (`errors.fail`), never swallowed.
-- A write is atomic and never goes through a symbolic or hard link; a removal creates nothing. `createFs(root, { private: true })` (a person's home)
-  makes folders 0700 and files 0600 and tightens each folder of the key and the file at every write (tested through the real bin, cli `[I-53]`).
+- A write is atomic and never goes through a symbolic or hard link; a removal creates nothing. A repository's own product store, and all of `createFs(root, { private: true })`
+  (a person's home), have folders 0700 and files 0600, each folder of the key and the file tightened at every write where wider; a disk that refuses the change stops no write of the repository's store, and every write of a home (tested through the real bin, cli `[I-53]`).
 - A child process gets only the env keys it is given, a PATH outside the repository, and dies with its whole process group.
 - git reads are closed against the repository's own config; a path is always literal.
 - The trace never holds a credential, and a step's record keeps its code whatever its message; a writer bound with `lost` notes a refused disk write

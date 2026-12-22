@@ -450,6 +450,8 @@ const editOf = (repo, file) => ({ session_id: 's1', cwd: repo, hook_event_name: 
   file), old_string: 'a', new_string: 'b' } });
 
 const fileJson = (repo, key) => JSON.parse(fs.readFileSync(path.join(repo, key), 'utf8'));
+/** The text of a file of a repository, or null where there is none. */
+const textOrNone = (repo, key) => (fs.existsSync(path.join(repo, key)) ? fs.readFileSync(path.join(repo, key), 'utf8') : null);
 
 // the method a READY record binds where no policy names one (`decisionbook method show standard`); a fixture's READY plan carries it
 // a fixture about a close itself names the method that asks its close no proof and no review (standard) for every level, before its plan is made
@@ -458,6 +460,6 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
   fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}), method: { default: 'standard' } })); };
 // what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
-module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
+module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, textOrNone, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
   makeRepo, protect, git, run, startedRun, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

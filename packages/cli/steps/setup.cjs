@@ -4,7 +4,7 @@
 'use strict';
 // setup / update (the same idempotent door) / uninstall over the one host writer; a package's failed first run is said with its code, never
 // setup's failure.
-const { traced, errors: { fail }, paths: { nameOf }, host: { DRAFTS }, text: { secrets: { clipped }, lines: { counted, filled } } } = require('@atlasbound/kit');
+const { traced, errors: { fail }, paths: { nameOf }, host: { DRAFTS }, home: { HOME, homeMarked }, text: { secrets: { clipped }, lines: { counted, filled } } } = require('@atlasbound/kit');
 const { STORE } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { setup: W, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
 const { adviceOf, hintOf, ignoredProbe } = require('./probes.cjs');
@@ -18,7 +18,8 @@ const { leftoversLine } = require('../core/leftovers.cjs');
 
 const lines = (rows) => `${rows.filter(Boolean).join('\n')}\n`;
 const nextStep = ({ verb, what }) => `  atlasbound ${verb.padEnd(14)} ${what}`;
-const outOfGit = (mcp, ignored) => filled(W.outOfGit, { ignore: ignored ? W.ignoreCommit : W.ignoreSame, mcp: mcp ? W.outOfGitMcp : '' });
+const outOfGit = (mcp, files) => filled(W.outOfGit, { commit: files.length ? filled(W.toCommit, { files: files.join(', ') }) : W.noneToCommit,
+  mcp: mcp ? W.outOfGitMcp : '' });
 
 const firstLines = async (io) => (await io.answer('setupRun', { flags: {} })).map((line) => `  ${line}`).join('\n');
 
@@ -97,6 +98,21 @@ async function cloneOf(io) {
   return { tracked, exclude: await io.git.gitPath(io.host.excludeFile) };
 }
 
+/** A connected clone's data home mark written, unless one is here or on the branch a colleague clones: beside that, git refuses a pull.
+ * -> what a person is told while git holds none of it, ignored or not. */
+async function markedHere(io) {
+  if (!io.fs.exists(HOME.file) && (await io.git.fileAt('origin/HEAD', HOME.file)).missing) homeMarked(io.fs);
+  return io.fs.exists(HOME.file) && !(await io.git.tracked([HOME.file])).length ? [`  ${HOME.commit}`] : [];
+}
+
+/** The files of setup's that git shows as new or changed: the host's (never one git ignores), the policy of a store the team commits and
+ * the data home mark. */
+async function toCommit(io) {
+  const policies = io.packages.installed().manifests.map((m) => m.teamStore).filter(Boolean).map((store) => `${store}/config.json`);
+  const ours = [...io.host.hostFiles, ...policies, HOME.file];
+  return (await io.git.statusZ()).map((row) => row.key).filter((key) => ours.includes(key)).sort();
+}
+
 async function setup(args, io) {
   const clone = await cloneOf(io);
   const { manifests, problems } = io.packages.declared(args.on);
@@ -110,8 +126,10 @@ async function setup(args, io) {
   const first = await firstRun(io);
   const loose = await ignoredProbe(io, { plan }).catch((err) => ({ state: 'failed', says: saidFailure(io, 'setup', 'ignore-unasked', err).trim() }));
   const verb = args.words[0];
+  const marked = await markedHere(io).catch((err) => [saidFailure(io, 'setup', 'git-unasked', err)]);
+  const commit = await toCommit(io).catch((err) => [saidFailure(io, 'setup', 'git-unasked', err).trim()]);
   const out = { root: io.root, modules: args.on, rows: plan.desired.rows.length,
-    files: plan.desired.files.length - linked.length, servers: Object.keys(plan.desired.servers), linked,
+    files: plan.desired.files.length - linked.length, servers: Object.keys(plan.desired.servers), linked, commit,
     problems };
   const servers = out.servers.length
     ? filled(W.wiredServers, { servers: counted(out.servers.length, W.mcpServer), names: out.servers.join(', ') }) : '';
@@ -120,7 +138,8 @@ async function setup(args, io) {
     filled(W.wired, { rows: out.rows, servers, files: out.files + placed.length, commands: out.files, placed: placed.join(', ') }),
     filled(W.allowed, { n: plan.desired.allow.length, mcp: out.servers.length ? W.allowedMcp : '', drafts: DRAFTS, file: placed.at(-1) }),
     plan.desired.deny.length ? filled(W.denied, { rules: plan.desired.deny.join(', '), file: placed.at(-1) }) : null,
-    loose.state === 'failed' ? filled(W.looseFailed, { says: loose.says }) : outOfGit(placed.includes(io.host.mcpFile), placed.includes(io.host.ownFiles.ignore)),
+    loose.state === 'failed' ? filled(W.looseFailed, { says: loose.says }) : outOfGit(placed.includes(io.host.mcpFile), commit),
+    ...marked,
     ...linked.map((key) => filled(W.linked, { key, short: shortOf('file-linked') })),
     ...problems.map((name) => filled(MANIFEST_INVALID, { name })), ...retired.removed.map((key) => filled(W.retired, { key })),
     ...retired.kept.map((key) => filled(W.retiredKept, { key })), ...retired.held.map((key) => filled(W.retiredHeld, { key })),

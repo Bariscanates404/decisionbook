@@ -11,6 +11,7 @@ const { DAY_MS, attemptOf, writeAttempt, untilDay } = require('../contracts/help
 const { leavesStill, requestFrom } = require('../core/leave.cjs');
 const { queued, restate, boundQueue, addHealth } = require('./collect.cjs');
 const { storedPeriod, markSent, forgetWaiting } = require('./period.cjs');
+const { senderOf, queueBound, homeName, forgetsOf } = require('./home.cjs');
 
 const { limits } = WIRE;
 const RESULT = { stored: 'received', duplicate: 'received', rejected: 'rejected', gone: 'rejected' };
@@ -53,29 +54,33 @@ function outcomeOfPost(io, batch, res, fails) {
   return { code: refused ? 'telemetry-rejected' : 'telemetry-sent', fails: 0, wait: untilDay(io.clock.now(), 1), sent: ended.length };
 }
 
-// Up to the post: the drop, the forgets, the batch, the choice read again -> { batch, body }, or { code } when nothing is posted.
-async function readyBatch(io, { statesNow, period, net }) {
+// Up to the post: the drop, the forgets, the batch, the choice read again -> { batch, body }, or { code } when nothing is posted: a home
+// marked and not connected holds them here (telemetry-held), a build with no address dials nothing (no-endpoint).
+async function readyBatch(io, { statesNow, period, home, send }) {
   const kept = boundQueue(io, leavesStill(statesNow(), period));
-  if (!WIRE.url) return { code: 'no-endpoint' };
-  await forgetWaiting(io, net);
+  if (!send) return { code: { held: 'telemetry-held', conflict: 'data-home-conflict' }[home.to] ?? 'no-endpoint' };
+  await forgetWaiting(io, send, forgetsOf(io, home));
   const still = leavesStill(statesNow(), period);
   kept.filter((item) => UNSENT.includes(item.state) && !still(item)).forEach((item) => io.fs.remove(item.key)); // history stays
   const { batch, body } = requestFrom(kept.filter(still));
   return batch.length ? { batch, body } : { code: 'telemetry-nothing' };
 }
 
-/** One attempt. `statesNow()` reads the choice (again right before the post); `ctx.net` the one port. */
+/** One attempt. `statesNow()` reads the choice (again right before the post); `ctx.home()` the data home, `ctx.net` the one port. */
 async function attempt({ statesNow }, io, ctx) {
   const period = storedPeriod(io);
   const fails = attemptOf(io)?.fails ?? 0;
   writeAttempt(io, { code: 'telemetry-failed', fails, wait: untilDay(io.clock.now(), 1) }); // so one killed in its request was made
-  const ready = await readyBatch(io, { statesNow, period, net: ctx.net });
+  const home = await ctx.home();
+  if (home.to === 'team') queueBound(io, home);
+  const send = senderOf(home, io, ctx.net);
+  const ready = await readyBatch(io, { statesNow, period, home, send });
   let next = { code: ready.code, fails, wait: untilDay(io.clock.now(), 1) };
   if (ready.batch) {
     const marked = ready.batch.map((item) => ({ ...item, attempts: item.attempts + 1 }));
     marked.forEach((item) => restate(io, item, 'attempted'));
-    markSent(io, period.id);
-    const res = await ctx.net.post(WIRE.url, ready.body).catch((err) => (isFail(err) ? { status: 0 } : Promise.reject(err)));
+    markSent(io, period.id, homeName(home));
+    const res = await send('reports', ready.body).catch((err) => (isFail(err) ? { status: 0 } : Promise.reject(err)));
     next = outcomeOfPost(io, marked, res, fails);
   }
   writeAttempt(io, next);

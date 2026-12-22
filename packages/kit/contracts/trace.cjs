@@ -22,5 +22,12 @@ const tracePath = (run) => `${TRACE_DIR}/${run}.ndjson`;
 /** Hook runs share one file per UTC day (`run` still separates them), so one file per hook call never piles up. */
 const dailyPath = (at) => `${TRACE_DIR}/hooks-${dayOf(at)}.ndjson`;
 
+/** The UTC day a trace file's name begins with after its kind (hooks-2026-11-18, cli-20261118…); null: none, it may hold any day. */
+function fileDayOf(name) {
+  const digits = name.split('-').slice(1).join('').slice(0, 8);
+  const day = [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6)].join('-');
+  return digits.length === 8 && !Number.isNaN(Date.parse(`${day}T00:00:00.000Z`)) ? day : null;
+}
+
 const decisionKey = (verdict) => `decision_${verdict}`; // the count a deciding step leaves (run/traced writes it, a fold reads it)
-module.exports = { SCHEMA, SHAPES, REFUSE, VERDICTS, decisionKey, TRACE_DIR, tracePath, dailyPath };
+module.exports = { SCHEMA, SHAPES, REFUSE, VERDICTS, decisionKey, TRACE_DIR, tracePath, dailyPath, fileDayOf };

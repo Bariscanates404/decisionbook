@@ -150,7 +150,29 @@ test('[I-4] a no is never asked again; an on under an older pair is; an answered
 });
 
 test('telemetry on under a switch keeps the choice and says that the switch overrides it in this process', async () => assert.match(telemetry.debug.render(await telemetry.optIn(telemetryWorld({ env: { DO_NOT_TRACK: '1' } }), { rest: [], ask: async () => true })),
-  /^telemetry: OFF for cli, db \(decisionbook\), handoff \(DO_NOT_TRACK is set in this process; your choice is kept: on, once it is unset\)$/m));
+  /^telemetry: OFF for cli, db \(decisionbook\), handoff \(DO_NOT_TRACK is set in this process\)\nyour stored choice: ON for cli, db \(decisionbook\), handoff \(you chose, 2026-11-18\)$/m));
+
+test('a change is confirmed in its first line, and status under a switch says the switch and the stored choice', async () => {
+  const env = {};
+  const io = telemetryWorld({ env });
+  await telemetry.optIn(io, typed);
+  const lines = (view) => telemetry.debug.render(view).split('\n');
+  assert.equal(lines(await telemetry.optOut(io, { rest: ['db'] }))[0], 'done: telemetry is now off for db; your choice is kept on this machine');
+  env.ATLASBOUND_TELEMETRY = 'off';
+  assert.deepEqual(lines(await telemetry.status(io, {})).slice(0, 3), [
+    'telemetry: OFF for cli, db (decisionbook), handoff (ATLASBOUND_TELEMETRY is set in this process)',
+    'your stored choice: ON for cli, handoff (you chose, 2026-11-18)', 'your stored choice: OFF for db (decisionbook) (you turned it off)']);
+  assert.equal(lines(await telemetry.optOut(io, {}))[0], 'done: telemetry is now off for every module here; your choice is kept on this machine');
+});
+
+test('a view names each module in short, and carries its whole declaration only with --catalogue', async () => {
+  const io = telemetryWorld();
+  const short = await telemetry.status(io, {});
+  assert.deepEqual(short.states.map(({ space }) => space)[1], { ns: 'db', packages: ['decisionbook'] });
+  assert.ok(JSON.stringify(short).length < 2000, String(JSON.stringify(short).length));
+  const whole = await telemetry.status(io, { flags: { catalogue: true } });
+  assert.ok(whole.states.every(({ space }) => space.policy > 0) && JSON.stringify(whole).length > 10000);
+});
 test('[I-4] nothing asked or written for an AI, a pipe, a wrapped terminal, a switch, your off, or an empty address', async () => {
   const cases = [{ actor: { who: 'ai' } }, { ask: null }, { actor: { who: 'terminal', wrapped: 'expect' } }, { env: { DO_NOT_TRACK: '1' } },
     { env: { CI: '1' } }, { env: { ATLASBOUND_TELEMETRY: 'no' } }, { home: homeOf(v2({ all: 'off' })) }];

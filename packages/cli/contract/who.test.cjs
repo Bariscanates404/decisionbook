@@ -21,7 +21,7 @@ const SHORT = 'only a person may run this, at a plain terminal of their own: ask
 const PERSON_ROWS = [
   ['modules off', ['modules', 'off', 'handoff'], 0, /^atlasbound modules off handoff: /],
   ['uninstall', ['uninstall'], 0, /^atlasbound uninstall: /],
-  ['telemetry on', ['telemetry', 'on'], 0, /^telemetry: ON /],
+  ['telemetry on', ['telemetry', 'on'], 0, /^telemetry: ON /m],
   ['protect', ['protect', '--none'], 0, /^protected paths: none/],
   ['handoff drop', ['handoff', 'drop', '1'], 1, /^type: drop kept line 1\n> atlasbound: drop-unknown: k1/], // past its phrase, its package ran
 ];

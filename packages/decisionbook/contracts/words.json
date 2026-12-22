@@ -638,6 +638,7 @@
     "promisePlan": "promise, the person's words in {from}: `{line}`: tests and callers import exactly this",
     "closeUnplanned": "{n} files outside the plan not linked",
     "closeCommit": "the work is committed; the plan record is one more commit: git add {file}, then git commit -m \"DecisionBook: close {id}\" {file}",
+    "closeOutOfGit": "the work is committed; the plan record needs no commit: git ignores {file}",
     "closeDue": "DecisionBook: plan {id} has work no close records as it is now. When the person says the work is done, or asks what to commit: tell them to commit their work first; when they say it is committed, run atlasbound decisionbook close {id} (where less or other than its title shipped, with --subject \"<what shipped, in one line>\") and give them the one commit it prints for the plan record, as printed.",
     "closeWaits": "DecisionBook: plan {id} is closed and no commit holds its record yet. When the person asks what to commit, give them this, as printed: {commit}",
     "workCommit": "git add {files}, then git commit -m {subject}",

@@ -7,7 +7,7 @@
 // needs from the package whose manifest provides them. How a verb opens the repository is ONE mode word (contracts/shapes MODES).
 const { io: kitIo, errors: { fail, isFail }, paths: { parentDir, nameOf, upward, childEnv, resolveFrom }, trace: { TRACE_DIR },
   child: { handedStop, selfCheck }, person: { createActor }, colour: { colourOn }, update: { updateNoticeOf },
-  text: { lines: { filled } } } = require('@atlasbound/kit');
+  text: { lines: { filled } }, home: { isCompanys } } = require('@atlasbound/kit');
 const { isCode, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const validate = require('../contracts/validate.cjs');
 const { CONFIG, CONFIG_FILE, STEPS, MODES } = require('../contracts/shapes.cjs');
@@ -18,6 +18,8 @@ const { createTerminal } = require('./terminal.cjs');
 const { ceilingOf } = require('../core/windows.cjs');
 const { floor } = require('./node-floor.cjs');
 const { installFacts } = require('../steps/doctor.cjs');
+const { heldHere } = require('../steps/pin.cjs');
+const { pinnedOrHeld } = require('../core/pin.cjs');
 const { keptPerson } = require('../core/whoami.cjs');
 
 const CLI_DIR = parentDir(__dirname);
@@ -224,10 +226,14 @@ async function latestThroughTelemetry(io, name) {
   if (latest === null) throw fail('package-not-installed', 'telemetry, the network port the registry is asked through');
   return latest;
 }
-/** The update notice of this install for the person at this terminal, after a verb run on `io` (kit run/update): { line, code }. */
-const installUpdateNotice = (io) => updateNoticeOf({ tty: process.stderr.isTTY, env: kitIo.env, home: userHomeFs, clock: kitIo.clock,
-  latestRelease: (name) => latestThroughTelemetry(io, name) }, { name: PRODUCT, installed: productVersion(),
-  install: `npm install -g ${PRODUCT}` });
+/** The update notice of this install for the person at this terminal, after a verb run on `io` (kit run/update), the release held here
+ * (steps/pin, core/pin) in place of the latest: { line, code }. */
+async function installUpdateNotice(io) {
+  const installed = productVersion();
+  return updateNoticeOf({ tty: process.stderr.isTTY, env: kitIo.env, home: userHomeFs, clock: kitIo.clock,
+    dataHome: isCompanys(io.fs, io.root, kitIo.env), latestRelease: (name) => latestThroughTelemetry(io, name) },
+  { name: PRODUCT, installed, packages: [PRODUCT], held: pinnedOrHeld(await heldHere(io), installed) });
+}
 
 // the verb table of this install; the hard stop a starter handed this process (null for a person's own run), and the stop that awaits
 // nothing, for the bin's verb start

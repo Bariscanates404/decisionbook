@@ -8,9 +8,11 @@ const { codes: { createCodes }, text: { lines: { filled } } } = require('@atlasb
 const { codes: ROWS, texts: TEXT } = require('./codes.json');
 
 const sentence = (name, words = {}) => filled(TEXT[name], words);
+/** The first line of a changed choice: what `act` (on | off) did, for the namespaces `names` or all of them. */
+const changedSaid = (act, names) => sentence('changed', { act, names: names.join(', ') || TEXT.everyModule });
 /** The namespaces asked about, each with the line it says of itself (shown here, never sent). */
 const forLine = (spaces) => `  For: ${spaces.map((space) => `${space.ns} (${space.says})`).join(', ')}`;
 /** What is sent, never sent and kept, under its first line and the namespaces it covers. */
 const questionBlock = (first, spaces) => [first, forLine(spaces), ...TEXT.sent, TEXT.kept].join('\n');
 
-module.exports = { TEXT, sentence, forLine, questionBlock, ...createCodes(ROWS) };
+module.exports = { TEXT, sentence, changedSaid, forLine, questionBlock, ...createCodes(ROWS) };

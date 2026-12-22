@@ -8,16 +8,18 @@
 const { errors: { fail }, trace: { TRACE_DIR } } = require('@atlasbound/kit');
 const { spacesIn } = require('../contracts/rules.cjs');
 const { WIRE } = require('../contracts/shapes.cjs');
-const { TEXT, forLine } = require('../contracts/codes.cjs');
+const { TEXT, forLine, changedSaid } = require('../contracts/codes.cjs');
 const { modulesNamed, tracedOut, codedAnswer, withSendLock } = require('../contracts/helpers.cjs');
 const consent = require('../steps/consent.cjs');
 const { closeDays, queued, dropWaiting } = require('../steps/collect.cjs');
 const { attempt, heldBack, nextRequest, storeSummary } = require('../steps/send.cjs');
 const { storedPeriod, renew, forgetWaiting } = require('../steps/period.cjs');
+const { senderOf, forgetsOf } = require('../steps/home.cjs');
 
 async function consentStatus(io, ctx) {
   const { spaces, refused } = spacesIn(io);
-  return { ...(await tracedOut(io, 'consent-status', consent.read)({ spaces }, ctx)), here: storeSummary(io), refused };
+  return { ...(await tracedOut(io, 'consent-status', consent.read)({ spaces }, ctx)), here: storeSummary(io), refused,
+    home: await ctx.home() };
 }
 
 /** `telemetry next`: closes finished days into reports here (local files only) and shows the request the next attempt would post. */
@@ -57,7 +59,8 @@ async function turnOn(io, ctx, args) {
   const names = modulesNamed(spaces, args.rest);
   const info = [...(WIRE.url ? [] : [TEXT.onEmpty]), forLine(spaces.filter((space) => !names.length || names.includes(space.ns))).trim()];
   if (!args.ask || (await args.ask(info.join('\n'))) !== true) throw fail('telemetry-phrase-not-typed');
-  return tracedOut(io, 'consent-on', consent.writeChoice)({ act: 'on', names, spaces }, ctx).then((view) => ({ ...view, here: storeSummary(io), overridden: Boolean(view.killed) }));
+  const view = await tracedOut(io, 'consent-on', consent.writeChoice)({ act: 'on', names, spaces }, ctx);
+  return { ...view, here: storeSummary(io), changed: changedSaid('on', names), home: await ctx.home() };
 }
 
 /** `telemetry off [module]`: anyone's, never refused; the waiting reports of what it turned off are deleted here (best effort: the sender
@@ -67,7 +70,7 @@ async function turnOff(io, ctx, args) {
   const names = modulesNamed(spaces, args.rest);
   const view = await tracedOut(io, 'consent-off', consent.writeChoice)({ act: 'off', names, spaces }, ctx);
   dropWaiting(io, names.length ? names : null);
-  return { ...view, here: storeSummary(io) };
+  return { ...view, here: storeSummary(io), changed: changedSaid('off', names), home: await ctx.home() };
 }
 
 // What a forget answers: the server asked now (done or pending; nothing asked: no id here ever sent), or with no address: an id that
@@ -80,7 +83,9 @@ const forgetCode = (asked, waiting) => (asked ? (asked.pending && 'forget-pendin
 async function periodReset({ forget, killed }, io, ctx) {
   const deleted = io.root ? dropWaiting(io, null) : null; // null: no repository here, so none is reachable
   renew(io, { forget });
-  const asked = forget && WIRE.forget && !killed ? await forgetWaiting(io, ctx.net) : null;
+  const home = await ctx.home();
+  const send = forget && !killed ? senderOf(home, io, ctx.net) : null;
+  const asked = send ? await forgetWaiting(io, send, forgetsOf(io, home)) : null;
   const code = forget ? forgetCode(asked, storedPeriod(io)?.forget.length) : 'telemetry-reset';
   return { out: { code, deleted, forget }, n: { deleted: deleted ?? 0 }, codes: { [code]: 1 } };
 }

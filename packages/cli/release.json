@@ -1,5 +1,6 @@
 {
-  "$comment": "The one Node floor: the cli reads it here (adapters/node-floor.cjs).",
+  "$comment": "The one version and the one Node floor: the cli reads them here (adapters/compose.cjs, adapters/node-floor.cjs).",
+  "version": "0.33.1",
   "engines": {
     "node": ">=22"
   }

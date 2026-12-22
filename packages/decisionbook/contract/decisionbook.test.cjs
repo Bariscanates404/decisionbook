@@ -261,6 +261,15 @@ test('a close that finds no commit of its own leaves the earlier close no commit
   assert.equal(io.fs.readText(logFile(id)), closed, 'the record is not taken out with none in its place');
 });
 
+test('close of a plan whose file git ignores (a team sharing its plans through Team) prints no commit for its record', async () => {
+  const io = world({ method: 'standard' });
+  const { id } = await readyOne(io);
+  Object.assign(io.state, { head: 'c1', ignored: [logFile(id)], commits: [{ after: 'h0', sha: 'c1', subject: 'stream the rows', body: '',
+    files: ['src/report/export.js'] }] });
+  assert.equal((await verbs.close(io, { rest: [id] })).text, `${id} closed: 1 own commit, 1 file, 0 tests; 0 other commits not attributed; `
+    + `the work is committed; the plan record needs no commit: git ignores .decisionbook/${id}.jsonl\n`);
+});
+
 test('close with no own commit says nothing to record yet and records nothing; after its commit it closes as before', async () => {
   const io = world({ method: 'standard' });
   const { id } = await readyOne(io);

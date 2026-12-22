@@ -54,14 +54,15 @@ test('the registry is the public one or npm\'s own setting, asked by the package
 
 /** The notice of a person at a terminal (`tty`, `vars`) with `home` and a registry that answers `latest` or fails; -> what it said and
  * how often the registry was asked. */
-async function noticeWith({ home = memoryFs(), latest = '0.30.2', tty = true, vars = {}, at = NOW, installed = '0.30.1' } = {}) {
+async function noticeWith({ home = memoryFs(), latest = '0.30.2', tty = true, vars = {}, at = NOW, installed = '0.30.1', held, dataHome } = {}) {
   const asked = [];
   const latestRelease = async (name) => {
     asked.push(name);
     if (latest instanceof Error) throw latest;
     return latest;
   };
-  const said = await updateNoticeOf({ tty, env: environmentOf(vars), home: () => home, clock: fixedClock(at), latestRelease }, { name: 'atlasbound', installed, install: 'npm install -g atlasbound' });
+  const said = await updateNoticeOf({ tty, env: environmentOf(vars), home: () => home, clock: fixedClock(at), latestRelease, dataHome },
+    { name: 'atlasbound', installed, packages: ['atlasbound'], held });
   return { ...said, asked, home };
 }
 
@@ -79,7 +80,7 @@ test('a newer release is said, its answer kept in the home, and the registry is 
 });
 
 test('the notice names the newer release and how to update; a latest that is no version is told nothing', async () => {
-  assert.equal((await noticeWith()).line, 'A newer AtlasBound is out: 0.30.2 (you have 0.30.1). Update: npm install -g atlasbound');
+  assert.equal((await noticeWith()).line, 'A newer AtlasBound is out: 0.30.2 (you have 0.30.1). Update: npm install -g atlasbound@0.30.2');
   assert.equal((await noticeWith({ latest: '0.30.02' })).line, null);
 });
 
@@ -117,5 +118,34 @@ test('a kept record that does not read is asked again over, its code said; a hom
     throw fail('io-write-failed', RECORD);
   } };
   assert.deepEqual(await updateNoticeOf({ tty: true, env: environmentOf(), home: () => shut, clock: fixedClock(NOW), latestRelease: async () => '0.30.2' },
-    { name: 'atlasbound', installed: '0.30.1', install: 'npm install -g atlasbound' }), { line: null, code: 'io-write-failed' });
+    { name: 'atlasbound', installed: '0.30.1', packages: ['atlasbound'] }), { line: null, code: 'io-write-failed' });
+});
+
+test('a release held for the install is said instead of the latest; one release held never asks the registry', async () => {
+  const team = (mode, version, outside) => ({ by: 'team', mode, version, outside, install: `npm install -g atlasbound@${version}`,
+    said: 'From 2027-01-05 00:00 UTC it cannot send.' });
+  const rows = [
+    [team('stable', '0.31.0', true), 'Your team stays on AtlasBound 0.31.0 (this computer has 0.30.1). From 2027-01-05 00:00 UTC it cannot ' +
+      'send. Install: npm install -g atlasbound@0.31.0', []],
+    [team('stable', '0.30.1', false), null, []],
+    [team('least', '0.30.5', true), 'Your team needs AtlasBound 0.30.5 or newer (this computer has 0.30.1). From 2027-01-05 00:00 UTC it ' +
+      'cannot send. Install: npm install -g atlasbound@0.30.5', []],
+    [team('least', '0.30.1', false), 'A newer AtlasBound is out: 0.30.2 (you have 0.30.1). Update: npm install -g atlasbound@0.30.2', ['atlasbound']],
+    [{ by: 'repository', mode: 'stable', version: '0.30.0', outside: true, install: 'npm install -g atlasbound@0.30.0', said: '' },
+      'This repository stays on AtlasBound 0.30.0 (you have 0.30.1). Install: npm install -g atlasbound@0.30.0', []],
+    [{ by: 'team', mode: 'newest', version: null, outside: false, install: 'x', said: '' }, 'A newer AtlasBound is out: 0.30.2 (you have ' +
+      '0.30.1). Update: npm install -g atlasbound@0.30.2', ['atlasbound']],
+  ];
+  for (const [held, line, asked] of rows) {
+    const said = await noticeWith({ held });
+    assert.deepEqual([said.line, said.asked], [line, asked], JSON.stringify(held));
+  }
+  assert.deepEqual((await noticeWith({ held: rows[0][0], vars: { CLAUDECODE: '1' } })).line, null, 'an AI session is told nothing');
+});
+
+test('a company\'s data home asks no registry outside, and asks the company\'s own mirror where npm\'s setting names one', async () => {
+  const quiet = await noticeWith({ dataHome: true });
+  assert.deepEqual([quiet.line, quiet.asked], [null, []]);
+  const mirror = await noticeWith({ dataHome: true, vars: { npm_config_registry: 'https://npm.example.invalid' } });
+  assert.deepEqual(mirror.asked, ['atlasbound']);
 });

@@ -7,9 +7,13 @@ const { WIRE, UNSENT, validate } = require('../contracts/shapes.cjs');
 const { daysAgo } = require('../contracts/helpers.cjs');
 const { text: { lines: { dayOf } } } = require('@atlasbound/kit');
 
+/** The homes a period's reports were handed to; '' in it: a home nobody noted (sent by a release before homes were). */
+const handedTo = ({ homes, sent }) => homes ?? (sent ? [''] : []);
+
 /** A period ended at `now`: its id, if sent, kept aside while the server may hold what it sent (`keepDays`), so a forget can name it. */
-const periodEnded = (record, now, keepDays) => ({ ...record, id: '', token: '', at: '', sent: false,
-  past: [...record.past, ...(record.id ? [{ id: record.id, token: record.token, until: now, sent: record.sent }] : [])]
+const periodEnded = (record, now, keepDays) => ({ ...record, id: '', token: '', at: '', sent: false, homes: [],
+  past: [...record.past, ...(record.id ? [{ id: record.id, token: record.token, until: now, sent: record.sent,
+    homes: handedTo(record) }] : [])]
     .filter((one) => one.sent && daysAgo(one.until, now) < keepDays) });
 
 /** Whether a queued report may still leave: its namespace on and registered here, its period the current one, made under the current
@@ -33,4 +37,4 @@ function requestFrom(items) {
   return { batch, body: batch.length ? `{"protocol":"${WIRE.protocol}","reports":[${batch.map((item) => item.line).join(',')}]}` : null };
 }
 
-module.exports = { periodEnded, leavesStill, requestFrom };
+module.exports = { handedTo, periodEnded, leavesStill, requestFrom };

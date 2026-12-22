@@ -32,10 +32,10 @@ test('doctor colours its verdicts at a terminal and keeps every word; a pipe, NO
 });
 
 const TERMINAL_ERR = { NODE_OPTIONS: `${PASSWD} --require ${TTY_PRELOAD}`, TTY_PRELOAD_ERR: '1' };
-const VERSION = '9.8.7'; // an install's root manifest states it, as the product reads it (the public tree's release data states none)
-/** `status` by the bin of a world that states VERSION, in `repo`, with `home` and the registry at `registry`. */
-const statusIn = (repo, home, registry, more = {}) => startedRun(makeWorld({ real: ['handoff'], product: VERSION }).bin, {
-  args: ['status', '--target', repo], env: { HOME: home, npm_config_registry: registry.url, ...more } });
+const { version: VERSION } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'release.json'), 'utf8')); // the checkout's own
+/** `status` by the checkout's bin (a world states no version) in `repo`, with `home` and the registry at `registry`. */
+const statusIn = (repo, home, registry, more = {}) => startedRun(CHECKOUT_BIN, { args: ['status', '--target', repo],
+  env: { HOME: home, npm_config_registry: registry.url, ...more } });
 const installRecordIn = (home) => JSON.parse(fs.readFileSync(path.join(home, '.atlasbound', 'update-notice', 'atlasbound.json'), 'utf8'));
 
 test('a newer release the registry names is said on stderr after a verb at a terminal, asked once a day, never in a pipe', async () => {
@@ -43,7 +43,7 @@ test('a newer release the registry names is said on stderr after a verb at a ter
   try {
     const home = tmp('cli-home-');
     const told = await statusIn(makeRepo(), home, registry, TERMINAL_ERR);
-    assert.deepEqual([told.code, told.err], [0, `A newer AtlasBound is out: 99.0.0 (you have ${VERSION}). Update: npm install -g atlasbound\n`]);
+    assert.deepEqual([told.code, told.err], [0, `A newer AtlasBound is out: 99.0.0 (you have ${VERSION}). Update: npm install -g atlasbound@99.0.0\n`]);
     assert.deepEqual([installRecordIn(home).latest, installRecordIn(home).unanswered], ['99.0.0', null]);
     assert.equal((await statusIn(makeRepo(), home, registry, TERMINAL_ERR)).err, told.err, 'the kept answer speaks again');
     assert.equal((await statusIn(makeRepo(), home, registry)).err, '', 'a pipe is told nothing');

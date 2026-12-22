@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/decisionbook",
-  "version": "0.0.0",
+  "version": "0.33.1",
   "private": true,
   "description": "DecisionBook: the history of why beside git's history of what, as plain append-only files a team commits; a readiness rubric, a gate, resume.",
   "license": "AGPL-3.0-only",
@@ -20,8 +20,8 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.0.0",
-    "@atlasbound/treaty": "0.0.0"
+    "@atlasbound/kit": "0.33.1",
+    "@atlasbound/treaty": "0.33.1"
   },
   "atlasbound": {
     "hooks": [
@@ -143,7 +143,7 @@
     "verbs": [
       { "words": ["protect"], "call": "verbs.protect", "flags": ["--source", "--none"], "asks": true, "by": "person", "when": ["--none"],
         "phrase": "protect",
-        "what": "choose which files need a plan you approve before an AI session edits them: protect <path or glob>[,...]; with no word, what you could choose",
+        "what": "you choose which files need a plan you approve before an AI session edits them; an AI session asks you and types your answer, never its own: protect <path or glob>[,...]; with no word, what you could choose",
         "help": {"usage": "<path or glob>[,...]", "when": "once, when setup asks; again whenever you want to protect more", "example": "atlasbound protect \"src/**,app.js\"   # your own folders and files", "changes": ".decisionbook/config.json: commit it, so your team shares the same protection; a pattern that covers no tracked file is refused and nothing is protected: fix the pattern", "flags": {"--source": "protect the source folders and entry files it found", "--none": "protect nothing (takes protection away: you only, after the phrase)"}} },
       { "words": ["decisionbook"], "short": "db", "call": "verbs.plan", "noWords": true,
         "what": "how planning before code works: your AI session starts a plan with /decisionbook, you answer its questions and approve",

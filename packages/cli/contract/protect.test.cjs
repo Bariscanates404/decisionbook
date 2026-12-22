@@ -106,6 +106,16 @@ test('without a terminal setup prints the question for the AI to put to the pers
   assert.doesNotMatch(run(world.bin, ['setup', '--target', repo]).out, ASKED);
 });
 
+test('who chooses the protected paths is one rule, said by setup and by protect --help; setup names the files to commit', () => {
+  const world = makeWorld();
+  const repo = makeRepo({ 'src/a.js': 'x\n' });
+  const says = ({ out }, text) => assert.ok(out.split('\n').map((line) => line.trim()).join(' ').includes(text), out);
+  says(run(world.bin, ['setup', '--target', repo]), 'ask the person; do not answer this yourself');
+  says(run(world.bin, ['protect', '--help'], { cwd: repo }), 'protect: you choose which files need a plan you approve before an AI session ' +
+    'edits them; an AI session asks you and types your answer, never its own');
+  says(setupIn(world, repo, '1\n'), 'commit these, they hold no machine path: .claude/settings.json, .decisionbook/config.json, .gitignore; the files');
+});
+
 test('doctor and the session start say the DecisionBook gate protects nothing and name the protect verb', () => {
   const world = makeWorld();
   const repo = makeRepo();

@@ -4,7 +4,8 @@
     "port, unless one of `registryEnv` (npm's own setting, as npm reads it) names another; `timeoutMs`: the whole ask, answer included; `everyMs`: how long one answer is kept before the registry is asked again (a day).",
     "`quiet`: the variables that keep the notice away, whatever their value: a CI run, the common opt-out of every npm tool, and this",
     "product's own. `folder`: under the product's store in the person's home, one record per package; `schema`: that record's. `line`:",
-    "what is said, `install` the command the caller names for its own update."
+    "what is said, `install` the command that installs the caller's packages at `latest`. `held`: what is said instead where a release is held for",
+    "the install (`by` whom, then its mode: one release, or this one or newer), naming it, what the holder says of it and how to install it."
   ],
   "registry": "https://registry.npmjs.org",
   "registryEnv": ["npm_config_registry", "NPM_CONFIG_REGISTRY"],
@@ -13,5 +14,12 @@
   "quiet": ["CI", "NO_UPDATE_NOTIFIER", "ATLASBOUND_NO_UPDATE_NOTICE"],
   "folder": "update-notice",
   "schema": "update-notice/1",
-  "line": "A newer AtlasBound is out: {latest} (you have {installed}). Update: {install}"
+  "line": "A newer AtlasBound is out: {latest} (you have {installed}). Update: {install}",
+  "held": {
+    "team": {
+      "stable": "Your team stays on AtlasBound {version} (this computer has {installed}). {said} Install: {install}",
+      "least": "Your team needs AtlasBound {version} or newer (this computer has {installed}). {said} Install: {install}"
+    },
+    "repository": { "stable": "This repository stays on AtlasBound {version} (you have {installed}). Install: {install}" }
+  }
 }

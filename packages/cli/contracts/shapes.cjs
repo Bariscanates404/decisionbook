@@ -98,7 +98,7 @@ const PORT_GATE = { event: 'PreToolUse', matcher: [...Object.keys(SHELL_TOOLS), 
 // verdict); past it, it asks. `handler`: a handler's own deadline (its io.deadline), by which it answers with what it read.
 const PORT_TIMES = { spare: 2000, stopShare: 0.5, cutSpare: 1000, cutLeast: 500, read: 300, handler: 1500 };
 
-const STEPS = ['cli.verb', 'actor', 'hook.in', 'hook.handler', 'hook.out', 'hook.said', 'packages', 'setup', 'update', 'uninstall', 'doctor', 'probes', 'protect', 'status', 'debug.trace', 'debug.doctor', 'debug.shell', 'debug.inject', 'debug.who', 'modules', 'leftovers', 'whoami', 'analytics'];
+const STEPS = ['cli.verb', 'actor', 'hook.in', 'hook.handler', 'hook.out', 'hook.said', 'packages', 'setup', 'update', 'uninstall', 'doctor', 'probes', 'protect', 'status', 'debug.trace', 'debug.doctor', 'debug.shell', 'debug.inject', 'debug.who', 'modules', 'leftovers', 'whoami', 'analytics', 'pin'];
 const DEBUG_SCHEMA = 'ab-debug/1';
 
 // How compose opens the repository, one word per verb (argv picks it from the row): `hostRoot` the host's project directory names it,

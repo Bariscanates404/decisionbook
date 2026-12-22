@@ -8,7 +8,8 @@
 const { trace: { TRACE_DIR }, debug: { render: { columns } }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { who: W } } = require('../contracts/codes.cjs');
-const { personRows, namedBy } = require('../steps/person.cjs');
+const { namedBy } = require('../steps/person.cjs');
+const { personRows } = require('../core/help.cjs');
 const { nameUnread } = require('../core/whoami.cjs');
 const { rowsOf } = require('./trace.cjs');
 

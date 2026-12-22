@@ -25,7 +25,7 @@ const FLAGS = [{ flag: '--help', short: '-h', asks: true, means: 'help for any c
 const [HELP_FLAGS, VERSION_FLAGS] = FLAGS.filter((row) => row.asks).map((row) => [row.flag, row.short]);
 const COMMON_FLAGS = FLAGS.filter((row) => !row.asks).map((row) => row.flag);
 // The refusals of a command typed wrong (exit 2, with the usage line), not of a command that could not be done (exit 1).
-const USAGE_CODES = ['verb-unknown', 'flag-unknown', 'flag-needs-value', 'args-invalid', 'plan-args']; // plan-args: DecisionBook's, too few words
+const USAGE_CODES = ['verb-unknown', 'flag-unknown', 'flag-needs-value', 'args-invalid', 'plan-args', 'pin-invalid']; // plan-args: DecisionBook's, too few words
 // The product manifest's name: the one file that says the version (the workspace packages stay 0.0.0 and private).
 const PRODUCT = 'atlasbound';
 // The words a person types to take a module out, whichever verb does it (modules off, a setup that narrows the choice).
@@ -48,6 +48,8 @@ const CLI_VERBS = [
     what: 'take out everything setup put in this repository (--purge also deletes the data it kept); you type the phrase it shows' },
   { words: ['whoami'], run: 'whoami', looks: true, anywhere: true, noWords: true, flags: ['--name'], values: ['--name'], by: 'person', when: ['--name'],
     what: 'who you are here: the name your decisions are recorded under; --name "<name>" changes it (only you, in your own terminal)' },
+  { words: ['pin'], run: 'pin', by: 'person', what: '[<x.y.z> | off]: what holds this repository\'s AtlasBound version; pin it to one release, ' +
+    'which the update notice and doctor then name, or take the pin off (a file you commit; it warns, never blocks)' },
   { words: ['doctor'], run: 'doctor', looks: true, degrades: true, noWords: true,
     what: 'check that everything is installed and connected here, and say what is missing and what to do about it' },
   { words: ['status'], run: 'status', looks: true, noWords: true, what: 'say what is installed and whether this repository is connected (no checks)' },

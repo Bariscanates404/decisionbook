@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/handoff",
-  "version": "0.0.0",
+  "version": "0.33.1",
   "private": true,
   "description": "One note per branch that lets a fresh session continue: built from measured facts, with the person's own decisions and jobs kept.",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.0.0"
+    "@atlasbound/kit": "0.33.1"
   },
   "atlasbound": {
     "hooks": [

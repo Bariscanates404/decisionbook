@@ -109,7 +109,8 @@ async function close({ rest, flags = {} }, io) {
     ...reviewsFlow(judged), ...spentOf(io, view.id, ['review'], 'review_'), ...e2e.n }, codes: { ...methodCodes(judged), ...skipCodes(judged),
     ...browser, ...e2e.codes } });
   const open = openLines(await openItems(io, store.readWeb(io)), [view.id]); // closing it clears no open item of it
-  const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open };
+  const outOfGit = !(await io.git.unignored([planFile(view.id)])).length;
+  const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open, outOfGit };
   return { out, code: out.code, n };
 }
 

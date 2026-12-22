@@ -7,17 +7,19 @@
 const { text: { lines: { dayOf } } } = require('@atlasbound/kit');
 const { shortOf, TEXT, sentence } = require('../contracts/codes.cjs');
 const { WIRE } = require('../contracts/shapes.cjs');
+const { homeSaid } = require('../steps/home.cjs');
 
 const spaceName = ({ space }) => (space.packages.length === 1 && space.packages[0] !== space.ns ? `${space.ns} (${space.packages[0]})` : space.ns);
 const WHEN = { 'telemetry-on': (state) => `, ${dayOf(state.since)}`, 'telemetry-default': () => ` until ${WIRE.betaUntil}` };
-const whyOf = (state, killed, kept) => (state.code === 'telemetry-killed' ? `${killed} is set in this process${kept ? '; your choice is kept: on, once it is unset' : ''}` : `${shortOf(state.code)}${WHEN[state.code]?.(state) ?? ''}`);
+const whyOf = (state, killed) => (state.code === 'telemetry-killed' ? `${killed} is set in this process`
+  : `${shortOf(state.code)}${WHEN[state.code]?.(state) ?? ''}`);
+/** One line per rule that holds, after `what`: ON for the namespaces on, OFF for the rest, each with why (a why belongs to one of them). */
+const ruleLines = (what, states, killed) => [...Map.groupBy(states, (state) => whyOf(state, killed))]
+  .map(([why, alike]) => `${what}: ${alike[0].on ? 'ON' : 'OFF'} for ${alike.map(spaceName).join(', ')} (${why})`);
 
-/** One line per rule that holds: ON for the namespaces on, OFF for the rest, each with why (a why belongs to one of the two). */
-function stateLines({ states, killed, overridden }) {
-  if (!states.length) return [TEXT.noModule];
-  return [...Map.groupBy(states, (state) => whyOf(state, killed, overridden))]
-    .map(([why, alike]) => `telemetry: ${alike[0].on ? 'ON' : 'OFF'} for ${alike.map(spaceName).join(', ')} (${why})`);
-}
+/** What holds in this process, and under an environment switch the stored choice beside it. */
+const stateLines = ({ states, stored, killed }) => (states.length
+  ? [...ruleLines('telemetry', states, killed), ...ruleLines(TEXT.stored, stored ?? [])] : [TEXT.noModule]);
 
 function hereLines({ here }) {
   if (!here) return [TEXT.noRepo];
@@ -27,7 +29,16 @@ function hereLines({ here }) {
     ...(here.expired ? [shortOf('forget-expired')] : [])];
 }
 
-const statusLines = (view) => [...stateLines(view), view.address ? sentence('goes', { url: WIRE.url }) : TEXT.noAddress, ...hereLines(view), TEXT.see];
+/** Where the reports go: the clone's Team server, held here with why, AtlasBound's address, or nowhere in a build with none. */
+function goesLine({ home, address }) {
+  const server = home.server ?? 'unknown';
+  if (home.to === 'team') return sentence('goesTeam', { server });
+  if (home.to === 'held') return sentence('held', { server, why: TEXT.heldWhy[home.off] });
+  if (home.to === 'conflict') return homeSaid(home, {});
+  return address ? sentence('goes', { url: WIRE.url }) : TEXT.noAddress;
+}
+
+const statusLines = (view) => [...(view.changed ? [view.changed] : []), ...stateLines(view), goesLine(view), ...hereLines(view), TEXT.see];
 
 const nextLines = (view) => [...statusLines(view), ...(view.body ? [sentence('wouldPost', { bytes: Buffer.byteLength(view.body, 'utf8') }), view.body]
   : [TEXT.noneWaits]), TEXT.staysHere];
@@ -47,6 +58,7 @@ function renderTelemetry(view) {
 }
 
 /** doctor's line: the state; a stored choice that cannot be read is a problem (the person chose, and it no longer holds). */
-const doctorOf = (view) => ({ ok: !view.states.some((state) => state.code === 'telemetry-consent-unreadable'), says: stateLines(view).join('; ') });
+const doctorOf = (view) => ({ ok: view.home.to !== 'conflict' && !view.states.some((state) => state.code === 'telemetry-consent-unreadable'),
+  says: [homeSaid(view.home, { on: view.states.some((state) => state.on) }), ...stateLines(view)].join('; ') });
 
 module.exports = { renderTelemetry, doctorOf };
