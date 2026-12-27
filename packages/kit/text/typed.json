@@ -1,0 +1,5 @@
+{
+  "$comment": "What a text that hands a person a command of the product says, as data, read only by text/typed.cjs: the product's name as it is typed, and the words before the form that needs no PATH.",
+  "PRODUCT": "atlasbound",
+  "notFound": "if it is not found there: {full}"
+}

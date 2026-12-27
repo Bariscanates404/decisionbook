@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld: world, begin, added, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, textOf } = require('./world.cjs');
+const { bookWorld: world, begin, added, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, textOf, logFile } = require('./world.cjs');
 
 const PKG = path.dirname(require.resolve('@atlasbound/decisionbook'));
 
@@ -95,12 +95,68 @@ test('[I-16] at a prompt, /resume-handoff adds DecisionBook\'s shared part, and 
   assert.equal((await prompt('please make the export stream its rows instead of buffering')).code, 'prompt-passed', 'a READY plan needs no nudge');
 });
 
+test('a task prompt names the protected paths and says any other file needs no plan; one naming only such hears no more', async () => {
+  const io = world({ files: { 'README.md': '# Shop\n', 'docs/use.md': 'x\n', '.github/ci.yml': 'x\n', 'src/cart.js': 'x\n' } });
+  const prompt = (text) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: text }, io);
+  const ASKS = 'please change the title in';
+  const planAsked = (out) => ['decisionbook new', 'READY there needs', 'research first'].some((said) => textOf(out).includes(said));
+  assert.equal(textOf(await prompt(`${ASKS} README.md`)), '', 'nothing protected: no word of a plan or of a protected file');
+  writeConfig(io, { protect: ['src/**', 'test/**'], danger: ['ops/**'] });
+  const SCOPE = 'DecisionBook: protected here: src/**, test/**, ops/**; an edit there needs a READY plan. Any other file needs no plan: edit it directly.';
+  for (const file of ['README.md', 'docs/use.md', '.github/ci.yml']) {
+    const free = await prompt(`${ASKS} ${file}`);
+    assert.deepEqual([free.code, textOf(free).split('\n')[0], planAsked(free)], ['prompt-passed', SCOPE, false], file);
+  }
+  // the rule of whose words a decision holds, which such a message leaves out, comes with the call that opens a plan, once a context
+  io.session = 's1';
+  const RULED = 'Whose words a decision holds: one rule';
+  const ruled = async () => (await verbs.pack(io, { rest: ['src/cart.js'] })).text.includes(RULED);
+  assert.deepEqual([await ruled(), await ruled()], [true, false]);
+  io.session = 's2';
+  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: `${ASKS} README.md` }, io);
+  const direct = await verbs.create(io, { rest: [JSON.stringify({ title: 'Cart', why: 'w', level: 'micro', records: [] })] });
+  assert.ok(direct.text.includes(RULED), 'a new with no pack before it');
+  io.fs.remove(logFile(direct.out.id));
+  io.session = undefined;
+  for (const text of [`${ASKS} src/cart.js`, `${ASKS} README.md and src/cart.js`, 'please round the total of a cart']) {
+    const asked = await prompt(text);
+    assert.deepEqual([asked.code, textOf(asked).split('\n')[0], planAsked(asked)], ['prompt-nudge', SCOPE, true], text);
+    assert.ok(textOf(asked).includes('\nIf this changes a protected file: research first'), 'the way to a plan is said for a protected file alone');
+  }
+  assert.equal(textOf(await handlers.session({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's1' }, io)),
+    'No plan on this branch. Before an edit of a protected file: one `atlasbound decisionbook new`.', 'the start asks a plan of a protected file alone');
+  await begin(io); // the draft of this session: its rest is asked, and still only of protected files
+  const drafted = await prompt(`${ASKS} README.md`);
+  assert.deepEqual([drafted.code, textOf(drafted).split('\n')[0]], ['prompt-earlier', SCOPE]);
+  writeConfig(io, { protect: Array.from({ length: 90 }, (_, i) => `services/part-${i}/**`) });
+  assert.ok(textOf(await prompt(`${ASKS} README.md`)).includes('~ (all: atlasbound protect); an edit there needs'), 'a cut list says where it is whole');
+});
+
+test('[I-5] an unprotected file is never stopped, whatever plan the branch holds; a protected one only in its READY plan', async () => {
+  const io = world({ files: { 'README.md': 'x\n', 'src/report/export.js': 'x\n', 'src/cart.js': 'x\n' } });
+  writeConfig(io, { protect: ['src/**'] });
+  const says = () => Promise.all(['README.md', 'src/report/export.js', 'src/cart.js']
+    .map(async (file) => (await handlers.preEdit(editEvent(file), io)).verdict));
+  assert.deepEqual(await says(), ['allow', 'deny', 'deny'], 'no plan');
+  const { id } = await readyOne(io);
+  assert.deepEqual(await says(), ['allow', 'allow', 'ask'], 'READY');
+  io.fs.append(logFile(id), `${JSON.stringify({ t: 'aside', by: 'Amy', said: 'set it aside', at: '2026-11-02T07:00:00.000Z' })}\n`);
+  assert.deepEqual(await says(), ['allow', 'deny', 'deny'], 'set aside');
+  const draft = await begin(io, { title: 'Totals are rounded' });
+  await added(io, draft, { t: 'link', rel: 'plans', to: 'file:src/cart.js', why: 'the total' });
+  assert.deepEqual(await says(), ['allow', 'deny', 'deny'], 'a draft');
+  io.state.changed = [logFile('torn')];
+  io.fs.writeAtomic(logFile('torn'), '<<<<<<< HEAD\n');
+  assert.deepEqual(await says(), ['allow', 'deny', 'deny'], 'a plan file that does not read');
+});
+
 test('[I-17] protect: candidates are tracked files by kit\'s roles and a root entry file; each answer keeps its door, no time',
   async () => {
   const io = world({ tracked: ['src/a.js', 'src/b/c.py', 'test/a.test.js', 'README.md', 'docs/x.md', 'main.go'] });
   const listed = await verbs.protect(io, {});
-  assert.deepEqual(listed.out.candidates, [{ glob: 'main.go', files: 1, testFiles: 0 }, { glob: 'src/**', files: 2, testFiles: 0 },
-    { glob: 'test/**', files: 1, testFiles: 1 }]);
+  assert.deepEqual(listed.out.candidates, [{ glob: 'main.go', files: 1, testFiles: 0, total: 1 },
+    { glob: 'src/**', files: 2, testFiles: 0, total: 2 }, { glob: 'test/**', files: 1, testFiles: 1, total: 1 }]);
+  assert.deepEqual([listed.out.leftOut, listed.out.leftOutLine], [[], null]);
   assert.deepEqual([listed.out.answer, listed.out.current], [null, null]);
   const quiet = await handlers.session({ hook_event_name: 'SessionStart', source: 'startup' }, io);
   assert.deepEqual([quiet.code, /protects nothing[^]*atlasbound protect/.test(textOf(quiet))], ['session-unprotected', true]);

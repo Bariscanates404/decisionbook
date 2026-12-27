@@ -6,7 +6,7 @@
 // a contract a module here provides, a consumer's pin. Each writes its file whole (and .gitattributes' line once) and commits nothing; the
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS }, hash, text: { lines: { filled } }, canonical: { canonical } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { typedFor }, source: { FORMS }, hash, text: { lines: { filled } }, canonical: { canonical } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
 const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, anchorWithAll, trustNeeded, signerPolicy, headRecord,
@@ -33,14 +33,14 @@ const { LAYOUT } = treaty;
 function anchorAsked(io, held, asked) {
   if (!asked.source) return { trust: anchorWith(held, asked), keys: asked.key && !asked.remove ? [asked] : [] };
   const copy = relayedAt(io.home, placeAsked({ source: asked.source })) ?? { code: 'contract-copy-missing' };
-  if (!copy.bytes) throw unreadFail(copy);
+  if (!copy.bytes) throw unreadFail(copy, typedFor(io));
   if (canonical(copy.signers.map((one) => one.key).sort()) !== canonical([...new Set(asked.keys)].sort())) {
     throw unreadFail({ code: 'contract-key-other', why: copy.signers.map((one) => one.seat).join(',') });
   }
   const joins = copy.signers.find(({ seat, key }) => held.seats[seat] && !held.seats[seat].keys.includes(key));
-  if (joins) throw unreadFail({ code: 'contract-seat-held', why: joins.seat });
+  if (joins) throw unreadFail({ code: 'contract-seat-held', why: joins.seat }, typedFor(io));
   const read = relayedRead(copy);
-  if (read.code !== VERIFIED) throw unreadFail(read);
+  if (read.code !== VERIFIED) throw unreadFail(read, typedFor(io));
   const needed = trustNeeded(String(copy.bytes), anchorWithAll(EMPTY, copy));
   if (canonical(needed) !== canonical({ signers: copy.signers, policies: copy.policies })) {
     throw unreadFail({ code: treaty.READ.refused, why: 'signers-other' });
@@ -72,8 +72,8 @@ function publishAsked({ rest: [module, contract], flags }, io) {
 function vouchedHere(io, seat, module) {
   const trust = anchorHere(io);
   const policy = hash.address(signerPolicy(seat, module));
-  const vouch = `${WORDS.call} contract trust --policy ${policy}`;
-  if (!trust.policies.includes(policy)) throw Object.assign(fail('contract-policy-untrusted', WORDS.contract.unvouched), { routes: [vouch] });
+  const vouch = `decisionbook contract trust --policy ${policy}`;
+  if (!trust.policies.includes(policy)) throw Object.assign(fail('contract-policy-untrusted', WORDS.contract.unvouched), { routes: [typedFor(io)(vouch)] });
   return { trust, policy };
 }
 /** The contract file as it stands, which must read as verified to be appended to: its text, the accepted revision a publish replaces
@@ -83,7 +83,7 @@ function fileStanding(io, { file, contract }, trust) {
   const before = text ? treaty.fileReading(Buffer.from(text, 'utf8'), trust, { contract }) : null;
   if (text.includes('\r\n')) keepExact(io); // git's checkout turned its line ends: the fix the refusal names needs the line
   if (before && before.code !== VERIFIED) {
-    throw unreadFail(text.includes('\r\n') ? { ...before, next: filled(WORDS.contract.lineEnds, { file }) } : before);
+    throw unreadFail(text.includes('\r\n') ? { ...before, next: filled(WORDS.contract.lineEnds, { file }) } : before, typedFor(io));
   }
   return { text, stood: before ?? { revision: null, level: null }, head: before ? headRecord(text, before.revision) : null };
 }
@@ -95,11 +95,11 @@ async function contractPublish(args, io) {
   const { text, stood, head } = fileStanding(io, asked, trust);
   const { organisation, onDisk } = head ? { organisation: head.signed.organisation } : organisationOf(await io.git.origin());
   if (!organisation) throw unreadFail({ code: 'contract-origin-missing', why: shortOf('contract-origin-missing') });
-  const opened = await openedSigner(keys, args.secret); // asked last: a publish that cannot be asks no passphrase
+  const opened = await openedSigner(io, keys, args.secret); // asked last: a publish that cannot be asks no passphrase
   const made = revisionSigned({ ...asked, organisation, time: secondOf(io.clock.now()), head }, opened);
   const grown = grownText(text, made.records);
   const judged = treaty.fileReading(Buffer.from(grown, 'utf8'), trust, { contract: asked.contract }); // the WHOLE file, as read
-  if (judged.code !== VERIFIED) throw unreadFail(judged);
+  if (judged.code !== VERIFIED) throw unreadFail(judged, typedFor(io));
   if (judged.revision !== made.address || saysAlready(stood, made.address, asked.level)) throw revisionSame(asked.file, judged.revision);
   treatyWrite(io, asked.file, grown);
   const signed = { revision: made.address, replaces: stood.revision, digest: judged.digest, policy, seat: keys.seat, key: keys.publicKey };
@@ -111,7 +111,7 @@ async function contractPublish(args, io) {
  * typed, else the ones it relied on that the version holds and every term added since its revision, which the accepted line must hold. */
 async function termsRelied(io, asked, was) {
   const judged = await createReader(io).file(asked.source, { pin: treaty.pinOf({ ...asked, terms: asked.terms ?? [] }) });
-  if (judged.code !== VERIFIED) throw unreadFail({ ...judged, next: readingOf(asked, judged).next });
+  if (judged.code !== VERIFIED) throw unreadFail({ ...judged, next: readingOf(asked, judged, typedFor(io)).next });
   const stood = was ? judged.line.find((one) => one.revision === was.revision) : { terms: [] }; // a new pin stood on none: every term
   if (!stood) throw unreadFail({ code: 'contract-line-broken' });
   return asked.terms ?? treaty.termsMoved(stood.terms, judged.terms, was?.terms).relied.after;

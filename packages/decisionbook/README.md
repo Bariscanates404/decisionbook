@@ -67,6 +67,12 @@ git's name is the suggestion), and "the AI" is your coding session.
 
 ### What you protect
 
+- With no word `protect` lists what you could choose: each folder of your source and tests, with how many files it covers; where prose
+  outnumbers the code, only the folder that holds the code; code files that lie loose among the prose are named, more than three of them as
+  one row per ending (`notes/*.py`), which covers a later one too. What runs your checks, releases and servers, a tool folder's scripts and a
+  loose script at the root are in no list of ours: one line names them and hands the command that adds them, to run at the repository's
+  root (a name that no word of a command can hold, a comma in it, stands beside the command). `--json` gives the same as
+  `candidates` (`glob`, `files`, `testFiles`, `total`), `leftOut` (`glob`, `why`: `pipeline`, `tool` or `root`) and `leftOutLine`.
 - `atlasbound protect app` protects `app/**`; `app/`, `./app` and `./app/**` name the same folder.
 - Every word is a path, read from the folder you are in; quote a glob (`"src/**"`), or the shell hands its files one by one, and protect
   says so. A path a protected glob already holds is said, not added again.
@@ -117,6 +123,8 @@ git's name is the suggestion), and "the AI" is your coding session.
   your own words set that plan aside.
 - A teammate's draft that came with the branch (committed, and no session on your machine worked on it) stops no one: your own open
   plan comes first; with none, the session start names theirs in one line and asks nothing about it. Only work on its files goes on in it.
+- Where an add-on that holds your colleagues' plans is on (DecisionBook Team), a write that names a file for the first time asks it which
+  other open plans touch that file, once the plan is written, and shows its answer. That is a notice: it holds nothing back.
 - Your own draft an earlier session left is named in one line too; a message on its files or its title brings it whole, any other task
   is planned beside it, and nothing is asked first.
 

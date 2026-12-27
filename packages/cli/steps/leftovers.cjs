@@ -9,10 +9,13 @@
 // names the processes; it ends none: that is the person's. Where the process listing does not answer it takes nothing either.
 const validate = require('../contracts/validate.cjs');
 const { STORE } = require('../contracts/shapes.cjs');
+const { person: { personTypes } } = require('@atlasbound/kit');
 const { withoutOldHooks, withoutOldServer, oldServers, leftoverSaid, runningSaid, alsoSaid, nextSaid, leftoversLine, LEFT_FILES,
   OBSERVATORY } = require('../core/leftovers.cjs');
 const { WORDS: { leftovers: W } } = require('../contracts/codes.cjs');
 const { userHost } = require('./host.cjs');
+
+const REMOVES = 'leftovers remove'; // the words after the product's name that take them out
 
 const BACKUP = `${STORE}/leftovers-backup`;
 
@@ -43,8 +46,10 @@ function leftoversOf(io) {
 /** `atlasbound leftovers`: what is left, what stands beside it, and what takes it out (the open sessions first, where its server runs). */
 function leftovers(_args, io) {
   const left = leftoversOf(io);
+  const typed = personTypes(io, REMOVES, { under: true });
   const { found, lines, running, next } = left ? { found: left.found, lines: [...leftoverSaid(left), ...alsoSaid(left)],
-    running: left.running.earlier.map((row) => row.pid), next: nextSaid(left) } : { found: 0, lines: [W.noHome], running: [], next: [] };
+    running: left.running.earlier.map((row) => row.pid), next: nextSaid(left, typed) }
+    : { found: 0, lines: [W.noHome], running: [], next: [] };
   const none = leftoversLine(left && lines.length ? 'noneBeside' : 'none');
   const head = leftoversLine('head', { what: found ? leftoversLine('left') : none });
   const text = [head, ...lines.map((line) => `  ${line}`), ...next].join('\n');
@@ -52,11 +57,12 @@ function leftovers(_args, io) {
 }
 
 /** The earlier version's server still runs, or the listing that would tell did not answer: nothing is taken, and the person is told why. */
-function stillRunning(left) {
+function stillRunning(io, left) {
   const pids = left.running.earlier.map((row) => row.pid);
   const [code, why] = left.unlisted ? ['leftovers-unread', W.unlisted]
     : ['leftovers-running', leftoversLine('stillRuns', { pids: pids.join(', ') })];
-  const text = [leftoversLine('notTaken', { why }), ...runningSaid(left.running).map((line) => `  ${line}`), W.closeFirst, W.again];
+  const text = [leftoversLine('notTaken', { why }), ...runningSaid(left.running).map((line) => `  ${line}`), W.closeFirst,
+    leftoversLine('again', { typed: personTypes(io, REMOVES, { under: true }) })];
   return { out: { taken: [], running: pids }, n: { taken: 0, running: pids.length }, codes: { [code]: 1 },
     text: `${text.join('\n')}\n`, exit: 1 };
 }
@@ -65,7 +71,7 @@ function stillRunning(left) {
 function leftoversRemove(args, io) {
   const left = leftoversOf(io);
   if (!left?.found) return leftovers(args, io);
-  if (left.running.earlier.length || left.unlisted) return stillRunning(left);
+  if (left.running.earlier.length || left.unlisted) return stillRunning(io, left);
   const backup = `${BACKUP}/${io.clock.now().replaceAll(':', '-').replaceAll('.', '-')}`;
   const keep = (key, text) => io.home.writeAtomic(`${backup}/${key.split('/').pop()}`, text);
   const { fs, settings, state, said } = left.places;
@@ -88,4 +94,4 @@ function leftoversRemove(args, io) {
   return { out: { taken, backup: `~/${backup}` }, n: { taken: taken.length }, codes: {}, text: `${text.join('\n')}\n` };
 }
 
-module.exports = { leftovers, leftoversRemove, leftoversOf };
+module.exports = { REMOVES, leftovers, leftoversRemove, leftoversOf };

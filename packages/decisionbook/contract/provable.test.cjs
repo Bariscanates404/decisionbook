@@ -7,9 +7,9 @@
 // the sender makes up puts words in no one's mouth, and a plan made READY shows the person who decided what.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verbs, handlers } = require('@atlasbound/decisionbook');
+const { verbs, handlers, shellGateRead } = require('@atlasbound/decisionbook');
 const { host: { draftsOf } } = require('@atlasbound/kit');
-const { ROOT, bookWorld, wire, planRecords, writtenDecisions, starting, stateOf, textOf, logFile } = require('./world.cjs');
+const { ROOT, bookWorld, wire, planRecords, writtenDecisions, starting, stateOf, textOf, logFile, committedAs, noForks } = require('./world.cjs');
 
 const FILE = 'src/export/csv.js';
 const NOTE = 'docs/approval.txt';
@@ -95,7 +95,7 @@ test('whose and said are all the sender states: the product writes who recorded 
 
 test('a plan made READY shows the person who decided what: a teammate\'s words, their own, what was assumed', async () => {
   const w = await leesSession([openAsk('Q1', 'export.limit'), openAsk('Q2', 'export.days')]);
-  assert.match(textOf(await w.say('Emma: 7 days.\n\nThe limit: as you proposed.')), /^Whose words a decision holds: one rule, for every decision you record from what the person writes[^\n]+Credit a teammate only for words that are theirs/m,
+  assert.match(textOf(await w.say('Emma: 7 days.\n\nThe limit: as you proposed.')), /^Whose words a decision holds: one rule, for every decision you record from a message of the person[^\n]+Credit a teammate only for words that are theirs/m,
     'the one rule is said with the message that may hold the answers');
   const ready = await w.add([sentAnswer('Q2', 'export.days', 'Emma', '7 days.'), sentAnswer('Q1', 'export.limit', 'person', 'as you proposed.'),
     { t: 'decision', key: 'export.encoding', value: 'UTF-8', why: 'the repository\'s files are', whose: 'assumed' }]);
@@ -199,8 +199,11 @@ test('a command that sends two drafts puts the teammate words of each to the per
   const hers = sentAnswer(undefined, 'export.footer', 'Emma (BA)', 'caught Emma at lunch, she says: the footer stays.');
   [[{ t: 'note', text: 'the thread is read' }], [hers]].forEach((records, i) => w.io.fs.writeAtomic(drafts[i], wire(records)));
   const command = drafts.map((file) => `atlasbound decisionbook add ${w.id} --file ${file}`).join(' && ');
+  const home = [...w.io.home.store];
+  const read = await shellGateRead(w.io, { command, session: 's1', mode: 'default' });
+  assert.deepEqual([...w.io.home.store], home, 'a reading puts no list to the person: one kept as shown is allowed by their next call');
   const asked = await handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', cwd: ROOT, permission_mode: 'default', tool_input: { command } }, w.io);
-  assert.deepEqual([asked.verdict, asked.code], ['ask', 'whose-unproven']);
+  assert.deepEqual([asked.verdict, asked.code, asked.reason], ['ask', 'whose-unproven', read.reason]);
 });
 
 test('a list the person denied is not asked again in that turn; once they write again, the same call asks once more', async () => {
@@ -361,6 +364,108 @@ test('a question the person put off is recorded as put off, no word list decides
     assert.deepEqual([own.last().by, own.last().said], ['Lee', said]);
     assert.match((await verbs.show(own.io, { rest: [own.id, 'questions'] })).text, /^- Q1 answered: What holds for export\.limit\?$/m, 'their answer ends the put-off');
   }
+});
+
+test('a question the person put off lets the work start on a stated assumption, and the plan closes only once they answer', async () => {
+  const later = { t: 'later', answers: 'Q1', said: 'we talk about it later' };
+  const assumed = { t: 'assumption', q: 'Q1', text: 'more than 100 rows are refused with an error', why: 'nothing is dropped unseen' };
+  const yes = { t: 'confirm', by: '', said: 'start' };
+  const w = await leesSession();
+  await w.say('I am not sure, we talk about it later. OK, start.');
+  assert.equal(stateOf(await w.add([assumed, yes])), 'ready-open-question', 'an assumption alone: the AI puts nothing off');
+  const alone = await leesSession();
+  await alone.say('I am not sure, we talk about it later. OK, start.');
+  assert.equal(stateOf(await alone.add([later, yes])), 'ready-open-question', 'put off, with nothing stated to go on with: it waits');
+  const ready = await w.add(later);
+  assert.equal(stateOf(ready), 'READY', ready.text);
+  assert.ok(ready.text.includes('assumed for now: more than 100 rows are refused with an error; still open: Q1: What holds for export.limit?'), ready.text);
+  assert.deepEqual([planRecords(w.io, w.id).find((r) => r.t === 'assumption').by, writtenDecisions(w.io, w.id)], [undefined, []], 'no one\'s decision');
+  const off = '(put off by Lee: "I am not sure, we talk about it later."; it stays open; assumed for now: more than 100 rows are refused with an error)';
+  for (const [verb, rest] of [['show', [w.id, 'questions']], ['resume', []], ['inbox', []]]) assert.ok((await verbs[verb](w.io, { rest })).text.includes(off), verb);
+  // the work is done and committed: the open question holds the close, with a line of the closer's own too, and is named
+  committedAs(w.io, 'c1', 'rows().slice(0, 100)\n', FILE);
+  for (const flags of [{}, { subject: 'CSV export, 100 rows' }]) {
+    const held = await verbs.close(w.io, { rest: [w.id], flags }).then(() => null, (err) => err);
+    assert.deepEqual([held?.code, held?.message.includes(`${w.id}: Q1: What holds for export.limit? ${off}`)], ['ready-open-question', true], held?.message);
+  }
+  await w.say('Refuse them, yes.');
+  await w.add(sentAnswer('Q1', 'export.limit', 'person', 'Refuse them, yes.', { value: 'more than 100 rows are refused' }));
+  assert.equal((await verbs.close(w.io, { rest: [w.id] })).out.code, 'plan-closed', 'their answer lets it close');
+  const loose = await leesSession([openAsk('Q1', 'export.limit', { blocking: false })]); // sent as one that blocks nothing: the close waits all the same
+  await loose.say('We talk about it later. OK, start.');
+  assert.equal(stateOf(await loose.add([{ ...later, said: 'We talk about it later' }, assumed, yes])), 'READY');
+  committedAs(loose.io, 'c1', 'rows().slice(0, 100)\n', FILE);
+  await assert.rejects(verbs.close(loose.io, { rest: [loose.id], flags: { subject: 'CSV export' } }), { code: 'ready-open-question' });
+  // however the question is written since, and whatever is said to answer it, the mark stands until they do
+  const started = async () => {
+    const own = await leesSession();
+    await own.say('We talk about it later. OK, start.');
+    assert.equal(stateOf(await own.add([{ ...later, said: 'We talk about it later' }, assumed, yes])), 'READY');
+    committedAs(own.io, 'c1', 'rows().slice(0, 100)\n', FILE);
+    return own;
+  };
+  const closing = (own) => verbs.close(own.io, { rest: [own.id], flags: { subject: 'CSV export' } }).then((res) => res.out.code, (err) => err.code);
+  const rewritten = [openAsk('Q1', 'export.limit', { text: 'What above the limit?', blocking: false }), parked('Q1', 'export.limit', 'Emma'),
+    { t: 'aside', by: '', said: 'OK, start.' }, openAsk('Q2', 'export.limit', { text: 'What above the limit?', blocking: false })];
+  for (const record of rewritten) {
+    const own = await started();
+    await own.add(record);
+    assert.equal(await closing(own), 'ready-open-question', JSON.stringify(record));
+  }
+  const own = await started();
+  const answer = (said) => sentAnswer('Q1', 'export.limit', 'person', said, { value: 'refused' });
+  await own.say('100, we revisit it later.');
+  for (const said of ['We talk about it later.', 'OK, start.', 'Add a CSV export to the report page.', '100, we revisit it later.']) assert.equal(await own.refused(answer(said)), 'ready-open-question', said);
+  await own.say('Still not sure yet. Go ahead.');
+  for (const said of ['Still not sure yet.', 'Go ahead.']) assert.equal(await own.refused(answer(said)), 'ready-open-question', said);
+  await own.add({ ...answer(undefined), whose: 'assumed', said: undefined });
+  assert.equal(await closing(own), 'ready-open-question', 'the AI\'s own answer');
+  for (const said of ['Thanks, what time is it?', 'No, do not start before I answer.', 'Not now, wait for Emma.', 'No. Do not start before I answer.']) {
+    await own.say(said);
+    assert.equal(await own.refused(answer(said)), 'ready-open-question', said);
+  }
+  assert.equal(await own.refused(answer('No.')), 'ready-open-question', 'a part of a message that answers nothing');
+  await own.say('Refuse them.');
+  await own.add(answer('Refuse them.'));
+  assert.equal(await closing(own), 'plan-closed');
+  // an assumption that stands in for an open question, with no putting-off on record, holds the close too
+  const silent = await leesSession([openAsk('Q1', 'export.limit', { blocking: false }), assumed]);
+  await silent.say('OK, start.');
+  await silent.add(yes);
+  committedAs(silent.io, 'c1', 'rows().slice(0, 100)\n', FILE);
+  assert.equal(await closing(silent), 'ready-open-question');
+  const normal = await leesSession(); // normal work counts the choices left open too: one put off is none of them
+  await normal.add([{ t: 'amend', level: 'normal' }, ...noForks(DRAFT)]);
+  await normal.say('We talk about it later. OK, start.');
+  assert.equal(stateOf(await normal.add([{ ...later, said: 'We talk about it later' }, assumed, yes])), 'READY');
+});
+
+test('only the person\'s own message puts a question off, in words that do, and work starts only where it says so too', async () => {
+  const assumed = { t: 'assumption', q: 'Q1', text: 'more than 100 rows are refused with an error', why: 'nothing is dropped unseen' };
+  const said = async (message, later) => {
+    const w = await leesSession();
+    await w.say(message);
+    const got = await w.add([{ t: 'later', answers: 'Q1', said: later, start: '2026-11-02T06:00:00.001Z' }, assumed, { t: 'confirm', by: '', said: message }]).then(stateOf, (err) => err.code);
+    return [got, planRecords(w.io, w.id).some((r) => r.t === 'later' && r.start)];
+  };
+  for (const words of ['Yes.', 'OK, go ahead.', 'No, do not start before I answer the limit question.', 'Above 99: cut it to 99.']) assert.deepEqual(await said(words, words), ['later-not-said', false], words);
+  assert.deepEqual(await said('We talk about it later.', 'We talk about it later.'), ['ready-open-question', false], 'put off, no word to begin: it waits; the sender\'s start is not kept');
+  assert.deepEqual(await said('We talk about it later. Show me the plan first. Start.', 'We talk about it later.'), ['ready-open-question', false]);
+  const stale = await leesSession();
+  await stale.say('We talk about it later. OK, start.');
+  await stale.say('Wait, I must think about it.');
+  assert.equal(stateOf(await stale.add([{ t: 'later', answers: 'Q1', said: 'We talk about it later.' }, assumed])), 'ready-open-question,ready-no-confirm', 'a newer message stands');
+});
+
+test('[I-31] a question put off that asks to replace a person\'s decision still waits for them: that decision holds meanwhile', async () => {
+  const w = await leesSession([]);
+  await w.say('The limit is 100.');
+  await w.add(sentAnswer(undefined, 'export.limit', 'person', 'The limit is 100.', { value: '100' }));
+  await w.add(openAsk('Q2', 'export.limit', { proposal: '500', supersedes: [`${w.id}/export.limit`] }));
+  await w.say('We talk about it later. OK, start.');
+  const res = await w.add([{ t: 'later', answers: 'Q2', said: 'We talk about it later' }, { t: 'assumption', q: 'Q2', text: '500', why: 'asked' },
+    { t: 'confirm', by: '', said: 'start' }]);
+  assert.ok(stateOf(res).split(',').includes('ready-open-question'), res.text);
 });
 
 test('a task message sentence recorded as a decision does not stop the answer of the one the person routed its question to', async () => {

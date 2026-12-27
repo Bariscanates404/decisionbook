@@ -29,10 +29,9 @@ function contextOf(text, { env, rules }) {
 
 const isDue = ({ tokens, window }, { percent, unknownTokens }) => (window ? tokens * 100 >= window * percent : tokens >= unknownTokens);
 
-/** Unread says nothing; once said, never again in the session. */
-function noticeCode(seen, before, rules) {
+/** Unread says nothing. Asked only while the session's one notice was not said. */
+function noticeCode(seen, rules) {
   if (!seen) return 'context-unread';
-  if (before && before.noticed) return 'context-noticed';
   return isDue(seen, rules) ? 'context-notice' : 'context-below';
 }
 

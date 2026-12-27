@@ -234,16 +234,16 @@ test('[I-7] closeout counts only the plan\'s own commits: its id, its issue or a
   io.state.commits = [
     { after: 'h0', sha: 'c4', subject: 'unrelated docs', body: '', files: ['docs/a.md'] },
     { after: 'h0', sha: 'c3', subject: 'fix export (#42)', body: '', files: ['test/export.test.js'] },
-    { after: 'h0', sha: 'c2', subject: 'refactor', body: '', files: ['src/report/export.js', 'CLAUDE.md'] },
+    { after: 'h0', sha: 'c2', subject: 'refactor', body: '', files: ['src/report/export.js', 'CLAUDE.md', 'test/README.md'] },
     { after: 'h0', sha: 'c1', subject: 'wip', body: `DecisionBook: ${id}`, files: ['lib/x.py'] },
   ];
   io.state.head = 'c4';
   const res = await verbs.close(io, { rest: [id] });
   assert.deepEqual([res.out.code, res.out.own.map((c) => c.sha), res.out.other], ['plan-closed', ['c3', 'c2', 'c1'], 1]);
-  assert.deepEqual([res.out.files, res.out.unplanned], [['lib/x.py', 'src/report/export.js', 'test/export.test.js'], 1],
-    'a commit that names the plan is its work whole; one owned by a planned file gives its planned files and tests, CLAUDE.md is a number');
+  assert.deepEqual([res.out.files, res.out.unplanned], [['lib/x.py', 'src/report/export.js', 'test/export.test.js'], 2],
+    'a commit that names the plan is its work whole; one owned by a planned file gives its planned files and tests; prose, in a test folder too, is a number');
   assert.deepEqual(res.out.tests, ['test/export.test.js']);
-  assert.match(res.text, new RegExp(`1 files outside the plan not linked; the work is committed; the plan record is one more commit: git add \\.decisionbook/${id}\\.jsonl, then git commit -m "DecisionBook: close ${id}" \\.decisionbook/${id}\\.jsonl`));
+  assert.match(res.text, new RegExp(`2 files outside the plan not linked; the work is committed; the plan record is one more commit: git add \\.decisionbook/${id}\\.jsonl, then git commit -m "DecisionBook: close ${id}" \\.decisionbook/${id}\\.jsonl`));
   assert.deepEqual((await verbs.show(io, { rest: ['file:src/report/export.js'] })).out.links.map((l) => [l.from, l.rel, l.to]),
     [['file:src/report/export.js', 'planned-in', `plan:${id}`], ['file:src/report/export.js', 'changed-in', `plan:${id}`]]);
   assert.deepEqual((await verbs.show(io, { rest: ['file:CLAUDE.md'] })).out.links, [], 'a file outside the plan is no link of it');

@@ -10,7 +10,7 @@
 // `verify` the result its record holds; one that could not be captured or was not reproduced owes no file. The run's own transcript
 // is read for one thing, its model family (the runner's own is MODEL): where its screenshot came from is no reading of a transcript
 // (steps/capture: the one path the run was handed).
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, person: { shortCall } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { familyOf } = require('./method.cjs');
 const { runnerSaid, saidList, formProblems } = require('./screen.helpers.cjs');
@@ -30,11 +30,12 @@ function findingsNamed(message) {
 }
 
 // why a finding's screenshot does not hold the HUD's rule, in words (`on`: the repository's switch): on, an answer that states no
-// passed lint (none stated, or hud:off); off, a HUD shot whose lint did not pass
-function lintOf({ capture: bug, hud }, shots, on) {
+// passed lint (none stated, or hud:off); off, a HUD shot whose lint did not pass; `types`: kit person typedFor
+function lintOf({ capture: bug, hud }, shots, on, types) {
   const drawn = /\bhud:on\b/u.test(String(hud));
   if (!shots.length || hud === HUD_OK || (!on && !drawn)) return [];
-  return [filled(drawn ? W.runnerLint : W.runnerHud, { bug, file: shots[0], lint: hud, hud: hud ?? W.runnerHudNone })];
+  return [filled(drawn ? W.runnerLint : W.runnerHud, { bug, file: shots[0], lint: hud, hud: hud ?? W.runnerHudNone,
+    typed: types('decisionbook hud off') })];
 }
 // what a finding's capture `said` lacks against its record (`tried`: the result it holds)
 function findingLacks({ capture: bug, verify: result }, shots, tried = W.runnerUntried) {
@@ -48,7 +49,7 @@ function findingLacks({ capture: bug, verify: result }, shots, tried = W.runnerU
  * repository's HUD switch is on). -> { form: [words] (no answer of the one form: nothing else is read), capture, proof, pass (never
  * where it ended blocked or uncertain), end, shots: [path], lint: [words] (a shot to take again), problems }. Which file a shot is,
  * and whose, is no reading of the answer: steps/capture reads the path the run was handed. */
-function runnerRead(message, tried = {}, hud = true) {
+function runnerRead(message, tried = {}, hud = true, types = shortCall) {
   const said = runnerSaid(message);
   const form = formProblems(said);
   if (form.length) return { form, shots: [], lint: [], problems: [] };
@@ -56,7 +57,7 @@ function runnerRead(message, tried = {}, hud = true) {
   const end = STUCK.find((word) => word === said.end) ?? 'done';
   const proof = said.capture === PROOF;
   return { form, capture: said.capture, proof, pass: said.pass && end === 'done', end, shots,
-    lint: proof ? [] : lintOf(said, shots, hud), problems: proof ? [] : findingLacks(said, shots, tried[said.capture]) };
+    lint: proof ? [] : lintOf(said, shots, hud, types), problems: proof ? [] : findingLacks(said, shots, tried[said.capture]) };
 }
 
 /** How a runner's own run reads (`turns`: its transcript's rows): { read (a row was read), family (its model's; a model no row names,

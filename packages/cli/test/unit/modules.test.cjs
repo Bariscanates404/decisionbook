@@ -60,7 +60,7 @@ test('setup --with: the modules on here and the named, so one switched off stays
 test('modules on|off over the stored set, a word by name or alias; the last one off is refused', () => {
   assert.deepEqual(core.toggled(ROWS, ['decisionbook'], 'on', 'handoff'), { on: ['handoff', 'decisionbook'] });
   assert.deepEqual(core.toggled(ROWS, ['handoff', 'decisionbook'], 'off', core.byWord(ROWS, 'db').name), { on: ['handoff'] });
-  assert.match(core.toggled(ROWS, ['handoff'], 'off', 'handoff').refused, /^handoff is the last module on here; atlasbound uninstall/);
+  assert.match(core.toggled(ROWS, ['handoff'], 'off', 'handoff').refused, /^handoff is the last module on here; to take everything out: /);
   assert.equal(core.byWord(ROWS, 'nope'), null);
 });
 

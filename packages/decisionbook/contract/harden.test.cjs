@@ -30,7 +30,7 @@ test('a write of the protect policy that takes a glob out is asked every time, i
       const said = await handlers.preEdit(asMode(event, mode), io);
       assert.deepEqual([said.verdict, said.code], [verdict, 'policy-narrowed'],
         `${event.tool_name} ${event.tool_input.content || event.tool_input.new_string || ''} in ${mode}`);
-      if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person[^]*atlasbound protect, in their own terminal/);
+      if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person[^]*in their own terminal: atlasbound protect/);
     }
     assert.equal((await handlers.preEdit(event, io)).code, 'policy-narrowed', 'asked again: nothing is remembered');
   }

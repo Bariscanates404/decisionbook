@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/decisionbook",
-  "version": "0.33.1",
+  "version": "0.33.2",
   "private": true,
   "description": "DecisionBook: the history of why beside git's history of what, as plain append-only files a team commits; a readiness rubric, a gate, resume.",
   "license": "AGPL-3.0-only",
@@ -20,8 +20,8 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.33.1",
-    "@atlasbound/treaty": "0.33.1"
+    "@atlasbound/kit": "0.33.2",
+    "@atlasbound/treaty": "0.33.2"
   },
   "atlasbound": {
     "hooks": [
@@ -249,9 +249,9 @@
     "free": ["decisionbook"],
     "freeAlone": ["analytics"],
     "next": [{ "step": 2, "verb": "protect", "what": "choose what needs a plan before an AI session edits it" }],
-    "provides": { "planGate": "gateRead", "plans": "answers.plans", "protect": "verbs.protect", "notice": "verbs.notice",
+    "provides": { "planGate": "gateRead", "shellGate": "shellGateRead", "plans": "answers.plans", "protect": "verbs.protect", "notice": "verbs.notice",
       "prompts": "answers.prompts", "measures": "answers.measures" },
-    "needs": { "guarded": null, "guardedWay": null, "research": null, "imports": null, "standards": null, "heard": null },
+    "needs": { "guarded": null, "guardedWay": null, "research": null, "imports": null, "standards": null, "heard": null, "questionsSent": [], "plansBeside": null },
     "teamStore": ".decisionbook",
     "sealed": [".decisionbook/", ".treaty/pins/", ".treaty/trust.json"], "keys": ["treaty/key.pem", "treaty/key.json"], "trustFiles": [".treaty/trust.json"],
     "gate": { "name": "the DecisionBook gate" }

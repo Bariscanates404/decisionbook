@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// part of text/shell, PURE: what a guard of a file asks of a shell line. Whether the line only reads, by shell.json's one list of
-// programs that do (`readsOnly`): a program the list does not hold may write (ed, sponge, awk -i, a script, git push's --receive-pack),
-// so an unknown program is never taken as one that writes nothing. And where a word the shell expands (a glob, a brace, a bracket, a
-// variable) may lead: the path its literal start names, which every path it may expand to begins with.
-const { namedWords, assigned, movesFolder, readWords } = require('./shell-words.cjs');
-const TABLE = require('./shell.json');
-const { programOf, resolveFrom } = require('../base/paths.cjs');
+// part of text/shell, PURE: where a word of a shell line the shell expands (a glob, a brace, a bracket, a variable) may lead: the path its
+// literal start names, which every path it may expand to begins with.
+const { readWords } = require('./shell-words.cjs');
+const { resolveFrom } = require('../base/paths.cjs');
 
 const HOME_SPELLINGS = { sh: ['${HOME%/}', '${HOME}', '$HOME', '~'], // the longest first, so `${HOME}` is not read as `$HOME` and `{}`
   powershell: ['${env:USERPROFILE}', '$env:USERPROFILE', '${env:HOME}', '$env:HOME', '${HOME}', '$HOME', '~'] };
@@ -18,24 +15,6 @@ const SPANS = ['**', '$', '`']; // what may stand for several folders
 const WILD_DOT = ['.', '*', '?', '[']; // how a name that may begin with a dot begins where a wildcard matches a leading dot
 const MAY_DOT = { sh: ['.'], powershell: WILD_DOT }; // by the shell: sh's globs match none
 const DOT_OPTIONS = ['dotglob', 'globdots']; // bash's and zsh's option that lets a glob match a leading dot (zsh: any case, with `_`)
-
-/** Whether a command, as readWords gives it, only reads by its name: only assignments, a move of the folder (cd), or a program on the
- * list with no variable set before it (one may make it run another: GIT_EXTERNAL_DIFF, LESSOPEN, GIT_CONFIG_*); git by its subcommand
- * (past `-C <folder>` or `--no-pager`). What its options and redirections write is the line reader's to say (lineReadsOnly). */
-function readsOnly({ words }) {
-  const [name, ...rest] = namedWords(words, 'sh').map((one) => one.word);
-  const program = name === undefined ? null : programOf(name);
-  const sub = rest[0] === '-C' ? rest[2] : rest.find((one) => !one.startsWith('-'));
-  return name === undefined || movesFolder(program, 'sh')
-    || (!assigned(words, 'sh').length && TABLE.readsOnly.includes(program === 'git' ? `git ${sub}` : program));
-}
-
-/** Whether a shell `line` only reads: its reader (`read`, writtenBy's answer) places no write (a redirection, an output option) and meets
- * none it cannot place (git -c), and every command of it, one it runs first ($( ), <( )) too, only reads by its name, or (`looks`) is one
- * its caller knows reads only, by its plain words, with no variable set before it. */
-const looksBy = (looks) => ({ words }) => !assigned(words, 'sh').length && looks(namedWords(words, 'sh').map((one) => one.word));
-const lineReadsOnly = (line, read, looks = () => false) => !read.writes.length && !read.unplaced && readWords(line)
-  .every((command) => readsOnly(command) || looksBy(looks)(command));
 
 /** A text as its shell `lang` opens it: a Windows shell's `\` a folder's `/`, the shell's quotes and escape dropped, its spellings of the
  * home expanded (`home` null: none is known), `//` and `/./` collapsed. */
@@ -132,4 +111,4 @@ const leadsIn = (line, at, dots = dotsIn(line, at.lang)) => pathsIn(line, at.lan
 const expandsTo = (line, path, at) => leadsIn(line, at).some((starts) => starts.filter(Boolean).map((start) => start.toLowerCase())
   .some((from) => slashed(path).startsWith(from) || from.startsWith(`${slashed(path)}/`)));
 
-module.exports = { lineReadsOnly, spelledOf, expandsTo, leadsIn, backIn };
+module.exports = { EXPANDS, slashed, opensAt, expandsFrom, spelledOf, expandsTo, leadsIn, backIn };

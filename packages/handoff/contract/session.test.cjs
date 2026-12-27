@@ -66,8 +66,8 @@ test('[I-12] the context notice is said once per session, at the notice point of
   assert.equal(due.say.length, 1);
   assert.equal(due.say[0].key, 'handoff.context');
   assert.match(due.say[0].text, /^handoff: this session's context holds 600,000 tokens \(60 % of 1,000,000\): tell the person once/);
-  const again = await handoff.handlers.prompt(transcriptAt(w, 's1', { tokens: 700000 }), w.io());
-  assert.deepEqual(again, { code: 'message-kept' });
+  assert.deepEqual(await handoff.handlers.prompt(transcriptAt(w, 's1', { tokens: 700000 }), w.io()), { code: 'message-kept' });
+  assert.ok((await handoff.debug.handoff(w.io('s1'))).text.includes('context notice: 600000 tokens of 1000000 '), 'not read again');
   const codes = w.rows().filter((r) => r.step === 'prompt').map((r) => Object.keys(r.codes).sort());
   assert.deepEqual(codes, [['context-below', 'message-kept', 'note-refreshed'], ['context-notice', 'message-kept', 'note-refreshed'],
     ['context-noticed', 'message-kept', 'note-refreshed']]);

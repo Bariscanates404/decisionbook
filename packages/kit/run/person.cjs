@@ -28,29 +28,34 @@ function isTyped(words) {
 // with none (-1) that side is empty, which holds no typing shell
 const leaderOf = (walk) => (walk.sessions === false ? walk.chain.findLastIndex((words) => WIN.shells.includes(programOf(words[0])))
   : walk.leader);
+const POWERSHELL = 'powershell'; // the shell owner's name for its language
 const SHOWN = 6; // how many ancestors' programs the root's row names: the shell, the terminal and what stands between
 
 /** PURE. Where a process sits. `tty`: its input is a terminal; `marks`: the AI session variables its environment holds; `walk`: its
  * ancestors ({ chain: their command words, nearest first; leader: the place in it of the terminal's session leader, -1 this process,
  * null not seen }), or null where that walk could not be done whole. -> { person, why }, a person's with `above` (its nearest
- * ancestors' programs) and `wrapped` (the first of them that can type for a person) where one is there. */
+ * ancestors' programs), `wrapped` (the first of them that can type for a person) where one is there, and `shell` where the nearest
+ * shell typed into is PowerShell (a quoted program starts there only behind its call operator). */
 function seatOf({ tty, marks, walk }) {
   if (marks.length) return { person: false, why: 'ai-session-mark' };
   if (!tty) return { person: false, why: 'no-terminal' };
   if (walk === null) return { person: false, why: 'ancestry-unknown' };
   if (walk.chain.some((words) => commandNames(words, RULES.aiHosts.names))) return { person: false, why: 'ai-host-above' };
   const leader = leaderOf(walk);
-  if (leader === null || !walk.chain.slice(0, leader + 1).some(isTyped)) return { person: false, why: 'no-typing-shell' };
+  const typed = leader === null ? undefined : walk.chain.slice(0, leader + 1).find(isTyped);
+  if (!typed) return { person: false, why: 'no-typing-shell' };
   const above = walk.chain.map((words) => programOf(words[0]));
   const wrapped = above.find((program) => RULES.wrappers.includes(program));
-  return { person: true, why: 'own-terminal', above: above.slice(0, SHOWN), ...(wrapped ? { wrapped } : {}) };
+  return { person: true, why: 'own-terminal', above: above.slice(0, SHOWN), ...(wrapped ? { wrapped } : {}),
+    ...(shellLang(programOf(typed[0])) === POWERSHELL ? { shell: POWERSHELL } : {}) };
 }
 
 /** PURE. Who acts from a seat. `prompts`: the person's prompts the session's rows hold, oldest first ({ at, text? }); null where
  * there is no session. -> { who: terminal | prompt | ai, why }, a prompt with its time and its words; a session whose rows hold no
  * prompt is the AI (`no-prompt-row`: it could not tell). */
 function whoActs(seat, prompts) {
-  if (seat.person) return { who: 'terminal', why: seat.why, ...(seat.wrapped ? { wrapped: seat.wrapped } : {}) };
+  if (seat.person) return { who: 'terminal', why: seat.why, ...(seat.wrapped ? { wrapped: seat.wrapped } : {}),
+    ...(seat.shell ? { shell: seat.shell } : {}) };
   if (!prompts) return { who: 'ai', why: seat.why };
   const last = prompts.at(-1);
   if (!last) return { who: 'ai', why: 'no-prompt-row', seat: seat.why };

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { home: { HOME, homeText }, trace: { TRACE_DIR }, testing: { trash } } = require('@atlasbound/kit');
+const { person, home: { HOME, homeText }, trace: { TRACE_DIR }, testing: { trash } } = require('@atlasbound/kit');
 const telemetry = require('@atlasbound/telemetry');
 const { internals, kitTraceRow, traceLines, spyPort, addressFilled, turnedOnWorld } = require('./world.cjs');
 
@@ -60,19 +60,24 @@ test('[I-21] a home marked by the repository or by the machine and not connected
 });
 
 test('[I-21] a connected clone with Team off in it holds its reports, and says what is off and what turns it on', async () => {
-  const cases = [[true, 'the Team module is off or not installed here', 'atlasbound modules on team'], [false, 'its connection is switched off', 'team-client on .']];
+  const cases = [[true, 'the Team module is off or not installed here', 'atlasbound modules on team (if it is not found there: "/n/node" "/i/atlasbound.cjs" modules on team)'],
+    [false, 'its connection is switched off', 'team-client on .']];
   for (const [on, off, command] of cases) {
     // the branch checked out may hold no mark: the connection alone holds the reports back from the vendor
     for (const marked of [{ [HOME.file]: homeText(SERVER) }, {}]) {
       const io = await homeWorld({ files: { ...marked, [HOME.connection]: JSON.stringify({ server: SERVER, on }) } });
       assert.equal((await telemetry.send(io, { net: vendorBlocked })).code, 'telemetry-held');
-      for (const text of [telemetry.debug.render(await telemetry.status(io, { net: vendorBlocked })), (await telemetry.doctor(io)).says]) {
+      for (const text of [telemetry.debug.render(await telemetry.status(io, { net: vendorBlocked }), person.typedFor(io)), (await telemetry.doctor(io)).says]) {
         assert.ok([SERVER, off, command].every((part) => text.includes(part)) && !text.includes('not connected'), text);
       }
     }
   }
-  const torn = await homeWorld({ files: { [HOME.connection]: '{torn' } });
-  assert.equal((await telemetry.send(torn, { net: vendorBlocked })).code, 'telemetry-held', 'a connection that does not read is one all the same');
+  for (const file of ['{torn', '{}', 'null']) {
+    const torn = await homeWorld({ files: { [HOME.connection]: file } });
+    assert.equal((await telemetry.send(torn, { net: vendorBlocked })).code, 'telemetry-held', 'a connection that does not read is one all the same');
+    const { says } = await telemetry.doctor(torn);
+    assert.deepEqual([says.includes('held: this clone\'s own connection file, .team/connection.json, does not read; to connect it again: team-client connect . '), says.includes('switched off')], [true, false], says);
+  }
 });
 
 test('[I-21] a linked worktree of a connected clone, a clone whose connection file is gone, hold their reports with no mark', async (context) => {

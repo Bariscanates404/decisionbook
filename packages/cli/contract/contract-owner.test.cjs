@@ -39,7 +39,7 @@ test('key, trust, publish and accept are a person\'s: an AI session is refused e
   const untrusted = JSON.parse(contract(['publish', 'pricing', 'ct-price', '--terms', terms, '--json']).out).error; assert.deepEqual([untrusted.code, untrusted.next.length], ['contract-policy-untrusted', 1]);
   fs.symlinkSync(terms, path.join(repo, '.gitattributes')); const linked = contract(['trust', '--seat', 'lee', '--key', key.publicKey]); fs.unlinkSync(path.join(repo, '.gitattributes')); // a link where the file belongs
   assert.deepEqual([linked.code, linked.err, fs.existsSync(path.join(repo, '.treaty')), fs.readFileSync(terms, 'utf8')], [1, 'atlasbound: contract-attributes-invalid: .gitattributes\n', false, cardText(TERMS)], 'refused by its name; nothing written, through it or beside it');
-  assert.equal(contract(['trust', '--seat', 'lee', '--key', key.publicKey]).code, 0); assert.equal(contract(['trust', '--policy', untrusted.next[0].split(' ').at(-1)]).code, 0);
+  assert.equal(contract(['trust', '--seat', 'lee', '--key', key.publicKey]).code, 0); assert.equal(contract(['trust', '--policy', untrusted.next[0].split(' ')[5]]).code, 0);
   const published = JSON.parse(contract(['publish', 'pricing', 'ct-price', '--terms', terms, '--json']).out);
   assert.deepEqual([published.code, published.file, published.records, published.replaces], ['contract-published', FILE, 4, null]);
   const commit = [['add', '-A'], ['commit', '-qm', 'the price contract'], ['rev-parse', 'HEAD']].map((args) => git(repo, ...args)).at(-1).trim();

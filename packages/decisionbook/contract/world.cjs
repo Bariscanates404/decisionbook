@@ -8,6 +8,9 @@ const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
 
 const ROOT = '/fake';
+const SELF = { node: '/n/node', bin: '/i/atlasbound.cjs' }; // the install a line that hands the person a command names
+/** A command only the person runs, as every text here hands it over: by its name and by that install's paths. */
+const handed = (command) => `atlasbound ${command} (if it is not found there: "/n/node" "/i/atlasbound.cjs" ${command})`;
 const LEVEL_KEPT = 'level: normal work (as proposed: no danger, schema or risk-area path, fewer than 3 shared consumers)'; // what keeps it there
 const PERSON = 'Amy';
 // the development method a READY record of normal work binds where the policy names none (the ladder's: standard, whose close asks no
@@ -58,7 +61,7 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   // `heard`, the person's journaled prompts the root hands from handoff ({ id, at, text }); null: none handed; `absent`, why an answer
   // is null as the root says it (off by choice when `journalOff`, else not installed)
   // `deadline`, a handler's own as the hook port hands it: no port runs here, so it never passes unless a test hands one that did
-  return { fs, home, typed: (word) => fs.readText(word), clock, deadline: { left: () => Infinity, past: () => false }, proc: kit.io.proc, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
+  return { fs, home, typed: (word) => fs.readText(word), clock, deadline: { left: () => Infinity, past: () => false }, proc: kit.io.proc, self: SELF, root: ROOT, run: 'r1', hostEnv: ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID'], trace: tracer.forPackage('decisionbook', decisionbook.vocabulary), git, state, guarded, imports: importsFrom(graph),
     identity: async () => ({ name: PERSON, from: 'git' }), tracker: { read: async (address) => comments[address] ?? null, host: async () => ({ host: null, served: null }) }, terminal: person, above: [], heard: () => heard, guardedWay: () => guardedWay, research: () => research,
     actor(prompts) {
       const walk = () => this.above && { chain: [['-zsh'], ...this.above], leader: 0 }; // under a login shell that leads the terminal
@@ -256,5 +259,5 @@ const huntAnswer = ({ lenses = {}, findings = [], dropped = [], tree = 'untouche
   ...findings.map((row) => `FINDING: ${row}`), ...dropped.map((row) => `DROPPED: ${row}`), `TREE: ${tree}`,
   `VERDICT: ${verdict ?? (findings.some((row) => /^IMPORTANT .*\| reproduced$/u.test(row)) ? 'FIX' : 'PASS')}`].join('\n');
 
-module.exports = { issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
+module.exports = { issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, handed, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
   asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, sentBy, noForks, storedOf };

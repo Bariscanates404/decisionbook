@@ -26,7 +26,7 @@ const STORE = { '.mcp-observatory/lab/sessions/nosession/events.jsonl': '{}\n', 
 
 /** The io a leftovers verb reads: a home in memory, the host's user files in it, the machine's processes as kit's reader gives them. */
 const leftoversIo = (files, rows) => ({ home: memoryFs(files), host: { user: HOST.hostUser }, env: { get: () => null }, clock: fixedClock(),
-  proc: { running: () => rows } });
+  proc: { running: () => rows }, self: { node: '/n/node', bin: '/i/bin/atlasbound.cjs' } });
 const leftoverLines = (text) => text.trim().split('\n');
 
 for (const [platform, table, pids] of [['win32', WINDOWS, [14624, 26816, 4148]], ['darwin', POSIX, [4148, 4149]]]) {
@@ -36,16 +36,18 @@ for (const [platform, table, pids] of [['win32', WINDOWS, [14624, 26816, 4148]],
     assert.deepEqual([listed.out.running, listed.out.found, listed.n.running], [pids, 2 + pids.length, pids.length]);
     for (const pid of pids) assert.match(listed.text, new RegExp(`^ {2}pid ${pid}: the earlier version's MCP server, still running in memory: .*(server\\.cjs|mcp serve)`, 'm'));
     assert.doesNotMatch(listed.text, /pid (500|501|700|701):/, '0.25\'s own server and any other process are no leftover');
-    assert.deepEqual(leftoverLines(listed.text).slice(-2), ['first close every AI session opened before the upgrade (or end those PIDs yourself): an open one keeps '
+    assert.deepEqual(leftoverLines(listed.text).slice(-3), ['first close every AI session opened before the upgrade (or end those PIDs yourself): an open one keeps '
       + 'the earlier version\'s server running in memory, and that server writes its files back',
-    'to take them out: atlasbound leftovers remove (you, at your own terminal); it keeps a copy of each first']);
+    'to take them out (you, at your own terminal; it keeps a copy of each first): atlasbound leftovers remove',
+    '    if it is not found there: "/n/node" "/i/bin/atlasbound.cjs" leftovers remove']);
     const before = new Map(io.home.store);
     const stopped = leftoversRemove([], io);
     assert.deepEqual([stopped.exit, stopped.out, stopped.codes], [1, { taken: [], running: pids }, { 'leftovers-running': 1 }]);
     assert.equal(leftoverLines(stopped.text)[0],
       `atlasbound leftovers remove: nothing was taken: the earlier version's server still runs here (pid ${pids.join(', ')})`);
-    assert.deepEqual(leftoverLines(stopped.text).slice(-2), ['close every AI session opened before the upgrade (or end those PIDs yourself): an open one keeps '
-      + 'the earlier version\'s server running in memory, and that server writes its files back', 'then run atlasbound leftovers remove again']);
+    assert.deepEqual(leftoverLines(stopped.text).slice(-3), ['close every AI session opened before the upgrade (or end those PIDs yourself): an open one keeps '
+      + 'the earlier version\'s server running in memory, and that server writes its files back', 'then run it again: atlasbound leftovers remove',
+    '    if it is not found there: "/n/node" "/i/bin/atlasbound.cjs" leftovers remove']);
     assert.deepEqual(new Map(io.home.store), before, 'no file taken, no copy made: the server would write them back');
   });
 }

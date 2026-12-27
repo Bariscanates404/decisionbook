@@ -172,7 +172,7 @@ test('a new session goes on with the open READY plan whatever its first message 
   assert.deepEqual(await w.edit('lib/option.js'), ['allow', 'gate-in-scope'], 'before any message of this session: the plan is frozen, it covers it');
   const told = await w.say('The option work goes on from where it stood.');
   assert.equal(told.code, 'prompt-passed', 'no word of a list is needed: the start gave the plan, the message changes nothing');
-  assert.ok(!(told.say || []).some((s) => s.key === 'decisionbook.pack' || s.key === 'decisionbook.nudge'), 'never told to plan anew, never that nothing covers the work');
+  assert.ok(!(told.say || []).some((s) => s.key === 'decisionbook.pack'), 'never told to plan anew, never that nothing covers the work');
   assert.equal(await resume(), 'plan-recorded', 'a resume record is still taken, as history');
   assert.equal(lastN(w.io, 'decisionbook.add').records, 1);
   assert.deepEqual(await w.edit('lib/option.js'), ['allow', 'gate-in-scope']);

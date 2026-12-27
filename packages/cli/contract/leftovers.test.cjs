@@ -35,7 +35,7 @@ test('doctor names what an install from before 0.25 left in the home and the com
   const line = doctor.out.split('\n').find((l) => l.trim().startsWith('leftovers'));
   assert.match(line, /failed {2}~\/\.claude\/settings\.json: 2 hook rows run the earlier version's hooks folder/, doctor.out);
   assert.match(line, /an MCP server named atlasbound \(user, D:\/work\/lab\)/);
-  assert.match(line, /~\/\.atlasbound\/credentials: .*~\/\.atlasbound\/egress-log\.jsonl: .*atlasbound leftovers remove \(you, at your own terminal\)/);
+  assert.match(line, /~\/\.atlasbound\/credentials: .*~\/\.atlasbound\/egress-log\.jsonl: .*\(you, at your own terminal; [^)]+\): atlasbound leftovers remove \(if it is not found there: "/);
   assert.match(doctor.out, /^doctor: problem/m);
   const clean = run(world.bin, ['doctor', '--target', repo]).out.split('\n').find((l) => l.trim().startsWith('leftovers'));
   assert.match(clean, /measured {2}nothing from before 0\.25/);
@@ -48,7 +48,7 @@ test('leftovers remove is the person\'s: the AI is refused; the person\'s run ke
   const before = snapshot(home);
   const listed = run(world.bin, ['leftovers', '--target', repo], { env: { HOME: home } });
   assert.equal(listed.code, 0, listed.err);
-  assert.match(listed.out, /^to take them out: atlasbound leftovers remove/m);
+  assert.match(listed.out, /^to take them out \(you, at your own terminal; [^)]+\): atlasbound leftovers remove\n {4}if it is not found there: "[^"]+" "[^"]+\/atlasbound\.cjs" leftovers remove$/m);
   const ai = run(world.bin, ['leftovers', 'remove', '--target', repo], { env: { HOME: home }, ai: true });
   assert.equal(ai.code, 1);
   assert.match(ai.err, /person-only: leftovers remove/);
@@ -90,7 +90,7 @@ test('while the earlier version\'s server still runs (a real process in the syst
     const stopped = run(world.bin, ['leftovers', 'remove', '--target', repo], { env: { ...env, TTY_PRELOAD_ABOVE: `node ${server}` } });
     assert.equal(stopped.code, 1, stopped.out + stopped.err);
     assert.match(stopped.out, /^atlasbound leftovers remove: nothing was taken: the earlier version's server still runs here \(pid [\d, ]+\)$/m);
-    assert.match(stopped.out, /^then run atlasbound leftovers remove again$/m);
+    assert.match(stopped.out, /^then run it again: atlasbound leftovers remove\n {4}if it is not found there: "[^"]+" "[^"]+" leftovers remove$/m);
     assert.deepEqual(snapshot(home), before, 'nothing taken, no copy made, and the process still runs');
     assert.equal(child.exitCode, null, 'the product ends no process: that is the person\'s');
   } finally {

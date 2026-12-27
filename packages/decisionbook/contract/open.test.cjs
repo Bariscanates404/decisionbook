@@ -71,14 +71,14 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   assert.match(start, new RegExp(`^Plan ${id} draft on main: [^\\n]+: an open draft an earlier session left, not READY\\. Ask the person nothing about it first: `
     + `when their task goes on with it or is on its files, finish it \\(\`atlasbound decisionbook ready ${id}\` shows what it lacks;[^\\n]+$`));
   assert.equal(w.codes('decisionbook.session')['draft-shown'], undefined, 'not said as the work in progress before a message is on it');
-  // a message that goes on with it in no word of the plan: that line under its own key and the pack, never "there is none"
+  // a message that goes on with it in no word of the plan: that line under its own key and the pack, never that there is no plan
   const going = await w.say(CONTINUE);
   assert.deepEqual([going.code, going.say.map((s) => [s.key, s.text === start])], ['prompt-nudge', [['decisionbook.draft', true], ['decisionbook.pack', false], ['decisionbook.answers', false]]]);
-  assert.ok(!/there is none|decisionbook new <</.test(textOf(going)), textOf(going));
+  assert.ok(!/No plan on this branch yet|decisionbook new <</.test(textOf(going)), textOf(going));
   // a message on its words: the draft whole, as the work in progress
   const told = await w.say('The deprecated option of this library, where it stood.');
   assert.deepEqual([told.code, told.say.map((s) => s.key), w.codes('decisionbook.prompt')['draft-shown']], ['prompt-earlier', ['decisionbook.start', 'decisionbook.answers'], 1]);
-  const whole = textOf(told);
+  const whole = told.say[0].text;
   assert.match(whole, new RegExp(`^Plan ${id} draft \\(normal\\) on main: [^\\n]+: the work in progress here\\. Finish this plan before any research or edit`, 'm'));
   // the light form: normal work asks no research count, gap, step, actor, edge or impact row; this plan lacks the answers and the yes
   assert.match(whole, new RegExp(`^not READY: ${id} lacks answers, confirm\\. Yours to fill now, with no one asked: `
@@ -125,7 +125,7 @@ test('[I-32] a draft an earlier session here left stops no unrelated task: one l
     const start = textOf(await w.enter(session));
     const told = await w.say(task);
     assert.equal(told.code, 'prompt-nudge', task);
-    assert.ok(!/Finish this plan|set aside|there is none/.test(start + textOf(told)), `${start}\n${textOf(told)}`);
+    assert.ok(!/Finish this plan|set aside|No plan on this branch yet/.test(start + textOf(told)), `${start}\n${textOf(told)}`);
   }
   const other = { title: 'AU to km', why: 'lessons convert', success: 'one helper', kind: 'feature', level: 'micro' };
   assert.match(await w.create([link('ortak/fizik.js', 'the helper')], other), /^2026-11-02-au-to-km-[0-9a-f]{4}$/, 'its plan opens beside the draft');
@@ -275,7 +275,7 @@ test('[I-32] a teammate\'s open draft stops no one: one line that asks nothing, 
   const start = textOf(await enter(io, 's9'));
   assert.equal(start, `Plan ${id} draft on main: ${HEAD.title} (lib/option.js, lib/command.js, typings/index.d.ts, tests/options.deprecated.test.js, `
     + 'tests/option.chain.test.js, Readme.md): a teammate\'s open draft that came with the branch, not this session\'s work. Ask the person nothing about it '
-    + `and leave it as it is; only work on its files goes on in it (\`atlasbound decisionbook ready ${id}\` shows what it lacks). Any other work is planned `
+    + `and leave it as it is; only work on its files goes on in it (\`atlasbound decisionbook ready ${id}\` shows what it lacks). Any other work on protected files is planned `
     + 'with its own `atlasbound decisionbook new`', 'one line: no "finish this plan", no question to settle, no aside');
   assert.deepEqual(codes(io, 'decisionbook.session'), { 'session-draft': 1 }, 'not traced as a draft shown as the work in progress');
   const told = await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's9', prompt: 'Add a --quiet flag to lib/suggest.js that hides the hints.' }, io);

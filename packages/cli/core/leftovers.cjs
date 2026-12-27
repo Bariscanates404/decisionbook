@@ -79,9 +79,10 @@ function alsoSaid({ running: { copies }, store }, brief = false) {
     ...(store === null ? [] : [leftoversLine('store', { store: OBSERVATORY, n: store })])];
 }
 
-/** What the person does about the leftovers: the open sessions first where the earlier version's server runs, then the verb. */
-function nextSaid({ found, running: { earlier } }) {
-  return [...(earlier.length ? [leftoversLine('first', { then: W.closeFirst })] : []), ...(found > earlier.length ? [W.takeOut] : [])];
+/** What the person does about the leftovers: the open sessions first where the earlier version's server runs, then the verb (`typed`: its
+ * command, as they type it). */
+function nextSaid({ found, running: { earlier } }, typed) {
+  return [...(earlier.length ? [leftoversLine('first', { then: W.closeFirst })] : []), ...(found > earlier.length ? [leftoversLine('takeOut', { typed })] : [])];
 }
 
 module.exports = { withoutOldHooks, withoutOldServer, oldServers, leftoverSaid, runningSaid, alsoSaid, nextSaid, leftoversLine, LEFT_FILES,

@@ -4,11 +4,9 @@
 'use strict';
 // PURE: the host configuration we want, merged into and taken back out of what a repository has; a person's own row, env key, server and
 // ignore line stay theirs.
-const { text: { lines: { linesOf } } } = require('@atlasbound/kit');
+const { text: { lines: { linesOf } }, person: { runs } } = require('@atlasbound/kit');
 const { portRows } = require('./hooks.cjs');
 
-/** Node and the file as absolute paths: no PATH, the repository's or anyone's, chooses either. */
-const runs = (node, abs, before = '') => `"${node}"${before} "${abs}"`;
 const PORT_TAIL = '/bin/atlasbound.cjs" hook ';
 const textOf = (value) => `${JSON.stringify(value, null, 2)}\n`;
 /** `value` as JSON written as the person's file stands now (`text`): its indent, line ends, byte order mark and last newline. */
@@ -150,5 +148,5 @@ function driftOf(desired, actual) {
   return [...rows, ...servers, ...files, ...ignore, ...rules];
 }
 
-module.exports = { textOf, textLike, runs, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
+module.exports = { textOf, textLike, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
   hookLines, portCommands, ownPort, withRows, withoutRows, withServers, withoutServers, ignoreParts, swapBlock, driftOf };

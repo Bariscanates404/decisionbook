@@ -9,8 +9,8 @@ const { shortOf } = require('../contracts/codes.cjs');
 const { researchFirst, restatesTask, asksPermission, settledDecision, unknownRefs } = require('./text/refused.cjs');
 const { asksLeave, refOf } = require('../contracts/shapes.cjs');
 const { globCovers, globsOverlap, anyOverlap, isGlob } = require('../base/glob.cjs');
-const { personAnswers, isAnswered, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn, lineIn, isKeep,
-  ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
+const { personAnswers, isAnswered, isWaiting, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn,
+  lineIn, isKeep, ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
 const { alike, wordCount, mentions } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
@@ -46,7 +46,7 @@ const noFork = (v, n) => {
   const asked = forkQuestions(v);
   const own = said.filter((i) => i.file && (v.level?.level !== 'critical' || readOrNew(v, stepPath(i.file)))); // critical: read it
   const unread = asked.length >= n ? [] : scopeOf(v).filter((glob) => !own.some((i) => globCovers(glob, stepPath(i.file))));
-  return said.length > 0 && { waiting: asked.filter((q) => !isAnswered(v, q)).map((q) => q.q), unread, asked: asked.length };
+  return said.length > 0 && { waiting: asked.filter((q) => isWaiting(v, q)).map((q) => q.q), unread, asked: asked.length };
 };
 // a yes in the words of a keep quotes the keep's own message (those words were found in it when the keep was written): the two are one
 // answer of the person, and that yes needs no later words (core/heard sinceOf; the write stores it after the keep)

@@ -63,6 +63,32 @@ test('the one who asked sees them too, with no asker named; a human\'s answer on
   assert.ok(!again.includes(' Q1 for ') && again.includes(' Q2 for Lee: '), again);
 });
 
+// Team's own note of each question it sent or could not send, as it stands in this clone (`team-sync/2`, its `questions`), handed by the root
+test('the lists and show say a question Team could not send as not sent, with why; one with a colleague waits as before', async () => {
+  const { io, id } = await quoteClone('Mark');
+  const why = 'this question found nobody who may answer it: you are the only person who can see web-shop. Or answer it here in this session.';
+  const noted = (q, to, text, more) => ({ plan: id, q, asked: to, sha256: kit.hash.sha256(text), at: '2026-11-02T06:30:00.000Z', ...more });
+  const refused = noted('Q1', 'Emma (BA)', ROUNDING, { id: null, to: [], state: 'refused', code: 'nobody-to-ask', detail: why });
+  const sent = noted('Q2', 'Lee', CURRENCY, { id: 'qu-1', to: ['Lee'], state: 'waiting', duplicate: false });
+  const startWith = async (questions, session) => {
+    io.questionsSent = () => questions;
+    return textOf(await handlers.session(starting(session), io));
+  };
+  const said = await startWith([refused, sent], 't2');
+  const [UNSENT, WAITS] = ['questions nobody has: Team could not send them', 'questions that wait for someone else'];
+  const line = `- ${id} Q1 for Emma (BA) (could not be sent: ${why}): ${ROUNDING}`;
+  assert.ok(said.includes(`\n${UNSENT}`) && said.includes(`\n${line}`), said);
+  assert.ok(said.indexOf(line) < said.indexOf(WAITS) && said.indexOf(WAITS) < said.indexOf(`- ${id} Q2 for Lee: ${CURRENCY}`), said);
+  assert.ok((await verbs.inbox(io, {})).text.includes(line));
+  const shown = await verbs.show(io, { rest: [id, 'questions'] });
+  assert.ok(shown.text.includes(`\n- Q1 OPEN (could not be sent: ${why}): ${ROUNDING}`) && shown.text.includes(`\n- Q2 OPEN: ${CURRENCY}`), shown.text);
+  assert.deepEqual(shown.out.questions.map(({ q, unsent }) => [q, unsent]), [['Q1', why], ['Q2', null]]);
+  // asked in other words, or of someone else, since: that refusal is not this question's
+  for (const [i, other] of [{ sha256: kit.hash.sha256('Round up?') }, { asked: 'owners' }].entries()) {
+    assert.ok(!(await startWith([{ ...refused, ...other }, sent], `t${i + 3}`)).includes('could not'), JSON.stringify(other));
+  }
+});
+
 test('a question parked with someone still waits when its plan is closed: every teammate\'s start and inbox name it', async () => {
   const { io, id } = await quoteClone('Lee');
   io.fs.append(logFile(id), `${JSON.stringify({ t: 'closed', own: [], files: [FILE], tests: [], other: 0, by: 'Mark', at: '2026-11-02T07:00:00.000Z' })}\n`);
@@ -73,7 +99,7 @@ test('a question parked with someone still waits when its plan is closed: every 
   assert.ok(start.includes(`${id} Q2 for Lee (the person working here: their own answer settles it), asked by Mark: ${CURRENCY}`), start);  // with nothing guarded no plan is asked for, and what waits is said all the same
   writeConfig(io, { protect: [] });
   const bare = textOf(await handlers.session(starting('t3'), io));
-  assert.ok(bare.includes(`${id} Q1 for Emma (BA), asked by Mark: ${ROUNDING}`) && !bare.includes('Plan before code'), bare);
+  assert.ok(bare.includes(`${id} Q1 for Emma (BA), asked by Mark: ${ROUNDING}`) && !bare.includes('Before an edit of a protected file'), bare);
 });
 
 test('whom the person names for a question outranks whom the issue named: sent again under its q, it waits for that one', async () => {

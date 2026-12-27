@@ -8,7 +8,7 @@
 // moves it aside to KEY.before and makes a locked one, and says the steps that end the old key: trust the new public key, take the old
 // one out of the trust list (until then any program that reads the old file still signs as the person), delete the old file, confirm
 // again. `secret`: the cli's hidden question (none: no one at a terminal to ask, refused).
-const { errors: { fail }, keylock, sign, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { personLine }, keylock, sign, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { isPlainName } = require('../contracts/signing.cjs');
 const { KEY, keySaid } = require('./owner.helpers.cjs');
@@ -26,9 +26,11 @@ async function newPassphrase(secret) {
 }
 
 /** `signer` ({ seat, publicKey, privateKey: the file's text }) opened to sign; a key with no passphrase is refused with the steps. */
-async function openedSigner(signer, secret) {
+async function openedSigner(io, signer, secret) {
   if (!keylock.isLocked(signer.privateKey)) {
-    throw fail('contract-key-plain', filled(WORDS.contract.rekey, { seat: signer.seat ?? '<seat>', old: signer.publicKey, aside: ASIDE, call: WORDS.call }));
+    const seat = signer.seat ?? '<seat>';
+    throw fail('contract-key-plain', personLine(io, WORDS.contract.rekey, `decisionbook contract key --seat ${seat}`,
+      { seat, old: signer.publicKey, aside: ASIDE, call: WORDS.call }));
   }
   if (!secret) throw fail('contract-passphrase', WORDS.contract.passphraseUnasked);
   return { ...signer, privateKey: keylock.unlocked(signer.privateKey, await secret(WORDS.contract.passphraseAsk)) };
@@ -56,20 +58,21 @@ async function keyMade(io, text, seat, secret) {
   const old = text === null ? null : plainKeyAside(io, text, seat);
   return { pair, old, made: io.home.createExclusive(KEY.pem, locked) !== false }; // never overwritten
 }
-const rekeyed = (said, old) => filled(WORDS.contract.rekeyed, { seat: said.seat, key: said.publicKey, old: old.publicKey, aside: ASIDE,
-  call: WORDS.call });
+const rekeyed = (io, said, old) => personLine(io, WORDS.contract.rekeyed, `decisionbook contract trust --seat ${said.seat} --key ${said.publicKey}`,
+  { seat: said.seat, old: old.publicKey, aside: ASIDE, call: WORDS.call });
 
 /** `contract key`: a locked key made once, or the one here said; a key with no passphrase moved aside first, its end said in steps. */
 async function contractKey({ flags, secret }, io) {
   if (!isPlainName(flags.seat)) throw fail('plan-args', WORDS.usage.contractKey);
   const text = io.home.readText(KEY.pem, { noLink: true });
   const { pair, made, old } = await keyMade(io, text, flags.seat, secret);
-  const said = keySaidOrNew(io, { seat: old?.seat ?? flags.seat, publicKey: made ? pair.publicKey : await publicKeyHere(text, secret) });
+  const publicKey = made ? pair.publicKey : await publicKeyHere(io, text, secret);
+  const said = keySaidOrNew(io, { seat: old?.seat ?? flags.seat, publicKey });
   const code = made ? 'contract-key-made' : 'contract-key-held';
-  return { out: { code, seat: said.seat, publicKey: said.publicKey, ...(old && { rekey: rekeyed(said, old) }) }, code, n: {} };
+  return { out: { code, seat: said.seat, publicKey: said.publicKey, ...(old && { rekey: rekeyed(io, said, old) }) }, code, n: {} };
 }
 
 /** The public half of the key file's text (`text`), opened first: for a key whose said file is gone. */
-const publicKeyHere = async (text, secret) => sign.publicKeyOf((await openedSigner({ privateKey: text }, secret)).privateKey);
+const publicKeyHere = async (io, text, secret) => sign.publicKeyOf((await openedSigner(io, { privateKey: text }, secret)).privateKey);
 
 module.exports = { openedSigner, contractKey };

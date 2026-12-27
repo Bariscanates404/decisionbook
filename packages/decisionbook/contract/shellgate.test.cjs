@@ -9,8 +9,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { testing: { realTimeOnce } } = require('@atlasbound/kit');
-const { handlers } = require('@atlasbound/decisionbook');
-const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords, MODES } = require('./world.cjs');
+const { handlers, shellGateRead } = require('@atlasbound/decisionbook');
+const { ROOT, bookWorld, readyOne, writeConfig, asMode, starting, wire, lastN, planRecords, MODES, stepRows } = require('./world.cjs');
 
 const shellRuling = (said) => [said.verdict, said.code];
 const bash = (command, cwd = ROOT) => ({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command }, cwd });
@@ -50,6 +50,32 @@ test('[I-5] a shell command writing a protected file is denied with no READY pla
     'the Edit gate itself is unchanged');
 });
 
+/** What shellGateRead says of `event` in `io`, held to have kept nothing in the repository (the trace aside) or the home; then the hook's own
+ * answer to it. */
+async function readThenAsked(io, event) {
+  const kept = () => [io.fs, io.home].map((fs) => [...fs.store].filter(([key]) => !key.startsWith('.atlasbound/trace/')));
+  const before = kept();
+  const read = await shellGateRead(io, { command: event.tool_input.command, session: 's1', mode: event.permission_mode, cwd: event.cwd });
+  assert.deepEqual(kept(), before, event.tool_input.command);
+  const { verdict, code, reason } = await handlers.preShell(event, io);
+  assert.deepEqual(read, { verdict, code, reason: reason || null }, event.tool_input.command);
+  return [verdict, code];
+}
+
+test('[I-8] shellGateRead says what the shell gate says and keeps nothing: no call, no read, no ask, no file in the plan', async () => {
+  const [bare, planned] = [protectedWorld(), protectedWorld()];
+  for (const [command, cwd] of WRITES_X) assert.deepEqual(await readThenAsked(bare, bash(command, cwd)), ['deny', 'plan-none']);
+  for (const command of READ_ONLY) assert.equal((await readThenAsked(bare, bash(command)))[0], 'allow');
+  await readyOne(planned, { plans: ['app/x.rb'] });
+  planned.hostEnv = ['CLAUDE_CODE_SESSION_ID'];
+  const said = { 'echo x > app/x.rb': 'shell-allowed', 'echo y > app/y.rb': 'plan-outside', 'rm app/db/y.sql': 'plan-out-of-scope', 'rm -rf app': 'shell-unplaced',
+    'git merge feature': 'shell-unplaced', 'CLAUDE_CODE_SESSION_ID=other atlasbound decisionbook show': 'shell-host-env' };
+  for (const [command, code] of Object.entries(said)) assert.equal((await readThenAsked(planned, bash(command)))[1], code, command);
+  for (const [mode] of MODES) await readThenAsked(planned, asMode(bash('echo y > app/y.rb'), mode));
+  const elsewhere = protectedWorld({ files: Object.fromEntries(planned.fs.store) }); // the same plan, on a machine that gave it no yes
+  assert.equal((await readThenAsked(elsewhere, bash('echo x > app/x.rb')))[1], 'plan-not-here');
+});
+
 test('[I-5] a write, or the folder it lands in, that a glob leads back to this repository is judged as with its name typed', async () => {
   const io = protectedWorld();
   const [above, name] = [ROOT.slice(0, ROOT.lastIndexOf('/')), ROOT.slice(ROOT.lastIndexOf('/') + 1)];
@@ -71,6 +97,8 @@ test('[I-5] inside a READY plan every such command is allowed; a file outside it
   const { id } = await readyOne(io, { plans: ['app/x.rb'] });
   for (const [command, cwd] of WRITES_X) assert.deepEqual(shellRuling(await handlers.preShell(bash(command, cwd), io)), ['allow', 'shell-allowed'], command);
   assert.deepEqual(joined(io, id), [], 'inside the plan: silent, nothing added');
+  const firstWrites = stepRows(io, 'plan.phase').filter(({ codes }) => codes['phase-first-write']);
+  assert.deepEqual(firstWrites.map(({ ref }) => ref.plan), [id], 'the plan\'s first write is kept as an Edit\'s is, once');
   const danger = await handlers.preShell(bash('echo y > app/db/y.sql && echo x >> app/x.rb'), io);
   assert.deepEqual(shellRuling(danger), ['ask', 'plan-out-of-scope']);
   assert.match(danger.reason,

@@ -55,7 +55,8 @@ function telemetryWorld({ at = '2026-11-18T10:00:00.000Z', env = {}, files = {},
   const repo = memoryFs(files);
   const trace = kitIo.createTrace({ fs: repo, clock }).forPackage('telemetry', telemetry.vocabulary);
   return { root: '/repo', fs: repo, home: memoryFs(home), clock, trace, run: 'cli-20261118-1', version: '0.25.2', env: { get: (name) => env[name] ?? null },
-    packageData: (rel) => (rel === FILE ? rows : []), proc: { pid: () => 4242, alive: () => true }, actor: () => actor };
+    packageData: (rel) => (rel === FILE ? rows : []), proc: { pid: () => 4242, alive: () => true }, actor: () => actor,
+    self: { node: '/n/node', bin: '/i/atlasbound.cjs' } };
 }
 
 /** A world whose person turned on every namespace (or `names`) at `at`, moved to `then`, with these trace rows. */

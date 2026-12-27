@@ -4,7 +4,7 @@
 'use strict';
 // PURE: the hook logic: which handlers an event reaches, the one row that wakes the port, the merged verdict, a lost verdict, the reply in
 // the host's protocol.
-const { text: { secrets: { scrub }, shell: { writtenBy }, lines: { filled } }, host: { SHELL_TOOLS, WRITE_TOOLS }, paths: { hostPath } } = require('@atlasbound/kit');
+const { errors: { isFail }, text: { secrets: { scrub }, shell: { writtenBy }, lines: { filled } }, host: { SHELL_TOOLS, WRITE_TOOLS }, paths: { hostPath } } = require('@atlasbound/kit');
 const { EVENTS, PORT_GATE, VERDICTS } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS } = require('../contracts/codes.cjs');
 
@@ -91,6 +91,9 @@ function onlyReads(payload, past) {
   return !read.writes.length && !read.unplaced;
 }
 
+/** The note of a handler (`label`: its package and name) that failed: its code where the trace knows it, else that it threw. */
+const failedNote = (label, err, trace) => `${label} (${isFail(err) && trace.knows(err.code) ? err.code : 'hook-handler-threw'})`;
+
 /** Where the event can ask, gates that formed no verdict (`lost`) ask in their place, never deny; a payload that only reads keeps its notes
  * alone. */
 function lostAsk(event, payload, lost, past) {
@@ -117,4 +120,4 @@ function replyOf(event, merged, notes, plain) {
   return { ...decision, ...specific, ...(system.length ? { systemMessage: system.join('\n') } : {}) };
 }
 
-module.exports = { portRows, wakes, reached, merge, reachedAgent, lostAsk, replyOf, hostPaths, inputGap };
+module.exports = { portRows, wakes, reached, merge, reachedAgent, failedNote, lostAsk, replyOf, hostPaths, inputGap };

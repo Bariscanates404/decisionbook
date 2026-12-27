@@ -6,12 +6,10 @@
 // machine, no redirect, a 3 s bound or the caller's, the content type and Node fetch's fixed headers (user-agent node, accept,
 // accept-language, sec-fetch-mode, accept-encoding). It answers the status, a 429's Retry-After (whole seconds, at most a week) and at
 // most answerBytes of the body; a network failure is one code, never what the far side said.
-const { errors: { fail } } = require('@atlasbound/kit');
+const { errors: { fail }, names: { LOOPBACK, nameFound } } = require('@atlasbound/kit');
 
 const TIMEOUT_MS = 3000;
-const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const WEEK_S = 7 * 24 * 3600;
-const LOOKUP = "require('node:dns').lookup(process.argv[1], (err) => process.exit(err ? 1 : 0))";
 
 function dialable(url) {
   if (!URL.canParse(url)) return false;
@@ -32,15 +30,11 @@ async function bodyOf(res, maxBytes) {
 }
 
 function createNet({ timeoutMs = TIMEOUT_MS, answerBytes }, { proc, env } = {}) {
-  // the name first, in a child that ends at the bound (an exit waits for its own lookup, however long); a proxy Node uses finds it itself
-  const proxied = () => env.get('NODE_USE_ENV_PROXY') === '1' || (env.get('NODE_OPTIONS') ?? '').split(' ').includes('--use-env-proxy');
-  const named = async (hostname) => LOOPBACK.includes(hostname) || proxied() || (await proc.run({ cmd: process.execPath,
-    args: ['-e', LOOKUP, hostname], env: { SystemRoot: env.get('SystemRoot') ?? undefined }, timeoutMs })).code === 0;
   async function asked(url, request) {
     if (!dialable(url)) throw fail('net-url-refused');
     const { hostname } = new URL(url);
     const signal = AbortSignal.timeout(timeoutMs);
-    if (!(await named(hostname))) throw fail('net-failed', 'no name');
+    if (!(await nameFound({ proc, env }, hostname, timeoutMs))) throw fail('net-failed', 'no name');
     try {
       const res = await fetch(url, { ...request, redirect: 'error', signal });
       const wait = Number.parseInt(res.headers.get('retry-after') ?? '', 10);

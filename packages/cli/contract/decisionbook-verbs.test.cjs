@@ -16,7 +16,7 @@ test('the short word db stands for the first word decisionbook, and a word the t
   const ab = (...args) => run(world.bin, [...args, '--target', repo]);
   const [short, full, old] = ['db', 'decisionbook', 'notaverb'].map((word) => ab(word, 'resume'));
   assert.deepEqual([short.code, short.out], [full.code, full.out], short.err);
-  assert.match(short.out, /^No plan on this branch\. Plan before code: one `atlasbound decisionbook new`\.$/m, 'the text says the full word');
+  assert.match(short.out, /^No plan on this branch\. Before an edit of a protected file: one `atlasbound decisionbook new`\.$/m, 'the text says the full word');
   assert.deepEqual([old.code, /verb-unknown/.test(old.err)], [2, true], old.err);
 });
 
@@ -69,7 +69,7 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
   const closed = JSON.parse(ab('decisionbook', 'close', id, '--json').out);
   assert.deepEqual([closed.own.map((c) => c.sha), closed.files, closed.rides, closed.into], [[git(repo, 'rev-parse', 'HEAD').trim()],
     ['src/report/export.rb'], undefined, undefined], 'the work was committed first: the record names that commit as the plan\'s own and rewrites none');
-  assert.match(ab('decisionbook').out, /^Plan before code: one `atlasbound decisionbook new`/, 'the bare group is the plan line');
+  assert.match(ab('decisionbook').out, /^Before an edit of a protected file: one `atlasbound decisionbook new`/, 'the bare group is the plan line');
   assert.ok(fs.existsSync(path.join(repo, '.decisionbook', `${id}.jsonl`)), 'the history is a plain file in the repository');
 });
 

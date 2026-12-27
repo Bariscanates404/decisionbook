@@ -6,7 +6,7 @@
 // one that is gone), the key of the card or pin a word names, a refusal with its code's next step, why a file is no test file, and
 // the one write of the binding file.
 const treaty = require('@atlasbound/treaty');
-const { paths: { resolveFrom, repoRel, inStore } } = require('@atlasbound/kit');
+const { paths: { resolveFrom, repoRel, inStore }, person: { typedFor } } = require('@atlasbound/kit');
 const { ruleOf } = require('../contracts/codes.cjs');
 const { TESTS, MERGED, isPlainWord, testsText } = require('../contracts/contracttests.cjs');
 const { isBookFile, CARDS } = require('../contracts/shapes.cjs');
@@ -33,8 +33,8 @@ const ownerKeyTyped = (io, word, card = cardNameAt(typedFile(io, word))) => boun
 /** What a person types for the card or pin a row binds a term of: the card's file, the pin's name. */
 const ownerWordOf = (row) => (row.card ? cardFileOf(row.card) : row.pin);
 /** What `judged` makes, or its coded refusal with what to do about it, as its code's rule says it. */
-const orTaught = (judged) => orRefused(judged, (refusal) => {
-  throw Object.assign(refusal, { routes: refusal.routes ?? [ruleOf(refusal.code)].filter(Boolean) });
+const orTaught = (io, judged) => orRefused(judged, (refusal) => {
+  throw Object.assign(refusal, { routes: refusal.routes ?? [ruleOf(refusal.code, typedFor(io))].filter(Boolean) });
 });
 /** Why `file` (a typed path as typedFile reads it) is no test file, as a word, with the text of one that is: outside the repository,
  * the product's or a contract's own file, an odd name, no file there, or one the disk does not hand over as a regular file's text. */

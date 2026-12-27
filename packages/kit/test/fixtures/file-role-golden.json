@@ -265,7 +265,7 @@
    ["test/build-certificate.js",{"role":"test","rule":"test-dir-or-name"},{"role":"fixture","rule":"operator:test"}],
    ["test/build/error-serializer.test.js",{"role":"generated","rule":"generated-output"},{"role":"fixture","rule":"operator:test"}],
    ["test/build/version.test.js",{"role":"generated","rule":"generated-output"},{"role":"fixture","rule":"operator:test"}],
-   ["test/bundler/README.md",{"role":"test","rule":"test-dir-or-name"},{"role":"fixture","rule":"operator:test"}],
+   ["test/bundler/README.md",{"role":"docs","rule":"docs-dir-or-prose"},{"role":"fixture","rule":"operator:test"}],
    ["test/bundler/esbuild/bundler-test.js",{"role":"test","rule":"test-dir-or-name"},{"role":"fixture","rule":"operator:test"}],
    ["test/bundler/esbuild/package.json",{"role":"test","rule":"test-dir-or-name"},{"role":"fixture","rule":"operator:test"}],
    ["test/bundler/esbuild/src/fail-plugin-version.js",{"role":"test","rule":"test-dir-or-name"},{"role":"fixture","rule":"operator:test"}],
@@ -554,7 +554,7 @@
    ["LIB/a.go",{"role":"source","rule":"code","basis":"residue"},{"role":"source","rule":"code","basis":"residue"}],
    ["readme.MD",{"role":"docs","rule":"docs-dir-or-prose"},{"role":"docs","rule":"docs-dir-or-prose"}],
    ["x.ENV",{"role":"config","rule":"config-file"},{"role":"config","rule":"config-file"}],
-   ["build.gradle",{"role":"unclassified","rule":"no-rule"},{"role":"unclassified","rule":"no-rule"}],
+   ["build.gradle",{"role":"source","rule":"code","basis":"residue"},{"role":"source","rule":"code","basis":"residue"}],
    [".Github/x.yml",{"role":"config","rule":"config-file"},{"role":"config","rule":"config-file"}]
   ]
  }

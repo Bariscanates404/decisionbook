@@ -61,7 +61,9 @@ flowchart TD
   only after it names them (a folder no installed package names as "other files under .atlasbound") and the person types the phrase
   `uninstall purge`; any other answer is `phrase-not-typed`, and nothing is removed. The question names the one list the purge then removes:
   the team's files, a plan store git tracks and a home folder that is not there are not in it, and a store holding an empty folder
-  goes whole.
+  goes whole. A plain one says before its phrase what goes and what stays in this very clone, from the plan the removal itself follows
+  (`host.uninstallPlan`): what git holds of setup's files and the plans stay, and so are named under `keeps`; a folder of the
+  person's home is said by what it holds (`cli-here`: their name alone; a package's: their sentences).
 - `atlasbound debug trace` and `debug doctor` answer `ab-debug/1`; a verb that only reads the trace leaves no new trace file; `--pkg` with no record of
   that package says so and names the packages there are (`--json`: `records: []`), never a blank answer. `--last` is the newest work run and ends with one
   line naming a newer run that only looked (doctor, decisionbook plan) and `debug trace <run>`, which shows it (`--json`: `looked`). A row's counts are its last
@@ -69,7 +71,10 @@ flowchart TD
 - Only a person runs a verb whose row says `by: person` (a package's `package.json` `atlasbound.verbs`, the cli's own table): `modules off`,
   `uninstall`, `telemetry on`, `handoff drop`, and with `when` only the flags named (`protect --none`). A
   wiring that takes a module out (`setup --only` or `--without` on a repository already set up) is the person's too. Sent by anyone else it is
-  refused before its package's code runs: `person-only`, who was found and why, and the exact command the person types. Who acts is kit's one
+  refused before its package's code runs: `person-only`, who was found and why, and the exact command the person types, by the product's
+  name and, for a terminal that does not find it (another Node than the one it was installed with), by the absolute paths the hook rows
+  carry, behind `&` where their terminal is known to be PowerShell. Every line of the cli that asks a person for a command of theirs says
+  both, or stands in a list whose last line does (`cli/test/unit/person-lines.test.cjs` names those). Who acts is kit's one
   answer (no terminal, an AI session's mark, an AI host among the process's ancestors, or a terminal with no shell a person types into:
   one opened for the command alone, or for a command string or a script, is the AI). `atlasbound debug who` says it for the current
   process, with the verbs only a person runs; each answer is one trace row (step `actor`).
@@ -84,8 +89,15 @@ flowchart TD
   settings file's hooks or permissions (or adds the word that switches every hook off) or the `.gitignore` block setup wrote, or writes
   a store a package's manifest seals (`sealed`: DecisionBook's `.decisionbook/`), a command file setup placed, or one of the host's
   other settings files (the repository's shared one, the user's own two, in the home or in the folder the host's env names), and a
-  shell command that writes one of them, asks the person (`own-file`), and where no one is asked it is refused. A line of the person's
-  own outside those entries of the local settings file passes. The rows are one list (`ownFiles`); kit's seal answers for the store.
+  shell command that writes one of them, asks the person (`own-file`), and where no one is asked it is refused. A shell line that names
+  one is judged by its parts (kit's `shell.writerOf`): it passes only where the part that names the file provably only reads (kit's
+  `shell.json` `reads`, a list of what is accepted) and every other part would pass typed alone and changes nothing the reading part runs
+  or means; the answer names the command it is held for. `npm test; ls .decisionbook` passes, `ls .decisionbook | xargs rm` does not. It is
+  a check on text, not a sandbox: a command that passes typed alone (`ditto x .`, `xcrun git stash`, a script that holds the path) passes
+  beside a read too, and a variable in a reader's words is taken as a value, though it could carry an option: one the line never sets (`git diff "$BASE" --
+  <file>`), and, outside a loop, what a program on kit's list `readsOnly` or a plain `git rev-parse` prints (`SHA=$(git log -1 --format=%h
+  <file>); git show "$SHA":<file>`). What any other reader prints (`sort`, `printf`) is judged as an option it might be. A sum of what such
+  a program reads out of a file runs what the file holds: `X=$(cat code.txt); sleep 0.$((X)); cat <file>` passes. A line of the person's own outside those entries of the local settings file passes. The rows are one list (`ownFiles`); kit's seal answers for the store.
   A hook input that names no tool, or a write or shell tool with no file or command, asks as an input that is no JSON does.
 - `leftovers` and doctor's row also read the machine's processes (kit's one reader, `io.proc.running`): a server of the installed
   earlier version still in memory is named with its id and stops `leftovers remove` (it writes its files back); a copy of the earlier
@@ -105,7 +117,9 @@ flowchart TD
   run of a person-only verb is recorded with who the product took the sender for, why, and the programs above its terminal;
   `atlasbound debug who` lists the last ones, so a way round is visible afterwards.
 - `atlasbound debug shell '<command>'` shows what the gates' shell reader sees: the words, each file written and by what, each cause it cannot place (a
-  kit code) and the word that caused it. The person types the command; the trace keeps only counts.
+  kit code) and the word that caused it, and the answer of the gates, DecisionBook's plan gate and the port's own (a person's verb, the key, the store,
+  `own-file`), word for word as the hook answers a Bash call where a person is asked, for the session that asks and with nothing
+  kept of the asking (from a terminal: as for a session at work on the branch's plan). The person types the command; the trace keeps only counts.
 - `atlasbound debug inject --script <file.json>` replays a list of host events (one session) through the hook port's own `answer`, on a scratch copy of the
   repository with a scratch home, and prints per event and package the characters the agent is shown and those the context rule
   held back (a Stop text the host never shows is `unsent`), totals per package, module and event kind, and the events

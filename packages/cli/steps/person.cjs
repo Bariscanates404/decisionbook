@@ -8,7 +8,8 @@
 // or through any wrapper, is denied at the hook port before it runs (kit's reader of a command's text). A GRAVE act (a row with a `phrase`:
 // it takes a protection away or sends something off this machine) is refused under a program that can type for a person, and is done only
 // once the person types the phrase that names it. Every answer of who acts is the root's `actor` trace row, beside the verb's own.
-const { errors: { fail }, text: { shell, lines: { filled } }, paths: { nameOf }, person: { hostCalled }, host: { SHELL_TOOLS } } = require('@atlasbound/kit');
+const { errors: { fail }, text: { shell, lines: { filled } }, paths: { nameOf }, person: { hostCalled, personTypes },
+  host: { SHELL_TOOLS } } = require('@atlasbound/kit');
 const { PRODUCT, YES_FLAG } = require('../contracts/verbs.cjs');
 const { PORT_GATE, EVENTS } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { person: W } } = require('../contracts/codes.cjs');
@@ -24,7 +25,7 @@ function onlyThePerson(io, what, argv, grave = false) {
   if (who === 'terminal' && !(grave && wrapped)) return;
   const code = who === 'terminal' ? 'person-wrapped' : 'person-only';
   io.trace.event(io.run, 'cli.verb', { code, msg: `${what}: ${who === 'terminal' ? found : why}` });
-  throw fail(code, filled(W.refused, { what, found, line: [PRODUCT, ...argv.map(shell.word)].join(' ') }));
+  throw fail(code, filled(W.refused, { what, found, typed: personTypes(io, argv.map(shell.word).join(' ')) }));
 }
 
 /** What a grave act's phrase names beside the row's words, when sent: `flags`, the row's flags that choose what it takes (`--purge`,
@@ -66,9 +67,9 @@ async function typedOrRefused(ask, info = '') {
 // trust` is never read as `contract`); `./atlasbound`, a wrapper or an interpreter is no verb of ours
 function looksVerb(io, [name, ...rest]) {
   if (![PRODUCT, io.machine.bin].includes(name)) return false;
-  const runs = io.catalog.verbs.filter((row) => row.words.every((word, i) => rest[i] === word))
+  const named = io.catalog.verbs.filter((row) => row.words.every((word, i) => rest[i] === word))
     .sort((a, b) => b.words.length - a.words.length);
-  return Boolean(runs[0]?.looks);
+  return Boolean(named[0]?.looks);
 }
 
 /** The port's gate of a shell command: one naming a verb only a person runs is denied, with the command they type; else null. */
@@ -79,10 +80,11 @@ function shellRefused(io, event, payload) {
   const row = shell.verbNamed(command, names, [HOST_ONLY, ...io.catalog.verbs.filter((one) => one.by === 'person')]);
   if (!row) return null;
   const [code, whose] = row === HOST_ONLY ? ['hook-only-host', 'host-only'] : ['person-only-shell', 'person-only'];
-  const typed = [PRODUCT, ...row.words, ...(row.when ?? []).filter((one) => row !== HOST_ONLY // the hook event it names
+  const typed = [...row.words, ...(row.when ?? []).filter((one) => row !== HOST_ONLY // the hook event it names
     || shell.verbNamed(command, names, [{ ...row, when: [one] }])).slice(0, 1)].join(' ');
   io.trace.event(io.run, 'cli.verb', { code, msg: row.words.join(' ') });
-  return { verdict: 'deny', pkg: 'cli', key: `cli.${whose}`, reason: `atlasbound: ${whose}: \`${typed}\`: ${shortOf(code)}` };
+  const theirs = row === HOST_ONLY ? '' : `\n${filled(W.theyType, { typed: personTypes(io, typed) })}`;
+  return { verdict: 'deny', pkg: 'cli', key: `cli.${whose}`, reason: `atlasbound: ${whose}: \`${PRODUCT} ${typed}\`: ${shortOf(code)}${theirs}` };
 }
 // the hook verb with an event only the host's own call of is heard (contracts/shapes EVENTS `host`): the host's alone to call
 const HOST_ONLY = { words: ['hook'], when: Object.keys(EVENTS).filter((event) => EVENTS[event].host) };
@@ -99,5 +101,5 @@ function hostCall(io, event) {
   return { heard: host, codes: { [code]: 1 }, plain: host ? [] : [`atlasbound: ${code} (${why}): ${shortOf(code)}`] };
 }
 
-module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, shellRefused, hostCall,
-  looksVerb };
+module.exports = { isPersons, onlyThePerson, namedBy, phraseOf, typedBy, secretOf, typedOrRefused, shellRefused,
+  hostCall, looksVerb };

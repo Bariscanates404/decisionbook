@@ -12,7 +12,7 @@ const path = require('node:path');
 const { makeWorld, tmp, setupRepo, fire, portRow, hookContextOf, protect, run, knownIn, git } = require('./support.cjs');
 
 const FILE = 'src/report/export.js';
-const RULE = /^Whose words a decision holds: one rule, for every decision you record from what the person writes[^\n]+\n1\. [^\n]+she told me: '7 days'[^\n]+whose: Emma/m;
+const RULE = /^Whose words a decision holds: one rule, for every decision you record from a message of the person[^\n]+\n1\. [^\n]+she told me: '7 days'[^\n]+whose: Emma/m;
 const TASK = 'Add a CSV export to the report page.\nEmma (BA): cap it at 500 rows.';
 const DRAFT = [{ t: 'research', tool: 'read', asked: 'where rows are built', answer: 'one function', source: `${FILE}:1` },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the export' }];

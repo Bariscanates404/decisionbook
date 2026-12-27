@@ -37,7 +37,7 @@ for (const [row, args, code, said] of PERSON_ROWS) {
     for (const [env, why] of AI_CALLERS) {
       const refused = run(OPEN.bin, sent, { env, ai: true, input: 'yes\n' });
       assert.deepEqual([refused.code, refused.out], [1, ''], why);
-      assert.equal(refused.err, `${refusal(row, why, sent)} (${SHORT})\n`);
+      assert.equal(refused.err, `${refusal(row, why, sent)} (if it is not found there: "${process.execPath}" "${OPEN.bin}" ${sent.join(' ')}) (${SHORT})\n`);
     }
     assert.deepEqual(snapshot(repo, { trace: false }), before, 'every file of the repository as it was');
     const refusals = traceRows(repo).filter((one) => one.err && one.err.code === 'person-only');
@@ -139,6 +139,7 @@ test('an AI\'s shell command that names a verb only a person runs is denied at t
     const said = bash(command);
     assert.equal(said.permissionDecision, 'deny', command);
     assert.ok(said.permissionDecisionReason.startsWith(`atlasbound: person-only: \`atlasbound ${verb}\`: a verb only a person runs, so a shell `) && said.permissionDecisionReason.includes('hides the name or the verb (a shell variable, text decoded or built when it runs, a script file, xargs) is not read here: the verb itself refuses it'), command);
+    assert.ok(said.permissionDecisionReason.endsWith(`\nThe person types: atlasbound ${verb} (if it is not found there: "${process.execPath}" "${OPEN.bin}" ${verb})`), said.permissionDecisionReason);
   }
   for (const command of FREE) assert.deepEqual(bash(command), {}, command);
   const denied = traceRows(repo).filter((row) => row.err && row.err.code === 'person-only-shell');
@@ -176,7 +177,7 @@ test('who the person is here is kept at setup from git\'s name, shown by whoami,
   assert.match(at(['setup']).out, /^ {2}you are Ada here \(kept on this machine since \d{4}-\d\d-\d\d, as git named you; no one was asked\): /m);
   git(repo, 'config', 'user.name', 'Emma (BA)'); // what an AI's shell could do after setup
   const shown = at(['whoami']).out;
-  assert.match(shown, /^you are Ada here \(kept on this machine since [\d-]+, from git\): .*\ngit names Emma \(BA\) in this clone now; the kept name stands /);
+  assert.match(shown, /^you are Ada here \(kept on this machine since [\d-]+, from git\): .*\n {4}if it is not found there: "[^"]+" "[^"]+\/atlasbound\.cjs" whoami --name "<name>"\ngit names Emma \(BA\) in this clone now; the kept name stands /);
   assert.match(at(['setup']).out, /^ {2}you are Ada here /m, 'a second setup keeps the name that was kept');
   for (const [env, why] of AI_CALLERS) {
     const refused = at(['whoami', '--name', 'Emma (BA)'], { env, ai: true });

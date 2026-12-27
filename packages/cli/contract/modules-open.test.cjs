@@ -92,7 +92,7 @@ test('modules off handoff: its rows, command and rules go, its home data stays; 
   assert.deepEqual([typed('setup').code, on(), typed('update').code, on()], [0, ['decisionbook'], 0, ['decisionbook']]);
   // read by an AI session, whose own `modules on` is refused: the line says who types it
   assert.match(typed('handoff', 'show').out,
-    /^atlasbound handoff show: module handoff: off \(by choice\)[^\n]*; only the person turns it back on, in a terminal of their own: atlasbound modules on handoff\n$/);
+    /^atlasbound handoff show: module handoff: off \(by choice\)[^\n]*; only the person turns it back on, in a terminal of their own: atlasbound modules on handoff\n {4}if it is not found there: "[^"]+" "[^"]+" modules on handoff\n$/);
   assert.ok(!hookContextOf(said('s2', 'SessionStart', { source: 'clear' })).includes('Handoff note'));
   assert.match(typed('modules', 'off', 'decisionbook').err, /^atlasbound: module-refused: /, 'the last module stays on');
   assert.equal(typed('modules', 'on', 'handoff').code, 0);
@@ -113,11 +113,11 @@ test('modules off decisionbook: its rows, commands and rules go, .decisionbook s
   assert.doesNotMatch(JSON.stringify(readSettings(repo).hooks), /decisionbook\./, 'no hook row reaches a handler of DecisionBook');
   assert.deepEqual(tree(path.join(repo, '.decisionbook')), records, 'the policy and the plans are kept as they were');
   assert.deepEqual(hookDecisionOf(said('s1', 'PreToolUse', edit(FILE))), {}, 'its handler does not run: the plan gate says nothing');
-  assert.match(typed('decisionbook', 'inbox').out, /^atlasbound decisionbook inbox: module decisionbook: off \(by choice\)[^\n]*; only the person turns it back on, in a terminal of their own: atlasbound modules on decisionbook\n$/);
+  assert.match(typed('decisionbook', 'inbox').out, /^atlasbound decisionbook inbox: module decisionbook: off \(by choice\)[^\n]*; only the person turns it back on, in a terminal of their own: atlasbound modules on decisionbook\n {4}if it is not found there: "[^"]+" "[^"]+" modules on decisionbook\n$/);
   assert.deepEqual(tree(path.join(repo, '.decisionbook')), records, 'and its verb wrote nothing');
   // Handoff's write, show and resume, and a new host session, with DecisionBook off
   const start = hookContextOf(said('s1', 'SessionStart', { source: 'startup' }));
-  assert.ok(!start.includes('Plan before code') && !start.includes('No plan on this branch'), start);
+  assert.ok(!start.includes('Before an edit of a protected file') && !start.includes('No plan on this branch'), start);
   assert.equal(said('s1', 'UserPromptSubmit', { prompt: `${KEPT}.` }).code, 0);
   const keep = ai('s1', 'handoff', 'keep', '--session', 's1', JSON.stringify({ now: 'the export route', next: ['wire the button'], kept: [`${KEPT} [m1]`] }));
   assert.match(keep.out, /^Kept\. /, keep.err);

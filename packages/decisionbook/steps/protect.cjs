@@ -2,32 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// What needs a plan before an AI edits it: candidates are top folders of tracked source/test files (roles are data, no language named
-// here; a web page counts as source) and an entry file at the root.
-const { errors: { fail }, repo: { fileRole }, paths: { resolveFrom, repoRel, dirOf } } = require('@atlasbound/kit');
+// What needs a plan before an AI edits it: what is offered (core/protect), what a person or their AI session typed, and the answer kept.
+const { errors: { fail }, paths: { resolveFrom, repoRel, dirOf } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { protect: shown } } = require('../contracts/codes.cjs');
 const { globCovers, wordGlob } = require('../base/glob.cjs');
+const { candidatesOf } = require('../core/protect.cjs');
+const { leftOutLine } = require('../core/text/protect.cjs');
 const store = require('./store.cjs');
 const { trackedNow } = require('./changed.cjs');
-
-const ROLES = ['source', 'test'];
-// kit's roles leave a web page unclassified, yet a site's pages are its source; a root file is offered only as the one file a site or a
-// program starts from, never every loose file at the top
-const PAGE = /\.html?$/i;
-const ENTRY = /^(?:index|main|app|server)\.[a-z0-9]+$/i;
-
-function candidatesOf(tracked) {
-  const folders = new Map();
-  const roles = tracked.map((key) => [key, PAGE.test(key) ? 'source' : fileRole(key).role]);
-  roles.filter(([key, role]) => key.includes('/') && ROLES.includes(role)).map(([key, role]) => [key.split('/')[0], role])
-    .forEach(([top, role]) => {
-      const row = folders.get(top) || { glob: `${top}/**`, files: 0, testFiles: 0 };
-      folders.set(top, { ...row, files: row.files + 1, testFiles: row.testFiles + (role === 'test' ? 1 : 0) });
-    });
-  const entries = roles.filter(([key, role]) => !key.includes('/') && ENTRY.test(key) && role === 'source')
-    .map(([key]) => ({ glob: key, files: 1, testFiles: 0 }));
-  return [...folders.values(), ...entries].sort((a, b) => a.glob.localeCompare(b.glob));
-}
 
 // every word is a path (a shell hands an unquoted `src/*` as its files), a comma list too, read from the folder it was typed in as git does
 const typedIn = (io, word, at = resolveFrom(io.start || io.root, word)) => (at === resolveFrom(io.root, '.') ? '.'
@@ -52,9 +34,10 @@ const GLOBS = { source: (candidates) => candidates.map((c) => c.glob), none: () 
 const protectAnswer = (flags, rest) => ['source', 'none'].find((name) => flags[name]) || (rest.length && 'chosen');
 const coveredAlready = (globs, config) => globs.map((glob) => [glob, config.protect.find((had) => had !== glob && globCovers(had, glob))])
   .filter(([, by]) => by); // a path a glob protected already holds is said, never added again
-// `example`: a tracked file the globs protect, or null, for whoever asks the gate about one (the cli's doctor)
-const shownAnswer = (config, candidates, tracked) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer,
-  current: config.protect.length ? config.protect : null, candidates,
+// `example`: a tracked file the globs protect, or null, for whoever asks the gate about one (the cli's doctor); `leftOutLine`: the one
+// line that names what is left out, which setup's question says too
+const shownAnswer = (io, config, { candidates, leftOut }, tracked) => ({ code: 'protect-shown', answer: config.answer && config.answer.answer,
+  current: config.protect.length ? config.protect : null, candidates, leftOut, leftOutLine: leftOutLine(leftOut, !io.start || resolveFrom(io.start, '.') === resolveFrom(io.root, '.')),
   example: tracked.find((key) => config.protect.some((glob) => globCovers(glob, key))) ?? null });
 
 // taking protection away is the person's grave act (the verb's row says so, and the cli lets no one else through): `ask` shows what
@@ -69,9 +52,10 @@ async function personSays(gone, { ask, door }) {
 async function protect({ rest, flags, door = 'protect-command', ask = null }, io) {
   const config = store.bookConfig(io);
   const tracked = await trackedNow(io);
-  const candidates = candidatesOf(tracked);
+  const offered = candidatesOf(tracked, config.protect);
+  const { candidates } = offered;
   const answer = protectAnswer(flags, rest);
-  if (!answer) return { out: shownAnswer(config, candidates, tracked), code: 'protect-shown' };
+  if (!answer) return { out: shownAnswer(io, config, offered, tracked), code: 'protect-shown' };
   const words = typedWords(io, rest);
   const typed = GLOBS[answer](candidates, words, tracked);
   if (answer === 'source' && !typed.length) throw fail('protect-refused', WORDS.protectNoSource);

@@ -6,7 +6,7 @@
 // this repository's own plans since a person turned it on (its answer `measures`). Only a person at their own terminal turns it on (the
 // verb table's row says so); anyone turns it off. While it is off nothing is measured and no plan is read for it; nothing of it leaves
 // this machine.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, person: { personTypes } } = require('@atlasbound/kit');
 const { WORDS: { analytics: W } } = require('../contracts/codes.cjs');
 const { CONFIG, CONFIG_FILE } = require('../contracts/shapes.cjs');
 const validate = require('../contracts/validate.cjs');
@@ -68,7 +68,7 @@ function rowsTold(told, absent) {
 /** `analytics status`: on or off, since when, where the switch is kept and what it reads; nothing else is read. */
 function analyticsStatus(args, io) {
   const { on, since } = switchIn(io.config);
-  const lines = [on ? filled(W.on, { since }) : W.off, filled(W.kept, { file: CONFIG_FILE }), on ? W.turnOff : W.turnOn];
+  const lines = [on ? filled(W.on, { since }) : W.off, filled(W.kept, { file: CONFIG_FILE }), on ? W.turnOff : filled(W.turnOn, { typed: personTypes(io, 'analytics on', { under: true }) })];
   return { out: { on, since, file: CONFIG_FILE }, n: {}, codes: { [on ? 'analytics-on' : 'analytics-off']: 1 },
     text: `${lines.join('\n')}\n` };
 }

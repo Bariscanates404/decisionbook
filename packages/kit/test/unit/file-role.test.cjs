@@ -86,7 +86,7 @@ test('a directory, an exact name and a generated name are case-sensitive; test, 
     ['Docs/a.md', 'docs', 'docs-dir-or-prose'], ['Docs/a.js', 'source', 'code', 'residue'], ['TESTS/a.js', 'source', 'code', 'residue'],
     ['a.TEST.js', 'test', 'test-dir-or-name'], ['x/Conftest.py', 'test', 'test-dir-or-name'], ['src/Foo.Stories.tsx', 'source', 'code', 'convention'],
     ['LIB/a.go', 'source', 'code', 'residue'], ['readme.MD', 'docs', 'docs-dir-or-prose'], ['x.ENV', 'config', 'config-file'],
-    ['build.gradle', 'unclassified', 'no-rule'], ['.Github/x.yml', 'config', 'config-file'], ['X.GENERATED.ts', 'source', 'code', 'residue'],
+    ['build.gradle', 'source', 'code', 'residue'], ['.Github/x.yml', 'config', 'config-file'], ['X.GENERATED.ts', 'source', 'code', 'residue'],
     ['license', 'docs', 'docs-dir-or-prose'], ['license.cc', 'source', 'code', 'residue'], ['license.json', 'config', 'config-file'],['src/history.js', 'source', 'code', 'convention'], ['src/Notice.ts', 'source', 'code', 'convention'],
     ['a.R', 'source', 'code', 'residue'],
   ];
@@ -194,9 +194,21 @@ test('rule 4: every listed name of every vocabulary reaches its role', () => {
   for (const [role, paths] of Object.entries(VOCABULARY)) for (const p of paths) assert.equal(FR.fileRole(p).role, role, p);
 });
 
+test('prose in a test folder is docs; a test, the data it reads and a fixture page stay what they were', () => {
+  const rows = [['notes/checkout-test/manual.md', 'docs'], ['notes/checkout-test/requirements.md', 'docs'], ['tests/README.md', 'docs'], ['spec/guide.adoc', 'docs'],
+    ['examples/tests/a.md', 'example'], ['tests/cart.test.js', 'test'], ['tests/input.txt', 'test'], ['tests/data.json', 'test'], ['tests/page.test.md', 'test'],
+    ['tests/fixtures/page.md', 'fixture'], ['vendor/tests/a.md', 'vendored'], ['dist/tests/a.md', 'generated']];
+  for (const [p, role] of rows) assert.equal(FR.fileRole(p).role, role, p);
+});
+
+test('[I-40] a Groovy script is source by role, and one named like a store of secrets is still never read', () => {
+  for (const p of ['ci/stages/build.groovy', 'build.gradle', 'license.gradle', 'src/main/groovy/SecretService.groovy']) assert.deepEqual([FR.fileRole(p).role, FR.isSecretFile(p)], ['source', false], p);
+  for (const p of ['secrets.gradle', 'prod-secrets.gradle', 'env.groovy', 'credentials.groovy', 'config/secret/keys.gradle', 'id_rsa.groovy']) assert.equal(FR.isSecretFile(p), true, p);
+});
+
 test('rule 5: every code extension and source root; a code name outside a root is visible residue, never promoted', () => {
   const exts = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'py', 'go', 'rb', 'java', 'kt', 'cs', 'php', 'rs', 'swift', 'scala', 'vue', 'svelte', 'css', 'scss', 'sql', 'prisma',
-    'graphql', 'gql', 'sh', 'ex', 'exs', 'dart', 'c', 'cc', 'cpp', 'h', 'hpp', 'm', 'lua', 'r', 'pyi', 'kts', 'less', 'sass'];
+    'graphql', 'gql', 'sh', 'groovy', 'gradle', 'ex', 'exs', 'dart', 'c', 'cc', 'cpp', 'h', 'hpp', 'm', 'lua', 'r', 'pyi', 'kts', 'less', 'sass'];
   for (const e of exts) assert.deepEqual(FR.fileRole(`scripts/a.${e}`), { role: 'source', rule: 'code', basis: 'residue' }, e);
   const roots = ['lib', 'src', 'app', 'apps', 'pkg', 'cmd', 'internal', 'typings', 'types', 'migrations', 'db', 'prisma', 'supabase', 'packages', 'bin', 'server', 'client', 'api'];
   for (const r of roots) {

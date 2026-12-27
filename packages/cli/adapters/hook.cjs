@@ -62,9 +62,8 @@ function runOne(io, decl, payload, { ref, deadline }) {
     return { out: { handler: label, decision }, n: {}, codes: { [`hook-${decision.verdict || 'none'}`]: 1 } };
   });
   const own = () => decision && { ...decision, pkg: decl.pkg };
-  const noteOf = (err) => `${label} (${isFail(err) && io.trace.knows(err.code) ? err.code : 'hook-handler-threw'})`;
   return step(payload, { run: io.run, ref: { ...ref, handler: label } })
-    .then(() => ({ decision: own() }), (err) => ({ decision: own(), note: noteOf(err) }));
+    .then(() => ({ decision: own() }), (err) => ({ decision: own(), note: core.failedNote(label, err, io.trace) }));
 }
 
 /** The trace's row of what the host sent: an input that is no hook event says why. */

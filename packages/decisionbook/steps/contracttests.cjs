@@ -6,12 +6,13 @@
 // a binding that counts once the person confirms it (steps/contractconfirm). `contract unbind` is the person's alone: replacing a binding
 // is never a session's, or one with a red test would bind its way out. What a binding owes is steps/contractowed's.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { typedFor } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { TESTS, isPlainWord, testsRead } = require('../contracts/contracttests.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
 const { commandSpelled } = require('../core/check.cjs');
 const { boundCardName, bindingAsked, commandNamesTest, testsUnbound } = require('../core/contracttests.cjs');
+const { unbindCall } = require('../core/text/contractconfirm.cjs');
 const { cardTyped } = require('./contractcards.cjs');
 const { typedFile, cardNameAt, ownerKeyTyped, ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
 const { pinsHere } = require('./relied.cjs');
@@ -64,12 +65,12 @@ function bindingJudged({ rest: [word, term], flags }, io) {
   const row = { ...of, term, command: boundCommandAsked(flags.command, files), ...files, ...(revision && { revision }) };
   const { rows, refused } = testsHere(io);
   const how = bindingAsked(rows, row);
-  if (how === 'taken') throw fail('contract-test-taken', filled(SAYS.unbindCall, { whose: shown.text(word), term: shown.id(term) }));
+  if (how === 'taken') throw fail('contract-test-taken', unbindCall(word, term, typedFor(io)));
   return { row, rows, refused, how };
 }
 
 async function contractTest(args, io) {
-  const { row, rows, refused, how } = orTaught(() => bindingJudged(args, io));
+  const { row, rows, refused, how } = orTaught(io, () => bindingJudged(args, io));
   if (how === 'new') testsKept(io, [...rows, row]);
   const code = how === 'new' ? 'contract-test-bound' : 'contract-test-held';
   // lines that were no rows (a merge's marks) go with the write: said, never silent; `whose`: what the person types to confirm it
@@ -81,7 +82,7 @@ async function contractUnbind({ rest: [word, term] }, io) {
   if (![word, term].every((typed) => typeof typed === 'string')) throw fail('plan-args', SAYS.unbindUsage);
   const { rows, refused } = testsHere(io);
   const left = testsUnbound(rows, ownerKeyTyped(io, word), term);
-  orTaught(() => {
+  orTaught(io, () => {
     if (left.length === rows.length) throw fail('contract-test-unbound');
   });
   testsKept(io, left);

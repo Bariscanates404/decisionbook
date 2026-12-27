@@ -13,7 +13,7 @@ const { packOf } = require('../core/pack.cjs');
 const { untouchedOf } = require('../core/recall.cjs');
 const { openPlans } = require('../core/web.cjs');
 const { workFiles, namedFiles, areaOf } = require('./area.cjs');
-const { sessionRead, sessionAdd } = require('./here.cjs');
+const { sessionRead, sessionAdd, ruleOwed } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { researchWhere } = require('./host.cjs');
 const { markTeammates } = require('./teammate.cjs');
@@ -59,7 +59,7 @@ async function packFor(io, { text, session, door }) {
 // `decisionbook plan <path|words>`: read-only; none named, what the branch changed
 async function planPack({ rest }, io) {
   const { pack, n } = await packFor(io, { text: rest.join(' '), session: io.session ?? null, door: 'related' });
-  return { out: { text: pack.text, ids: pack.ids }, code: 'plan-shown', n };
+  return { out: { text: [pack.text, ...ruleOwed(io)].join('\n'), ids: pack.ids }, code: 'plan-shown', n };
 }
 
 module.exports = { packFor, planPack };

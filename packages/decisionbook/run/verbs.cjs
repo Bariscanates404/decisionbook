@@ -4,7 +4,7 @@
 'use strict';
 // THE verb and handler table: every verb and handler is one traced step (kit's traced); a verb's row names its step, the function that
 // does it, and the text of its answer (core/text).
-const { traced, paths: { resolveFrom } } = require('@atlasbound/kit');
+const { traced, paths: { resolveFrom }, person: { typedFor } } = require('@atlasbound/kit');
 const { isCode, WORDS, STEP } = require('../contracts/codes.cjs');
 const { create, addRecords } = require('../steps/write.cjs');
 const { ready } = require('../steps/ready.cjs');
@@ -12,7 +12,8 @@ const { close } = require('../steps/close.cjs');
 const read = require('../steps/read.cjs');
 const gate = require('../steps/gate.cjs');
 const recall = require('../steps/recall.cjs');
-const shell = require('../steps/shell.cjs');
+const { shellJudged } = require('../steps/shell.cjs');
+const { SHELL_CALL, SHELL_READING } = require('../steps/shellkeeps.cjs');
 const { planPack } = require('../steps/pack.cjs');
 const { inbox } = require('../steps/inbox.cjs');
 const { why } = require('../steps/why.cjs');
@@ -55,7 +56,8 @@ const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) 
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
 const BUG = 'decisionbook.bug'; // the one step of every finding verb: a finding, its evidence, its issue, the page, the HUD switch
-// verb: [its step, what does it, the text of its answer, the exit code an answer leaves when it is not 0]
+// verb: [its step, what does it, the text of its answer (handed how it says a person's command, kit
+// person typedFor), the exit code an answer leaves when it is not 0]
 const VERBS = {
   plan: ['decisionbook.plan', planHelp, (o) => [o.says, ...o.open].join('\n')],
   create: ['decisionbook.create', create, writtenText],
@@ -96,7 +98,7 @@ const HANDLERS = {
   session: ['decisionbook.session', read.session],
   prompt: ['decisionbook.prompt', recall.recallPrompt],
   recall: ['decisionbook.recall', recall.recallFile],
-  preShell: ['decisionbook.shell', shell.preShell],
+  preShell: ['decisionbook.shell', (event, io) => shellJudged(event, io, SHELL_CALL)],
   start: ['decisionbook.start', stop.keepStart],
   stop: ['decisionbook.stop', stop.stopCheck],
   model: ['decisionbook.model', modelSwitched],
@@ -121,7 +123,7 @@ const tracedStep = ({ io, step, fn, ref = null }) => (input) => traced(io, step,
 const verbRows = Object.entries(VERBS);
 const verbs = Object.freeze(Object.fromEntries(verbRows.map(([name, [step, fn, textOf, exitOf]]) => [name, async (io, args = {}) => {
   const { out } = await tracedStep({ io, step, fn, ref: {} })({ rest: [], flags: {}, ...args }); // debug: a verb's row names its plan
-  return { out, text: `${textOf(out)}\n`, ...(exitOf?.(out) ? { exit: exitOf(out) } : {}) };
+  return { out, text: `${textOf(out, typedFor(io))}\n`, ...(exitOf?.(out) ? { exit: exitOf(out) } : {}) };
 }])));
 
 const handlers = Object.freeze(Object.fromEntries(Object.entries(HANDLERS).map(([name, [step, fn]]) => [name,
@@ -136,4 +138,13 @@ async function gateRead(io, { file, tool = 'Edit', session = null, mode }) {
   return { read: `${CONFIG}, ${planFile('*')}`, verdict: said.verdict, code: said.code, reason: said.reason || null, guarded };
 }
 
-module.exports = { vocabulary, verbs, handlers, tracedStep, gateRead };
+const NO_LIMIT = Object.freeze({ past: () => false }); // no host waits for a reading
+/** What the shell gate would say of `command` typed in `cwd`, in the session and mode given, with nothing kept and no row of its own (the
+ * asking verb's row is the one: `debug shell`) -> { verdict, code, reason }. */
+async function shellGateRead(io, { command, tool = 'Bash', session = null, mode, cwd = io.root }) {
+  const event = { tool_name: tool, tool_input: { command }, permission_mode: mode, session_id: session, cwd };
+  const { out } = await shellJudged(event, { ...io, deadline: NO_LIMIT }, SHELL_READING);
+  return { verdict: out.verdict, code: out.code, reason: out.reason || null };
+}
+
+module.exports = { vocabulary, verbs, handlers, tracedStep, gateRead, shellGateRead };

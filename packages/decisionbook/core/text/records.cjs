@@ -6,7 +6,7 @@
 // committed value forges no line.
 const { person: { isAiName }, text: { lines: { filled, counted, dayOf } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { records: shown } } = require('../../contracts/codes.cjs');
-const { isAnswered, isReplaced, putOff } = require('../../contracts/line.cjs');
+const { isAnswered, isReplaced, putOff, assumedFor } = require('../../contracts/line.cjs');
 const { planFile } = require('../../contracts/shapes.cjs');
 const { isWaivable, keptWhy } = require('../level.cjs');
 
@@ -106,18 +106,26 @@ function linkLine(l) {
   return `- ${shown.from(l.from)} ${shown.rel(l.rel)} ${shown.to(l.to)}${why}`;
 }
 
-/** What a reader adds to a question the person put off (`later`: contracts/line putOff): who, in which words. */
-const putOffSaid = (later) => (later ? filled(WORDS.putOff, { by: deciderOf(later.by), said: shown.quote(later.said) }) : '');
-const openQuestionLines = (view) => view.questions.filter((q) => !q.to && !isAnswered(view, q))
-  .map((q) => `- ${shown.q(q.q)}: ${shown.question(q.text)}${putOffSaid(putOff(view, q))}`);
+/** What a reader adds to a question the person put off (`later`: contracts/line putOff): who, in which words, and what the work goes on
+ * with meanwhile (`assumed`: contracts/line assumedFor), the AI's. */
+const putOffSaid = (later, assumed = null) => (later ? filled(WORDS.putOff, { by: deciderOf(later.by), said: shown.quote(later.said),
+  assumed: assumed ? filled(WORDS.putOffAssumed, { text: shown.text(assumed.text) }) : '' }) : '');
+/** The questions whose work goes on an assumption, as a plan made READY says them. */
+const assumedLines = (view) => view.questions.filter((q) => assumedFor(view, q)).map((q) => filled(WORDS.assumedNow,
+  { text: shown.text(assumedFor(view, q).text), q: shown.q(q.q), question: shown.question(q.text) }));
+const openQuestionText = (view, q) => `${shown.q(q.q)}: ${shown.question(q.text)}${putOffSaid(putOff(view, q), assumedFor(view, q))}`;
+const openQuestionLines = (view) => view.questions.filter((q) => !q.to && !isAnswered(view, q)).map((q) => `- ${openQuestionText(view, q)}`);
 
+const unsentSaid = (why) => (why ? filled(WORDS.parkedUnsent, { why: shown.unsent(why) }) : ''); // Team could not send it: nobody has it
 /** A question that waits with someone on the team (steps/teammate parkedWaiting), as every reader says it: whom it waits for (marked
  * where that is the person working here), the teammate who asked it where another clone did, its words and where that one is named. */
 const parkedText = (r) => `${shown.q(r.q)}${filled(WORDS.forIt, { it: shown.parkedWith(r.to) })}${r.mine ? WORDS.parkedHere : ''}${r.author
-  ? filled(WORDS.parkedAsked, { by: shown.by(r.author) }) : ''}: ${shown.parked(r.text)}${r.source
+  ? filled(WORDS.parkedAsked, { by: shown.by(r.author) }) : ''}${unsentSaid(r.unsent)}: ${shown.parked(r.text)}${r.source
   ? filled(WORDS.parkedFrom, { source: shown.source(r.source) }) : ''}`;
-/** Those questions, each with its plan, under their heading: said at every session start of every clone that holds the plan. */
-const parkedLines = (rows) => (rows.length ? [WORDS.parkedWith, ...rows.map((r) => `- ${r.id} ${parkedText(r)}`)] : []);
+/** Those questions, each with its plan, said at every session start of every clone that holds the plan: first the ones nobody has, then the
+ * ones that wait, each under its heading. */
+const parkedLines = (rows) => [[WORDS.unsentAll, rows.filter((r) => r.unsent)], [WORDS.parkedWith, rows.filter((r) => !r.unsent)]]
+  .flatMap(([heading, list]) => (list.length ? [heading, ...list.map((r) => `- ${r.id} ${parkedText(r)}`)] : []));
 
 /** The records that changed the plan after the person saw it: a count and their kinds, or nothing. */
 function amendedText(kinds) {
@@ -130,7 +138,9 @@ function confirmLines(confirm, amended = []) {
   // a line no receipt here backs: hand-added, or another machine's
   const unverified = confirm.here === false ? ` ${WORDS.yesUnverified}` : '';
   return [filled(WORDS.confirmedBy,
-    { by: shown.by(confirm.by), said: shown.quote(confirm.said), unverified, amended: amendedText(amended) })];
+    { by: shown.by(confirm.by), said: shown.quote(confirm.said), unverified, amended: amendedText(amended),
+      request: confirm.request ? filled(confirm.open.length ? WORDS.requestYes.started : WORDS.requestYes.shown,
+        { at: confirm.request, q: shown.q(confirm.open.join(', ')) }) : '' })];
 }
 
 function assumptionLine(a) {
@@ -157,5 +167,5 @@ function levelLine(level) {
 }
 
 module.exports = { deciderOf, whoseOf, hasWords, agedOf, replacedBy, rivalText, lineAs, DECISION_SHOWN, DECISION_SETTLED, findingLine,
-  stepLine, gapLine, linkLine, openQuestionLines, putOffSaid, parkedText, parkedLines, amendedText, confirmLines, assumptionLine,
-  shippedCounts, planPromiseLine, levelLine };
+  stepLine, gapLine, linkLine, openQuestionText, openQuestionLines, assumedLines, putOffSaid, unsentSaid,
+  parkedText, parkedLines, amendedText, confirmLines, assumptionLine, shippedCounts, planPromiseLine, levelLine };

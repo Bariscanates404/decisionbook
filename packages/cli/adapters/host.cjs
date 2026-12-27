@@ -121,13 +121,18 @@ function saveOrRemove({ fs }, key, value) {
   else fs.remove(key);
 }
 
-// each file an earlier setup wrote, taken back: `held` where git holds it (the team's, whatever the record says), `kept` where changed
-function removeFiles({ fs }, files, tracked) {
+// each file an earlier setup wrote, by what taking it back does: `held` where git holds it (the team's, whatever the record says), `kept`
+// where the person changed it, else `removed`
+function sortedFiles({ fs }, files, tracked) {
   const out = { removed: [], kept: [], held: [] };
   Object.entries(files).filter(([key]) => fs.readText(key) !== null).forEach(([key, sum]) => {
     out[tracked.includes(key) ? 'held' : sha256(fs.readText(key)) === sum ? 'removed' : 'kept'].push(key);
   });
-  out.removed.forEach((key) => fs.remove(key));
+  return out;
+}
+function removeFiles(hostIo, files, tracked) {
+  const out = sortedFiles(hostIo, files, tracked);
+  out.removed.forEach((key) => hostIo.fs.remove(key));
   return out;
 }
 
@@ -222,10 +227,23 @@ function takeHostLines(hostIo, prior, files, fromGit) {
   return out.map(([key]) => key).filter((key) => fromGit.includes(key));
 }
 
+// the host files as they read, for our lines in them: a bad one refuses, before anything is said or removed; the team's only goes unread
+const hostFilesOf = (hostIo) => ({ mcp: parsed(hostIo, HOST.mcp), settings: parsed(hostIo, HOST.settings),
+  team: readable(hostIo, HOST.notice.file) });
+
+/** What `unwrite` would do here, asked of the same rules before the person says yes -> { files: sortedFiles, lines and linesHeld: the host
+ * files our lines go out of or stay in (`fromGit`), folders: ours taken whole, team: the team's files in our store }. */
+function uninstallPlan(hostIo, { free, team = [], fromGit, clone }) {
+  const prior = priorOf(hostIo);
+  const lines = linesOut(hostIo, prior, hostFilesOf(hostIo)).map(([key]) => key);
+  return { files: sortedFiles(hostIo, prior.files, clone.tracked), lines: lines.filter((key) => !fromGit.includes(key)),
+    linesHeld: lines.filter((key) => fromGit.includes(key)), folders: present(hostIo, { here: plainOf(free) }).here,
+    team: present(hostIo, { here: team }).here };
+}
+
 async function unwrite(hostIo, { purge, free, stores = [], home = [], team = [], fromGit = [], clone }) {
   const prior = priorOf(hostIo);
-  // a bad file refuses before anything is removed; the team's file only goes unread
-  const files = { mcp: parsed(hostIo, HOST.mcp), settings: parsed(hostIo, HOST.settings), team: readable(hostIo, HOST.notice.file) };
+  const files = hostFilesOf(hostIo);
   const hostBefore = [...createFiles, HOST.notice.file].map((key) => [key, hostIo.fs.readText(key)]);
   const { removed, kept, held: byGit } = removeFiles(hostIo, prior.files, clone.tracked);
   const held = takeHostLines(hostIo, prior, files, fromGit);
@@ -258,6 +276,7 @@ const createHost = (hostIo) => ({
   stateFile: STATE, stateFiles: () => [STATE, ...Object.keys(priorOf(hostIo).files)], excludeFile: EXCLUDE,
   write: (planned, clone) => write(hostIo, planned, clone),
   drift: (planned) => drift(hostIo, planned),
+  uninstallPlan: (opts) => uninstallPlan(hostIo, opts),
   unwrite: (opts) => unwrite(hostIo, opts),
   present: (keys) => present(hostIo, keys),
   purgeList: (asked) => purgeList(hostIo, asked),

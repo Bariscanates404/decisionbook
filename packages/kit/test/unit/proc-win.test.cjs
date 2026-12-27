@@ -78,7 +78,7 @@ test('the Windows reader: the Windows folder\'s own PowerShell, no profile, no c
 test('a person at a Windows terminal is the terminal, through the real walk of a Windows table; an AI host above it is the AI', () => {
   const seat = (rows) => createActor({ env: { get: () => null }, input: { isTTY: true }, said: () => {},
     proc: { ancestry: (levels) => proc.ancestry(levels, table(rows), 'win32') } })();
-  assert.deepEqual(seat([SELF, SHELL, ...ABOVE]), { who: 'terminal', why: 'own-terminal' });
+  assert.deepEqual(seat([SELF, SHELL, ...ABOVE]), { who: 'terminal', why: 'own-terminal', shell: 'powershell' });
   const hosted = [[process.ppid, 7004, 450, 'bash.exe', '"C:\\Program Files\\Git\\usr\\bin\\bash.exe" -c "atlasbound uninstall"'],
     [7004, 7005, 440, 'claude.exe', 'C:\\Users\\ana\\.local\\bin\\claude.exe'], [7005, 7001, 420, 'powershell.exe', PS]];
   assert.deepEqual(seat([SELF, ...hosted, ...ABOVE]), { who: 'ai', why: 'ai-host-above' });

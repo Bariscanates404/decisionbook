@@ -29,7 +29,8 @@ test('a toy module is listed, routed and wired from the row its own package brin
   assert.equal(plain.code, 0, plain.err);
   assert.match(plain.out, /^ {2}toy is installed and not wired: a plain setup leaves it off; the person wires it, in a terminal of their own: atlasbound setup --with toy$/m);
   assert.doesNotMatch(hooksOf(repo), /toy/, 'a plain setup wires no module an add-on brings');
-  assert.equal(run(world.bin, ['toy', '--target', repo]).out, 'atlasbound toy: module toy: off (by choice): you lose the toy verb; only the person turns it back on, in a terminal of their own: atlasbound modules on toy\n');
+  assert.equal(run(world.bin, ['toy', '--target', repo]).out, 'atlasbound toy: module toy: off (by choice): you lose the toy verb; only the person turns it back on, in a terminal of their own: atlasbound modules on toy\n'
+    + `    if it is not found there: "${process.execPath}" "${world.bin}" modules on toy\n`);
   assert.equal(run(world.bin, ['setup', '--with', 'toy', '--target', repo], typedYes()).code, 0);
   assert.match(hooksOf(repo), /hook SessionStart/, 'named by the person, its hook row is wired');
   const said = run(world.bin, ['toy', '--target', repo]);
@@ -104,7 +105,8 @@ test('an add-on taken off this machine: doctor, modules off and setup --without 
   const repo = makeRepo();
   assert.equal(run(world.bin, ['setup', '--with', 'toy', '--target', repo], typedYes()).code, 0);
   fs.rmSync(path.join(world.dir, 'node_modules', '@atlasbound', 'toy'), { recursive: true });
-  const WAY = 'module toy: chosen here, its add-on is not found: install it again, or leave it out: atlasbound uninstall, then atlasbound setup';
+  const WAY = 'module toy: chosen here, its add-on is not found: install it again, or leave it out: atlasbound uninstall '
+    + `(if it is not found there: "${process.execPath}" "${world.bin}" uninstall), then atlasbound setup`;
   const doctor = () => run(world.bin, ['doctor', '--target', repo]);
   assert.deepEqual([doctor().code, doctor().out.includes(`\n  ${WAY}\n`)], [1, true]);
   for (const words of [['modules', 'off', 'toy'], ['modules', 'on', 'toy'], ['setup', '--without', 'toy'], ['setup', '--only', 'decisionbook, toy']]) {

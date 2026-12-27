@@ -5,7 +5,7 @@
 // @atlasbound/telemetry: every verb is `(io, args)`; `net` defaults to the one real port and `machine` to this machine's facts. A module
 // registers by its descriptor and the counts its steps trace: it gets no handle of its own, no id, address, network client or free JSON.
 // `latestRelease` is the update notice's one ask (kit run/update), through the same port, because no other open file dials.
-const { update: { registryAsk, releaseAnswered } } = require('@atlasbound/kit');
+const { update: { registryAsk, releaseAnswered }, person } = require('@atlasbound/kit');
 const { isCode } = require('./contracts/codes.cjs');
 const { ENUMS, WIRE, PATHS, validate } = require('./contracts/shapes.cjs');
 const run = require('./run/telemetry.cjs');
@@ -35,7 +35,7 @@ module.exports = {
   status: viewed(run.consentStatus), optIn: viewed(run.turnOn), optOut: viewed(run.turnOff), next: viewed(run.nextShown),
   history: verb(run.historyKept), reset: verb(run.resetNow), send: verb(run.sendNow), due: verb(run.dueNow), hint: verb(run.hintSaid),
   notice: verb(run.noticeSaid), latestRelease,
-  doctor: async (io) => doctorOf(await run.consentStatus(io, ctxOf(io))),
+  doctor: async (io) => doctorOf(await run.consentStatus(io, ctxOf(io)), person.typedFor(io)),
   debug: { telemetry: viewed(run.lookOnly), render: renderTelemetry },
   spareStores: () => [PATHS.store],
 };

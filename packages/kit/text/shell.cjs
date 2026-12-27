@@ -6,9 +6,10 @@
 // sets for what it runs, by the rows of shell.json (a target it cannot tell is `unplaced`); `setBy` asks that reading about names.
 const { codeWrites } = require('./shell-code.cjs');
 const { patchNames } = require('./shell-patch.cjs');
-const { lineRecord, scriptRan, fedWrote, fedOf, scriptsRewritten } = require('./shell-line.cjs');
+const { lineRecord, sourcesStartup, scriptRan, fedWrote, fedOf, scriptsRewritten } = require('./shell-line.cjs');
 const win = require('./shell-win.cjs');
-const { lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, readWords, readBy, word, spelled } = require('./shell-words.cjs');
+const { lexIn, commandsOf, scopeCd, namedWords, movesFolder, cdTo, readWords, readBy, word, spelled, writeMarks } = require('./shell-words.cjs');
+const { variablesSet } = require('./shell-values.cjs');
 const TABLE = require('./shell.json');
 const { optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, commandsRun, interpreterOf } = require('./shell-rows.cjs');
 const { programOf } = require('../base/paths.cjs');
@@ -42,10 +43,10 @@ const cutShort = (found) => Object.assign(markUnplaced(found, 'shell-cut-short')
 const isDevice = (c, w) => w.literal && (DEVICES.test(w.word) || (c.at.lang !== 'sh' && WIN_DEVICES.test(w.word)));
 const causeOf = (w) => w.why || (w.literal ? 'shell-cd-lost' : 'shell-word-expands');
 function written(c, w, from, by = c.name) { // `by`: the redirection or the command that writes it
-  if (isDevice(c, w)) return;
+  if (isDevice(c, w) && !(w.word === '-' && TABLE.redirects.includes(by))) return; // `> -` is a file of that name
   c.wrote = true;
   if (!w.literal || c.at.lost) markUnplaced(c.found, causeOf(w), spelled(w));
-  if (w.literal) c.found.writes.push({ path: w.word, cd: c.at.cd, by, ...(from ? { from } : {}), ...(w.maybe ? { maybe: true } : {}) });
+  if (w.literal) c.found.writes.push({ path: w.word, cd: c.at.cd, by, ...(from ? { from } : {}), ...writeMarks(w) });
 }
 
 function mergeRead(c, sub) {
@@ -125,7 +126,7 @@ function runText(c, option, inputs) {
 
 function codeIn(c, text, words = []) {
   const { paths, unplaced, unread } = codeWrites(text, c.at.past, words);
-  paths.forEach((path) => written(c, { word: path, literal: true }));
+  paths.forEach((path) => written(c, { word: path, literal: true, code: true })); // `code`: a program's code writes it, no word of the line
   if (unread) cutShort(c.found);
   else if (unplaced) markUnplaced(c.found, 'shell-code-path', c.name);
 }
@@ -194,10 +195,11 @@ function shellRun(c) {
   return textRun(c, text, 'sh');
 }
 
+const sourceRun = (c) => c.args[0] && !(c.at.depth === 0 && sourcesStartup(c.at.line, spelled(c.args[0]))) && scriptRun(c, c.args[0]);
 const READERS = [ // a name's rows, every one that holds
   [movesFolder, (c) => cdTo(c.at, c.args)],
   [(name) => Object.hasOwn(SHELLS, name), shellRun],
-  [(name) => TABLE.sources.includes(name), (c) => c.args[0] && scriptRun(c, c.args[0])],
+  [(name) => TABLE.sources.includes(name), sourceRun],
   [(name) => TABLE.evals.includes(name), (c) => {
     if (c.args.every((w) => w.literal)) mergeRead(c, commandWrites(c.args.map((w) => w.word).join(' '), deeper(c.at, 'sh')));
     else markUnplaced(c.found, 'shell-word-expands', spelled(c.args.find((w) => !w.literal)));
@@ -246,7 +248,7 @@ function readCommand({ words, redirs }, at, found, runs = 0) {
   outs.forEach((r) => written(c, r.target, undefined, r.op));
   if (c.fed.length) outs.filter((r) => r.target.literal).forEach((r) => fedWrote(at.line, at.cd, r.target.word, c.inputs[0]?.word));
   const [head, ...args] = namedWords(words, at.lang);
-  found.sets.push(...assigned(words, at.lang));
+  found.sets.push(...variablesSet({ words, redirs }, at.lang));
   // a PowerShell statement that is an expression ([IO.File]::WriteAllText(...), $env:NAME = …) is read as code
   if (head && !head.literal && at.lang === 'powershell') expression(c, words.map(spelled).join(' '));
   if (!head || !head.literal) return;
@@ -281,10 +283,9 @@ function commandWrites(command, { depth, past, cd, lost, lang, scripts, file, to
  * runs (shell.json `sets.unplaced`). `unseen`: a patch git reads from its standard input, whose names no text of the line shows.
  * `commands`: every command the line runs, as read ({ name: its program's base name, words: its words after the name }). */
 function writtenBy(command, past = () => false, { lang = 'sh', scripts = () => null, file = () => null, top = null } = {}) {
-  const line = lineRecord();
-  const at = { depth: 0, past, cd: [], lost: false, lang, scripts, file, top, line };
+  const at = { depth: 0, past, cd: [], lost: false, lang, scripts, file, top, line: lineRecord(String(command ?? '')) };
   const found = commandWrites(command, at);
-  for (const { run, texts } of scriptsRewritten(line, found.writes, past)) { // unplaced, and what the line fed into it judged too
+  for (const { run, texts } of scriptsRewritten(at.line, found.writes, past)) { // unplaced, and what the line fed into it judged too
     markUnplaced(found, 'shell-writes-unnamed', run.path);
     const c = { at: { ...at, cd: run.cd, depth: 1 }, found, name: run.by, wrote: false };
     texts.forEach((text) => (run.kind === 'program' || (run.kind === 'path' && !shellsText(text)) ? codeIn(c, text)
@@ -296,4 +297,4 @@ function writtenBy(command, past = () => false, { lang = 'sh', scripts = () => n
 /** Of `names`, the variables a command read by `writtenBy` sets, exports, unsets or clears for what it runs; one it only reads is none. */
 const setBy = (read, names) => names.filter((name) => read.sets.includes(name) || read.sets.includes(EVERY));
 
-module.exports = { word, writtenBy, setBy, readWords, readBy, rowWordsOf };
+module.exports = { word, writtenBy, setBy, isCodeOption: (text) => CODE.test(text), readWords, readBy, rowWordsOf };

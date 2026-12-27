@@ -11,7 +11,7 @@ const { visible } = require('../text/safe.cjs');
 const ROLES = Object.freeze(['source', 'test', 'fixture', 'example', 'generated', 'vendored', 'config', 'docs', 'unclassified']);
 
 const CODE = new RegExp('\\.([cm]?[jt]s|[jt]sx|pyi?|go|rb|rake|ru|erb|haml|slim|jbuilder|java|kts?|cs|php|rs|swift|scala|vue|svelte|s?css|less|sass'
-  + '|sql|prisma|graphql|gql|sh|exs?|dart|c|cc|cpp|h|hpp|m|lua|r|clj[sc]?|bb)$', 'i');
+  + '|sql|prisma|graphql|gql|sh|groovy|gradle|exs?|dart|c|cc|cpp|h|hpp|m|lua|r|clj[sc]?|bb)$', 'i');
 const CONFIG_SUFFIX = /\.(json5?|jsonc|edn|yaml|yml|toml|ini|cfg|conf|properties|env|pot?|arb|xlf|xliff|gemspec|enc)$/i;
 
 const dirsOf = (key) => key.split('/').slice(0, -1);
@@ -19,6 +19,7 @@ const dirIn = (...names) => (key) => dirsOf(key).some((dir) => names.includes(di
 const dirLike = (pattern) => (key) => dirsOf(key).some((dir) => pattern.test(dir));
 const nameIn = (...names) => (key) => names.includes(nameOf(key));
 const nameLike = (pattern) => (key) => pattern.test(nameOf(key));
+const endsIn = (...endings) => (key) => endings.some((ending) => key.toLowerCase().endsWith(ending));
 const either = (...tests) => (key) => tests.some((matches) => matches(key));
 const WORKSPACES = ['packages', 'apps', 'libs', 'crates', 'plugins'];
 const rootDirIn = (...names) => (key, [top, , third] = dirsOf(key)) => names.includes(top)
@@ -31,9 +32,13 @@ const docName = (key) => {
   return DOC_WORD.test(name) || (DOC_WORD_ANY_CASE.test(name) && !CODE.test(name) && !CONFIG_SUFFIX.test(name));
 };
 
+// Docs in a test folder too; `.txt` is not among them, for a test reads one as data.
+const isProse = endsIn('.md', '.markdown', '.mdx', '.rst', '.adoc');
+
 // Case-sensitive on purpose (`Contest`, `Latest.cs`, `TESTS` are not tests). Named limit: a feature folder `src/ABTests/` reads test;
 // `roles` decides.
 const TEST_DIR = /^(?:[\w.-]*[-_.])?(?:\w*Tests?|tests?)(?:\.[\w.-]+)?$/;
+const inTestDir = either(dirIn('test', 'tests', '__tests__', 'spec', 'specs', 'e2e', 'cypress', 'playwright'), dirLike(TEST_DIR));
 const TEST_NAME = new RegExp('(?:(?:^|[a-z0-9_.])Tests?\\.(?:cs|fs|vb|java|kts?|scala|groovy|swift|php|m)' + '|[a-z0-9]IT\\.(?:java|kts?|scala|groovy)|[a-z0-9]Spec\\.(?:scala|groovy|kts?|swift))$');
 // A name that says the file holds tests, whatever its folder (`orders_spec.rb`, `cart.test.ts`, `test_cli.py`, `server_test.go`).
 const TEST_FILE_NAME = either(
@@ -51,10 +56,9 @@ const RULES = Object.freeze([
     nameIn('package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'Cargo.lock', 'go.sum', 'Gemfile.lock', 'composer.lock'),
   )],
   ['fixture', 'fixture-dir', either(dirIn('testdata', 'test-data', '__mocks__', '__snapshots__'), dirLike(/^(__)?fixtures?([-_].*)?$/i))],
-  ['test', 'test-dir-or-name', either(dirIn('test', 'tests', '__tests__', 'spec', 'specs', 'e2e', 'cypress', 'playwright'), dirLike(TEST_DIR),
-    TEST_FILE_NAME)],
+  ['test', 'test-dir-or-name', either((key) => !isProse(key) && inTestDir(key), TEST_FILE_NAME)],
   ['example', 'example-dir-or-story', either(rootDirIn('example', 'examples', 'demo', 'demos', 'sample', 'samples'), nameLike(/\.stories\.([cm]?[jt]s|[jt]sx)$/))],
-  ['docs', 'docs-dir-or-prose', either(dirIn('docs', 'doc'), nameLike(/\.(md|markdown|mdx|rst|adoc|txt)$/i), docName)],
+  ['docs', 'docs-dir-or-prose', either(dirIn('docs', 'doc'), isProse, endsIn('.txt'), docName)],
   ['config', 'config-file', either( // a bare config.js READS config, so it stays source; jest.config.js is tool config, jest.config.d.ts is not
     dirIn('.github', '.circleci', '.gitlab', '.husky', '.vscode', '.devcontainer', '.idea'),
     nameLike(/^\.|\.config\.[^.]+$/i),
@@ -115,7 +119,9 @@ const SECRET_PATH = /(?:^|\/)(?:\.docker\/config\.json$|kube\/config(?:[.~]|$)|(
 // A template holds names, not values: that excuses its name, never its directory.
 const TEMPLATE = /^\.?env(?:\.[\w-]+)?\.(?:example|sample|template)$/i;
 
-const isData = (p) => !CODE.test(p) && !NOT_A_STORE.test(p);
+// A Groovy script is code by role, yet a build keeps its keys in one (`secrets.gradle`): its name says a store as a data file's does.
+const isGroovy = endsIn('.groovy', '.gradle');
+const isData = (p) => (!CODE.test(p) || isGroovy(p)) && !NOT_A_STORE.test(p);
 const dataNamed = (p, name) => isData(p) && (STORE_WORD.test(name) || DATA_SECRET_NAME.test(name));
 const namedSecret = (p, name = nameOf(p)) => !TEMPLATE.test(name)
   && (SECRET_NAME.test(name) || dataNamed(p, name) || ((isData(p) || SOURCED.test(p)) && STORE_NAME.test(name)));

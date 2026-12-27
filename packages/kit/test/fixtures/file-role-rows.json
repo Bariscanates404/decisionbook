@@ -1,10 +1,10 @@
 {
-  "$comment": "Answers of fileRole, recorded by CALLING it, grouped as {answer: space-separated names}; an answer is \"role rule [basis]\". extensions: the name is zz.<ext>. dirs: the path is <dir>/a.js. accepted: a doc-name word not in capitals on a code or config file is not docs; a capitalised test folder is a test folder; Ruby's own endings rake, ru, erb, haml, slim, jbuilder, gemspec, enc.",
+  "$comment": "Answers of fileRole, recorded by CALLING it, grouped as {answer: space-separated names}; an answer is \"role rule [basis]\". extensions: the name is zz.<ext>. dirs: the path is <dir>/a.js. accepted: a doc-name word not in capitals on a code or config file is not docs; a capitalised test folder is a test folder; Ruby's own endings rake, ru, erb, haml, slim, jbuilder, gemspec, enc; Groovy's groovy and gradle.",
   "extensions": {
-    "source code residue": "c cc cjs cpp cs css cts ex exs go gql h hpp js jsx kt kts lua m mjs mts php py pyi r rb rs sh sql ts tsx vue dart java less sass scss prisma graphql swift scala svelte pb.cc d.ts min.mjs bundle.js rake ru erb haml slim jbuilder",
+    "source code residue": "c cc cjs cpp cs css cts ex exs go gql h hpp js jsx kt kts lua m mjs mts php py pyi r rb rs sh sql ts tsx vue dart java less sass scss prisma graphql swift scala svelte pb.cc d.ts min.mjs bundle.js rake ru erb haml slim jbuilder groovy gradle",
     "config config-file": "arb cfg env ini po pot xlf xliff yml conf json json5 jsonc toml yaml properties gemspec enc",
     "docs docs-dir-or-prose": "md mdx rst txt adoc markdown",
-    "unclassified no-rule": "cxx hh hxx ino fs vb bash zsh fish ps1 bat xml xsd html htm styl astro asciidoc tex png svg jpg lock proto tf hcl erl pl pm rmd mm gradle nim zig jl hs ml elm sol wasm coffee hbs ejs map snap ipynb csv log mod nix cmake tmpl"
+    "unclassified no-rule": "cxx hh hxx ino fs vb bash zsh fish ps1 bat xml xsd html htm styl astro asciidoc tex png svg jpg lock proto tf hcl erl pl pm rmd mm nim zig jl hs ml elm sol wasm coffee hbs ejs map snap ipynb csv log mod nix cmake tmpl"
   },
   "upperExtensions": {
     "source code residue": "CC HPP PYI KTS GQL LESS SASS EXS JS PY",

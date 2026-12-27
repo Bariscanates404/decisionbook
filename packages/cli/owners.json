@@ -3,10 +3,10 @@
     "name": "cli"
   },
   "caps": {
-    "pipeline": 4488,
-    "debug": 300,
-    "tests": 13941,
-    "spawns": 3500
+    "pipeline": 4587,
+    "debug": 321,
+    "tests": 14396,
+    "spawns": 3600
   },
   "slow": [
     "contract/hook.test.cjs"

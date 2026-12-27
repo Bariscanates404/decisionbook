@@ -11,7 +11,7 @@ const { isShown } = require('../../contracts/line.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
 const { lineAs, DECISION_SHOWN, stepLine, gapLine, linkLine, confirmLines, assumptionLine, shippedCounts, planPromiseLine,
-  levelLine, deciderOf, putOffSaid } = require('./records.cjs');
+  levelLine, deciderOf, putOffSaid, unsentSaid } = require('./records.cjs');
 const { says: { show: { bytes: SHOW_BYTES, found: FOUND_SHOWN } } } = require('../../contracts/bounds.json');
 
 /** The research and the pointers of a plan, a line each: the record's kind first, the tool, what was asked, the answer, its source. */
@@ -27,8 +27,8 @@ function planItemLine(i) {
   const covers = i.covers.length ? filled(WORDS.showCovers, { ids: shown.covers(i.covers.join(', ')) }) : '';
   return `${i.kind}: ${shown.text(i.text)}${covers}`;
 }
-const questionLine = (q) => `- ${shown.q(q.q)} ${q.answered ? WORDS.questionAnswered : WORDS.questionOpen}: ${
-  shown.text(q.text)}${putOffSaid(q.later)}`;
+const questionLine = (q) => `- ${shown.q(q.q)} ${q.answered ? WORDS.questionAnswered : WORDS.questionOpen}${unsentSaid(q.unsent)}: ${
+  shown.text(q.text)}${putOffSaid(q.later, q.assumed)}`;
 // an older record names no one who closed it
 const closedLine = (closed) => `${filled(WORDS.closedCounts, { by: closed.by ? filled(WORDS.byWho, { who: deciderOf(closed.by) }) : '',
   counts: shippedCounts(closed), other: closed.other })}${closed.waits ? WORDS.closedWaits : ''}`;

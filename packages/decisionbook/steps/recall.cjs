@@ -6,7 +6,7 @@ const { errors: { fail } } = require('@atlasbound/kit');
 const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { isTaskPrompt } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
-const { sessionAdd, saidByPack, keepReads } = require('./here.cjs');
+const { sessionAdd, saidByPack, keepReads, ruleGiven } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { eventFile } = require('./host.cjs');
 const { says: { recall: { bytes: RECALL_BYTES } }, walk: { seeds: SEEDS } } = require('../contracts/bounds.json');
@@ -31,6 +31,7 @@ const HELD = ['prompt-resume', 'prompt-earlier'];
 async function recallPrompt(event, io) {
   const { rule = [], ...said } = await promptSaid(event, io);
   const told = await recalled(said, event, io);
+  if (rule.length) ruleGiven(io, event.session_id);
   return rule.length ? { ...told, out: { ...told.out, say: [...(told.out.say || []), ...rule] } } : told;
 }
 async function recalled(said, event, io) {
@@ -66,7 +67,7 @@ async function promptCards(said, text, session, io) {
 // is linked
 async function promptPack(said, text, session, io) {
   const { pack, n } = await packFor(io, { text, session, door: 'card' });
-  const say = [...said.out.say, { key: 'decisionbook.pack', text: pack.text, short: WORDS.packShort }];
+  const say = [...(said.out.say ?? []), { key: 'decisionbook.pack', text: pack.text, short: WORDS.packShort }];
   return { ...said, out: { ...said.out, say }, n: { ...said.n, ...n } };
 }
 

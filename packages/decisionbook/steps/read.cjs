@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-const { errors: { fail }, paths: { join }, host: { personWords } } = require('@atlasbound/kit');
+const { errors: { fail }, paths: { join }, host: { personWords },
+  text: { lines: { filled } } } = require('@atlasbound/kit');
 const { nodeOf, fieldsAsked, bound, isTaskPrompt, promptAs, planFile } = require('../contracts/shapes.cjs');
 const { guardOf } = require('./host.cjs');
 const { WORDS, SHOWN: { read: shown } } = require('../contracts/codes.cjs');
-const { isAnswered, putOff } = require('../contracts/line.cjs');
-const { sessionRead, sessionReads, sessionSearched, contextEnds, keepPrompt } = require('./here.cjs');
+const { isAnswered, putOff, assumedFor } = require('../contracts/line.cjs');
+const { sessionRead, sessionReads, sessionSearched, contextEnds, keepPrompt, promptsIn, sessionRows } = require('./here.cjs');
 const { openFor } = require('./open.cjs');
 const { markTeammates, parkedWaiting } = require('./teammate.cjs');
 const { PROMISE_LINK } = require('./promise.cjs');
@@ -18,21 +19,27 @@ const { bytes } = require('../core/text/budget.cjs');
 const { openLines, unreadOurs } = require('../core/text/open.cjs');
 const { protectLine } = require('../core/text/protect.cjs');
 const { says: { start: { bytes: START_BYTES } } } = require('../contracts/bounds.json');
-const { startText, startSaid, sharedPart, changedLine, unreadableLine } = require('../core/text/start.cjs');
+const { startText, startSaid, sharedPart, changedLine, scopeLine, unreadableLine } = require('../core/text/start.cjs');
 const { carriedLines } = require('./carry.cjs');
 const { slashLoad } = require('./skill.cjs');
 const { policyChange, guardCount } = require('../core/policy.cjs');
+const { isGuarded } = require('../core/gate.cjs');
+const { openingAgreement } = require('../core/agreement.cjs');
 const { staleFlow } = require('../core/flow.cjs');
 const { markTouched, openItems } = require('./touch.cjs');
 const { closeAsShipped } = require('./close.cjs');
+const { namedFiles } = require('./area.cjs');
 const store = require('./store.cjs');
 const trust = require('./trust.cjs');
 
-const allFields = async (io, v, links) => ({
+// `waiting`: the plan's questions that wait with someone on the team (steps/teammate parkedWaiting), as the lists say them
+const allFields = async (io, v, links, waiting) => ({
   why: v.why, goal: v.goal, plan: scopeOf(v), promise: v.links.filter((l) => l.rel === PROMISE_LINK), steps: v.steps, gaps: v.gaps,
     research: v.research, pointers: v.pointers, checks: v.checks, items: v.items,
   decisions: withProposed(v, await markTeammates(io, await markTouched(io, v.decisions))),
-    questions: v.questions.map((q) => ({ ...q, answered: isAnswered(v, q), later: putOff(v, q) })), assumptions: v.assumptions,
+    questions: v.questions.map((q) => ({ ...q, answered: isAnswered(v, q), later: putOff(v, q), assumed: assumedFor(v, q),
+      unsent: waiting.find((one) => one.q === q.q)?.unsent ?? null })),
+    assumptions: v.assumptions,
   // here: whether a receipt of this yes is kept on this machine (a hand-added line, or another machine's, has none)
   confirm: v.confirm && { ...v.confirm, amended: v.amended, here: trust.confirmedHere(io, v) },
     links: links.filter((l) => l.rel !== PROMISE_LINK), notes: v.notes,
@@ -63,7 +70,7 @@ async function showNode({ rest, flags = {} }, io) {
   // read once, then walk: a bare show this session already gave in full answers its head and node map only
   const seen = sessionReads(io, io.session).some((r) => r.id === v.id && r.door === 'show') && !asked.length && !flags.full;
   sessionRead(io, io.session, [v.id], 'show');
-  const all = await allFields(io, v, links);
+  const all = await allFields(io, v, links, await parkedWaiting(io, [v]));
   const chosen = seen ? [] : Object.entries(all).flatMap(([field, value]) => {
     const hit = asked.filter((a) => a.field === field || (field === 'steps' && a.field === 'plan' && !a.pick));
     return !asked.length || hit.length
@@ -150,7 +157,7 @@ async function planPrompt(event, io) {
   slashLoad(io, event.session_id, text); // a skill the person loaded by its slash command
   const context = as === 'resume' ? sharedPart((await resume({ task: text }, io)).out.text) : null;
   if (context) return { out: { code: 'prompt-resume', context }, code: 'prompt-resume' };
-  const { draft, ...out } = (await promptLine(text, io)) || { code: 'prompt-passed' };
+  const { draft, ...out } = (await promptLine(text, io, promptsIn(sessionRows(io, event.session_id)))) || { code: 'prompt-passed' };
   return { out, code: out.code, ...(draft && { codes: { 'draft-shown': 1 } }), rule: await whoseSaid(io, out.code === 'prompt-nudge') };
 }
 /** The one rule of whose words a decision holds, said with every message of the person that may carry one: a task message told to plan
@@ -166,22 +173,38 @@ async function whoseSaid(io, planned) {
 }
 
 const policyNudges = ({ config }) => !config || guardCount(config) > 0; // a policy that does not read guards everything, so it nudges
-async function promptLine(text, io) { // a slash command or a short reply never is
-  if (!policyNudges(store.readPolicy(io)) || !isTaskPrompt(text)) return null;
+/** Whether the files a request names all need no plan (none named: it cannot tell). */
+const namesOnlyFree = (io, config, text, named = namedFiles(io, text)) => named.length > 0
+  && !named.some((file) => isGuarded(config, file));
+async function promptLine(text, io, heard) { // a slash command or a short reply never is
+  const policy = store.readPolicy(io);
+  if (!policyNudges(policy) || !isTaskPrompt(text)) return null;
   const branch = await io.git.branch();
   const web = store.readWeb(io);
   const items = await openItems(io, web);
   const [torn] = unreadOurs(items.unread);
   if (torn) return { code: torn.code, context: torn.why }; // it may be this work's plan: said instead of any way to a plan
   const { open, whose } = await openFor(io, { web, items, branch }, text); // a draft said in its one line
-  const line = whose !== 'mine' ? [startSaid(startText(open, branch, { whose, parked: await parkedWaiting(io, web.views) }), whose)] : [];
-  const nudge = whose === 'earlier' ? [] : [{ key: 'decisionbook.nudge', text: WORDS.nudge }]; // "there is none" is no draft's own words
-  // with no plan at all the one way to it is said with every such message (context): the pack is said once, the person's later
-  // message may be the one that parks a question or leaves the work to a teammate
-  if (!open || line.length) return { code: 'prompt-nudge', say: [...nudge, ...line], ...(!open && { context: WORDS.unplanned }) };
-  if (open.state === 'ready') return null; // frozen: the session's start gave it, the work goes on from it
-  // the draft is said as the start says it (once per context by its key): never a nudge or a pack towards a new plan
-  return { code: 'prompt-earlier', say: [startSaid(startText(open, branch))], draft: true };
+  if (open?.state === 'ready') return null; // frozen: the session's start gave it, the work goes on from it
+  const way = promptWay(io, { policy, text, open, whose, heard });
+  if (!open) return way;
+  const parked = way.draft ? [] : await parkedWaiting(io, web.views); // this session's own draft: its start said them
+  return { ...way, say: [startSaid(startText(open, branch, { whose, parked }), whose)] };
+}
+const withContext = (code, context) => ({ code, ...(context && { context }) });
+/** What a task prompt is told of planning (`open`: the branch's draft): with every such message what needs a plan here, before any way to
+ * one, so no other file is planned or waits for a yes; then that way. -> { code, context?, draft? } */
+function promptWay(io, { policy: { config }, text, open, whose, heard }) {
+  const told = (code, ...way) => withContext(code, [...(config ? [scopeLine(config)] : []), ...way].join('\n'));
+  // the draft is said as the start says it (once per context by its key): never a pack towards a new plan
+  if (open && whose === 'mine') return { ...told('prompt-earlier'), draft: true };
+  if (config && namesOnlyFree(io, config, text)) return told('prompt-passed', WORDS.scopeOnly);
+  // what the message agrees to may open one small fix by itself (core/agreement): that way stands in place of the one below
+  const agrees = open ? null : openingAgreement(heard);
+  if (agrees) return told('prompt-nudge', filled(WORDS.requestYes.told[agrees.kind], { record: JSON.stringify({ t: 'confirm', by: '', said: agrees.said }) }));
+  // with no plan at all the one way to it is said each time too: the pack is said once, the person's later message may be the one
+  // that parks a question or leaves the work to a teammate
+  return open ? told('prompt-nudge') : told('prompt-nudge', WORDS.unplanned);
 }
 
 module.exports = { showNode, findWords, resume, session, planPrompt };

@@ -19,9 +19,10 @@ const { walk: WALK, says: { recall: { cards: RECALL_CARDS }, related: { cards: R
 
 // words holding a `/` or `.`, unquoted; where a script without spaces goes on beside a path, the path is a word too (`とsrc/a.jsを直す`)
 const BETWEEN = new RegExp(`\\s+|(?<=\\.[a-z0-9]+)(?!${SPACED})(?=[\\p{L}、。」』）])|(?<=(?!${SPACED})\\p{L})(?=[a-z0-9])`, 'iu');
-const pathWords = (text) => [...new Set([...String(text).split(/\s+/), ...String(text).split(BETWEEN)])].map((word) => word.replace(/^[^\p{L}\p{N}_./~-]+|[^\p{L}\p{N}_~-]+$/gu, ''))
+const wordsApart = (text) => String(text).split(BETWEEN);
+const bareWords = (words) => words.map((word) => word.replace(/^[^\p{L}\p{N}_./~-]+|[^\p{L}\p{N}_~-]+$/gu, ''))
   .filter((word) => /[/.]/.test(word));
-const namedFiles = (io, text) => pathWords(text).map((word) => (word.startsWith('/') ? repoRel(io.root, word) : join('', word)))
+const namedFiles = (io, text) => bareWords([...new Set([...String(text).split(/\s+/), ...wordsApart(text)])]).map((word) => (word.startsWith('/') ? repoRel(io.root, word) : join('', word)))
   .filter((key) => key && io.fs.exists(key) && io.fs.list(key) === null);
 
 // DecisionBook's own records are the history, not the work: never a seed
@@ -88,4 +89,4 @@ async function cardsFor(io, web, { files, text, branch, session, said = new Set(
   return { cards, say, n: { ...n, cards: Math.max(say.length - 1, 0), ...built } };
 }
 
-module.exports = { namedFiles, workFiles, areaOf, cardsFor };
+module.exports = { wordsApart, bareWords, namedFiles, workFiles, areaOf, cardsFor };

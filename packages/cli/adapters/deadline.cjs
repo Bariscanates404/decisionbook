@@ -28,13 +28,13 @@ function endingAt(clock, until) {
 function deadlineOf(clock, rows, event, from) {
   const { timeout } = rows.find((row) => row.event === event) ?? PORT_GATE;
   const whole = endingAt(clock, from + timeout * 1000 - TIMES.spare);
-  const cutBy = (label, promise, ms) => cutAfter(promise, Math.min(ms, whole.left()), label);
+  const cutBy = (label, promise, ms) => cutAfter(promise, Math.max(0, Math.min(ms, whole.left())), label); // past the deadline: at once
   return Object.freeze({ ...whole,
     cut: (label, promise) => cutBy(label, promise, Infinity),
     cutHandler: (label, promise, seconds) => cutBy(label, promise, Math.max(TIMES.cutLeast, seconds * 1000 - TIMES.cutSpare)),
     read: () => whole.share(TIMES.read),
     handler: () => whole.share(TIMES.handler),
-    stopLeft: () => whole.left() + TIMES.spare * TIMES.stopShare });
+    stopLeft: () => Math.max(0, whole.left() + TIMES.spare * TIMES.stopShare) });
 }
 
 module.exports = { deadlineOf };

@@ -5,10 +5,11 @@
 // `inbox`: what waits for the person, read from the repository's plans, written nowhere: the open items (steps/touch), each conflict once,
 // a draft's open questions, questions parked with a teammate (the one who talks to them brings the answer), a READY plan not closed (or its
 // close in no commit yet), a plan set aside; this branch first, then other branches', each with who committed it.
-const { isAnswered, putOff, conflictsIn, lineIn } = require('../contracts/line.cjs');
+const { isAnswered, putOff, assumedFor, holdsClose, conflictsIn, lineIn } = require('../contracts/line.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { heldCauses } = require('../core/gate.cjs');
+const { isOpenState } = require('../core/web.cjs');
 const { parkedWaiting } = require('./teammate.cjs');
 const { reopened } = require('./closing.cjs');
 const store = require('./store.cjs');
@@ -19,15 +20,15 @@ const WAITS = ['unread', 'trust', 'lost', 'question', 'parked', 'ready', 'aside'
 /** A plan's rows that wait for a person, each { id, branch, title, waits } and what it waits on. */
 function waitingOf(v) {
   const row = { id: v.id, branch: v.branch, title: v.title };
-  if (v.state === 'draft') {
-    return v.questions.filter((q) => !q.to && !isAnswered(v, q))
-      .map((q) => ({ ...row, waits: 'question', q: q.q, text: q.text, proposal: q.proposal, later: putOff(v, q) }));
-  }
+  // a draft's open questions; of a plan built from, the ones that hold its close
+  const questions = v.questions.filter((q) => (v.state === 'draft' ? !q.to && !isAnswered(v, q) : holdsClose(v, q)))
+    .map((q) => ({ ...row, waits: 'question', q: q.q, text: q.text, proposal: q.proposal, later: putOff(v, q), assumed: assumedFor(v, q) }));
+  if (v.state === 'draft') return questions;
   // parked: an older READY of its branch; held: it covers no edit, and by what (core/gate heldCauses: every cause, by the gate's codes)
   // `unsealed`: closed with no commit holding the record yet (steps/closing reopened): it waits for its one commit
   if (['ready', 'parked'].includes(v.state)) {
     const heldBy = heldCauses(v).map((cause) => cause.code);
-    return [{ ...row, waits: 'ready', held: heldBy.length > 0, heldBy, unsealed: v.stage === 'closed' }];
+    return [...questions, { ...row, waits: 'ready', held: heldBy.length > 0, heldBy, unsealed: v.stage === 'closed' }];
   }
   return v.state === 'aside' ? [{ ...row, waits: 'aside', said: v.aside.said, asideBy: v.aside.by }] : [];
 }
@@ -35,7 +36,7 @@ function waitingOf(v) {
 /** Each conflict an open plan's line is in (core/validity), once however many plans it runs through: one question for the person,
  * which holds. Its row stands with the first of its open plans, one of `branch` where there is one. */
 function conflictRows(views, branch) {
-  const open = views.filter((v) => ['draft', 'ready', 'parked'].includes(v.state));
+  const open = views.filter((v) => isOpenState(v.state));
   return conflictsIn(open.flatMap((v) => v.decisions)).map((conflict) => {
     const holders = open.filter((v) => conflict.plans.includes(v.id));
     const v = holders.find((holder) => holder.branch === branch) ?? holders[0];

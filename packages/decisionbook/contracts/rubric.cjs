@@ -64,6 +64,18 @@ const UI_PATHS = [/(^|\/)([^/]*-)?(frontend|css)\//, /(^|\/)(ui|web|views?|pages
   /\.(css|scss|sass|less|jsx|tsx|vue|html|cljs)$/];
 // kit's file roles: a plan of them alone stays a small fix at any count, and none is a risk area
 const QUIET_ROLES = ['test', 'fixture', 'docs'];
+// What the person sees before a yes counts, though the level may leave it a small fix: a file whose path is named for config, a build,
+// delivery, a database, access, money or deletion (`stems`: how a word of it starts, or two run together, `signIn`; `words`: a whole word,
+// where a longer one is ordinary, `builder`), and a script. Wider than RISK_AREAS on purpose: here a word too many costs one question,
+// there it makes work critical. It goes by the name alone. `testMarks`: what a test's name holds beside the name of its source file.
+const SEEN_FIRST = Object.freeze({ endings: ['.sh', '.sql', '.rake', '.kts', '.gradle', '.groovy'], testMarks: ['test', 'tests', 'spec', 'it'],
+  words: ['env', 'build', 'builds', 'versions', 'wsgi', 'asgi', 'script', 'scripts', 'ci', 'cd', 'ops', 'drop', 'token', 'tokens',
+    'session', 'sessions', 'sso', 'jwt', 'acl', 'rbac', 'csrf', 'roles', 'keys', 'pay'],
+  stems: ['config', 'setting', 'environment', 'gulp', 'webpack', 'rake', 'install', 'preinstall', 'postinstall', 'seed', 'deploy',
+    'releas', 'publish', 'infra', 'terraform', 'pulumi', 'docker', 'migrat', 'secur', 'crypt', 'encrypt', 'decrypt', 'cipher', 'vault',
+    'secret', 'credential', 'oauth', 'apikey', 'authent', 'authoriz', 'authoris', 'signin', 'signup', 'passw', 'admin', 'gdpr',
+    'privacy', 'paym', 'paypal', 'payroll', 'stripe', 'wallet', 'refund', 'invoic', 'delet', 'eras', 'purg', 'wipe', 'destroy',
+    'truncat', 'remov', 'cleanup'] });
 const FANOUT_MIN = 3; // shared consumers outside the plan's own plan that make normal work critical, unless waived
 const MICRO_FILES = 2;
 const GROWN_FACTOR = 3;
@@ -84,4 +96,4 @@ const GAPS = Object.freeze(['existing-data', 'invalid-input', 'config-docs', 'co
   'tests-proof']);
 
 module.exports = { LEVELS, E2E_ROW_IDS, higher, RUBRIC, levelRows, isDangerPath, HARD_PATHS, RISK_AREAS, MICRO_PATHS, UI_PATHS,
-  QUIET_ROLES, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, FORKS, GAPS, isPointerTool };
+  QUIET_ROLES, SEEN_FIRST, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, FORKS, GAPS, isPointerTool };

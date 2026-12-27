@@ -2,6 +2,51 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.33.2
+
+It goes with DecisionBook Team 0.33.2. After the update run `atlasbound update` in each repository, and start your AI session again.
+
+- New: `atlasbound protect` and `setup` name what the automatic list leaves out (CI and release files, Docker and nginx files, a tool
+  folder's scripts, a loose script at the root), with the command that adds it. Nothing of it is added by itself. `protect --json` gains
+  `leftOut`, `leftOutLine` and each candidate's `total`.
+- New: "we will talk about that later, you start" starts a small piece of work. The plan names what your AI assumed for now and the question
+  that is still open, and it cannot be closed before that question is answered.
+- New: where AtlasBound, DecisionBook, telemetry or Team asks you to type a command at your own terminal, it also shows it with full paths,
+  for a terminal that opens with another Node and does not find `atlasbound`.
+- Changed: the automatic protect list offers the folder that holds your code. A tool's own folder (`.claude/`) is no longer offered for one
+  script, nor a folder of documents for one tool in it; many loose scripts in a folder of documents are offered as `folder/*.py`, which
+  covers a later one too. Each row says how many files its folder covers, and each choice of setup's question says what follows from it.
+  **If you chose the automatic list in an earlier version**, it stays as it is, whole folders among them. To take the new one, run
+  `atlasbound protect --none` at your own terminal, then `atlasbound protect --source`.
+- Changed: a small fix you approve as you ask for it, in the first message of a session ("... I approve it."), is not asked a second time. It
+  opens one plan, of the source files you name and their tests; where you name none, one source file and its test. The product goes by the
+  file's name and place: docs, settings, workflows, scripts, and files named for config, build, delivery, access, payment or deletion are
+  asked as before. A file whose name does not show its kind is not recognised, and neither is every condition written into the request, so
+  write none there and read the diff. Where your AI opens the plan without your yes, the next call that only completes the plan takes it.
+- Changed: `atlasbound uninstall` says before you type its phrase what goes and what stays in this very clone; what git holds stays.
+- Changed: beside a read of AtlasBound's own files or the AI host's settings, a line is stopped where another part changes what the reading
+  command runs or means: PATH, HOME, an alias, a link, git's settings, a `cd` to a folder the text does not name.
+- Fixed: your AI session no longer plans, or asks your yes for, a file that is not protected. With each task it is told which paths are
+  protected and that any other file is edited directly.
+- Fixed: a shell command that only reads AtlasBound's records or the AI host's settings is no longer stopped because another command stands
+  on the same line: `npm test; ls .decisionbook` passes. What could still reach the file (a pipe, a variable, a glob) is stopped as before, and
+  the message names the command it was stopped for; where the file is named in code handed behind an option (`node -e`,
+  `python3 -c`) or in a heredoc, it says that `atlasbound decisionbook show` reads a record. This is for the Bash tool: a line of the PowerShell tool is judged as before, so one that only
+  reads such a file is still asked there. It is a check on the command's text, not a sandbox: the README names its limits.
+- Fixed: `atlasbound debug shell '<command>'` gives the answer of every check of a command, word for word: that one's, and the plan gate's for a
+  protected file; of a line a check stopped it said only that no file was written, or how many files it names.
+- Fixed: `awk -i inplace` and vim, vi, nvim, ex, ed and nano on a protected file count as writes, and `source ~/.bashrc` is no longer asked
+  about.
+- Fixed: a document in a test folder counts as a document, not as a test, and Groovy and Gradle files count as code.
+- Fixed: a file name with a line end or control characters can no longer add a line of its own to the protect list.
+- Fixed: a question DecisionBook Team could not send is listed at a session's start as one nobody has, with the reason, not as waiting for a
+  colleague. `atlasbound decisionbook show <plan>` says the same of it.
+- Fixed: uninstall no longer says that the folder with your name holds your sentences.
+- Fixed: telemetry and its row in `atlasbound doctor` say that a clone's damaged connection file does not read; they said that its connection
+  was switched off.
+- Fixed: once Handoff's one notice about a full context was said, a prompt no longer reads the session's transcript again.
+- Fixed: a hook that ran past its time no longer makes Node print a warning beside its answer.
+
 ## 0.33.1
 
 It goes with DecisionBook Team 0.33.1. 0.33.0 was not published on its own: its lines, below, ship in this release.

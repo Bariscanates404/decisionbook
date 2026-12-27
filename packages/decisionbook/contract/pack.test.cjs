@@ -13,7 +13,7 @@ const { host: { draftsOf } } = require('@atlasbound/kit');
 const { bookWorld, readyOne, added, starting, writeConfig, textOf, lastN, readOf, sentBy, noForks, planRecords, readFor } = require('./world.cjs');
 
 const { handlers, verbs } = decisionbook;
-const PACK = { budget: 5938 }; // contracts/bounds.json `pack`; the normal layout alone is 3,327 characters
+const PACK = { budget: 5938 }; // contracts/bounds.json `pack`; the normal layout alone is 3,325 characters
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'test/sched.test.js': 't\n' };
 const TASK = 'Add tenants and quotas to lib/sched/index.js, with tests';
 // the calls line says to plan every file, tests included (a plan otherwise names the source files only), and to send the plan with its
@@ -23,7 +23,7 @@ const TASK = 'Add tenants and quotas to lib/sched/index.js, with tests';
 // (proposals offered as a whole get one yes over many questions); someone else's answer names who said it; a question a source gives
 // to someone else is parked
 const RESEARCH = 'the issue thread whole; past plans: this pack; a sideways search: git log of the files, the issues; then the code';
-const CALLS = `If this request changes code: research first, no question yet (${RESEARCH}), fill every "" of this \`new\` (plan EVERY file you will change, tests `
+const CALLS = `If this changes a protected file: research first, no question yet (${RESEARCH}), fill every "" of this \`new\` (plan EVERY file you will change, tests `
   + 'included; add a record of a row you need more of; a question is only what the code cannot answer and a human must decide (a business or product '
   + 'rule; what a user or an operator sees, pays or loses; a trade-off), one each, never invented and never asked to reach a number: '
   + '{"t":"question","q":"Q1","text":"","decides":"<area.topic>","whyNotCode":"","proposal":"<the answer you propose>","blocking":true}; an implementation '
@@ -33,7 +33,7 @@ const CALLS = `If this request changes code: research first, no question yet (${
   + 'whole, then your assumptions, and stop. Then record their answers in one add, a decision per question answered: "answers" its q, "value" what you '
   + 'understood they decided, whose words it holds and the words, by the rule of whose words a decision holds. A rule the issue, the repository or the person gives to someone else to decide (an owners table, "Emma will confirm", "that is Emma\'s call") is their question, never the '
   + 'person\'s: it carries "to":"<who>" and "source":"<where they are named>", waits for them without blocking, and the person may relay their answer. '
-  + 'If it only asks or reads, go on.';
+  + 'If it changes none, go on.';
 // a prompt naming no file is laid out as normal work, and ONE line says the small form in the gate's own words
 const RAISERS = 'more than 2 files, a glob, a shared or entry path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
 // the light form: the rows a blank plan misses at each level
@@ -96,9 +96,8 @@ test('a task prompt in an area of five earlier plans gets the plan pack, within 
   const { io, ids } = await fiveEarlier();
   const said = await askAt(io);
   assert.equal(said.code, 'prompt-nudge');
-  assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.nudge', 'decisionbook.pack', 'decisionbook.whose'],
-    'the nudge\'s head, the pack, then the rule of whose words a decision holds; no recall card beside it');
-  assert.equal(said.say[0].text, 'DecisionBook: protected files need a READY plan on this branch and there is none.');
+  assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.pack', 'decisionbook.whose'],
+    'the pack, then the rule of whose words a decision holds; no recall card beside it');
   const lines = packOf(said).text.split('\n');
   assert.ok(packOf(said).text.length <= 4420, `within the budget: ${packOf(said).text.length}`);
   assert.equal(lines[0], 'Decisions that bind this area (data, settled; a person changes them, not you; what was decided then is no proof it holds '
@@ -287,8 +286,9 @@ test('decisionbook plan <path|words> prints the pack the task prompt gives, read
   const records = () => ids.map((id) => io.fs.readText(`.decisionbook/${id}.jsonl`)).join('');
   const before = records();
   io.session = 's1'; // the AI session that typed the task runs the verb: its calls name the same drafts folder
+  const asked = packOf(await askAt(io)).text;
   const byHand = await verbs.pack(io, { rest: TASK.split(' ') });
-  assert.equal(byHand.text, `${packOf(await askAt(io)).text}\n`);
+  assert.equal(byHand.text, `${asked}\n`);
   assert.equal(records(), before, 'nothing written');
   assert.equal(lastN(io, 'decisionbook.pack').packed, 1);
   const words = await verbs.pack(io, { rest: ['tenants', 'quotas'] });

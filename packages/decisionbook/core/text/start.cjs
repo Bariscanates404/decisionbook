@@ -105,6 +105,12 @@ function changedLine({ gone, added, unreadable }) {
   const torn = unreadable ? [WORDS.unreadable] : [];
   return `${WORDS.changed}: ${[...lost, ...gained, ...torn].join('; ')}.`;
 }
+/** What needs a plan here and that nothing else does (`config`: the policy as it reads), said with each task prompt. */
+function scopeLine({ protect, danger }) {
+  const all = [...new Set([...protect, ...danger])].join(', ');
+  const globs = shown.protected(all);
+  return filled(WORDS.scope, { globs: globs === all ? all : `${globs}${WORDS.scopeCut}` });
+}
 const unreadableLine = (why) => `${WORDS.tell} ${shortOf('policy-unreadable')} (${why}).`;
 
-module.exports = { startText, startSaid, sharedPart, changedLine, unreadableLine };
+module.exports = { startText, startSaid, sharedPart, changedLine, scopeLine, unreadableLine };

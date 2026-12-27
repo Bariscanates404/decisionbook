@@ -5,12 +5,13 @@
 // debug who: for this process, kit's one answer to "who is acting" and why: its seat, and in a session the time of the person's last
 // prompt there (the rows DecisionBook's ear kept; a prompt's words are never shown); then the verbs here only a person may run, and the
 // last runs of them the trace holds: who the product took the sender for, why, and how each ended, so a way round is seen afterwards.
-const { trace: { TRACE_DIR }, debug: { render: { columns } }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { trace: { TRACE_DIR }, debug: { render: { columns } }, text: { lines: { filled } },
+  person: { personTypes } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { who: W } } = require('../contracts/codes.cjs');
 const { namedBy } = require('../steps/person.cjs');
 const { personRows } = require('../core/help.cjs');
-const { nameUnread } = require('../core/whoami.cjs');
+const { NAMES, nameUnread } = require('../core/whoami.cjs');
 const { rowsOf } = require('./trace.cjs');
 
 const REFUSALS = ['person-only', 'person-only-shell', 'person-wrapped', 'phrase-not-typed'];
@@ -48,8 +49,8 @@ function besideWhy({ seat, wrapped }) {
 }
 
 /** The person working here, by the root's identity: the name every record of theirs carries, that none is named, or no repository. */
-const personRow = (person, root) => ['person', person.name || 'none', (person.name && W.named) || (person.unread && nameUnread(person))
-  || (root ? W.unnamed : W.noRepo)];
+const personRow = (person, root, typed) => ['person', person.name || 'none', (person.name && W.named) || (person.unread && nameUnread(person, typed))
+  || (root ? filled(W.unnamed, { typed }) : W.noRepo)];
 
 async function debugWho(_args, io) {
   const prompts = io.session && io.root ? await io.answer('prompts') : null; // a session's prompts are kept per repository
@@ -60,7 +61,7 @@ async function debugWho(_args, io) {
   const acts = personActs(io, personOnly);
   const person = await io.identity(); // whose name a record of the person's carries here
   const rows = [['who', who, shortOf(`actor-${who}`)], ['why', why, besideWhy({ seat, wrapped })],
-    personRow(person, io.root), ['session', io.session || 'none', `a person's prompts: ${heard}${at ? filled(W.lastAt, { at }) : ''}`]];
+    personRow(person, io.root, personTypes(io, NAMES)), ['session', io.session || 'none', `a person's prompts: ${heard}${at ? filled(W.lastAt, { at }) : ''}`]];
   const grave = verbs.filter((row) => row.by === 'person' && row.phrase).map((row) => ({ words: row.words, phrase: row.phrase,
     flags: namedBy(row).flags, sent: namedBy(row).words }));
   const typed = grave.map((row) => `${row.words.join(' ')} (${row.phrase} ...)`).join(', ');

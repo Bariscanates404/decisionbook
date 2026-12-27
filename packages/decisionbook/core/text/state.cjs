@@ -44,7 +44,9 @@ const theirsLines = (o) => (o.theirs || []).map(({ key, said, replaces = [], kee
     keeps: keeps.length ? filled(WORDS.keepsRefs, { refs: shown.keeps(keeps.join(', ')) }) : '',
     stated: stated ? `; ${WORDS.recordedStated}` : '' }));
 
-/** The reply of `new`, `add` and `ready`; a promise the write took on comes before what it recorded. */
+// a reply's end: an add-on's word on other people's open plans (`beside`), how the plan stands, the rule of whose words count (`rule`)
+const endingLines = (o, state) => [...(o.beside || []), ...readyLines(state), ...(o.rule ?? [])];
+/** The reply of `new`, `add` and `ready`; a promise the write took on comes before what it recorded, `endingLines` after it. */
 function writtenText(o) {
   if (o.code === 'plan-close-done') return closedText(o); // `ready` on a closed plan
   const state = o.state || o; // `ready` answers the state alone
@@ -54,7 +56,7 @@ function writtenText(o) {
   const pointers = (o.pointers || []).length
     ? [filled(WORDS.pointerKept, { tools: shown.pointers([...new Set(o.pointers)].join(', ')) })] : [];
   const recorded = o.records ? [recordedLine(o), ...pointers, ...theirsLines(o), ...linkedLines(o), ...reuseLines(o)] : [];
-  return [...risen, ...promises, ...started, ...recorded, ...readyLines(state)].join('\n');
+  return [...risen, ...promises, ...started, ...recorded, ...endingLines(o, state)].join('\n');
 }
 
 // a word of a printed shell command: as it is where a shell reads it plainly, else in single quotes

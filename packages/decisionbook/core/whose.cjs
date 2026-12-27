@@ -11,7 +11,7 @@ const { saidOf, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeep
 const { shortOf } = require('../contracts/codes.cjs');
 const { unstanding } = require('./ready.cjs');
 const { heldAs, withSince, typedWhen, UNASKED } = require('./heard.cjs');
-const { theirWords } = require('./heard.helpers.cjs');
+const { theirWords } = require('./typed.cjs');
 const { claimed, AI } = require('./whose.helpers.cjs');
 const { refusedRefs, unknownRefs, keptOtherValue } = require('./text/refused.cjs');
 const { blanket } = require('./text/whose.cjs');
@@ -22,10 +22,10 @@ const NO_VALUE = 'answer-no-value'; // an answer that leaves its value to a ques
 const DECIDED = ['decision', 'unlink', 'waiver']; // the records whose `by` whoseRecord sets: the person's name, or the AI
 const THEIRS = ['aside', 'later', 'confirm']; // the person's alone: signed with their name here, judged theirs after (core/heard)
 /** A record the person signs (theirs alone, a `compared` link, a decided one not the AI's) where no one is named as the person here:
- * refused with the one way to give the name. -> [code, detail] | null */
-function unnamedRefused(value, person) {
+ * refused with the one way to give the name (`types`: codes shortOf). -> [code, detail] | null */
+function unnamedRefused(value, person, types) {
   const signs = THEIRS.includes(value?.t) || value?.rel === 'compared' || (DECIDED.includes(value?.t) && !isAiName(value.by));
-  return signs && !person ? ['person-unnamed', shortOf('person-unnamed')] : null;
+  return signs && !person ? ['person-unnamed', shortOf('person-unnamed', types)] : null;
 }
 /** A record as sent, taken as the product signs it by who acts (`person`: who works here, by name) before its words are judged: one
  * that is the person's alone with their name (no one named here: as claimed, and refused for the name, unnamedRefused); a decided one by

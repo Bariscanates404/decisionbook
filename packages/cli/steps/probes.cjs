@@ -3,17 +3,18 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // doctor's check of this machine and this wiring: one probe per row, each measured, failed or not measured, never green on silence.
-const { paths, trace: { TRACE_DIR }, child: { SELF_ENV }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { paths, trace: { TRACE_DIR }, child: { SELF_ENV }, text: { lines: { filled } },
+  person: { personTypes, runs } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { STORE } = require('../contracts/shapes.cjs');
 const { PRODUCT } = require('../contracts/verbs.cjs');
-const { portCommands, ownPort, runs, serversOf } = require('../core/host.cjs');
+const { portCommands, ownPort, serversOf } = require('../core/host.cjs');
 const { reached } = require('../core/hooks.cjs');
 const { saidFailure, errorLine, firstLine } = require('./failure.cjs');
 const { shortOf, WORDS: { probes: W } } = require('../contracts/codes.cjs');
 const { releaseProbe } = require('./release.cjs');
 const { platformOf } = require('../core/windows.cjs');
-const { leftoversOf } = require('./leftovers.cjs');
+const { REMOVES, leftoversOf } = require('./leftovers.cjs');
 const { leftoverSaid, alsoSaid, nextSaid, leftoversLine } = require('../core/leftovers.cjs');
 const { pinProbe } = require('./pin.cjs');
 
@@ -210,7 +211,7 @@ function leftoversProbe(io) {
   const left = leftoversOf(io);
   if (!left) return unmeasured(leftoversLine('noHome'));
   const beside = alsoSaid(left, true);
-  if (left.found) return failed([...leftoverSaid(left), ...beside, ...nextSaid(left)].join('; '));
+  if (left.found) return failed([...leftoverSaid(left), ...beside, ...nextSaid(left, personTypes(io, REMOVES))].join('; '));
   return left.unread.length ? unmeasured([...left.unread, ...beside].join('; ')) : measured([leftoversLine('probeNone'), ...beside].join('; '));
 }
 

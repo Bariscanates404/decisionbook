@@ -5,6 +5,7 @@
 // PURE. DecisionBook's one reading of a path or glob over kit's matcher (`**` any depth, `*` one name, `?` one character); braces and
 // brackets still end a glob's literal start, for a shell expands them.
 const { glob: { globsOf }, paths: { dirOf } } = require('@atlasbound/kit');
+const { matchersMost } = require('./bounds.json');
 
 const WILD = /[*?{}[\]]/;
 const stemOf = (glob) => glob.split(WILD)[0];
@@ -15,12 +16,19 @@ const isWild = (path) => WILD.test(path);
 const matcherOf = (glob, own = glob.endsWith('/**') && glob.slice(0, -3), test = isWild(glob) && globsOf([glob]).test) => (test
   ? (file) => file === own || test(file) : (file) => `${file}/`.startsWith(`${glob.replace(/\/+$/, '')}/`));
 const MATCHERS = new Map(); // one matcher per glob, made once: the gate, Stop and close test every file against every glob
-const covering = (glob) => MATCHERS.get(glob) || MATCHERS.set(glob, matcherOf(glob)).get(glob);
+// once it holds matchersMost it starts anew: Team's server is asked of ever new paths for as long as it runs
+function covering(glob) {
+  if (MATCHERS.size >= matchersMost) MATCHERS.clear();
+  return MATCHERS.get(glob) || MATCHERS.set(glob, matcherOf(glob)).get(glob);
+}
 const globCovers = (glob, file) => covering(glob)(file);
 const folderOf = (glob) => dirOf(stemOf(glob));
 
+const lengthOf = (list) => list.reduce((sum, path) => sum + path.length, 0);
 const liesUnder = (x, y) => isWild(y) && stemOf(x).startsWith(stemOf(y));
 const globsOverlap = (a, b) => globCovers(a, b) || globCovers(b, a) || liesUnder(a, b) || liesUnder(b, a);
+// what anyOverlap of two lists costs at most, in the matcher's cells: a glob's table has one for each character of it and of the other path
+const overlapCells = (as, bs) => lengthOf(as.filter(isWild)) * lengthOf(bs) + lengthOf(as) * lengthOf(bs.filter(isWild));
 const anyOverlap = (as, bs) => as.some((a) => bs.some((b) => globsOverlap(a, b)));
 // two plans' decisions of one key meet where the key names its area (`auth.session-ttl`) or what they are about (`as`, `bs`: the plan's
 // files and the decision's own) overlaps; a side naming no file cannot tell, so it meets: a bare `layout` in plans of other files is two
@@ -42,4 +50,4 @@ function wordGlob(word, tracked) {
   return folder ? [path.replace(/\/+$/, ''), '**'].filter(Boolean).join('/') : path;
 }
 
-module.exports = { globCovers, covering, folderOf, globsOverlap, anyOverlap, keyMeets, tooBroad, isGlob, bareWord, wordGlob };
+module.exports = { globCovers, covering, folderOf, globsOverlap, anyOverlap, overlapCells, keyMeets, tooBroad, isGlob, bareWord, wordGlob };

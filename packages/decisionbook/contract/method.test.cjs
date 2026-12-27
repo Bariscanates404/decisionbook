@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { BOUND, ROOT, bookWorld, readyOne, begin, added, readFor, recordsFor, editEvent, planRecords, writeConfig, ruling, MODES, committedAs,
-  closeAnswer } = require('./world.cjs');
+  closeAnswer, handed } = require('./world.cjs');
 
 const methodFile = (value) => `${JSON.stringify({ schema: 'decisionbook-method/1', title: 'House', ...value })}\n`;
 const NAMES_NEW = /economy is no method id any more: what it did is now `standard`, and the method that waits for checks and a review is now `critical`/u;
@@ -251,7 +251,7 @@ test('[I-38] the methods here are the person\'s: a session\'s write tool or shel
   const io = bookWorld({ files: { 'src/a.js': 'a\n', '.decisionbook/methods/house.json': HOUSE, 'team.json': HOUSE.replace('house', 'team') } });
   for (const [mode] of MODES) {
     const said = await handlers.preEdit({ ...editEvent('.decisionbook/methods/house.json', 'Write'), permission_mode: mode }, io);
-    assert.deepEqual(ruling(said), ['deny', 'method-sealed'], String(mode));
+    assert.deepEqual([...ruling(said), said.reason.endsWith(handed('decisionbook method add --file <path>'))], ['deny', 'method-sealed', true], `${mode}: ${said.reason}`);
   }
   const shell = (command) => handlers.preShell({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name: 'Bash', tool_input: { command },
     cwd: ROOT }, io);

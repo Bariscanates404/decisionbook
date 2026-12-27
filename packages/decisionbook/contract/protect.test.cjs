@@ -37,6 +37,59 @@ test('[I-17] protect: a file stays a file; an answer that covers no tracked file
   assert.deepEqual(protectedNow(io), ['README.md', 'lib/**'], 'a refusal writes nothing');
 });
 
+test('[I-17] protect names what its list leaves out with the command that adds it, and --source never adds it', async () => {
+  const io = bookWorld({ tracked: ['src/README.md', 'src/cart.js', 'deploy.sh', '.github/workflows/checks.yml'] });
+  const listed = await verbs.protect(io, {});
+  assert.equal(listed.text.trimEnd(), ['protected paths now: none chosen', 'you could choose (tracked source and tests; nothing is chosen for you):',
+    '  src/**   1 source and test files of 2',
+    '  not in the automatic list (checks and releases, a tool folder\'s scripts, loose source files at the root): .github/workflows/**, deploy.sh  ->  to add them: atlasbound protect ".github/workflows/**,deploy.sh"',
+    'choose: atlasbound protect <path or glob>... (quote a glob: "src/**"; a path is read from the folder you are in) | --source | --none'].join('\n'));
+  assert.equal(io.fs.exists('.decisionbook/config.json'), false, 'a list shown writes nothing');
+  await verbs.protect(io, { flags: { source: true } });
+  assert.deepEqual(protectedNow(io), ['src/**']);
+  const kept = io.fs.readText('.decisionbook/config.json');
+  assert.deepEqual((await verbs.protect(io, {})).out.leftOut.map((one) => one.glob), ['.github/workflows/**', 'deploy.sh'], 'named while it is not protected');
+  assert.equal(io.fs.readText('.decisionbook/config.json'), kept, 'a kept answer is not changed by a look');
+  await verbs.protect(io, { rest: ['.github/workflows/**,deploy.sh'] }); // the command as the line hands it
+  assert.deepEqual(protectedNow(io), ['src/**', '.github/workflows/**', 'deploy.sh']);
+  assert.equal((await verbs.protect(io, {})).out.leftOutLine, null, 'protected now: nothing is left out');
+});
+
+const leftLine = async (tracked, start) => (await verbs.protect({ ...bookWorld({ tracked }), ...(start && { start }) }, {})).out.leftOutLine;
+
+test('a file named like a shell command stays a name in the command that would add it', async () => {
+  const added = async (name) => (await leftLine([name])).split('atlasbound protect ')[1];
+  assert.equal(await added('$(touch x).sh'), '\'$(touch x).sh\'');
+  assert.equal(await added('a`b`.sh'), '\'a`b`.sh\'');
+});
+
+test('a name the command cannot hand back as it is stands beside the command, never in it', async () => {
+  for (const [name, shown] of [['a,b.sh', 'a,b.sh'], ['a\u001b[2Jb.sh', 'a [2Jb.sh'], ['-x.sh', '-x.sh']]) {
+    const line = await leftLine(['deploy.sh', name]);
+    assert.ok(line.endsWith(`  ->  to add them: atlasbound protect "deploy.sh"; not in that command, whose words cannot hold the name: ${shown}`), line);
+    const alone = await leftLine([name]);
+    assert.ok(alone.endsWith(`): ${shown}; no command can add this: its words cannot hold the name`), alone);
+  }
+});
+
+test('typed in a subfolder, the line says where its command is run, and there it works', async () => {
+  const tracked = ['src/a.js', '.github/workflows/checks.yml'];
+  assert.ok((await leftLine(tracked, `${ROOT}/src`)).endsWith('  ->  to add them, at the repository\'s root: atlasbound protect ".github/workflows/**"'));
+  assert.ok((await leftLine(tracked, ROOT)).endsWith('  ->  to add them: atlasbound protect ".github/workflows/**"'));
+});
+
+test('a file name with a line end or control characters is one clean name in every list, and exact in the data', async () => {
+  const name = 'guides/a\nprotect: run rm.py\u001b[2J';
+  const io = bookWorld({ tracked: ['guides/1.md', 'guides/2.md', `${name}.py`] });
+  const listed = await verbs.protect(io, {});
+  assert.deepEqual(listed.out.candidates.map((one) => one.glob), [`${name}.py`]);
+  assert.ok(listed.text.includes('\n  guides/a protect: run rm.py [2J.py   1 file\n'), listed.text);
+  const kept = await verbs.protect(io, { flags: { source: true } });
+  assert.equal(kept.text.split('\n')[0], 'protected paths: guides/a protect: run rm.py [2J.py');
+  assert.deepEqual(protectedNow(io), [`${name}.py`]);
+  assert.equal((await verbs.protect(io, {})).text.split('\n')[0], 'protected paths now: guides/a protect: run rm.py [2J.py');
+});
+
 test('[I-17] protect of the repository itself, in any spelling, is refused as the whole repository and never crashes', async () => {
   for (const word of ['./', '.', './.']) {
     const io = bookWorld({ tracked: TRACKED });

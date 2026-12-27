@@ -21,8 +21,8 @@ const RUN = `node --test ${SPEC}`;
 const FIELD = { name: 'orderId', type: 'string', required: true };
 const runCardText = (level, module, contract, term) => JSON.stringify({ card: 'contract-card/1', module, contract, level, side: 'provides',
   with: 'the other side', scope: [`src/${module}/**`], terms: [term] });
-const UNSIGNED = '1 bound term is not confirmed and protects nothing until the person signs it in their own terminal: '
-  + 'atlasbound decisionbook contract confirm <card|pin> --all (contract check --run fails on it)';
+const UNSIGNED = '1 bound term is not confirmed (contract check --run fails on it) and protects nothing until the person signs it in their own terminal: '
+  + 'atlasbound decisionbook contract confirm <card|pin> --all (if it is not found there: ';
 const PAID = { id: EVENT, kind: 'event', says: { name: 'payment.completed', publisher: 'payments', fields: [FIELD] }, text: 'Warehouse reserves stock.' };
 const SHIP = { id: 'cli.ship-order', kind: 'cli', says: { command: 'ship-order', args: ['<orderId>', '--tracking <number>'], format: 'json',
   output: [FIELD], exits: [0, 2] }, text: 'The ops team ships an order from the shell.' };
@@ -44,7 +44,7 @@ test('check --run fails CI on a break, on a binding never confirmed and on an un
 
   assert.equal(contract(['test', CARD, EVENT, '--command', RUN, '--file', SPEC], true).code, 0);
   const last = (args) => contract(args).out.trim().split('\n').pop();
-  assert.deepEqual([ran(), contract(['check']).code, last(['check']), last(['check', '--run'])],
+  assert.deepEqual([ran(), contract(['check']).code, ...[last(['check']), last(['check', '--run'])].map((line) => line.slice(0, UNSIGNED.length))],
     [[1, 'contracts-broken', [[[EVENT, 'unconfirmed']]]], 0, UNSIGNED, UNSIGNED], 'never confirmed: not run, CI fails, the last line says why');
   assert.equal(contract(['confirm', CARD, EVENT]).code, 0, 'the person reads the binding and types the phrase');
   assert.deepEqual(ran(), [0, 'contracts-checked', [[[EVENT, 'verified']]]]);

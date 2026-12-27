@@ -16,7 +16,7 @@ const { says: { inbox: { bytes: INBOX_BYTES } } } = require('../../contracts/bou
 const QUESTION_WAITING = {
   head: (r) => `${shown.q(r.q)}:`,
   line: (r) => `${shown.q(r.q)}: ${shown.text(r.text)}${
-    r.proposal ? filled(WORDS.inboxProposed, { proposal: shown.proposal(r.proposal) }) : ''}${putOffSaid(r.later)}`,
+    r.proposal ? filled(WORDS.inboxProposed, { proposal: shown.proposal(r.proposal) }) : ''}${putOffSaid(r.later, r.assumed)}`,
 };
 const WAITING = {
   question: (r) => lineAs(r, QUESTION_WAITING),

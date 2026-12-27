@@ -201,7 +201,7 @@ test('a plan\'s own record file is never a file outside the plan, in a commit or
   assert.doesNotMatch(res.text, /outside the plan/);
 });
 
-test('the commit\'s subject is what shipped as the closer words it; a plan with a question still unanswered asks for it', async () => {
+test('[I-7] the commit\'s subject is what shipped as the closer words it; a plan with a question unanswered asks for it', async () => {
   const io = econWorld();
   const id = await begin(io, { title: 'Feed format v1: sorted lines, count trailer' });
   await added(io, id, [{ t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the feed' }, { t: 'link', rel: 'for', to: 'issue:7', why: 'the ticket' }, { t: 'research', tool: 'read', asked: 'the feed', answer: 'one writer', source: 'src/report/export.ts:1' }, { t: 'question', q: 'Q9', text: 'Is the count trailer part of v1?', decides: 'feed.trailer', whyNotCode: 'a product rule', to: 'Olivia', source: 'the issue: "Olivia decides the trailer"' }]);

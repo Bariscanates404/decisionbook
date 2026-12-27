@@ -5,7 +5,7 @@
 // THE argv port: the only process.argv reader and the only place a verb's exit code is set; a refusal is `atlasbound: <code>: <detail>`
 // on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with the usage line for a command typed
 // wrong.
-const { traced, errors: { fail, isFail }, paths, colour: { painted }, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
+const { traced, errors: { fail, isFail }, paths, person, colour: { painted }, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
 const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt, mayAttempt } = require('../contracts/verbs.cjs');
 const { shortOf, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
@@ -115,7 +115,7 @@ const handedAsk = (row, args, { ask, secret }) => ({ ...args, ...(row.asks && { 
 
 /** A package's verb, called; the draft it was handed goes once its function ran whole (steps/drafts), never where none ran. */
 async function callPackage(io, row, args, { ask, secret, draft }) {
-  const off = offLine(io, row.pkg); // every verb of a module that is off here, the acting ones too: nothing is read or written
+  const off = offLine(io, row.pkg, { bothForms: true }); // a verb of a module off here, an acting one too: nothing is read or written
   if (off) return { out: { off: row.pkg }, code: 'verb-module-off', text: `atlasbound ${row.words.join(' ')}: ${off}\n` };
   const entry = io.packages.load(row.pkg);
   const fn = entryAt(entry, row.call || '');
@@ -123,7 +123,7 @@ async function callPackage(io, row, args, { ask, secret, draft }) {
   if (typeof fn !== 'function') throw fail('verb-unknown', args.words.join(' '));
   const said = await fn(io.packages.ioFor(row.pkg), handedAsk(row, args, { ask, secret }));
   dropDraft(io, draft, said);
-  return row.render ? { out: said, text: `${entryAt(entry, row.render)(said)}\n` } : said;
+  return row.render ? { out: said, text: `${entryAt(entry, row.render)(said, person.typedFor(io))}\n` } : said;
 }
 
 /** The traced step of a verb; a config that does not read refuses inside it, so the refusal is a coded record, unless the row runs

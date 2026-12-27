@@ -28,9 +28,10 @@ test('where the team holds the version a pin changes nothing, in the add-on\'s w
   assert.deepEqual([held.code, held.err.split('\n')[0], textOrNone(repo, PIN)], [1, `atlasbound: pin-held: ${HELD.holds} (nothing was changed here)`, null]);
   fs.writeFileSync(path.join(repo, PIN), '0.29.0\n'); // a pin from before the team held the version
   assert.equal(at('pin').out, `${HELD.holds}\n${HELD.said} Install: ${HELD.install}\n${PIN} is left here and ignored, since the team holds ` +
-    'the version: atlasbound pin off removes it\n');
+    `the version; to remove it, at your own terminal: atlasbound pin off\n    if it is not found there: "${process.execPath}" "${TEAMED.bin}" pin off\n`);
   assert.ok(lineOf(at('doctor').out, 'version pin').endsWith(`${HELD.holds}; this computer is outside it: ${HELD.said} fix: ${HELD.install}; ` +
-    `${PIN} is left here and ignored, since the team holds the version: atlasbound pin off removes it`));
+    `${PIN} is left here and ignored, since the team holds the version; to remove it, at your own terminal: atlasbound pin off ` +
+    `(if it is not found there: "${process.execPath}" "${TEAMED.bin}" pin off)`));
   const registry = await registryOnThisMachine({ atlasbound: '99.0.0' });
   try {
     const notice = await startedRun(TEAMED.bin, { args: ['status', '--target', repo],

@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, recordsFor, wire, planRecords } = require('./world.cjs');
+const { bookWorld, writeConfig, recordsFor, wire, planRecords, editEvent } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const TASK = 'Stream the export rows so a large report finishes';
@@ -31,8 +31,9 @@ const outcome = (p) => p.then((res) => (res.out.state ? (res.out.state.ready ? '
   (err) => [err.code, err.message]);
 
 /** A started AI session `s1` on a protected world; `say` is a person's prompt in it. */
-async function askedWorld({ home, level = 'micro', task = null } = {}) {
-  const io = bookWorld({ files: { [EXPORT]: 'a\nb\nc\n', [CSV]: 'x\n', [ROWS]: 'r\n', 'test/report.test.js': 't\n' }, ...(home === null ? { home: null } : {}) });
+async function askedWorld({ home, level = 'micro', task = null, held = [] } = {}) {
+  const io = bookWorld({ files: { [EXPORT]: 'a\nb\nc\n', [CSV]: 'x\n', [ROWS]: 'r\n', 'test/report.test.js': 't\n',
+    ...Object.fromEntries(held.map((file) => [file, 'h\n'])) }, ...(home === null ? { home: null } : {}) });
   writeConfig(io, { protect: ['src/**'] });
   await handlers.start({ hook_event_name: 'SessionStart', session_id: 's1', source: 'startup' }, io);
   io.session = 's1';
@@ -47,10 +48,10 @@ async function askedWorld({ home, level = 'micro', task = null } = {}) {
 }
 const notAsked = (id, why) => ['confirm-not-asked', `confirm-not-asked: nothing written: ${id}: ${why}`];
 const NOT_ASKED = 'a confirm is the person\'s yes, and no person\'s message came in this session after this plan was first written: send this call\'s other records '
-  + 'again now without the confirm (their words stay on them), then show the person the plan and ask; their next message lets you record the yes (a new sends its plan without the confirm)';
+  + 'again now without the confirm (their words stay on them), then show the person the plan and ask; their next message lets you record the yes (a new sends its plan without the confirm, but one the request itself gave to a small fix inside it)';
 const grew = (what) => `the plan grew past what the person saw (${what}): show them the change; their next message lets you record the yes`;
 
-test('a confirm sent in the turn that planned is refused; after the person\'s next prompt the same add is READY', async () => {
+test('[I-13] a confirm sent in the turn that planned is refused; after the person\'s next prompt the same add is READY', async () => {
   const w = await askedWorld({ task: TASK });
   const whole = await w.create([...draftOf('micro', [EXPORT]), YES]);
   assert.equal(whole[0], 'confirm-not-asked', 'a new holding its own yes');
@@ -66,6 +67,171 @@ test('a confirm sent in the turn that planned is refused; after the person\'s ne
   assert.deepEqual(rows.trim().split('\n').map((line) => JSON.parse(line)).filter((r) => r.t === 'prompt').map((r) => [r.as, typeof r.at]),
     [['task', 'string'], ['other', 'string']], 'a flag and a time per prompt');
   assert.ok(rows.includes('"yes, go ahead"'), 'their sentences, in their own home: a quote is kept as the whole sentence it stands in');
+});
+
+// The one yes given before a plan is seen: the message that asks for a small fix approves it (kit's agreementOf reads the whole message;
+// kit's consent.test holds its wordings). Whatever that message does not plainly cover is asked, as it was before there was such a yes.
+const RULE = `In ${EXPORT} an unknown column gives an empty cell.`;
+const APPROVED = 'I approve it.';
+const QUESTION = { t: 'question', q: 'Q1', text: 'And above 99 rows?', decides: 'export.limit', whyNotCode: 'a product rule', blocking: true };
+const READ = { t: 'research', tool: 'read', asked: 'the columns', answer: 'one list', source: `${EXPORT}:1` };
+const ASSUMED = { t: 'assumption', q: 'Q1', text: 'refused with an error', why: 'nothing is dropped unseen' };
+const yes = (said) => ({ t: 'confirm', by: '', said });
+const putOffAs = (said, answers = 'Q1') => ({ t: 'later', answers, said });
+const refusalOr = (got) => (Array.isArray(got) ? got[0] : got);
+/** What a 'new' of `records` sent after the message `first` comes to, and what the gate then says of an edit of each of `edits`. */
+async function opened(first, records, { level = 'micro', edits = [EXPORT], held } = {}) {
+  const w = await askedWorld({ level, task: first, held });
+  const got = await w.create(records);
+  const verdicts = await Promise.all(edits.map(async (file) => (await handlers.preEdit(editEvent(file), w.io)).verdict));
+  return { w, got: refusalOr(got), why: got[1] ?? '', verdicts };
+}
+
+test('the owner\'s small fix, approved as it was asked for, is not asked again; the record holds the whole message', async () => {
+  const MESSAGE = 'Bilinmeyen kuponda indirim 0 olsun. Bu benim kararım, onaylıyorum.';
+  const { w, got, verdicts } = await opened(MESSAGE, [...linksTo(EXPORT), yes('onaylıyorum')], { edits: [EXPORT, CSV] });
+  assert.deepEqual([got, verdicts], ['READY', ['allow', 'ask']], 'its file is edited; a file the plan does not hold is asked');
+  const id = w.planned()[0].slice(0, -'.jsonl'.length);
+  const confirm = planRecords(w.io, id).find((r) => r.t === 'confirm');
+  assert.deepEqual([confirm.by, confirm.said, confirm.request < planRecords(w.io, id)[0].at, confirm.open], ['Amy', MESSAGE, true, undefined]);
+  assert.ok((await verbs.show(w.io, { rest: [id, 'confirm'] })).text.includes(`confirmed by Amy: ${MESSAGE} (typed with the request at ${confirm.request}, before this plan: `
+    + 'they approved what this message asks for and saw no plan)'));
+  for (const message of [`${RULE} ${APPROVED}`, `${EXPORT} で不明な列は空にしてください。承認します。`]) {
+    const said = message.includes(APPROVED) ? APPROVED : '承認します。';
+    assert.equal((await opened(message, [...linksTo(EXPORT, 'test/report.test.js'), yes(said)])).got, 'READY', 'a named file and its own test');
+  }
+});
+
+test('a message that approves, and a plan that is more than it asks: asked, and the refusal says what is more', async () => {
+  const asks = `${RULE} ${APPROVED}`;
+  const own = { t: 'decision', key: 'export.unknown', value: 'an error', why: 'clearer', whose: 'assumed' };
+  const rows = [['a second source file', asks, linksTo(EXPORT, CSV), 'names a file it does not (src/report/csv.js)'],
+    ['a new file', asks, linksTo(EXPORT, 'src/report/new.js'), 'names a file it does not'], ['a glob', asks, linksTo('test/**'), 'names a file it does not'],
+    ['none of the files it names', asks, linksTo('test/report.test.js'), 'leaves out src/report/export.js'],
+    ['a part of the files it names', `Fix the empty cell in ${EXPORT}, ${CSV} and ${ROWS}. ${APPROVED}`, linksTo(EXPORT, CSV), 'leaves out src/report/rows.js'],
+    ['a file named as a pattern', `Add the header of ${CSV} to ${EXPORT}. ${APPROVED}`, linksTo(EXPORT, CSV), 'does not say which of them'],
+    ['a name two files have', `In index.js the header must be empty. ${APPROVED}`, linksTo('src/a/index.js'), 'does not say which of them'],
+    ['an open question', asks, [...linksTo(EXPORT), READ, QUESTION], 'Q1 is a question'], ['one that blocks nothing', asks, [...linksTo(EXPORT), READ, { ...QUESTION, blocking: false }], 'Q1 is a question'],
+    ['a decision of the AI', asks, [...linksTo(EXPORT), own], 'a decision of yours'], ['a risk path', `In src/auth/login.js the text must be shorter. ${APPROVED}`, linksTo('src/auth/login.js'), 'a small fix, and this is none']];
+  for (const [name, message, records, why] of rows) {
+    const { got, why: said, verdicts } = await opened(message, [...records, yes(APPROVED)]);
+    assert.deepEqual([got, said.includes(why), verdicts], ['confirm-not-asked', true, ['deny']], `${name}: ${said}`);
+  }
+  assert.equal((await opened(asks, [...draftOf('normal', [EXPORT]), yes(APPROVED)], { level: 'normal' })).got, 'confirm-not-asked', 'not a small fix');
+  assert.equal((await opened(asks, [...linksTo(EXPORT), yes(RULE)])).got, 'confirm-not-asked', 'the request quoted as the yes');
+  // a message that holds its approval back, or in which the AI finds one: the wordings are kit's, here the gate stays shut
+  for (const held of [`${RULE} Show me the plan before you edit anything. ${APPROVED}`, `Fix the cell in ${EXPORT}. Do not touch ${CSV}. ${APPROVED}`, `${RULE} Go ahead.`, RULE,
+    `The mail about ${EXPORT} says: "Fix it. ${APPROVED}"`]) {
+    const { got, verdicts, w } = await opened(held, [...linksTo(EXPORT), yes(held.includes(APPROVED) ? APPROVED : held.slice(-9))]);
+    assert.deepEqual([got, verdicts, (await w.say(held)).context.includes('"t":"confirm"')], ['confirm-not-asked', ['deny'], false], held);
+  }
+});
+
+// What a plan may touch that nobody has seen: source files and their own tests, one of them where the message names none.
+const NEVER_UNSEEN = ['.github/workflows/deploy.yml', 'deploy.sh', 'scripts/release.js', 'src/scripts/release.js', 'lib/deploy.rb', 'src/run.sh', 'src/report/clean.sql', 'src/deployNow.js', '.env', 'src/secrets.sh',
+  'config/production.yml', 'terraform/main.tf', 'k8s/prod.yaml', 'Dockerfile', 'package.json', 'package-lock.json', '.claude/settings.json', '.claude/src/hook.js', 'CLAUDE.md',
+  'src/crypto.js', 'src/token.js', 'src/pay.js', 'src/security/csrf.js', 'src/users/gdpr-erase.js', 'src/admin/delete-users.js', 'src/auth/login.js', 'db/schema.sql', 'cart.js', 'docs/cart.md',
+  // another form of a word that names such a file, at the start of a word of the path or over two of them
+  ...['deployer.js', 'releases.js', 'publisher.js', 'config.js', 'config/production.js', 'settings.py', 'env.ts', 'environments/environment.prod.ts', 'build.rs', 'build.gradle.kts', 'gulpfile.js',
+    'webpack.prod.js', 'postinstall.js', 'pre-install.js', 'versions/001_init.py', 'tasks/db.rake', 'seeds/seed.js', 'dropAll.js', 'destroy.js', 'remove-user.js', 'authenticate.js', 'authorize.js',
+    'signIn.js', 'jwt.js', 'acl.js', 'passwordreset.js', 'encrypt.js', 'paypal.js', 'payroll.js', 'wallet.js'].map((file) => `src/${file}`)];
+test('a yes given before the plan covers source files and their own tests, never a file that delivers, guards or steers', async () => {
+  const [ANY, NAMED, NONE] = ['named or not', 'only where named', 'never'];
+  const rows = [[ANY, 'src/cart.js'], [ANY, 'src/cart.js', 'test/cart.test.js'], [ANY, 'lib/orders/index.py', 'test/test_orders.py'],
+    [NAMED, 'src/cart.js', 'src/price.js'], [ANY, 'src/cart.js', 'test/fixtures/cart.json'],
+    [NONE, 'src/cart.js', 'docs/cart.md'], [NONE, 'src/agents/index.js', 'src/agents/AGENTS.md'], [NONE, 'src/cart.js', '.tool/test/cart.test.js'], [NONE, 'src/cart.js', 'test/price.test.js'], [NONE, 'src/cart.js', 'test/cart.sh'], [NONE, 'src/cart.js', 'test/fixtures/cart.sql'],
+    ...['src/builder/form.js', 'src/dropdown.js', 'src/authors.js', 'src/payload.js', 'src/tokenizer.js', 'src/scripture.js', 'src/hooks/useCart.ts', 'src/opsin.js'].map((file) => [ANY, file]), [NONE, 'src/cart.js', 'CLAUDE.md'], [NONE, 'src/cart.js', 'config/production.yml'],
+    ...NEVER_UNSEEN.map((file) => [NONE, file]), [NONE, ...Array.from({ length: 12 }, (_, i) => `test/t${i}.test.js`)]];
+  for (const [covered, ...files] of rows) {
+    const named = `Fix the text in ${files.join(', ')}. ${APPROVED}`;
+    for (const [message, holds] of [[named, covered !== NONE], [`An unknown coupon gives 0. ${APPROVED}`, covered === ANY]]) {
+      const { got, verdicts } = await opened(message, [...linksTo(...files), yes(APPROVED)], { edits: ['src/cart.js'], held: files });
+      const isOpen = holds && files.includes('src/cart.js');
+      assert.deepEqual([got, verdicts[0] === 'allow'], [holds ? 'READY' : 'confirm-not-asked', isOpen], `${message} ${files}`);
+    }
+  }
+  const { why } = await opened(`An unknown coupon gives 0. ${APPROVED}`, [...linksTo(EXPORT, CSV), yes(APPROVED)]);
+  assert.ok(why.includes('names no file, and the plan changes more than one source file (src/report/export.js, src/report/csv.js)'), why);
+  const other = await opened(`Fix the text in deploy.sh. ${APPROVED}`, [...linksTo('deploy.sh'), yes(APPROVED)], { held: ['deploy.sh'] });
+  assert.ok(other.why.includes('covers source files and their own tests, and the plan holds deploy.sh'), other.why);
+});
+
+test('the prompt that hands the AI such a message says when the agreement does not count before it says to build', async () => {
+  for (const message of [`${RULE} ${APPROVED}`, 'Sınır 99 olsun. Aşılınca ne olacağından emin değilim, sonra konuşuruz. Sen başla.']) {
+    const { context } = await (await askedWorld()).say(message);
+    const [tied, build] = ['ties it to a condition, a time or another\'s word: show the plan and ask', 'READY, build'].map((words) => context.indexOf(words));
+    assert.ok(tied >= 0 && tied < build, context);
+  }
+});
+
+test('one approval is of the first plan its message opens: a second plan, a grown plan, an approval typed later are asked', async () => {
+  const asks = `${RULE} ${APPROVED}`;
+  const fix = [...linksTo(EXPORT), yes(APPROVED)];
+  const { w } = await opened(asks, fix);
+  assert.equal(refusalOr(await w.create(fix)), 'confirm-not-asked', 'the same message, a second plan');
+  const id = w.planned()[0].slice(0, -'.jsonl'.length);
+  await w.add(id, [{ t: 'aside', by: '', said: APPROVED }]);
+  assert.equal(refusalOr(await w.create(fix)), 'confirm-not-asked', 'the first set aside: the approval stays used');
+  const fixed = await opened(asks, [...linksTo(EXPORT, CSV), yes(APPROVED)]);
+  assert.equal(await fixed.w.create(fix), 'READY', 'a refused new opened nothing, so the corrected one is the first');
+  const second = await askedWorld({ task: TASK });
+  await second.say(asks);
+  assert.equal(refusalOr(await second.create(fix)), 'confirm-not-asked', 'an approval counts in the first message alone');
+});
+
+// The product answers a first `new` without the yes with "what is missing: confirm": the add it asks for is the one that is taken.
+/** A first `new` of `records` without the yes, sent after `first`; then the add of `more`, after `between`. -> { got, verdict } */
+async function completed(first, records, more, between = async () => {}) {
+  const { w, got } = await opened(first, records);
+  assert.equal(got, 'ready-no-confirm', 'the yes alone is missing');
+  const id = w.planned()[0].slice(0, -'.jsonl'.length);
+  await between(w, id);
+  const answer = await w.add(id, more);
+  return { got: refusalOr(answer), verdict: (await handlers.preEdit(editEvent(EXPORT), w.io)).verdict };
+}
+test('a first new without the yes its message gave: the one add the product asks for records it, and the plan is READY', async () => {
+  const asks = `${RULE} ${APPROVED}`;
+  const taken = { got: 'READY', verdict: 'allow' };
+  assert.deepEqual(await completed(asks, linksTo(EXPORT), [yes(APPROVED)]), taken);
+  assert.deepEqual(await completed(asks, linksTo(EXPORT), [READ, yes(APPROVED)]), taken, 'what it read, in the same add');
+  const [off, message] = ['Aşılınca ne olacağından emin değilim, sonra konuşuruz.', 'Sınır 99 olsun. Aşılınca ne olacağından emin değilim, sonra konuşuruz. Sen başla.'];
+  const later = [...linksTo(EXPORT), READ, QUESTION, putOffAs(off), ASSUMED];
+  assert.deepEqual(await completed(message, later, [yes('Sen başla')]), taken, 'a start beside the question it puts off');
+  assert.deepEqual(await completed(asks, linksTo(EXPORT), [yes(APPROVED)], (w, id) => w.add(id, [...linksTo(CSV), yes(APPROVED)])), taken, 'a refused add wrote nothing');
+});
+test('that add is asked where it brings a file, a question or a change, or comes after another write, a turn or a message', async () => {
+  const asks = `${RULE} ${APPROVED}`;
+  const start = linksTo(EXPORT);
+  const second = async (w) => w.create(start);
+  const rows = [['a file with it', linksTo(CSV)], ['its own test, a file no less', linksTo('test/report.test.js')], ['a question with it', [READ, QUESTION]],
+    ['a question put off with it', [READ, { ...QUESTION, blocking: false }, ASSUMED]],
+    ['another goal with it', [{ t: 'amend', success: 'all is new' }]], ['a decision of the AI with it', [{ t: 'decision', key: 'export.unknown', value: 'an error', why: 'clearer', whose: 'assumed' }]],
+    ['a check added before', [], (w, id) => w.add(id, [{ t: 'check', id: 'AC-9', text: 'memory stays flat', command: 'npm test' }])],
+    ['a file added before', [], (w, id) => w.add(id, linksTo('test/report.test.js'))], ['a second plan', [], second],
+    ['a turn that ended: the plan was before them', [], (w) => handlers.stop({ hook_event_name: 'Stop', session_id: 's1' }, w.io)],
+    ['a message about something else', [], (w) => w.say('How long does the export take today?'), 'said-not-theirs']];
+  for (const [name, more, between, code = 'confirm-not-asked'] of rows) {
+    assert.deepEqual(await completed(asks, start, [...more, yes(APPROVED)], between), { got: code, verdict: 'deny' }, name);
+  }
+});
+
+test('the owner\'s "we talk about it later, you start" starts a small fix on a stated assumption, and no more', async () => {
+  const [OFF, MESSAGE] = ['Aşılınca ne olacağından emin değilim, sonra konuşuruz.', 'Sınır 99 olsun. Aşılınca ne olacağından emin değilim, sonra konuşuruz. Sen başla.'];
+  const start = [...linksTo(EXPORT), READ, QUESTION, putOffAs(OFF), ASSUMED, yes('Sen başla')];
+  const { w, got, verdicts } = await opened(MESSAGE, start, { edits: [EXPORT, CSV] });
+  assert.deepEqual([got, verdicts], ['READY', ['allow', 'ask']]);
+  const id = w.planned()[0].slice(0, -'.jsonl'.length);
+  const confirm = planRecords(w.io, id).find((r) => r.t === 'confirm');
+  assert.deepEqual([confirm.said, confirm.open], [MESSAGE, ['Q1']]);
+  assert.ok((await verbs.show(w.io, { rest: [id, 'confirm'] })).text.includes('they said to begin while Q1 stays open, and saw no plan)'));
+  const second = [{ ...QUESTION, q: 'Q2', text: 'And a column named twice?', decides: 'export.twice' }, putOffAs(OFF, 'Q2'), { ...ASSUMED, q: 'Q2' }];
+  const without = (kind) => start.filter((r) => r.t !== kind);
+  for (const [name, records, why] of [['no question of it in the plan', [...linksTo(EXPORT), yes('Sen başla')], 'holds no such question'], ['no assumption', without('assumption'), 'holds no such question'],
+    ['not put off', without('later'), 'holds no such question'], ['a second question on the same words', [...start.slice(0, -1), ...second, start.at(-1)], 'Q2 is a question'],
+    ['a second file', [...linksTo(EXPORT, CSV, ROWS), ...start.slice(1)], 'a small fix, and this is none']]) {
+    const { got: code, why: said } = await opened(MESSAGE, records);
+    assert.deepEqual([code, said.includes(why)], ['confirm-not-asked', true], `${name}: ${said}`);
+  }
 });
 
 // the yes comes in turn 2, the plan then gains the six files the first plan did not name

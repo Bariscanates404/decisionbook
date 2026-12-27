@@ -1,0 +1,4 @@
+{
+  "//": "The bounds of base/, which reads nothing above it (contracts/bounds.json holds the rest). matchersMost: how many globs' matchers a process keeps before their table starts anew.",
+  "matchersMost": 10000
+}

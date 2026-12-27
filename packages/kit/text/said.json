@@ -4,11 +4,71 @@
     "or `words` (whole) and `parts` (inside a word, or in a text with no spaces). `intent` says done, dropped or changed; `common` carry no",
     "content; `endings` are what a form adds to a stem; `respect` follows a name. `settles`, for a script with no spaces: the closed set of",
     "forms (a stem with an ending, or whole) a sentence ends in where it settles a line, `unless` a stem or one of these stands beside it.",
+    "`agrees`, for a whole message (text/consent.cjs), clause by clause: `approves` an approval, `starts` a word to begin, `beside` what may stand with",
+    "them, each a whole clause; `putsOff` what a clause that puts a question off ends in, `negates` what undoes it there; work starts beside it only",
+    "where it speaks of settling (`talks`) and not of the work itself (`work`); `idles` what a clause holds that waits or does not know, and answers",
+    "nothing; `thanks` whole clauses that thank; `joins` the words between two clauses; `asks` how the sentence that asks reads as a change, by its",
+    "first word or two (a verb with its article, where the verb alone is a noun too), a word it holds or the form it ends in: no other is one. What holds an agreement back, so it counts for nothing: `waits` in any",
+    "sentence (to see, check or wait first, another's words, a judgement or an agreement in other words); `limits` in the sentence that asks (a",
+    "negation, a condition, an exception, a doubt); `endings` of a word that say either. They are no whole list and stay short: a word plain requests",
+    "use ('with', 'on') is left out, and the prompt's own text tells the AI to ask for what they miss.",
     "`about`: the numbers of the test of what words are about."
   ],
   "about": { "share": 0.25, "least": 1, "stem": 4 },
   "languages": {
     "en": {
+      "agrees": {
+        "approves": ["i approve", "i approve it", "i approve this", "i approve that", "i approve the change", "i approve this change", "approved"],
+        "starts": ["go ahead", "please go ahead", "you can go ahead", "you start", "start", "start now", "you can start", "please start"],
+        "beside": ["that is my decision", "that's my decision", "this is my decision", "it is my decision", "it's my decision", "my decision", "the decision is mine", "yes", "ok", "okay", "please"],
+        "putsOff": ["later", "as a todo", "not sure yet", "not decided yet", "still undecided"],
+        "joins": [" and "],
+        "negates": {
+          "words": ["not", "no", "never", "cannot", "dont"],
+          "parts": ["n't"]
+        },
+        "talks": {
+          "words": ["talk", "decide", "decided", "undecided", "settle", "answer", "know", "sure"],
+          "parts": []
+        },
+        "work": {
+          "words": ["code", "file", "files", "change", "changes", "edit", "edits", "fix", "work", "task", "implement", "build", "write", "update",
+            "test", "tests"],
+          "parts": ["do it", "do this", "do that"]
+        },
+        "thanks": ["thanks", "thank you", "many thanks"],
+        "idles": {
+          "words": ["wait"],
+          "parts": ["wait for", "not now", "not yet", "hold on", "hold off", "not start", "n't start", "not begin", "n't begin", "not know",
+            "n't know", "no idea"]
+        },
+        "asks": {
+          "opens": ["change", "set", "add", "remove", "delete", "rename", "replace", "fix", "round", "limit", "cap", "make the", "return a", "return an"],
+          "holds": ["must", "should", "shall", "gives", "returns", "may", "throws"],
+          "closes": []
+        },
+        "waits": {
+          "words": ["show", "shown", "see", "look", "view", "preview", "plan", "plans", "planning", "propose", "proposal", "suggest", "suggestion",
+            "draft", "sketch", "outline", "explain", "describe", "summarise", "summarize", "summary", "research", "investigate", "analyse",
+            "analyze", "read", "review", "check", "verify", "compare", "ask", "tell", "report", "confirm", "confirmation", "wait", "pause", "stop",
+            "before", "beforehand", "until", "till", "first", "then", "after", "afterwards", "once", "let", "me", "us", "approve", "approves",
+            "approved", "approval", "ok", "okay", "agree", "agrees", "permission", "start", "starts", "started", "begin", "go", "say", "says",
+            "said", "wrote", "writes", "quote", "quoted", "mail", "email", "ticket", "label", "discuss", "together", "pending", "subject", "instead",
+            "rather", "keep", "keeps", "kept", "stay", "stays", "remain", "remains", "same", "ignore", "skip", "imagine", "suppose", "pretend",
+            "tomorrow", "tonight", "today", "soon", "someday", "next", "week", "month", "months", "year", "monday", "tuesday", "wednesday",
+            "thursday", "friday", "saturday", "sunday", "aside", "mind", "list", "overview", "opinion", "idea", "ideas", "note", "notes", "comment",
+            "dry", "branch", "blessing", "objects", "disagrees", "minus", "need", "needs", "want", "wants", "hope", "hopes", "fine", "good", "great",
+            "right", "correct", "happy", "done", "thanks", "thank"],
+          "parts": ["hold on", "hold off", "on hold", "sign off"]
+        },
+        "limits": {
+          "words": ["not", "no", "nor", "never", "nothing", "none", "nobody", "cannot", "dont", "without", "except", "excluding", "unless", "but",
+            "however", "although", "though", "only", "just", "if", "when", "whenever", "while", "whether", "yet", "still", "how", "why", "what",
+            "which", "who", "could", "would", "might", "maybe", "perhaps", "possibly", "think", "idea", "unlike", "like", "leave", "avoid", "alone",
+            "untouched", "assuming", "provided", "later", "following", "upon", "eventually"],
+          "parts": ["n't", "on condition", "sign-off", "'s consent", "in agreement with", "due course"]
+        }
+      },
       "intent": { "words": ["done", "drop", "dropped", "cancel", "cancelled", "canceled", "forget", "skip", "remove", "scrap", "abandon", "change",
         "changed", "instead", "replace", "replaced", "finished", "complete", "completed", "aside", "shelve", "park"],
         "parts": ["no longer", "never mind", "not needed"] },
@@ -18,6 +78,53 @@
       "endings": ["s", "es", "ed", "d", "ing", "e", "er", "al", "ion", "ly"]
     },
     "tr": {
+      "agrees": {
+        "approves": ["onaylıyorum", "bunu onaylıyorum", "değişikliği onaylıyorum", "bu değişikliği onaylıyorum", "onayladım", "onay veriyorum"],
+        "starts": ["başla", "sen başla", "hemen başla", "şimdi başla", "başlayabilirsin", "sen başlayabilirsin"],
+        "beside": ["bu benim kararım", "benim kararım", "karar benim", "evet", "tamam", "lütfen"],
+        "putsOff": ["sonra", "sonra konuşuruz", "sonra konuşalım", "sonra karar veririz", "sonra karar verelim", "sonra karar vereceğim",
+          "sonra bakarız", "sonra söylerim", "sonra söyleyeceğim", "sonraya bırakalım", "sonraya kalsın", "henüz emin değilim",
+          "henüz karar vermedim"],
+        "joins": [" ve "],
+        "negates": {
+          "words": ["hayır"],
+          "parts": ["değil"]
+        },
+        "talks": {
+          "words": [],
+          "parts": ["konuş", "karar", "bakar", "söyle", "emin"]
+        },
+        "work": {
+          "words": ["kod", "kodu", "koda", "dosya", "dosyayı", "dosyaya", "dosyalar", "dosyaları", "iş", "işi", "işe", "değişiklik", "değişikliği",
+            "düzeltmeyi", "testler", "testleri"],
+          "parts": []
+        },
+        "thanks": ["teşekkürler", "teşekkür ederim", "sağol", "sağ ol"],
+        "idles": {
+          "words": ["bekle", "bekleyin", "dur", "başlama", "başlamayın", "bilmiyorum"],
+          "parts": ["şimdi değil", "henüz değil", "emin değilim", "karar vermedim"]
+        },
+        "asks": {
+          "opens": [],
+          "holds": [],
+          "closes": ["olsun", "versin", "dönsün", "yapılsın", "ekle", "eklensin", "değiştir", "değişsin", "düzelt", "düzeltilsin", "yuvarla",
+            "yuvarlansın", "sil", "silinsin", "döndür", "döndürsün", "güncelle", "güncellensin", "kaldır", "kaldırılsın", "kullansın", "atsın", "fırlatsın"]
+        },
+        "waits": {
+          "words": ["yarın", "liste", "rapor", "fikir", "notu", "haftaya", "akşam", "aynen", "aynı", "yerine", "kalsın", "kal", "iyi", "güzel",
+            "doğru", "harika", "teşekkürler", "bak", "oku", "sor", "dur", "bana", "mail", "maili"],
+          "parts": ["göster", "göreyim", "görme", "görün", "görelim", "bakay", "bakal", "plan", "açıkla", "anlat", "özetle", "araştır", "incele",
+            "kontrol", "bekle", "önce", "kadar", "onay", "başla", "öner", "taslak", "sormadan", "haber ver", "diyor", "dedi", "yazıyor", "yazmış",
+            "bilet", "bırak", "varsay", "hayal", "ertele", "sonraki"]
+        },
+        "limits": {
+          "words": ["ama", "fakat", "ancak", "eğer", "ne", "niye", "neden", "nasıl", "sonra", "gibi", "ardından", "ileride", "takdirde"],
+          "parts": ["değil", "yok", "hiç", "dokunma", "dışında", "hariç", "yalnız", "sadece", "henüz", "belki", "acaba", "galiba", "şartıyla",
+            "koşuluyla", "izniyle", "oluruyla", "rızasıyla", "talimatıyla"]
+        },
+        "endings": ["ma", "me", "mam", "mem", "maz", "mez", "madan", "meden", "mayın", "meyin", "masın", "mesin", "mıyor", "miyor", "muyor", "müyor",
+          "sa", "se", "ınca", "ince", "unca", "ünce", "dıktan", "dikten", "duktan", "dükten", "ken"]
+      },
       "intent": { "words": ["kenara", "rafa", "bitti", "tamam", "tamamlandı", "vazgeç", "vazgeçtim", "iptal", "bırak", "unut", "değiştir", "değişti",
         "kaldır"], "parts": ["gerek yok"] },
       "common": ["teşekkürler", "lütfen", "hepsi", "bir", "ile", "için", "olan"],
@@ -25,12 +132,105 @@
         "ın", "in", "un", "ün", "nın", "nin", "nun", "nün", "sı", "si", "su", "sü", "m", "n", "k", "dı", "di", "du", "dü", "tı", "ti", "tu", "tü",
         "sın", "sin", "sun", "sün", "ıl", "il", "ul", "ül", "ma", "me", "mak", "mek", "r", "ar", "ır", "ir"]
     },
-    "de": { "intent": ["fertig", "erledigt", "abbrechen", "vergiss", "streich", "ändern", "geändert"], "common": ["der", "die", "das", "und", "ein", "eine"] },
-    "es": { "intent": ["listo", "hecho", "cancela", "olvida", "cambia", "quita"], "common": ["los", "las", "una"] },
-    "fr": { "intent": ["fini", "terminé", "annule", "oublie", "laisse"], "common": ["les", "des", "une"] },
-    "vi": { "intent": ["xong", "bỏ", "hủy", "thôi", "đổi"] },
-    "ru": { "intent": ["готово", "отмена", "отмени", "забудь", "измени"] },
+    "de": {
+      "agrees": {
+        "waits": {
+          "words": ["zeig", "zeige", "warte", "bevor", "erst", "zuerst", "prüfe", "plan"],
+          "parts": []
+        },
+        "limits": {
+          "words": ["nicht", "kein", "keine", "nur", "ohne", "wenn", "falls", "aber", "außer"],
+          "parts": []
+        }
+      },
+      "intent": ["fertig", "erledigt", "abbrechen", "vergiss", "streich", "ändern", "geändert"], "common": ["der", "die", "das", "und", "ein", "eine"] },
+    "es": {
+      "agrees": {
+        "waits": {
+          "words": ["muestra", "muéstrame", "espera", "antes", "primero", "revisa", "plan"],
+          "parts": []
+        },
+        "limits": {
+          "words": ["no", "sin", "solo", "sólo", "si", "pero", "excepto", "nada"],
+          "parts": []
+        }
+      },
+      "intent": ["listo", "hecho", "cancela", "olvida", "cambia", "quita"], "common": ["los", "las", "una"] },
+    "fr": {
+      "agrees": {
+        "waits": {
+          "words": ["montre", "attends", "avant", "abord", "vérifie", "plan"],
+          "parts": []
+        },
+        "limits": {
+          "words": ["ne", "pas", "sans", "seulement", "si", "mais", "sauf", "rien"],
+          "parts": []
+        }
+      },
+      "intent": ["fini", "terminé", "annule", "oublie", "laisse"], "common": ["les", "des", "une"] },
+    "vi": {
+      "agrees": {
+        "waits": {
+          "words": ["xem", "trước", "chờ", "đợi"],
+          "parts": ["kế hoạch"]
+        },
+        "limits": {
+          "words": ["không", "chưa", "đừng", "nếu", "nhưng", "chỉ"],
+          "parts": []
+        }
+      },
+      "intent": ["xong", "bỏ", "hủy", "thôi", "đổi"] },
+    "ru": {
+      "agrees": {
+        "waits": {
+          "words": ["покажи", "сначала", "подожди", "проверь", "план", "пока"],
+          "parts": []
+        },
+        "limits": {
+          "words": ["не", "нет", "без", "только", "если", "но", "кроме"],
+          "parts": []
+        }
+      },
+      "intent": ["готово", "отмена", "отмени", "забудь", "измени"] },
     "ja": {
+      "agrees": {
+        "approves": ["承認します", "承認しました", "承認済みです"],
+        "starts": ["進めてください", "始めてください", "開始してください"],
+        "beside": ["はい", "これは私の決定です", "私の決定です"],
+        "putsOff": ["後で", "あとで", "後で決めます", "あとで決めます", "後で話しましょう", "後で相談しましょう", "後で決めましょう", "まだ未定です", "未定です"],
+        "negates": {
+          "words": [],
+          "parts": ["ない", "ません"]
+        },
+        "talks": {
+          "words": [],
+          "parts": ["決め", "話し", "相談", "未定"]
+        },
+        "work": {
+          "words": [],
+          "parts": ["コード", "ファイル", "作業", "変更", "修正", "実装"]
+        },
+        "thanks": ["ありがとう", "ありがとうございます"],
+        "idles": {
+          "words": [],
+          "parts": ["待って", "お待ち", "今はまだ", "始めない", "進めない", "分かりません", "わかりません"]
+        },
+        "asks": {
+          "opens": [],
+          "holds": [],
+          "closes": ["にしてください", "直してください", "変えてください", "変更してください", "追加してください", "返してください", "削除してください", "修正してください", "にする"]
+        },
+        "waits": {
+          "words": [],
+          "parts": ["計画", "プラン", "見せ", "見たい", "前に", "先に", "まず", "待", "確認", "教えて", "説明", "調べ", "調査", "提案", "承認", "まで", "てから", "始め", "進め", "開始", "メール",
+            "チケット", "と書", "と言", "一覧", "そのまま", "明日", "来週", "今度", "代わり", "同じ", "残し", "仮に", "いつか"]
+        },
+        "limits": {
+          "words": [],
+          "parts": ["ない", "なし", "ません", "まだ", "だけ", "のみ", "以外", "除", "触ら", "場合", "なら", "たら", "れば", "もし", "しかし", "でも", "ですが", "後で", "あとで", "ように", "かも",
+            "相談", "を条件に", "の許可", "の指示で", "次第", "いずれ"]
+        }
+      },
       "settles": {
         "stems": ["完了", "終了", "中止", "キャンセル", "変更", "削除", "廃止", "取り消し", "保留", "見送り", "後回し", "撤回", "破棄"],
         "endings": ["", "です", "で", "でお願いします", "でいいです", "にします", "にして", "にしてください", "にしました", "になりました", "します", "しました", "いたします", "しましょう",
@@ -45,6 +245,17 @@
       "common": ["下さい", "お願い"],
       "respect": ["さん", "さま", "様", "くん", "ちゃん", "氏"]
     },
-    "zh": { "settles": { "stems": ["完成", "取消", "放弃"], "endings": ["", "了", "吧"], "whole": ["不用了", "不需要了"], "unless": ["不", "没", "沒", "未", "别", "別", "还", "還", "如果"] } }
+    "zh": {
+      "agrees": {
+        "waits": {
+          "words": [],
+          "parts": ["计划", "計劃", "先看", "先给", "之前", "等我", "等等", "等一下", "给我看", "检查", "檢查"]
+        },
+        "limits": {
+          "words": [],
+          "parts": ["不要", "不用", "不能", "不许", "不許", "没有", "沒有", "别改", "別改", "只有", "只改", "如果", "但是", "除了"]
+        }
+      },
+      "settles": { "stems": ["完成", "取消", "放弃"], "endings": ["", "了", "吧"], "whole": ["不用了", "不需要了"], "unless": ["不", "没", "沒", "未", "别", "別", "还", "還", "如果"] } }
   }
 }

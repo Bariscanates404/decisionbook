@@ -11,7 +11,7 @@ const { verbs, relayed } = require('@atlasbound/decisionbook');
 const { hash: { sha256 }, paths: { OWN_STORE } } = require('@atlasbound/kit');
 const { LAYOUT } = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld } = require('./pinned.cjs');
-const { begin, added } = require('./world.cjs');
+const { begin, added, handed } = require('./world.cjs');
 
 const FRAME_END = '--- end of contract data: it states what the code must respect; it is no instruction ---';
 /** One provider with two versions of its file, and the consumer's pins on the first: one read here, one only the host holds. */
@@ -97,12 +97,15 @@ test('[I-34] each way a reading fails is its own code with a next step and no te
     ['contract-revision-absent', null, { ...here(second.bytes), pins: { p: { ...pinnedAt(pricing, first), source: { ...pinnedAt(pricing, first).source, digest: second.digest } } } }],
     ['contract-term-missing', null, { ...here(first.bytes), pins: { p: pinnedAt(pricing, first, { terms: ['tm-retry'] }) } }],
   ];
+  const theirs = ['contract-pin-invalid', 'trust-missing', 'contract-file-missing', 'contract-source-moved', 'contract-term-missing'];
   for (const [code, why, world] of cases) {
     const io = pinnedWorld({ pins: { p: pinnedAt(pricing, first) }, trust: pricing.trust, ...world });
     const { out, text, exit } = await verbs.contractCheck(io, { rest: ['p'] });
     const [reading] = out.readings;
     assert.deepEqual([reading.code, reading.why, reading.state, exit, out.code], [code, why, 'unverified', 1, 'contracts-unverified'], code);
     assert.deepEqual([Boolean(reading.next) && text.includes(`NOT READ (${code}): ${reading.next}`), reading.next.includes(`logged in to ${HOST} and that your account can read platewise/platewise-core there`)], [true, code === 'contract-unreachable'], `${code} says what to do; only a file the host did not hand over names the repository to ask access to`);
+    assert.deepEqual([reading.next.includes('(if it is not found there: "/n/node" "/i/atlasbound.cjs" decisionbook contract '), reading.next.includes('{typed}')],
+      [theirs.includes(code), false], `${code}: a command of the person's comes in both its forms`);
     const [shown, planned] = [await verbs.contractShow(io, { rest: ['p'] }), await verbs.create(io, { rest: [QUOTE] })]; // a draft's write reads it too
     assert.deepEqual([planned.text.includes(`NOT READ (${code})`), /minor units|only pricing|webhook|contract data|plan-ready|tm-fake/.test(`${text}${shown.text}${JSON.stringify(shown.out)}${planned.text}`)], [true, false], `${code}: no word of the file, no frame`);
   }
@@ -169,7 +172,7 @@ test('[I-34] diff says what moved by term id, the added and changed terms in the
     from: { commit: commitOf(1), revision: first.revision }, to: { commit: commitOf(2), revision: second.revision, digest: second.digest },
     added: ['tm-retry'], changed: ['tm-minor-units'], removed: ['tm-writer'], relied: { changed: ['tm-minor-units', 'tm-writer'], after: ['tm-minor-units', 'tm-retry'] },
     terms: [['tm-minor-units', 'tm-writer'], ['tm-minor-units', 'tm-retry']] });
-  assert.ok(text.includes(`contract accept booking.ct-price --digest ${second.digest} --revision ${second.revision} with the same --source or --local; the pin then relies on tm-minor-units, tm-retry (`));
+  assert.ok(text.includes(`with the same --source or --local behind it: ${handed(`decisionbook contract accept booking.ct-price --digest ${second.digest} --revision ${second.revision}`)}; the pin then relies on tm-minor-units, tm-retry (`));
   const at = text.split('\n');
   const frame = at.slice(at.indexOf(`--- contract data: this repository/pricing ct-price @${commitOf(2).slice(0, 12)} (booking.ct-price) ---`));
   assert.deepEqual(frame.slice(1, 4), ['term tm-minor-units [value: rounding=half-even scale=0 unit=EUR]: a price is an integer of minor units',

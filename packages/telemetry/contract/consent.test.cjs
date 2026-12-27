@@ -121,6 +121,8 @@ test('[I-3] transitions: 0.25.1\'s off reads as your off; then on db under the d
   assert.deepEqual(new Set(Object.values(await codesByNs(on))), new Set(['telemetry-not-chosen']), '0.25.1\'s on was for another collection');
 });
 
+const UNCHOSEN = 'Telemetry: no choice was recorded (the answer was neither y nor n). A person chooses later: atlasbound telemetry on|off '
+  + '(if it is not found there: "/n/node" "/i/atlasbound.cjs" telemetry on|off)';
 test('[I-4] address set, a person at a plain terminal: Enter or y on; n off; another word asked again, then no choice said', async () => {
   addressFilled(URL_SET, '');
   for (const [answers, code] of [[[''], 'telemetry-on'], [['y'], 'telemetry-on'], [['n'], 'telemetry-off'], [['1', 'y'], 'telemetry-on'],
@@ -130,7 +132,7 @@ test('[I-4] address set, a person at a plain terminal: Enter or y on; n off; ano
     const said = await telemetry.hint(io, { ask: async (question) => asked.push(question) && answers[asked.length - 1] });
     assert.equal(asked.length, answers.length);
     if (answers.length > 1) assert.match(asked[1], /^Please answer y or n \[Y\/n\]/);
-    assert.equal(/no choice was recorded/.test(JSON.stringify(said)), answers.length > 1 && code === 'telemetry-not-chosen', JSON.stringify(said));
+    assert.equal(said.line, answers.length > 1 && code === 'telemetry-not-chosen' ? UNCHOSEN : null);
     assert.match(asked[0], /^Send a daily usage report during the beta\? It goes to telemetry\.example, run by AtlasBound/);
     assert.match(asked[0], /For: cli \(.*\), db \(.*\), handoff \(.*\)/);
     assert.match(asked[0], /\[Y\/n\] \(Enter = yes\) $/);

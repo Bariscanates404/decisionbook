@@ -45,15 +45,16 @@ function transcriptOf(event, io) {
   }
 }
 
-/** ONE notice per session, once the context passes the notice point: -> the session's new measure and what to say. */
+/** ONE notice per session, once the context passes the notice point: -> the session's new measure and what to say. Once it was said
+ * nothing more is due, so the transcript is not read again: the record keeps the measure the notice was said at. */
 function contextMeasured(event, io, before) {
+  if (before && before.noticed) return { context: { ...before, code: 'context-noticed' }, say: [] };
   const env = { max: io.env.get(CONTEXT.env.max), no1m: io.env.get(CONTEXT.env.no1m) };
   const seen = context.contextOf(transcriptOf(event, io), { env, rules: CONTEXT });
-  const code = context.noticeCode(seen, before, CONTEXT);
+  const code = context.noticeCode(seen, CONTEXT);
   const at = io.clock.now();
-  const noticed = code === 'context-notice' ? at : before && before.noticed;
   const say = code === 'context-notice' ? [{ key: 'handoff.context', text: `${context.contextLine(seen, BOUNDS.model)}: ${shortOf(code)}.` }] : [];
-  return { context: { code, at, ...seen, ...(noticed ? { noticed } : {}) }, say };
+  return { context: { code, at, ...seen, ...(code === 'context-notice' ? { noticed: at } : {}) }, say };
 }
 
 async function messageStep(event, io) {

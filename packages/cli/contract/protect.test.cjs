@@ -75,6 +75,27 @@ test('automatic counts a folder of HTML pages and a single entry file at the roo
   assert.deepEqual(configOf(site).protect, ['index.html', 'lessons/**', 'lib/**', 'shared/**'], 'a root page that is no entry file is not guessed');
 });
 
+test('setup and protect show one list: what each choice brings, how many files a folder covers, and what is left out', () => {
+  const world = makeWorld();
+  const repo = makeRepo({ 'src/README.md': 'a\n', 'src/cart.js': 'b\n', 'guides/a.md': 'c\n', 'guides/b.md': 'd\n', 'guides/tools/index.py': 'e\n',
+    'guides/c.md': 'g\n', 'guides/x\nrun: me.py': 'h\n', 'deploy.sh': 'f\n', '.github/workflows/checks.yml': 'on: push\n' });
+  const leftOut = '  not in the automatic list (checks and releases, a tool folder\'s scripts, loose source files at the root): .github/workflows/**, deploy.sh  ->  to add them: atlasbound protect ".github/workflows/**,deploy.sh"';
+  const asked = run(world.bin, ['setup', '--target', repo]).out.split('\n');
+  const from = asked.indexOf('  automatic: guides/tools/** (1 file), guides/x run: me.py (1 file), lib/** (1 file), src/** (1 source and test files of 2)  ->  atlasbound protect --source');
+  assert.ok(from > 0, asked.join('\n'));
+  assert.equal(asked[from + 1], '     an AI needs a plan you approve before every edit in these folders');
+  assert.ok(asked[from + 3].startsWith('  not now: nothing is protected, an AI edits with no plan  ->  the person types '), asked[from + 3]);
+  assert.ok(asked.includes(leftOut), asked.join('\n'));
+  const listed = run(world.bin, ['protect', '--target', repo]).out.split('\n');
+  assert.deepEqual([listed.includes('  src/**   1 source and test files of 2'), listed.includes(leftOut)], [true, true], listed.join('\n'));
+  const { candidates, leftOut: named } = JSON.parse(run(world.bin, ['protect', '--json', '--target', repo]).out);
+  assert.deepEqual(candidates.at(-1), { glob: 'src/**', files: 1, testFiles: 0, total: 2 });
+  assert.deepEqual(named, [{ glob: '.github/workflows/**', why: 'pipeline' }, { glob: 'deploy.sh', why: 'root' }]);
+  const answered = setupIn(world, repo, '1\n').err;
+  for (const line of ['  2  choose them yourself, for example only src/**', '  3  not now: nothing is protected, an AI edits with no plan', leftOut]) assert.ok(answered.includes(`${line}\n`), answered);
+  assert.deepEqual(configOf(repo).protect, ['guides/tools/**', 'guides/x\nrun: me.py', 'lib/**', 'src/**'], 'what is left out is never added with the list');
+});
+
 test('without a terminal setup prints the question for the AI to put to the person, and writes nothing', () => {
   const world = makeWorld();
   const repo = makeRepo({ 'src/a.js': 'x\n' });

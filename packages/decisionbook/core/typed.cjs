@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. core/heard's helper module, the pieces more than one of its judgements reads: a prompt row's sentences as kit reads them, the
-// whole sentences a found place stands in, where words stand among the person's prompts and how they are stored, the refusal of words
-// that are not theirs, and THE one rule for the time a record's words must have been typed after.
+// PURE. Where words stand among what the person typed, read by every judgement of them (core/heard, core/whose, core/requestyes): a prompt
+// row's sentences as kit reads them, the whole sentences a found place stands in, how those words are stored, the refusal of words that
+// are not theirs, and THE one rule for the time a record's words must have been typed after.
 const { said: { wholeOf, quotedAt } } = require('@atlasbound/kit');
 const { isKeep, lineRefAt } = require('../contracts/line.cjs');
 const { wordCut } = require('../base/words.cjs');
@@ -45,4 +45,4 @@ function sinceOf({ record, view, heard, ended = [] }) {
   return (record.t === 'waiver' && view.at) || (ended.length > 0 && view.questions.find((q) => q.q === record.answers)?.at) || null;
 }
 
-module.exports = { wholeAt, foundIn, theirWords, unsaid, sinceOf };
+module.exports = { unitsKept, wholeAt, foundIn, theirWords, unsaid, sinceOf };

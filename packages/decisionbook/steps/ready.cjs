@@ -17,6 +17,7 @@ const { PROMISE_LINK } = require('./promise.cjs');
 const { phase, flowRow } = require('./phase.cjs');
 const { readyFlow } = require('../core/flow.cjs');
 const store = require('./store.cjs');
+const { assumedLines } = require('../core/text/records.cjs');
 const { openLines, NONE } = require('../core/text/open.cjs');
 const { unreadableLine } = require('../core/text/start.cjs');
 const { openItems } = require('./touch.cjs');
@@ -99,7 +100,7 @@ async function becomeReady(io, { web, view, relied, n }) {
   const short = RESEARCH.note[view.level.level] > read ? { read, needs: RESEARCH.note[view.level.level] } : null;
   const out = { id: view.id, ready: true, code: 'plan-ready', level: view.level, unmet: [], parked: parked ? parked.id : null, here,
     promised, researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied, method: view.method,
-    whens: whenLines(view) };
+    whens: whenLines(view), assumed: assumedLines(view), unseen: Boolean(view.confirm?.request) };
   return { out, code: 'plan-ready', n, codes: { [`model-plan-${planned.family}`]: 1, ...planSkillCode(io, view) } };
 }
 // the skill the plan's method plans with, loaded in the session that made it READY or not: traced, never gated (a plan may be planned

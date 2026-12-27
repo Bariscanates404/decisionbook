@@ -260,7 +260,8 @@ A card on paper catches nothing. The test is what runs. After the cards exist, o
 ## Signing is the person's
 `key`, `trust`, `publish`, `accept`, `confirm` and `unbind` are typed by the person in their own terminal and are refused in an AI session. Never run
 them and never work around a refusal, not through a script or a helper. Print the commands for the person, with the module,
-contract and card file filled in:
+contract and card file filled in; where the product's own answer hands one over, pass on its second form too, with the full paths: a
+terminal that opens with another Node does not find the short one:
 1. Once per device: `atlasbound decisionbook contract key --seat <id>` (it asks the person a passphrase; each signing asks it
    again, so never ask them for it). Then, in the provider's repository:
    `atlasbound decisionbook contract trust --seat <id> --key <public key>` and

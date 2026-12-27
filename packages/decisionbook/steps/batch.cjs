@@ -5,7 +5,7 @@
 // One write of records to a plan, the same for `new` and `add`: judge every record and name every problem in one reply; judge what the
 // person's yes covers; write the batch once; answer with the state it leaves (no show or ready after). Here: the two judgements, each
 // record on the write's standing (steps/held), and the one write; its links and the answer are steps/written's.
-const { errors: { fail } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { typedFor } } = require('@atlasbound/kit');
 const { bound, recordProblems, shapesTold, shapeOf, nodeOf, isPlanLink, refOf } = require('../contracts/shapes.cjs');
 const { awaitedOrRefused, asProblem, problemOf } = require('../base/refusal.cjs');
 const { anyOverlap, wordGlob } = require('../base/glob.cjs');
@@ -17,7 +17,9 @@ const { unnamedRefused, takenRecord, namesLines, signedRecord, NO_VALUE } = requ
 const { isLive, holdsAlone } = require('../contracts/line.cjs');
 const { isPointerTool } = require('../contracts/rubric.cjs');
 const { recordPlace, batchRefusal, noSuchLine, teammates } = require('../core/text/refused.cjs');
+const { startGiven, noAnswer } = require('../core/agreement.cjs');
 const { trackedNow } = require('./changed.cjs');
+const { openingOf } = require('./opening.cjs');
 const { sessionEvidence, actedBy } = require('./heard.cjs');
 const { hold, heldPlan, heldWeb } = require('./held.cjs');
 const { meetsOnceHeld } = require('./meets.cjs');
@@ -25,7 +27,7 @@ const { teammateOf, standingLinesOf, teammatesLineRefused } = require('./teammat
 const { sourceRead, citedLine } = require('./source.cjs');
 const { shapeQuoted } = require('../core/carry.cjs');
 const { SHOWN } = require('../contracts/codes.cjs');
-const { unmetBefore, linksBrought, writtenState } = require('./written.cjs');
+const { unmetBefore, besideBegun, linksBrought, writtenState } = require('./written.cjs');
 const store = require('./store.cjs');
 
 // a record naming a term of a pin that applies to the plan as the whole write leaves it (a link after the record too) and is not verified
@@ -50,11 +52,12 @@ function uncited(io, record) {
 
 /** A confirm judged on the plan as the write leaves it (core/heard yesOf), with what only this step reads for it: the plan's records
  * where a session acts, the policy's zones (a policy that does not read refuses the yes). `stand`: where the words of the product's own
- * yes stand. -> { amended, said? } | { refused } */
-function yesJudged(io, write, confirm, { view, evidence, stand }) {
+ * yes stand. -> { amended, said?, request? } | { refused } */
+async function yesJudged(io, write, confirm, { view, evidence, stand }) {
   const acting = actedBy(evidence);
+  const opening = await openingOf(io, acting.heard, write);
   const rows = acting.actor.who === 'prompt' ? heldPlan(io, write).rows : [];
-  return yesOf(confirm, acting, { ...store.bookConfig(io), rows, view, stand });
+  return yesOf(confirm, acting, { ...store.bookConfig(io), rows, view, stand, opening });
 }
 
 /** A `compared` link is the person's answer to the lost item it names (core/lost), on a plan of this clone's own (a teammate clears
@@ -79,7 +82,8 @@ async function signed(io, write, raw, { view, evidence }) {
   const decisions = namesLines(taken.sent) ? heldWeb(io, write).decisions : [];
   const read = taken.sent.saidBy && typeof taken.sent.source === 'string' ? await sourceRead(io, taken.sent.source) : undefined;
   const meets = taken.sent.t === 'decision' ? meetsOnceHeld(io, write, { ...taken.sent, by: taken.named }) : [];
-  return signedRecord(taken, { ...actedBy(evidence), view, decisions, read, meets });
+  const made = signedRecord(taken, { ...actedBy(evidence), view, decisions, read, meets });
+  return { ...made, refused: made.refused ?? noAnswer(made.value, { view, heard: evidence.heard }) };
 }
 
 /** The `at` of each standing person line of `d`'s key in `view` (standingLinesOf), the product's stamp, never the sender's, so lines
@@ -95,10 +99,12 @@ async function storedForm(io, value, { tracked, yes, view, evidence: { person, h
   if (value.t === 'research' && isPointerTool(value.tool)) return pointerOf(value);
   // by: the gate's
   const planned = isPlanLink(value) ? { to: refOf('file', wordGlob(nodeOf(value.to).value, tracked)), by: undefined } : {};
-  const amended = yes ? { amended: yes.amended, by: person, ...(yes.said !== undefined && { said: yes.said }) } : {};
+  const amended = yes ? { amended: yes.amended, request: yes.request, open: yes.open, by: person,
+    ...(yes.said !== undefined && { said: yes.said }) } : {};
   const head = value.t === 'decision' ? { head: await io.git.head(), revises: revisedAt(view, value) } : {};
   const theirs = (['aside', 'later'].includes(value.t) || value.rel === 'compared') && { said: saidKept(value, heard), by: person };
-  return { ...value, ...planned, ...amended, ...theirs, ...head };
+  const start = value.t === 'later' && { start: startGiven(value, { view, heard }) }; // the product's, never the sender's
+  return { ...value, ...planned, ...amended, ...theirs, ...head, ...start };
 }
 
 /** A record's shape problems; none for an answer already refused for the value it lacks: that is named once, by what to add. */
@@ -118,8 +124,8 @@ async function judgeRecord(io, write, sent, { tracked, evidence, stand }) {
   const shaped = shapeProblems(value, refusedAs);
   const files = Array.isArray(value.files) ? value.files : [];
   const decisions = value.t === 'question' || files.length ? heldWeb(io, write).decisions : [];
-  const yes = value.t === 'confirm' ? yesJudged(io, write, value, { view, evidence, stand }) : null;
-  const problems = [unnamedRefused(value, evidence.person), ...shaped, refusedAs, // no name first: a `by` left empty is its shape's too
+  const yes = value.t === 'confirm' ? await yesJudged(io, write, value, { view, evidence, stand }) : null;
+  const problems = [unnamedRefused(value, evidence.person, typedFor(io)), ...shaped, refusedAs, // no name first: its shape's too
     value.t === 'question' && questionRefused(view, decisions, value),
     noForkRefused(view, value),
     !shaped.length && ownActRefused(view, value, evidence),
@@ -169,11 +175,12 @@ async function judgeAll(io, write, values, { tracked, evidence, besideHead }) {
 /** `write`: what one write holds (steps/held), for a `new` its plan record; `refusedHead`: that record's problems. Nothing is written
  * unless every record holds. -> null where another process made a new's file meanwhile: nothing was written. */
 async function writeBatch(io, write, values, refusedHead) {
+  const beside = besideBegun(io, values);
   const tracked = values.some(isPlanLink) ? await trackedNow(io) : []; // git is asked only for a plan link
   const before = unmetBefore(io, write);
   const held = await judgedBatch(io, write, values, { tracked, refusedHead });
   const brought = await linksBrought(io, write, values); // step 3: the links the write brings, then the one write
-  return store.commit(io, write) === false ? null : writtenState(io, write, { before, held, ...brought });
+  return store.commit(io, write) === false ? null : writtenState(io, write, { before, beside, held, ...brought });
 }
 
 /** Steps 1 and 2 short of the write: every record judged and held, or the batch's one refusal thrown. -> the records held */

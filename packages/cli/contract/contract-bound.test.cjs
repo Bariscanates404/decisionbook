@@ -55,7 +55,7 @@ test('a session binds a term once, the hook keeps its run, contract check says i
     ['contract card payments/payment-completed (level 3: inside)', `  ${EVENT}: broken: ${RUN}`]]);
 
   const again = bind(`node --test ${SPEC}`); // a session with a red test binds no other command
-  assert.deepEqual([again.code, again.err.split('\n')[0]], [1, `atlasbound: contract-test-taken: atlasbound decisionbook contract unbind ${CARD} ${EVENT}`]);
+  assert.deepEqual([again.code, again.err.split(' (if it is not found there: ')[0]], [1, `atlasbound: contract-test-taken: atlasbound decisionbook contract unbind ${CARD} ${EVENT}`]);
   const byAi = contract(['unbind', CARD, EVENT]);
   assert.deepEqual([byAi.code, byAi.err.includes('person-only'), checked()[2]], [1, true, [[EVENT, 'broken']]], 'an AI session is refused, and nothing moved');
   const byPerson = contract(['unbind', CARD, EVENT], false);

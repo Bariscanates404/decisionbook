@@ -3,8 +3,8 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // steps/owner's helper module, read in one place each: this device's key (in the person's home), to sign with.
-const { errors: { fail }, paths: { OWN_STORE } } = require('@atlasbound/kit');
-const { WORDS } = require('../contracts/codes.cjs');
+const { errors: { fail }, paths: { OWN_STORE }, person: { typedFor } } = require('@atlasbound/kit');
+const { WORDS, ruleOf } = require('../contracts/codes.cjs');
 const { device: DEVICE } = require('../contracts/home.json');
 const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 
@@ -16,7 +16,7 @@ const keySaid = (io) => jsonOrNull(io.home.readText(KEY.said, { noLink: true }) 
 /** This device's key with its seat, read to sign; none made yet is the refusal that says so. */
 function signerHere(io) {
   const said = io.home.exists(KEY.pem) ? keySaid(io) : null;
-  if (!said) throw fail('contract-key-missing', WORDS.contract.keyFirst);
+  if (!said) throw Object.assign(fail('contract-key-missing', WORDS.contract.keyFirst), { routes: [ruleOf('contract-key-missing', typedFor(io))] });
   return { ...said, privateKey: io.home.readText(KEY.pem, { noLink: true }) };
 }
 

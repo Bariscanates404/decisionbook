@@ -16,8 +16,10 @@ const isPlainName = (word) => typeof word === 'string' && FORMS.name.test(word);
 const flagList = (words) => String(words).split(',').filter(Boolean);
 /** A time cut to its second, as a record and a pin carry it. */
 const secondOf = (now) => `${now.slice(0, 19)}Z`;
-/** What did not verify, as a verb's refusal: the reading's code, treaty's own code as its detail, what to do as the next step. */
-const unreadFail = ({ code, why, next = ruleOf(code) }) => Object.assign(fail(code, why ?? WORDS.contract.asked), { routes: [next] });
+/** What did not verify, as a verb's refusal: the reading's code, treaty's own code as its detail, what to do as the next step (`types`:
+ * codes ruleOf). */
+const unreadFail = ({ code, why, next }, types) => Object.assign(
+  fail(code, why ?? WORDS.contract.asked), { routes: [next ?? ruleOf(code, types)] });
 
 /** Treaty's refusal as a verb's: the reading code `code`, treaty's own code as its why. */
 const unreadAs = (code) => (err) => {

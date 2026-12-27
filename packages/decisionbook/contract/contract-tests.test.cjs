@@ -12,7 +12,7 @@ const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf } = require('./pinned.cjs');
 const { personConfirms: confirmBy } = require('./confirming.cjs');
-const { ROOT, begin, added, readyOne, writeConfig, starting, closeAnswer, committedAs, stepRows } = require('./world.cjs');
+const { ROOT, handed, begin, added, readyOne, writeConfig, starting, closeAnswer, committedAs, stepRows } = require('./world.cjs');
 
 const FILE = 'src/report/export.js';
 const PAY = 'src/payments/pay.js';
@@ -57,7 +57,7 @@ test('contract test keeps a term\'s command and test file one row a line, with t
   const { out, text } = await bindTerm(io, CARD, EVENT, { command: `  node  --test   --test-name-pattern ${EVENT} ${SPEC} `, file: SPEC });
   assert.deepEqual(out, { code: 'contract-test-bound', ...EVENT_ROW, whose: CARD, store: BOUND, dropped: 0 });
   assert.ok(text.startsWith(`contract test bound: card payments/payment-completed, term ${EVENT}: \`${RUN}\` is its test (${SPEC}); kept in ${BOUND}: commit it `));
-  ['run it from the repository\'s root, word for word', 'does not prove that the test can fail', 'is the person\'s (contract unbind)', `confirms it in their own terminal: atlasbound decisionbook contract confirm ${CARD} ${EVENT}; until then the term is not verified`]
+  ['run it from the repository\'s root, word for word', 'does not prove that the test can fail', 'is the person\'s (contract unbind)', `confirms it in their own terminal: ${handed(`decisionbook contract confirm ${CARD} ${EVENT}`)}; until then the term is not verified`]
     .forEach((said) => assert.ok(text.includes(said), said));
   await bindTerm(io, CARD, 'at-least-once', { command: 'node --test test/other.test.js', file: 'test/other.test.js' });
   const again = await bindTerm(io, CARD, EVENT);
@@ -149,7 +149,7 @@ test('a card the work breaks, removes or narrows still owes its bound tests, and
 test('no session binds its way out: another command or file for a bound term is the person\'s, through contract unbind', async () => {
   const { io, id } = await boundCardWorld(['src/report/**']);
   await testRan(io, RUN, false);
-  const call = `atlasbound decisionbook contract unbind ${CARD} ${EVENT}`;
+  const call = handed(`decisionbook contract unbind ${CARD} ${EVENT}`);
   assert.deepEqual([await bindRefused(io, CARD, EVENT, { command: `node --test ${SPEC}`, file: SPEC }), await bindRefused(io, CARD, EVENT, { command: RUN, file: FILE })],
     [['contract-test-taken', call], ['contract-test-unnamed', EVENT]]);
   assert.equal((await closeAnswer(io, id))[0], 'close-unproven', 'the red command is still the one owed');

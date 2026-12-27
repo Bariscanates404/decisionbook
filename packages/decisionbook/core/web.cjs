@@ -32,6 +32,8 @@ function statesOf(views) {
   return (v) => (stageOf(v) === 'ready' && active.get(v.branch) !== v.id ? 'parked' : stageOf(v));
 }
 
+/** Whether a plan of this state is open: a draft, READY, or READY and parked behind a newer one of its branch. */
+const isOpenState = (state) => ['draft', 'ready', 'parked'].includes(state);
 /** The branch's open plan, the work under way whichever session began it: its READY plan (frozen: every later session builds from
  * it), else its newest draft. The gate's denial, the session's start and recall name the same one, so no session plans the same work
  * twice. -> the view | undefined */
@@ -137,4 +139,4 @@ function builtOnOf(web, view, records, read) {
   }));
 }
 
-module.exports = { webOf, openPlan, openPlans, linksOf, found, builtOnOf };
+module.exports = { webOf, isOpenState, openPlan, openPlans, linksOf, found, builtOnOf };

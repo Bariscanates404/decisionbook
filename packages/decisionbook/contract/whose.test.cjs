@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, PERSON, wire, planRecords, writtenDecisions, starting, theirAnswer, begin, refusedWith, added, textOf } = require('./world.cjs');
+const { bookWorld, handed, PERSON, wire, planRecords, writtenDecisions, starting, theirAnswer, begin, refusedWith, added, textOf } = require('./world.cjs');
 
 const FILE = 'src/billing/fee.js';
 const HEAD = { title: 'Delivery fee', why: 'the fee is hard-coded', success: 'the fee reads from one place', kind: 'feature', level: 'micro' };
@@ -35,7 +35,8 @@ test('a record of the person\'s carries their name; where no one is named it is 
   const fee = { t: 'decision', key: 'fee.amount', value: '100', why: 'finance', whose: 'person' };
   for (const name of [null, '', 'assistant']) {
     io.identity = async () => ({ name, from: 'git' });
-    assert.equal((await refusedWith(io, id, fee))[0], 'person-unnamed', `named ${name}: no record of the person's`);
+    const [code, why] = await refusedWith(io, id, fee);
+    assert.deepEqual([code, why.includes(handed('whoami --name "<their name>"'))], ['person-unnamed', true], `named ${name}: no record of the person's: ${why}`);
     assert.equal((await refusedWith(io, id, { t: 'confirm', by: '', said: 'yes' }))[0], 'person-unnamed', 'nor their yes');
   }
   assert.deepEqual(writtenDecisions(io, id), [], 'nothing was written');

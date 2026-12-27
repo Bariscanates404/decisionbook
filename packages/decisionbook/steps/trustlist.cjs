@@ -5,7 +5,7 @@
 // THE reader of this repository's trust list: the anchor as treaty shapes it, or why it does not read (the file, the line it breaks at, the
 // way out), in the one sentence every reader says.
 const treaty = require('@atlasbound/treaty');
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, person: { typedFor } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { bound } = require('../contracts/shapes.cjs');
 const { unreadFail } = require('../contracts/signing.cjs');
@@ -27,7 +27,7 @@ const trustHere = (io) => trustIn(() => io.fs.readText(FILE, { noLink: 'symbolic
 /** Its anchor for a verb that stands on it: one that does not read is refused; none there is an empty one. */
 function anchorHere(io) {
   const { anchor, failed } = trustHere(io);
-  if (failed?.next) throw unreadFail(failed);
+  if (failed?.next) throw unreadFail(failed, typedFor(io));
   return anchor;
 }
 

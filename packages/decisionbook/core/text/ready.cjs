@@ -84,13 +84,14 @@ function missingLines(o) {
 }
 
 /** What a plan is told once, when it is made READY: normal work grounded in little reading, and a plan with no decision of the person
- * (a value their message set is a decision to record). */
+ * (a value their message set is a decision to record); one whose yes came with the request is told to the person. */
 const madeNotes = (o) => [...(o.researchNote ? [filled(WORDS.researchNote, o.researchNote)] : []),
-  ...(o.undecided ? [WORDS.statedNote] : [])];
+  ...(o.undecided ? [WORDS.statedNote] : []), ...(o.unseen ? [WORDS.requestYes.ready] : [])];
 
-/** Who decided what, as a plan made READY says it for the person: a teammate's words, their own, what was assumed. */
-const whoDecidedLines = (decided = []) => (decided.length ? [WORDS.whoDecided, ...decided.map(({ as, ...d }) => filled(WORDS.whoLine[as],
-  { who: shown.by(d.who), key: shown.key(d.key), value: shown.value(String(d.value)) }))] : []);
+/** Who decided what, as a plan made READY says it for the person: a teammate's words, their own, what was assumed; then each question the
+ * work goes on an assumption for (`open`: core/text/records assumedLines). */
+const whoDecidedLines = (decided = [], open = []) => [...(decided.length ? [WORDS.whoDecided, ...decided.map(({ as, ...d }) => filled(
+  WORDS.whoLine[as], { who: shown.by(d.who), key: shown.key(d.key), value: shown.value(String(d.value)) }))] : []), ...open];
 
 /** A plan's state after a write or a `ready`: READY (frozen, with the promise it took on and, once each, the data frame of every
  * pinned contract read for it), not READY (its progress, the rows, the frames of the pins this write first stood on with the call that
@@ -110,7 +111,7 @@ function readyLines(o) {
   const askedOnce = o.here ? [] : [WORDS.askedOnce];
   const relied = (o.relied ?? []).flatMap((one) => readingLines(one));
   return [filled(WORDS.readyIs, { id: o.id, level, parked, frozen: WORDS.frozen }), ...readyMethodLines(o.method, o.whens, o.level.level),
-    ...whoDecidedLines(o.decided), ...madeNotes(o), ...askedOnce, ...promised, ...relied];
+    ...whoDecidedLines(o.decided, o.assumed), ...madeNotes(o), ...askedOnce, ...promised, ...relied];
 }
 
 module.exports = { readyLines };

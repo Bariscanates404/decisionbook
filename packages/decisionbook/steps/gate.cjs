@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
+const { person: { typedFor } } = require('@atlasbound/kit');
 const { CONFIG, METHODS_DIR, refOf, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { writeTarget, guardOf, guardWay } = require('./host.cjs');
 const { globCovers } = require('../base/glob.cjs');
-const { isAnswered } = require('../contracts/line.cjs');
+const { isWaiting } = require('../contracts/line.cjs');
 const { gateVerdict, causeCounts, isGuarded, reasonOf } = require('../core/gate.cjs');
 const { everyReason, takesOutWhy, cameFromWhy } = require('../core/text/gate.cjs');
 const { GUARDS, protectPolicy, afterEdit, addsOnly, removed } = require('../core/policy.cjs');
@@ -52,12 +53,11 @@ async function promised(event, io, plan) {
   return { ...plan, out: { ...plan.out, reason: everyReason([plan.out.reason, said.reason]) }, n };
 }
 
-async function untrusted(event, io, { out, web }) {
+async function untrusted(event, io, { out, web, dry }) {
   const view = web.views.find((v) => v.id === out.plan);
-  // a host's event; a dry reading (gateRead) writes nothing
-  if (out.verdict === 'ask' && event.session_id) trust.noteAsked(io, event, { view, file: out.file, code: out.code });
+  if (out.verdict === 'ask' && event.session_id && !dry) trust.noteAsked(io, event, { view, file: out.file, code: out.code });
   const author = await io.git.author(planFile(view.id));
-  return { out: { ...out, reason: reasonOf(out, cameFromWhy(author)) }, code: out.code };
+  return { out: { ...out, reason: reasonOf(out, cameFromWhy(author), typedFor(io)) }, code: out.code };
 }
 
 /** The plans a guarded write is judged under: a plan closed with no commit holding the record yet is the work in progress still, so
@@ -68,14 +68,15 @@ async function plansUnder(io, config) {
   return { branch, web, items: await openItems(io, web) };
 }
 
-/** `dry`: a reading that writes nothing (gateRead, a folder a shell command writes): no file joins the plan, no phase is kept. */
+/** `dry`: a reading that writes nothing (gateRead, shellGateRead, a folder a shell command writes): no file joins the plan, no phase and no
+ * ask is kept. */
 async function preEdit(event, io, { dry = false } = {}) {
   const file = await writeTarget(event, io);
   if (!file) return { out: verdictBy('write', 'gate-not-write-tool', { file: null }), code: 'gate-not-write-tool' };
   const { config = { protect: [], danger: [] }, text, unreadable } = store.readPolicy(io);
   const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personOnly(event, io, file, text);
   const plans = isGuarded(config, file) ? await plansUnder(io, config) : {};
-  const asked = { ...config, file, mode: event.permission_mode, person, trusted: (view) => trust.isTrusted(io, view),
+  const asked = { ...config, file, mode: event.permission_mode, person, types: typedFor(io), trusted: (view) => trust.isTrusted(io, view),
     ours: (view) => worksOn(io, event.session_id, view), forbidden: () => findingForbids(io, event.session_id, file),
     session: readOnce(() => ({ model: sessionModel(io, event.session_id, event), skills: skillsLoaded(io, event.session_id) })) };
   const out = gateVerdict({ ...asked, ...plans });
@@ -89,7 +90,7 @@ async function preEdit(event, io, { dry = false } = {}) {
 
 /** What a verdict brings: an untrusted plan's ask noted with who brought it; an ask of a file outside the frozen plan, so a yes adds it. */
 async function broughtBy(event, io, { out, web, dry }) {
-  if (out.code === 'plan-not-here') return untrusted(event, io, { out, web });
+  if (out.code === 'plan-not-here') return untrusted(event, io, { out, web, dry });
   if (out.code === 'plan-outside' && out.verdict === 'ask' && event.session_id && !dry) {
     trust.noteAsked(io, event, { view: web.views.find((v) => v.id === out.plan), file: out.file, code: out.code });
   }
@@ -99,7 +100,7 @@ const firstWrite = (io, event, said, plan) => said.out.verdict === 'allow' && pl
 
 /** A denial under the branch's draft names what to ask the person: counted, and coded where a blocking question waits for them. */
 function draftAsks(said, draft) {
-  const asks = draft.questions.filter((q) => q.blocking && !isAnswered(draft, q)).length;
+  const asks = draft.questions.filter((q) => q.blocking && isWaiting(draft, q)).length;
   return asks ? { ...said, n: { ...said.n, asks }, codes: { ...said.codes, 'gate-question': 1 } } : said;
 }
 

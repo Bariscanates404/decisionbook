@@ -3,13 +3,13 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // The modules a repository wires: the choice of setup, update and `modules on|off`, refused before anything is written, and the views.
-const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, text: { lines: { filled } }, person: { personTypes, personLine } } = require('@atlasbound/kit');
 const { shortOf, WORDS: { modules: W, states: SAID, manifestInvalid: MANIFEST_INVALID } } = require('../contracts/codes.cjs');
 const core = require('../core/modules.cjs');
 const { reached, wakes } = require('../core/hooks.cjs');
-const { firstRun, cloneOf } = require('./setup.cjs');
+const { firstRun, moduleSays, cloneOf, removeKeptLine } = require('./setup.cjs');
 const { onlyThePerson, typedBy, typedOrRefused } = require('./person.cjs');
-const { TURN_OFF } = require('../contracts/verbs.cjs');
+const { PRODUCT, TURN_OFF } = require('../contracts/verbs.cjs');
 
 /** The modules a wiring verb leaves on, or module-refused: an unknown word, two flags, one asked to be on (--with, modules on) whose
  * package is not on disk, none left on. */
@@ -20,10 +20,11 @@ function modulesChosen(io, { words, rest, flags }) {
   const stored = io.host.chosen();
   const asksFor = [...rest, ...[flags.only, flags.without, flags.with].flatMap((word) => String(word ?? '').split(','))].map((word) => word.trim());
   const away = io.host.away().find((name) => asksFor.includes(name));
-  if (away) throw fail('module-refused', filled(W.away, { name: away }));
+  if (away) throw fail('module-refused', personLine(io, W.away, 'uninstall', { name: away }));
   const verb = words[0] === 'modules' ? words[1] : words[0];
   const got = words[0] === 'modules' ? toggledFor(rows, stored, verb, rest) : core.choose(rows, flags, stored);
-  if (got.refused) throw fail('module-refused', `${got.refused}; ${named}`);
+  // the choice that would leave no module on names the command that takes everything out
+  if (got.refused) throw fail('module-refused', `${personLine(io, got.refused, 'uninstall')}; ${named}`);
   const there = core.installedOf(rows, io.packages.has);
   // the modules this verb is asked to turn on: the one `modules on` names, and what --with adds to the modules on here
   const asked = verb === 'on' ? [core.byWord(rows, rest[0]).name]
@@ -83,7 +84,7 @@ async function modules(_args, io) {
   const base = io.catalog.modules.base.map(io.catalog.plain).join(', ');
   const asked = io.catalog.modules.modules.filter((m) => m.optIn && rows.some((r) => r.name === m.name && W.turnsOn[r.state]));
   const named = asked.map((m) => filled(W.plainOff, { name: m.name })).join('');
-  const text = filled(W.view, { root: io.root, lines: lines.join('\n'), base, named });
+  const text = personLine(io, W.view, 'modules on|off <name>', { root: io.root, lines: lines.join('\n'), base, named, under: true });
   return { out: { root: io.root, modules: rows }, n: { on: rows.filter((r) => r.state === 'on').length }, codes: {}, text };
 }
 
@@ -106,25 +107,28 @@ async function modulesSet(args, io) {
   const moved = Object.entries(change).flatMap(([said, kinds]) => Object.entries(kinds).flatMap(([what, names]) => names.map((name) => `  ${said} ${what.slice(0, -1)} ${name}`)));
   const text = [filled(W.setHead, { verb, name: args.rest[0], root: io.root }), ...moved,
     ...problems.map((name) => filled(MANIFEST_INVALID, { name })), filled(W.onHere, { on: args.on.join(', ') }),
-    ...(verb === 'off' ? [`  ${shortOf('module-kept-data')}`, ...kept.map(([key, why]) => filled(W.kept, { key, why }))] : [])];
+    ...(verb === 'off' ? [`  ${shortOf('module-kept-data')}`, ...kept.map(([key, why]) => filled(W.kept, { key, why })), ...removeKeptLine(io, there.home)] : [])];
   const fresh = manifests.filter((m) => !before.some((b) => b.name === m.name)).map((m) => m.name);
   const first = fresh.includes(io.catalog.provides.setupRun?.pkg) ? (await firstRun(io, fresh)).rows : [];
+  if (fresh.includes(io.catalog.provides.setupSays?.pkg)) first.push(...await moduleSays(io));
   const n = { added: Object.values(change.added).flat().length, removed: Object.values(change.removed).flat().length };
   return { out: { root: io.root, on: args.on, ...change }, n, codes: problems.length ? { 'manifest-invalid': problems.length } : {}, text: `${[...text, ...first].join('\n')}\n` };
 }
 
 /** A verb of a module off or not set up here answers its module's one line and never acts (nothing is done), and what turns it on:
- * `modules on` where a choice is stored, setup naming it where none is; null while it is on. */
-const offLine = (io, pkg) => moduleRows(io).filter((r) => W.turnsOn[r.state] && io.packages.has(pkg)
+ * `modules on` where a choice is stored (in both its forms for a verb's answer, `bothForms`; the help says the short one), setup naming it
+ * where none is; null while it is on. */
+const offLine = (io, pkg, { bothForms = false } = {}) => moduleRows(io).filter((r) => W.turnsOn[r.state] && io.packages.has(pkg)
   && core.byWord(io.catalog.modules.modules, r.name).packages.includes(pkg))
-  .map((r) => `${moduleLine(r).trim()}; ${filled(W.turnsOn[r.state], { name: r.name })}`)[0] ?? null;
+  .map((r) => `${moduleLine(r).trim()}; ${filled(W.turnsOn[r.state], { name: r.name,
+    typed: bothForms ? personTypes(io, `modules on ${r.name}`, { under: true }) : `${PRODUCT} modules on ${r.name}` })}`)[0] ?? null;
 
 /** A hook row nothing wired answers but an off module would (a session from before `modules off`, a committed settings file): its one line,
  * never a verdict. A row the wired `manifests` plan too (the port's own gate) is no off module's. */
 function offOf(io, { known, results, event, payload, manifests }) {
   if (!known || results.length || wakes(manifests, event, payload)) return null;
   const off = io.packages.installed().manifests.filter((m) => !io.packages.wired(m.name));
-  return core.offItem(io.catalog.modules.modules, reached(off, event, payload), shortOf('module-off'));
+  return core.offItem(io.catalog.modules.modules, reached(off, event, payload), `${shortOf('module-off')}: ${personTypes(io, 'modules on <name>')}`);
 }
 
 module.exports = { modulesChosen, choiceByPerson, moduleRows, moduleStateOf, moduleLine, modules, modulesSet, offOf, offLine };

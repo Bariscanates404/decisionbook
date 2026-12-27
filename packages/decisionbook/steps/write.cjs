@@ -11,6 +11,7 @@ const { planIdOf } = require('../core/id.cjs');
 const { writeBatch } = require('./batch.cjs');
 const { writeNew, writeTo, hold } = require('./held.cjs');
 const { newBesideOpen } = require('./open.cjs');
+const { ruleOwed } = require('./here.cjs');
 const store = require('./store.cjs');
 
 /** `new`: the plan record and its records are one batch, written by one exclusive create only when every record holds, so a refused
@@ -32,7 +33,7 @@ async function create({ rest }, io) {
     const write = writeNew(id);
     hold(io, write, plan);
     const written = await writeBatch(io, write, values, refusedHead);
-    if (written) return { out: { ...written.out, code: 'plan-created', file: planFile(id) }, code: 'plan-created', n: written.n };
+    if (written) return { out: { ...written.out, code: 'plan-created', file: planFile(id), rule: ruleOwed(io) }, code: 'plan-created', n: written.n };
   }
 }
 

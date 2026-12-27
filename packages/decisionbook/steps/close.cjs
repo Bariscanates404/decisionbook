@@ -6,14 +6,15 @@
 // yet is refused with the commit the person makes first, and nothing is written. Only a READY plan, on its own branch (only there is
 // HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next; one with a finding
 // left open, an issue unchecked, a hunt finding no record keeps or a test kept red for no issued finding is refused.
-const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, text: { lines: { filled } }, person: { typedFor } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
-const { isAnswered } = require('../contracts/line.cjs');
+const { isAnswered, holdsClose } = require('../contracts/line.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
 const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
 const { closedFlow, linesFlow, reviewsFlow } = require('../core/flow.cjs');
 const { closeElsewhere, closeHeld } = require('../core/text/refused.cjs');
 const { workCommit } = require('../core/text/state.cjs');
+const { openQuestionText } = require('../core/text/records.cjs');
 const { methodMovedWhy } = require('../core/text/method.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { AI } = require('../core/whose.cjs');
@@ -36,7 +37,7 @@ const { closeFindings } = require('./finding.cjs');
 async function closerOf(io, view) {
   if (promptedSince(io, view.at) !== 'yes') return AI;
   const person = await personOf(io);
-  if (!person) throw fail('person-unnamed', shortOf('person-unnamed'));
+  if (!person) throw fail('person-unnamed', shortOf('person-unnamed', typedFor(io)));
   return person;
 }
 
@@ -53,6 +54,11 @@ async function ownLine(io, view) {
   throw Object.assign(fail('plan-close-merged', detail), { routes });
 }
 
+/** A plan with a question that holds its close (contracts/line holdsClose) is not closed, whatever the closer says shipped. */
+function answeredOrRefused(view) {
+  const open = view.questions.filter((q) => holdsClose(view, q)).map((q) => openQuestionText(view, q));
+  if (open.length) throw fail('ready-open-question', filled(WORDS.closeOpen, { id: view.id, questions: open.join('; ') }));
+}
 /** The commit's subject as the closer words it (`--subject`), one line; none given: the plan's title stands, unless a question of
  * the plan is still unanswered: then the title may name a part that was left out, and the closer says what shipped. */
 function closeSubject(view, flags) {
@@ -84,6 +90,7 @@ async function close({ rest, flags = {} }, io) {
   const { commits, changed, rides, tree } = await workNow(io, view);
   const unsealed = await isUnsealed(io, view, changed); // a close no commit holds: this one takes its place; one held: nothing changes
   if (view.stage === 'closed' && !unsealed) return { out: { id: view.id, code: 'plan-close-done' }, code: 'plan-close-done', n: {} };
+  if (view.ready) answeredOrRefused(view);
   const subject = closeSubject(view, flags);
   await closedToTheAi(io, view.id, 'plan-close-theirs');
   const head = await ownLine(io, view);

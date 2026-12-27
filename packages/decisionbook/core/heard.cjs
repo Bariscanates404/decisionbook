@@ -5,7 +5,7 @@
 // PURE. THE person's words, one owner: where a record's quoted words stand (typed here, after what; or read at `source`), the whole
 // sentences kept, when typed, and what their yes covers (ADR I-13, "What a yes covers"). Every judgement reads one evidence record
 // (steps/heard): { actor, heard, turns, allowed }. Whose a record is and the lines it must place: core/whose.
-const { person: { saidAfter, isAiName }, said: { sentencesOf, quotedAt, wholeOf, voicedBy },
+const { person: { saidAfter, isAiName }, said: { sentencesOf, quotedAt, wholeOf, voicedBy, putsOff },
   text: { lines: { filled } } } = require('@atlasbound/kit');
 const { saidOf, personSigned, otherOf, conflictsIn, namedInConflict } = require('../contracts/line.cjs');
 const { wordCut, sameWords } = require('../base/words.cjs');
@@ -17,7 +17,8 @@ const { grownSince } = require('./level.cjs');
 const { allAnswered, answersKeep } = require('./ready.cjs');
 const { notSaid, refusedRefs, yesOutgrown, yesUnseen, yesUnshown } = require('./text/refused.cjs');
 const { unproven } = require('./text/whose.cjs');
-const { wholeAt, foundIn, theirWords, unsaid, sinceOf } = require('./heard.helpers.cjs');
+const { requestYes } = require('./agreement.cjs');
+const { wholeAt, foundIn, theirWords, unsaid, sinceOf } = require('./typed.cjs');
 
 const NOT_THEIRS = 'said-not-theirs'; // a record made as the person's whose words they did not type in this session
 const UNASKED = 'conflict-unasked'; // an answer ending a conflict that no question on record showed the person before they typed it
@@ -78,9 +79,13 @@ function typedWhen({ heard, view, record }, words) {
   const fresh = theirWords(heard, words, view.at) !== null;
   return { fresh, ...(!fresh && record.t === 'decision' && !record.answers && { stated: true }) };
 }
-/** Whether an act only the person gives (set aside, put off) is theirs: at their terminal, or on their own words of this session. */
-const saidOwn = ({ actor, record, heard }) => actor.who === 'terminal'
-  || (!isAiName(record.by) && theirWords(heard, saidOf(record)) !== null);
+/** Whether an act only the person gives (set aside, put off) is theirs: at their terminal, or on their own words of this session, which
+ * put off what they are said to (kit putsOff). */
+function saidOwn({ actor, record, heard }) {
+  if (actor.who === 'terminal') return true;
+  const words = isAiName(record.by) ? null : theirWords(heard, saidOf(record));
+  return words !== null && (record.t !== 'later' || sentencesOf(words).some(({ text }) => putsOff(text)));
+}
 const OWN = { aside: 'aside-not-asked', later: 'later-not-said' }; // the records only the person gives, each with its refusal
 const isOwnAct = (record) => Object.hasOwn(OWN, record.t);
 /** A question put off (`later`) names a question this plan asks, whoever puts it off. -> [code, detail] | null */
@@ -129,11 +134,13 @@ function yesTyped(confirm, view, heard) {
   return found && { at: found.at, said: wordCut(wholeAt(found), SAID_MAX) };
 }
 /** THE one judgement of a yes on the plan as the write leaves it (`rows`, `view`) -> { amended, said? } | { refused }: no person's yes is
- * refused; at their terminal it covers as typed; in a session its words stand in a message of theirs (`stand`, given for the yes written
- * from their answers; a sent confirm's is found, yesTyped), typed after the plan as it then stood was before them. */
-function yesOf(confirm, { actor, heard, turns }, { rows, view, danger, risk, stand }) {
+ * refused, but the approval in the request itself (core/agreement; `opening`: what it may open); at their terminal it covers as typed; else
+ * its words stand in a message of theirs (`stand`: of their answers' yes; else yesTyped), typed after the plan as it was then was shown. */
+function yesOf(confirm, { actor, heard, turns }, { rows, view, danger, risk, stand, opening = null }) {
+  const early = requestYes(confirm, { actor, heard, view, opening, danger, risk });
+  if (early?.request) return early;
   const yes = yesCovers({ actor, rows, view, danger, risk });
-  if (yes.refused) return { refused: [NOT_ASKED, `${view.id}: ${yes.refused}`] };
+  if (yes.refused) return { refused: [NOT_ASKED, `${view.id}: ${early ? `${early.beyond}: ` : ''}${yes.refused}`] };
   if (actor.who === 'terminal') return yes;
   const typed = stand ?? yesTyped(confirm, view, heard);
   if (!typed) return { refused: unsaid(NOT_THEIRS, heard) };

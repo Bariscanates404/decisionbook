@@ -6,7 +6,7 @@
 // alone and asked at their terminal, shows each binding (its command, every file its run reads, a warning where the command cannot
 // fail), asks for each (once for all with --all) and signs each yes (steps/contractsign). Only a signature that verifies against a
 // person's seat trusted here and covers the row's own command and files counts: a rewritten row reads "unconfirmed".
-const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { typedFor }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { TESTS } = require('../contracts/contracttests.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
@@ -35,10 +35,11 @@ function boundConfirmed(io, rows, added = []) {
     confirm: row.confirmed && failed?.next ? CONFIRM.anchorUnread : confirmOf(row, { key, added: keys, now: readNow }) }));
 }
 /** What the person's confirmations hold of `rows` (the bindings a work crosses), in words: a line for each binding the person has not
- * confirmed over its files as they are now, with the call they type. */
+ * confirmed over its files as they are now, with the call they type (the first in both its forms). */
 const confirmsHeld = (io, rows, added) => [...new Set(boundConfirmed(io, rows, added).filter((row) => row.confirm !== null)
-  .map((row) => filled(SAYS.heldConfirm, { whose: boundWhoseSaid(row), term: shown.id(row.term), state: filled(SAYS.states[row.confirm],
-    { command: shown.text(row.command), file: shown.text(row.file), confirm: confirmCall(ownerWordOf(row), row.term) }) })))];
+  .map((row, i) => filled(SAYS.heldConfirm, { whose: boundWhoseSaid(row), term: shown.id(row.term), state: filled(SAYS.states[row.confirm],
+    { command: shown.text(row.command), file: shown.text(row.file),
+      confirm: confirmCall(ownerWordOf(row), row.term, i ? undefined : typedFor(io)) }) })))];
 
 // one binding as it would be signed now: every file its run reads with its digest; a named file not read is refused by name
 function bindingNow(io, row) {
@@ -61,17 +62,17 @@ async function saidYesTo(asked, all, ask) {
 
 async function contractConfirm({ rest: [word, term], flags, ask = null, secret = null }, io) {
   if (typeof word !== 'string') throw fail('plan-args', SAYS.confirmUsage);
-  const { of } = orTaught(() => boundOwnerAsked(io, word));
+  const { of } = orTaught(io, () => boundOwnerAsked(io, word));
   const { rows, refused } = testsHere(io);
   const named = rows.filter((row) => boundOwnerKey(row) === boundOwnerKey(of) && (term === undefined || row.term === term));
-  const asked = orTaught(() => {
+  const asked = orTaught(io, () => {
     if (!named.length) throw fail('contract-test-unbound');
     if (!ask) throw fail('contract-confirm-unasked');
     return named.map((row) => bindingNow(io, row));
   });
-  const signer = orTaught(() => signerTrusted(io, anchorHere(io)));
+  const signer = orTaught(io, () => signerTrusted(io, anchorHere(io)));
   const yes = await saidYesTo(asked, Boolean(flags.all), ask);
-  const opened = yes.length ? await openedSigner(signer, secret) : signer; // the passphrase only once something is to be signed
+  const opened = yes.length ? await openedSigner(io, signer, secret) : signer; // the passphrase only once something is to be signed
   const confirmed = yes.map((one) => rowSigned(one.row, one, opened));
   if (confirmed.length) testsKept(io, [...rows.filter((row) => !yes.some((one) => one.row === row)), ...confirmed]);
   const out = { code: confirmed.length ? 'contract-confirmed' : 'contract-confirm-none', ...of, seat: signer.seat, store: TESTS,

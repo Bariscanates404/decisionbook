@@ -2,72 +2,76 @@
 
 The README is the short version. This guide is the long one: [getting started](#getting-started),
 [teams and git](#teams-and-git), [contracts between modules](#contracts-between-modules), [privacy](#privacy),
-[settings](#settings), [troubleshooting](#troubleshooting), [FAQ](#faq), [why](#why), and the [record format](#record-format).
+[settings](#settings), [troubleshooting](#troubleshooting), [FAQ](#faq), [why](#why),
+[what was run for each release](#what-was-run-for-each-release), and the [record format](#record-format).
 
 Every command below prints its own help: `atlasbound <command> --help`, and `atlasbound help --all` lists them all.
 
 ## Getting started
 
-**Requirements.**
+The steps, with what you should see at each, are in the README's [Install](README.md#install). This section says more about some of
+them and goes on with the daily work.
 
-- Node 22 or newer. An older Node is named at the first command, with what to do. Your project can keep its own Node
-  version; see the README.
-- git: setup works only inside a git repository, and plans travel with your commits. What you decide is recorded under
-  your name: setup suggests the one git gives (`git config user.name`), asks you to keep it or type another when you run
-  it in your own terminal, and keeps it on your machine. `atlasbound whoami` shows it; only you change it, in your own
-  terminal: `atlasbound whoami --name "<name>"`. A git name changed later changes no record. A plan that came from a teammate
-  is named by the author of the commit that brought it.
-- Claude Code: its hooks and slash commands. No minimum version is checked. On Windows, Git Bash too.
+**What it needs.** An older Node than 22 is named at the first command, with what to do. git carries more than the plans: what you
+decide is recorded under your name, which setup takes from `git config user.name` where you keep it, and holds on your machine.
+`atlasbound whoami` shows it; only you change it, in your own terminal: `atlasbound whoami --name "<name>"`. A git name changed later
+changes no record. A plan that came from a teammate is named by the author of the commit that brought it.
 
-**1. Install.**
-
-    npm install -g atlasbound
-
-**2. Set up a repository.** At its top or in any folder inside it:
-
-    cd your-repository
-    atlasbound setup
-
-Setup needs a git repository; outside one it says so and changes nothing. It wires ten hooks, five slash commands
+**What setup writes.** At the top of the repository or in any folder inside it, setup wires ten hooks, five slash commands
 (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), five skills you can also load by typing a slash
 and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook-e2e`, `decisionbook-issue`,
-`decisionbook-contracts`) and four agents
-(review, bug hunt, its lens worker, capture) into this repository's local Claude Code settings,
-adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)), and asks you what to
-protect. A file of your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup
-before it writes anything: it names the file, and you move or rename yours and run setup again.
+`decisionbook-contracts`) and four agents (review, bug hunt, its lens worker, screenshot capture) into this repository's local Claude Code
+settings. It adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)). A file of
+your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup before it writes anything:
+it names the file, and you move or rename yours and run setup again. Run by your AI session or a script, setup asks nothing: it takes
+git's name, prints the choices of what to protect and the command of each, and leaves them to you.
 
-**3. Choose what to protect.** A protected file needs a READY plan before an AI session edits it; every other file is
-edited as before.
+**What to protect.** A protected file needs a READY plan before an AI session edits it; every other file is edited as before.
 
     atlasbound protect --source
     atlasbound protect "src/**,app.js"   # your own folders and files
 
-`--source` takes the source folders and entry files setup found; the second form takes the paths and globs you name, your
-own. A pattern that covers no tracked file is refused and nothing is protected: fix the pattern. Run it again whenever you
-want to protect more. Taking protection away (`--none`) is yours only, at your own terminal.
+`--source` takes the source folders and entry files setup found. What runs your checks and releases (`.github/workflows/`, a
+`Dockerfile`, a `Makefile`), the scripts in a tool's own folder (`.github/scripts/`, `.husky/`) and a loose script at the root are not
+among them: setup names those as "not in the automatic list", with the command that adds them. The second form takes the paths and
+globs you name. A pattern that covers no tracked file is refused and nothing is protected: fix the pattern. Run it again whenever you
+want to protect more.
 
-**4. Check, then restart.**
-
-    atlasbound doctor
-
-It ends `doctor: ok` when everything is wired. Then start Claude Code in the repository, or restart it, so it loads the
-hooks.
-
-**5. Work as usual.** Give your session a task. While this branch has no plan, the session is told that protected files
-need one and is handed the plan pack for the area of your task; an AI edit of a protected file without a READY plan is
+**Work as usual.** Give your session a task. While this branch has no plan, the session is told which paths are
+protected, that every other file needs no plan, and is handed the plan pack for the area of your task (not where your
+message names only files that need no plan); an AI edit of a protected file without a READY plan is
 stopped. You can also start a plan yourself: `/decisionbook <task>`.
 The agent researches the code, sends its plan, and shows you its open questions in one message, each with the answer it
 proposes. Answer them in any words you like, then say yes to the plan. Once it is READY, the edits it names go through.
+You are not asked twice for a small fix you approve as you ask for it, in the first message of a session: one line, one
+sentence that says what to change, then your approval ("I approve it"). It opens one plan, of the source files you name
+and their own tests (where you name none: one source file and its test), with no question open, and the plan keeps your
+whole message as the yes. Always asked as before: a second sentence, a question, a quoted or struck-out text, "if",
+"when", "before", "only" or "show me" in the request, a second plan, and a file you did not name.
 
-**6. Record a decision on the way.** When you settle something in the middle of the work, `/decide <area.topic> "<what
+Which files it covers the product judges by the file's name and place, never by what is in it. It always asks for anything
+but code in a source folder (`src`, `lib`, `app` and their like) and the code's own test: a doc, a config or workflow
+file, a manifest, a lock file, a secret's file, a shell, SQL or Gradle script, anything in a folder that starts with a
+dot. It also asks where a source file's path holds one of these as a word, most of them in longer forms too (`deployer`,
+`settings`): config, setting, environment, build, install, deploy, release, publish, migration, seed, login, authorize,
+password, token, secret, admin, payment, wallet, refund, delete, remove, destroy (all of them: `SEEN_FIRST` and
+`RISK_AREAS` in `contracts/rubric.cjs`). A file whose name does not show its kind is not recognised (`src/ship.js`,
+`src/access.js`, a name in another language), so read the diff.
+
+Write no condition into the request itself: the product does not know every way to say one ("Fix it with Emma's agreement.
+I approve it." may count as approved). Your AI is told to show you the plan and ask where it reads a condition, a time or
+another person's word there, and the plan's record shows the message that approved it. "Go ahead" or "you start" is no
+approval; it starts work only beside a question the same message puts off. Where the product recognises that the message
+puts off the work itself ("change the file later"), it asks.
+
+**Record a decision on the way.** When you settle something in the middle of the work, `/decide <area.topic> "<what
 was decided>"` asks your session to add it to the branch's plan, with your words beside it.
 
-**7. Hand off.** `/handoff` writes the branch's note: where you are, the next steps, and up to seven lines quoted from your
+**Hand off.** `/handoff` writes the branch's note: where you are, the next steps, and up to seven lines quoted from your
 own messages. Then `/clear` and `/resume-handoff`: the new context starts from the note and from the plan's settled
 decisions.
 
-**8. Close the plan.** When the work is done, commit it as you always do; then `atlasbound decisionbook close <id>`
+**Close the plan.** When the work is done, commit it as you always do; then `atlasbound decisionbook close <id>`
 records the plan's own commits, files and tests, and prints one `git add`, `git commit` command for the plan record
 alone. Run before the work is committed, close records nothing and prints the work's own commit first: its subject is the
 plan's title, or the line given with `--subject "<what shipped>"` where less or other than the title shipped; a plan with
@@ -90,21 +94,23 @@ an AI session.
 `show` prints one plan, or a file, decision, issue, test or commit with its links both ways; `related` lists earlier plans
 that touched the same files or area; `find` lists the plans that hold some words.
 
-**Updates.** Install the new version (`npm install -g atlasbound`), then run `atlasbound update` in each repository: it
-wires the repository for the installed version and keeps your modules. `atlasbound doctor` says when they differ: its
-`on PATH` row names an `atlasbound` on PATH of another version than this install, and a hook the installed version wires
-but the repository lacks is listed with `fix: atlasbound update`. Restart Claude Code after an update. A plan made READY
-before the update can then show in `atlasbound decisionbook inbox` as `READY, held: its development method moved`:
-`atlasbound decisionbook ready <id>` ends that, with no new yes.
+**Updates.** The steps are in the README, under [updating](README.md#updating-from-an-earlier-version). `atlasbound update` wires the
+repository for the installed version and keeps your modules. `atlasbound doctor` says when the two differ: its `on PATH` row names an
+`atlasbound` on PATH of another version than this install, and a hook the installed version wires but the repository lacks is listed
+with the `fix:` line.
 
 **Stop it.**
 
 - One project, one module: `atlasbound modules off <module>`, typed by you; its data stays, and `modules on`, typed by you too, wires it back.
-- One project, all of it: `atlasbound uninstall`, typed by you at your own terminal with the phrase it shows. Your plans
-  in `.decisionbook/` stay unless you add `--purge`. Your `.claude/settings.local.json` comes back with every setting of yours and its
+- One project, all of it: `atlasbound uninstall`, typed by you at your own terminal with the phrase it shows, once it has said
+  what it removes and what it keeps. Your plans in `.decisionbook/` stay unless you add `--purge`. Your `.claude/settings.local.json` comes back with every setting of yours and its
   own indent and line ends, not its exact layout: a list on one line comes back over several, `1.0` as `1`, and a file that held
   only `{}` or empty lists goes. AtlasBound keeps no copy of it, since it may hold a token.
 - The program: `npm uninstall -g atlasbound` after uninstalling in each repository.
+
+The line with full paths, for a terminal that does not find `atlasbound`
+([what to do there](README.md#when-the-terminal-does-not-find-atlasbound)), is shown wherever `setup`, `doctor`, an uninstall, a refusal, a
+plan's gate, a contract's check, telemetry or Team sends you to a command only you may run.
 
 There is no switch for one session. A switch your AI session could set in its own environment would switch the gate off,
 so turning anything off is your act at your own terminal.
@@ -162,7 +168,7 @@ block but no row: setup and doctor say so, and `atlasbound setup --team-notice`,
 | `.decisionbook/` (plans, decisions, `config.json` with what you protect) | yes: commit it | |
 | `.gitignore` block | yes: commit it, so every clone ignores the same files | |
 | `.claude/settings.json` team notice row | yes: commit it, so teammates are told | |
-| `.claude/settings.local.json` (the six hooks, the allowed commands) | | yes: it names this machine's node and install |
+| `.claude/settings.local.json` (the ten hooks, the allowed commands) | | yes: it names this machine's node and install |
 | `.atlasbound/` (traces, setup's record, drafts) and the slash command files | | yes: ignored (the command files in the checkout's own `info/exclude`, where git keeps it; a linked worktree's too) |
 | Handoff notes and the excerpts of your messages | | yes: in your home folder, never in the repository |
 
@@ -213,7 +219,9 @@ sentence you said for yourself ("the rest is fine as you suggested") is yours, n
 open questions only: a decision a colleague made is replaced by words of yours that name it, or by your answer when your
 AI asks you about that decision by name (`replace-blanket` otherwise). The same holds wherever you pass their words on:
 in the task message, before any question, or later. A question you put off ("as a todo", "not sure yet")
-is recorded as put off, in your words: it decides nothing and stays open until you answer it.
+is recorded as put off, in your words: it decides nothing and stays open until you answer it; "not now" or a question of yours is no answer. Where the same message
+says to start ("we talk about it later, you start"), the work goes on with an assumption the plan names as your AI's, and
+the plan cannot be closed before you answered.
 
 When the plan is READY the reply lists who decided what in plain words ("Emma (BA) said: … · you decided: … · assumed:
 …"), and your session shows it to you: correct a wrong name there, before anything is built.
@@ -649,6 +657,21 @@ the next session already look. Handoff exists because a context window ends long
 It adds no model and no server, so it costs no tokens of its own beyond what it adds to your session, and your code goes
 nowhere it does not already go. The README's experiment shows what it did, and did not, change on one long task.
 
+## What was run for each release
+
+What was run on Windows is in the README's Windows section. On macOS:
+
+- 0.25.4 with real Claude Code sessions. 0.25.5, which is 0.25.4 with one security change, from its packed package with no model.
+- From 0.25.6 on, each release from its packed package with no model. 0.25.6: a clean install, an upgrade from 0.25.5, `doctor`, the
+  modules on and off, and a plan and a handoff through the hooks `setup` wrote. 0.26.0: a clean install, an upgrade from 0.25.6,
+  `doctor`, a plan with a question and its answer, a handoff, and a plan that rests on a pinned contract, through the same hooks.
+- 0.26.1 to 0.31.0 the same way as 0.26.0, each with an upgrade from the release before it. 0.28.3 was upgraded from 0.28.1, and 0.29.0
+  from both 0.28.3 and 0.28.1.
+- 0.32.0 in the in-company flow without Docker. 0.32.1 as the ones before, with company sign-in against a local OpenID Connect provider.
+- 0.33.0: setup, a company's own Team server, a connected clone, and its turns shown on the Analytics page of a browser.
+- 0.33.1: a company's server and its connected clones, updated from 0.30.2.
+- 0.33.2: a clean install, setup with each of its answers, `doctor`, a plan to READY through the hooks, a teammate's clone, uninstall, an update from 0.33.1, and a company's server with a connected clone, a question and its answer.
+
 ## Record format
 
 A plan is one file, `.decisionbook/<id>.jsonl`: one JSON object per line, appended, never rewritten. The id is the date,
@@ -673,7 +696,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `question` | `q`, `text`, `decides`, `whyNotCode`, `blocking?`, `proposal?`, `to?`, `source?`, `supersedes[]?` | a question for the person: the decision it unlocks, why the code cannot answer it, the proposed answer; `to` addresses someone else |
 | `decision` | `key`, `value`, `why`, `by`, `said?`, `saidBy?`, `answers?`, `effect[]`, `supersedes[]?`, `keeps[]?`, `scope?`, `proposed?`, `files[]?`, `source?`, `head?`, `revises?` | `value`: what the AI understood was decided; `revises`: written by the product alone on a change of the plan's own decision, the `at` of the line it replaced; `said`: the words it holds, as typed in the session or read at `source`; `by`: who recorded it, set by the product: the person's name as kept on their machine (`atlasbound whoami`), or `ai`; `saidBy`: the teammate whose answer it is, with `source`: where it was said ("said in session", or the address the product read it at); the AI sends `whose` and `said`, never `by` or `saidBy`; `effect`: what it changed in the plan, as `kind:value`, required when the decision answers a question (`decision-no-effect`) |
 | `assumption` | `text`, `why`, `q?` | what the AI took as given; never an answer, never a person's |
-| `confirm` | `by`, `said`, `amended[]?` | the person's yes to the plan, in their own words |
+| `confirm` | `by`, `said`, `amended[]?`, `request?`, `open[]?` | the person's yes to the plan, in their own words; `request`: the time of the message, where the yes came with the request of a small fix; `open`: the questions that message put off |
 | `check` | `id`, `text`, `how?`, `command?` | how the work is checked; `how`: unit, component, e2e, manual |
 | `item` | `kind`, `text`, `covers[]?`, `file?` | one lens of the plan; `kind`: actor, feature, edge, impact, consumer, precedent, repro, risk, rollback, task, non-goal, no-fork |
 | `item` (kind `step`) | `kind`, `order`, `file`, `change`, `verify`, `after?` | one ordered implementation step |
@@ -682,7 +705,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `waiver` | `reason`, `by`, `said?` | a lower level than a soft signal asks for, and who approved it |
 | `note` | `text`, `by?` | a free note |
 | `aside` | `by`, `said` | the person set this open plan aside, in their own words |
-| `later` | `answers`, `by`, `said` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words: it decides nothing, the question stays open, and every reader says who put it off |
+| `later` | `answers`, `by`, `said`, `start?` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words (`start`: the time of the message, where it also said to begin): it decides nothing, the question stays open, and every reader says who put it off |
 | `unlink` | `rel`, `to`, `why`, `by` | the person removed a link the product wrote: `built-on`, or the issue link (`for`) |
 | `ready` | `scope[]`, `level?`, `head?` | the plan became READY and froze: its planned paths |
 | `closed` | `own[]` (`sha`, `subject?`), `files[]`, `tests[]`, `other`, `unplanned?`, `rides[]?`, `head?`, `by?`, `subject?` | what shipped: the plan's commits, files and tests; `subject`: the closer's one line of what shipped, the commit's subject in place of the plan's title; `head`: HEAD when it closed; `rides`: only in a record an earlier release wrote, the files that went into one commit with it (close writes none now: it records committed work only), read with the commits that carry them; `by`: who closed it, set by the product |

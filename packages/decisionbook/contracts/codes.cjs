@@ -5,7 +5,7 @@
 // THE decisionbook codes and their wording: every verdict and refusal with the text a person or an agent reads (data in
 // contracts/words.json, this module their one door); SHOWN.<view>.<field>(value), a value cut to its contracts/bounds.json bound, marked ~
 // when cut, and a commit said short; the steps a step records itself (every other step is a row of run/verbs: its vocabulary joins them).
-const { codes: { createCodes }, text: { safe: { clip } } } = require('@atlasbound/kit');
+const { codes: { createCodes }, text: { safe: { clip }, lines: { filled } }, person: { shortCall } } = require('@atlasbound/kit');
 const { codes: ROWS, words } = require('./words.json');
 const FINDINGS = require('./bug-words.json'); // the finding records' codes and words, in a file of their own (WORDS.bug)
 const BOUNDS = require('./bounds.json');
@@ -21,5 +21,11 @@ const shortCommit = (commit) => String(commit).slice(0, BOUNDS.commit);
 /** A plan's or HEAD's branch as a text says it: a detached HEAD (no branch) in words, never null. */
 const branchWord = (branch) => branch ?? words.detachedHead;
 
-module.exports = { ...createCodes([...ROWS, ...FINDINGS.codes]), WORDS: Object.freeze({ ...words, bug: FINDINGS.words }), SHOWN,
-  shortCommit, STEP, branchWord };
+const TABLE = createCodes([...ROWS, ...FINDINGS.codes]);
+/** A code's sentence (`textOf`: its short or its rule) with the command it hands the person, where it hands one (words `theirs`), as
+ * `types` says it (kit person typedFor; none: by its short name). */
+const handing = (textOf) => (code, types = shortCall) => (Object.hasOwn(words.theirs, code)
+  ? textOf(code) && filled(textOf(code), { typed: types(words.theirs[code]) }) : textOf(code));
+
+module.exports = { ...TABLE, shortOf: handing(TABLE.shortOf), ruleOf: handing(TABLE.ruleOf),
+  WORDS: Object.freeze({ ...words, bug: FINDINGS.words }), SHOWN, shortCommit, STEP, branchWord };

@@ -20,13 +20,20 @@ function gitShared(fs, root) {
   return [createFs(shared === null ? own : resolveFrom(own, shared.trim())), ''];
 }
 
+/** Whether `connect` was run for the checkout at `root`, or for the clone it is a linked worktree of: git's exclude file, which is no part
+ * of any commit, has the connection file's line. A connection file where it has none was brought by a commit or a copy, whatever name git
+ * has for it and whatever other name this disk opens as ours: nobody's connection here. */
+function wasConnected(fs, root) {
+  const [reader, folder] = gitShared(fs, root) ?? [];
+  return Boolean(reader?.readText(`${folder}info/exclude`)?.split('\n').some((line) => line.trim() === `/${HOME.connection}`));
+}
+
 /** How the checkout at `root`, read through `fs`, is connected: 'here' (its connection file is in it, on or off), 'worktree' (a linked
  * worktree of a clone that was), 'gone' (it was, and the file is gone); null: never. */
 function connectedAs(fs, root) {
   if (fs.exists(HOME.connection)) return 'here';
-  const [reader, folder] = gitShared(fs, root) ?? [];
-  if (!reader?.readText(`${folder}info/exclude`)?.split('\n').some((line) => line.trim() === `/${HOME.connection}`)) return null;
-  return folder === '' && fs.readText('.git').replaceAll('\\', '/').includes('/worktrees/') ? 'worktree' : 'gone';
+  if (!wasConnected(fs, root)) return null;
+  return !gitShared(fs, root)[1] && fs.readText('.git').replaceAll('\\', '/').includes('/worktrees/') ? 'worktree' : 'gone';
 }
 
 /** Whether a company's Team server is the data home at `root` (null: no repository), read through `fs`: by the repository's mark, the
@@ -42,4 +49,4 @@ function homeMarked(fs) {
   return true;
 }
 
-module.exports = { connectedAs, isCompanys, homeMarked };
+module.exports = { connectedAs, wasConnected, isCompanys, homeMarked };

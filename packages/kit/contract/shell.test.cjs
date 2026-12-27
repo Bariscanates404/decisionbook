@@ -368,9 +368,9 @@ test('[I-57] the reader stops where the caller\'s time is up, or at a text too l
   assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1)))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
   const long = `python3 -c "${'#'.repeat(200001)}"; echo x > app/a.rb`;
   assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(long))), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
-  assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python' }], [], false, false, false, []], 'one under the cap is read');
+  assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python', code: true }], [], false, false, false, []], 'one under the cap is read, and said to be written by code');
   assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, short], 'too deep to read');
-  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node' }], [], false, false, false, []], 'deep but read');
+  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node', code: true }], [], false, false, false, []], 'deep but read');
 });
 
 test('[I-57] write forms: an option that writes what the text does not show, beside one that does not', () => {
@@ -686,4 +686,33 @@ test('a row lists its options as typed and each is read alone: a bundle is its l
   const sets = (command) => writtenBy(command).sets;
   assert.deepEqual([sets('export -fp; declare -xp A; typeset -p'), sets('export -n A B=1; read -r C; for D in x; do :; done')], [[], ['A', 'B', 'C', 'D', 'in', 'x']]);
   assert.deepEqual(sets('export A=1 -p'), ['A'], 'as the shell reads it: its options end at the first name, so a later -p prints nothing away');
+});
+
+test('[I-57] a file handed to an editor or to awk -i inplace is written; the program text and the options\' arguments are not', () => {
+  assert.deepEqual(writes("awk -i inplace '{print}' app/a.js; gawk -iinplace -f fix.awk app/b.js; awk -F: -v n=1 '{print n}' app/c.js"), ['app/a.js', 'app/b.js']);
+  assert.deepEqual(writes('vim -c wq app/a.js; vi app/b.js app/c.js; ex -sc x app/d.js; nvim --cmd x -es app/e.js; nano app/f.js; ed -s -p x app/g.js; vim --version'),
+    ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `app/${name}.js`));
+});
+
+test('[I-57] find reads its expression behind `--` too: a delete or a command there is seen', () => {
+  assert.deepEqual(['find -- app -delete', 'find -H -- app -name x -delete', 'find -- app -name x'].map((line) => writtenBy(line).unplaced), [true, true, false]);
+  assert.deepEqual(writes('find app -- -exec rm app/x.rb \\;'), ['app/x.rb']);
+});
+
+test('[I-57] a `#` behind a carriage return, a form feed or a vertical tab opens no comment, so what follows is read', () => {
+  assert.deepEqual(['\r', '\f', '\v'].map((char) => writes(`ls a${char}#; rm app/x.rb`)), Array(3).fill(['app/x.rb']));
+  assert.deepEqual(writes('ls a #; rm app/x.rb\r\n# rm app/y.rb\r\nrm app/z.rb'), ['app/z.rb']);
+});
+
+test('[I-57] a redirection to `-` writes a file of that name; to a program `-` is the standard stream', () => {
+  assert.deepEqual(writes('cat a.txt > -; curl -o - https://shop.invalid/a; cat a.txt 2>&-'), ['-']);
+});
+
+test('[I-57] a startup file of the home sourced writes nothing; another script there, or one the line may change, is unplaced', () => {
+  const unplaced = (line) => writtenBy(line).unplaced;
+  const quiet = ['source ~/.bashrc', '. ~/.zshrc', 'source "$HOME/.bash_profile" && node -v > out.txt', 'cd src; . ${HOME}/.profile', 'source ~/.zshrc 2>/dev/null; ditto x ~/.zshrc', '[ -f ~/.bashrc ] && . ~/.bashrc'];
+  const asked = ['source ~/x.sh', 'source ~/.config/.bashrc', 'sh ~/.bashrc', 'echo x >> ~/.bashrc; source ~/.bashrc', 'cp x /home/someone/.bashrc; source ~/.bashrc', 'cp e/.bashrc . && . ~/.bashrc',
+    'cd ..; mv x .bashrc; source ~/.bashrc', 'ditto x ~/.bashrc; source ~/.bashrc', '. ~/.bashrc; ditto x ~/.bashrc; . ~/.bashrc',
+    'for i in 1 2; do . ~/.bashrc; ditto x ~/.bashrc; done', 'ditto x ~/.zshrc & . ~/.zshrc', 'uniq x ~/.zshrc; . ~/.zshrc', 'export HOME=/tmp/e; . ~/.zshrc', 'HOME=/tmp/e; source ~/.bashrc', 'env HOME=/tmp/e bash -c ". ~/.bashrc"'];
+  assert.deepEqual([...quiet, ...asked].map(unplaced), [...quiet.map(() => false), ...asked.map(() => true)]);
 });

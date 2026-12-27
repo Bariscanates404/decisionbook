@@ -6,7 +6,7 @@
 // `releaseHeld` here (in its own words, the release and its install line among them), else the repository's own pin (core/pin). `pin`
 // (a person's own act) writes or removes the pin; where the team holds the version it changes nothing, and a pin file left beside it is
 // ignored, named, and still removed by `pin off`.
-const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, text: { lines: { filled } }, person: { personLine } } = require('@atlasbound/kit');
 const { WORDS: { pin: W } } = require('../contracts/codes.cjs');
 const { PIN_FILE, OFF, pinWord, pinRead, pinText, pinHeld } = require('../core/pin.cjs');
 
@@ -22,14 +22,18 @@ function pinHere(io) {
  * update notice. */
 const heldHere = async (io) => ({ team: io.root === null ? null : await io.answer('releaseHeld', {}), pin: pinHere(io) });
 
-/** What `pin` says holds the version here, for an install at `installed`. */
-function heldLines({ team, pin }, installed) {
+const WRITES = 'pin <x.y.z>'; // the words after the product's name, as the person types them
+const REMOVES = `pin ${OFF}`;
+
+/** What `pin` says holds the version here. */
+function heldLines(io, { team, pin }) {
   if (team) {
     const outside = team.outside ? [filled(W.teamOutside, team)] : [];
-    return [team.holds, ...outside, ...(pin ? [filled(W.leftover, { file: PIN_FILE })] : [])];
+    return [team.holds, ...outside, ...(pin ? [personLine(io, W.leftover, REMOVES, { file: PIN_FILE, under: true })] : [])];
   }
-  if (!pin) return [W.none];
-  return [pin.unread ? filled(W.unread, { file: PIN_FILE }) : filled(W.pinned, { version: pin.version, installed })];
+  if (!pin) return [personLine(io, W.none, WRITES, { under: true })];
+  return [pin.unread ? personLine(io, W.unread, WRITES, { file: PIN_FILE, under: true })
+    : filled(W.pinned, { version: pin.version, installed: io.version })];
 }
 
 /** `pin`: what holds the version here; `pin <x.y.z>`: the repository's pin written, unless its team holds the version (pin-held, in the
@@ -38,7 +42,7 @@ async function pin(args, io) {
   const word = pinWord(args.rest);
   const here = await heldHere(io);
   const said = (lines, codes = {}) => ({ out: { team: here.team, pin: here.pin }, n: {}, codes, text: `${lines.join('\n')}\n` });
-  if (word === null) return said(heldLines(here, io.version));
+  if (word === null) return said(heldLines(io, here));
   if (word === OFF) {
     if (!here.pin) return said([W.noneToRemove]);
     io.fs.remove(PIN_FILE);
@@ -57,10 +61,10 @@ async function pinProbe(io) {
   const { team, pin } = await heldHere(io);
   if (team) {
     const says = team.outside ? filled(W.probeTeamOutside, team) : filled(W.probeTeam, team);
-    return { state: team.outside ? 'failed' : 'measured', says: pin ? `${says}; ${filled(W.leftover, { file: PIN_FILE })}` : says };
+    return { state: team.outside ? 'failed' : 'measured', says: pin ? `${says}; ${personLine(io, W.leftover, REMOVES, { file: PIN_FILE })}` : says };
   }
   if (!pin) return { state: 'measured', says: W.probeNone };
-  if (pin.unread) return { state: 'failed', says: filled(W.unread, { file: PIN_FILE }) };
+  if (pin.unread) return { state: 'failed', says: personLine(io, W.unread, WRITES, { file: PIN_FILE }) };
   const held = pinHeld(pin.version, io.version);
   return held.outside ? { state: 'failed', says: filled(W.probeDiffers, { ...held, installed: io.version }) }
     : { state: 'measured', says: filled(W.probeSame, held) };

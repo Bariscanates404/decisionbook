@@ -32,6 +32,7 @@
       "call": "call",
       "phase": "phase",
       "packed": "packed",
+      "ruled": "ruled",
       "forgot": "forgot",
       "promise": "promise",
       "turn": "turn",

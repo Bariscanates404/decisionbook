@@ -10,14 +10,14 @@ const { WORDS: { contractTests: SAYS, contract: { levels: LEVELS } } } = require
 const { SAID: shown } = require('../../contracts/reading.cjs');
 const { STATE } = require('../contracttests.cjs');
 const { readingsText } = require('./contract.cjs');
-const { unbindCall, boundWhoseSaid, droppedSaid } = require('./contracttests.helpers.cjs');
-const { confirmCall, signerSaid, trustSaid } = require('./contractconfirm.cjs');
+const { boundWhoseSaid, droppedSaid } = require('./contracttests.helpers.cjs');
+const { confirmCall, unbindCall, signerSaid, trustSaid } = require('./contractconfirm.cjs');
 
 /** What `contract test` says: whose term is bound to which command and test file, where that is kept, what a work owes from now and
  * what the binding does not prove; a term bound to this very command and file already: that nothing was written. */
-const testBoundText = (answer) => filled(answer.code === 'contract-test-held' ? SAYS.held : SAYS.bound, { whose: boundWhoseSaid(answer),
+const testBoundText = (answer, types) => filled(answer.code === 'contract-test-held' ? SAYS.held : SAYS.bound, { whose: boundWhoseSaid(answer),
   term: shown.id(answer.term), command: shown.text(answer.command), file: shown.text(answer.file), store: answer.store,
-  confirm: confirmCall(answer.whose, answer.term) }) + droppedSaid(answer);
+  confirm: confirmCall(answer.whose, answer.term, types) }) + droppedSaid(answer);
 /** What `contract unbind` says: how many bindings of the term went, and that a session may bind it again. */
 const unboundText = (answer) => filled(SAYS.unbound, { removed: answer.removed, term: shown.id(answer.term), store: answer.store })
   + droppedSaid(answer);
@@ -32,12 +32,20 @@ const cardStateHead = (card) => (card.refusal ? filled(SAYS.cardUnread, { file: 
   : filled(SAYS.cardHead, { card: shown.says(`${card.module}/${card.contract}`), level: card.level, says: LEVELS[card.level] }));
 
 /** Last, the terms the person has still to confirm; under a trust list that does not read no confirming is offered: it is refused. */
-const unsignedSaid = ({ counted: { unconfirmed = 0 } = {}, trust }) => (unconfirmed && !trust?.torn
-  ? [filled(SAYS.unsigned[+(unconfirmed > 1)], { unconfirmed })] : []);
+const unsignedSaid = ({ counted: { unconfirmed = 0 } = {}, trust }, types) => (unconfirmed && !trust?.torn
+  ? [filled(SAYS.unsigned[+(unconfirmed > 1)], { unconfirmed, typed: types(SAYS.confirmAll) })] : []);
+/** After the lines that name a call of the person's by its short name (a state's words with its slot, a row with no term): that call in
+ * both its forms, once; the confirming one where the last line does not say it already. */
+function callsSaid(answer, terms, types) {
+  const names = (slot) => terms.some((term) => SAYS.states[term.state]?.includes(slot));
+  const unsigned = unsignedSaid(answer, types);
+  return [...(answer.orphans.length || names('{unbind}') ? [filled(SAYS.unbinds, { typed: types(SAYS.unbindAny) })] : []),
+    ...(names('{confirm}') && !unsigned.length && !answer.trust?.torn ? [filled(SAYS.confirms, { typed: types(SAYS.confirmAll) })] : []), ...unsigned];
+}
 /** What `contract check` says: each pin's reading and how many are verified; what the bound tests are judged on (a plan's work as its
  * close judges it, else the contract's own files); each card and each pin that relies on a term with every term's state; the rows
  * whose card, pin or term is gone and the lines of the binding file that are no rows; the terms counted, and what verified says. */
-function checkedText(answer) {
+function checkedText(answer, types) {
   const pins = answer.pins.filter((one) => one.terms.length); // a pin that relies on no term has no line to say
   const owners = [...answer.cards.map((card) => ({ head: cardStateHead(card), terms: card.terms, whose: card.file })),
     ...pins.map((one) => ({ head: filled(SAYS.pinHead, { pin: shown.name(one.pin) }), terms: one.terms, whose: one.pin }))];
@@ -49,7 +57,7 @@ function checkedText(answer) {
     ? filled(SAYS.judgedOnPlan, { plan: shown.id(answer.plan) }) : SAYS.judgedOnFiles);
   const said = owners.flatMap((one) => [one.head, ...one.terms.map(termSaid(one.whose))]);
   return [readingsText(answer), ...trustSaid(answer.trust), ...(owners.length ? [judgedOn] : []), ...said, ...orphans, ...torn,
-    ...(owners.length ? [filled(SAYS.counted, answer.counted), SAYS.proves] : []), ...unsignedSaid(answer)].join('\n');
+    ...(owners.length ? [filled(SAYS.counted, answer.counted), SAYS.proves] : []), ...callsSaid(answer, owners.flatMap((one) => one.terms), types)].join('\n');
 }
 
 module.exports = { testBoundText, unboundText, checkedText };

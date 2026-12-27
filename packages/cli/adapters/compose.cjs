@@ -23,7 +23,7 @@ const { pinnedOrHeld } = require('../core/pin.cjs');
 const { keptPerson } = require('../core/whoami.cjs');
 
 const CLI_DIR = parentDir(__dirname);
-const SELF = Object.freeze({ node: process.execPath, bin: `${CLI_DIR}/bin/atlasbound.cjs` }); // this install: the one place that spells either
+const SELF = Object.freeze({ node: process.execPath, bin: `${CLI_DIR}/bin/atlasbound.cjs`, platform: process.platform }); // this install: the one place that spells either
 let FINDER = null;
 /** The packages of this install, found once per process: argv routes with its table before any repository is opened. */
 const finder = () => {
@@ -139,7 +139,7 @@ const recordsFsOf = (fs, quiet) => (!quiet ? fs
 const digitsOf = (text) => [...text].filter((char) => char >= '0' && char <= '9').join('');
 /** Never HOME: env must not be able to point telemetry's consent at a forged record. The user's alone. */
 const userHomeFs = () => (kitIo.env.userHome() ? kitIo.createFs(kitIo.env.userHome(), { private: true }) : null);
-const machineOf = () => Object.freeze({ node: process.versions.node, platform: process.platform, exec: SELF.node, bin: SELF.bin, floor,
+const machineOf = () => Object.freeze({ node: process.versions.node, platform: SELF.platform, exec: SELF.node, bin: SELF.bin, floor,
   fsAt: kitIo.createFs, scratch: kitIo.scratch, releases: releasesOf });
 
 /** `replay` (debug inject): a hook process on a copy, `start` its root whatever the env names, its home a scratch folder, no detached

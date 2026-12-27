@@ -11,15 +11,15 @@
 // limit: a program whose own text holds or builds the path, a variable that holds it whole (the key is locked with a passphrase), for the
 // trust list a word whose first name in the repository is a glob, a variable or a brace (`../*/"$D"/x`); for the key any from the home is.
 const { paths: { OWN_STORE, dirOf, resolveFrom, repoRel }, host: { SHELL_TOOLS, WRITE_TOOLS },
-  text: { shell: { writtenBy, lineReadsOnly, spelledOf, expandsTo } } } = require('@atlasbound/kit');
+  text: { shell: { writtenBy, writerOf, spelledOf, expandsTo } }, person: { personLine } } = require('@atlasbound/kit');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
 const { shortOf, ruleOf } = require('../contracts/codes.cjs');
 const { keyReach, judgedTexts } = require('./keysealed.helpers.cjs');
 const { looksVerb } = require('./person.cjs');
 // whether a call writes the trust list `file`: a write tool whose target is it (case folded: the disk may not tell case apart); a shell
 // line that names its folder (any copy, find or cd into it reaches it), or holds a word the shell expands whose literal start leads there,
-// and does not only read (kit's lineReadsOnly: an unknown program, a substituted one, a script, a redirection, is a write; the product's
-// own looking verbs read, a link of a contract file names the folder in its path)
+// where a part of it may write the file (kit's writerOf; the product's own looking verbs read, a link of a contract file names the folder
+// in its path)
 function writesTrust(io, payload, file) {
   const [text] = judgedTexts(payload);
   if (Object.hasOwn(WRITE_TOOLS, payload.tool_name)) {
@@ -28,9 +28,11 @@ function writesTrust(io, payload, file) {
   if (!Object.hasOwn(SHELL_TOOLS, payload.tool_name)) return false;
   const at = { home: io.env.userHome(), cwd: payload.cwd || io.root, root: io.root, lang: SHELL_TOOLS[payload.tool_name] };
   const folder = dirOf(file) || file;
-  const named = spelledOf(text, at.home).toLowerCase().includes(folder.toLowerCase())
-    || expandsTo(text, resolveFrom(io.root, folder).toLowerCase(), at);
-  return named && !lineReadsOnly(text, writtenBy(text, () => false, { lang: at.lang }), (words) => looksVerb(io, words));
+  const names = (part) => spelledOf(part, at.home).toLowerCase().includes(folder.toLowerCase())
+    || expandsTo(part, resolveFrom(io.root, folder).toLowerCase(), at);
+  const past = () => false;
+  const looks = (words) => looksVerb(io, words);
+  return names(text) && writerOf(text, writtenBy(text, past, { lang: at.lang }), { names, looks, at, past }) !== null;
 }
 // what of the key the call reaches -> 'key-sealed' (its text holds the key's path), 'key-folder-read' (a read that descends from the key
 // folder or above it), or null
@@ -50,13 +52,17 @@ function sealedReached(io, manifests, payload) {
   return listed ? ['trust-sealed', listed] : null;
 }
 
+// what a refusal sends the person to type, by its code: signing, and choosing who is trusted, are theirs
+const THEIRS = { 'key-sealed': 'decisionbook contract <confirm | publish>', 'trust-sealed': 'decisionbook contract trust' };
+
 /** The port's gate on a call that names a signing key file or writes a trust list -> a denial with its code, or null. */
 function keySealed(io, event, payload) {
   const found = event === PORT_GATE.event ? sealedReached(io, io.packages.installed().manifests, payload) : null;
   if (!found) return null;
   const [code, file] = found;
   io.trace.event(io.run, 'cli.verb', { code, msg: file });
-  return { verdict: 'deny', pkg: 'cli', key: `cli.${code}`, reason: `atlasbound: ${code}: ${file}: ${shortOf(code)}. ${ruleOf(code)}` };
+  const rule = Object.hasOwn(THEIRS, code) ? personLine(io, ruleOf(code), THEIRS[code]) : ruleOf(code);
+  return { verdict: 'deny', pkg: 'cli', key: `cli.${code}`, reason: `atlasbound: ${code}: ${file}: ${shortOf(code)}. ${rule}` };
 }
 
 module.exports = { keySealed };

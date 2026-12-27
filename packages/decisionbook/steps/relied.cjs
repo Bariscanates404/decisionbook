@@ -6,7 +6,7 @@
 // else the person's own gh, judged by treaty against the anchor here whatever it came from; one made for a plan leaves a receipt in the
 // home. A file's words are data; a failed reading a code only.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, source: { FORMS, linkParts }, text: { safe: { copyable } } } = require('@atlasbound/kit');
+const { errors: { fail }, source: { FORMS, linkParts }, text: { safe: { copyable } }, person: { typedFor } } = require('@atlasbound/kit');
 const { bound: { jsonOrNull } } = require('../contracts/shapes.cjs');
 const { trustHere } = require('./trustlist.cjs');
 const { orRefused, awaitedOrRefused } = require('../base/refusal.cjs');
@@ -107,14 +107,14 @@ function createReader(io, { offline = isOffline(io) } = {}) {
     shown: reading.code === READ.verified ? { ...reading, level: judged.level, terms: termsSaid(judged, one?.pin.terms) } : reading });
   async function pin(one) {
     const judged = one.pin ? await file(one.pin.source, { pin: one.pin }) : { code: READ.pinInvalid };
-    return said(one, pinReading(one, judged), judged);
+    return said(one, pinReading(one, judged, typedFor(io)), judged);
   }
   /** A file that is not pinned, judged alone: what it holds, with the digest computed and the revision accepted in it. */
   async function loose(at, contract) {
     const judged = await file(at, { contract });
     const asked = { pin: null, consumer: null, provider: { repository: at.host ? `${at.owner}/${at.repo}` : null, module: null }, contract,
       source: { ...at, digest: judged.digest ?? null }, revision: judged.revision ?? null };
-    return said(null, readingOf(asked, judged), judged);
+    return said(null, readingOf(asked, judged, typedFor(io)), judged);
   }
   const pins = (list) => list.reduce(async (read, one) => [...await read, await pin(one)], Promise.resolve([])); // one per pin, in turn
   return { offline, file, pin, pins, loose };

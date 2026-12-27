@@ -4,7 +4,8 @@
 'use strict';
 // setup / update (the same idempotent door) / uninstall over the one host writer; a package's failed first run is said with its code, never
 // setup's failure.
-const { traced, errors: { fail }, paths: { nameOf }, host: { DRAFTS }, home: { HOME, homeMarked }, text: { secrets: { clipped }, lines: { counted, filled } } } = require('@atlasbound/kit');
+const { traced, errors: { fail }, paths: { nameOf }, host: { DRAFTS }, home: { HOME, homeMarked },
+  text: { secrets: { clipped }, lines: { counted, filled } }, person: { personLine } } = require('@atlasbound/kit');
 const { STORE } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { setup: W, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
 const { adviceOf, hintOf, ignoredProbe } = require('./probes.cjs');
@@ -12,7 +13,7 @@ const { askProtect, noticeOf } = require('./protect.cjs');
 const { saidFailure } = require('./failure.cjs');
 const { typedOrRefused } = require('./person.cjs');
 const { personAtSetup } = require('./whoami.cjs');
-const { personStore } = require('../core/whoami.cjs');
+const { personStore, homeHolds } = require('../core/whoami.cjs');
 const { teamFilesOf } = require('../core/host.cjs');
 const { leftoversLine } = require('../core/leftovers.cjs');
 
@@ -36,6 +37,10 @@ async function firstRun(io, fresh = null) {
   const next = io.catalog.next.filter(({ pkg }) => (fresh ? fresh.includes(pkg) : !pkg || io.packages.wired(pkg))).map(nextStep);
   return { rows: [said, ...(todo.length ? [TO_DO, ...todo.map((line) => `  ${line}`)] : []), W.next, ...next] };
 }
+
+/** What a module turned on says of its own next step (the answer `setupSays`, its lines); none where no module here has one. */
+const moduleSays = (io) => Promise.resolve().then(async () => (await io.answer('setupSays') ?? []).map((line) => `  ${line}`))
+  .catch((err) => [saidFailure(io, 'setup', 'setup-run-failed', err)]);
 
 /** The plan gate's question (the answer `protect`); a missing one is doctor's row: setup says it once and goes on. */
 function protectRows(io) {
@@ -87,7 +92,7 @@ function modulesLine(io, on) {
 
 /** Each module wired only when named (`optIn`) that is installed here and left off: the one command that wires it. */
 const namedOnly = (io, on) => io.catalog.modules.modules.filter((m) => m.optIn && !on.includes(m.name) && m.packages.some(io.packages.has))
-  .map((m) => filled(W.namedOnly, { name: m.name }));
+  .map((m) => personLine(io, W.namedOnly, `setup --with ${m.name}`, { name: m.name, under: true }));
 
 /** What git says of this clone before a verb writes: `tracked`, of the install record and the files it lists, those git holds (none is
  * ever taken back; the record is only ever this machine's, so one git holds is another machine's, committed: nothing it lists is
@@ -125,6 +130,7 @@ async function setup(args, io) {
   const committed = await committedRows(io, Object.keys(plan.desired.servers)).catch((err) => [saidFailure(io, 'setup', 'committed-unread', err)]);
   const first = await firstRun(io);
   const loose = await ignoredProbe(io, { plan }).catch((err) => ({ state: 'failed', says: saidFailure(io, 'setup', 'ignore-unasked', err).trim() }));
+  const moduleNext = await moduleSays(io);
   const verb = args.words[0];
   const marked = await markedHere(io).catch((err) => [saidFailure(io, 'setup', 'git-unasked', err)]);
   const commit = await toCommit(io).catch((err) => [saidFailure(io, 'setup', 'git-unasked', err).trim()]);
@@ -145,7 +151,7 @@ async function setup(args, io) {
     ...retired.kept.map((key) => filled(W.retiredKept, { key })), ...retired.held.map((key) => filled(W.retiredHeld, { key })),
     ...restored.map(([key, copy]) => filled(W.restored, { key, copy })),
     ...noticeRows(io, team), ...committed, notice, ...first.rows, ...asked,
-    hint, W.last]);
+    hint, ...moduleNext, W.last]);
   const codes = { ...(linked.length ? { 'file-linked': linked.length } : {}), ...(problems.length ? { 'manifest-invalid': problems.length } : {}) };
   return { out, n: { rows: out.rows, files: out.files }, codes, text, exit: problems.length ? 1 : 0 };
 }
@@ -164,7 +170,8 @@ async function storesOf(io) {
   const keptElsewhere = (name, key) => all.some((one) => one.name !== name && Object.keys(one.kept).some((path) => key === path || key.startsWith(`${path}/`)));
   return { free: all.flatMap((one) => one.free.filter((key) => !keptElsewhere(one.name, key))),
     absent: io.packages.names.filter((name) => !io.packages.has(name)), notes,
-    home: [...all.flatMap((one) => one.home), personStore(io.root)], kept: Object.assign({}, ...all.map((one) => one.kept)) };
+    words: all.flatMap((one) => one.home), home: [...all.flatMap((one) => one.home), personStore(io.root)],
+    kept: Object.assign({}, ...all.map((one) => one.kept)) };
 }
 
 /** The history a team commits (DecisionBook's), by the store each installed manifest names as `teamStore`, its module on or off: git
@@ -181,21 +188,42 @@ async function bookStoreOf(io) {
  * a stranger's. */
 const whyKept = ({ kept, absent }, key) => Object.entries(kept).find(([path]) => path === key || path.startsWith(`${key}/`))?.[1]
   ?? (key.startsWith(STORE) ? shortOf(absent.includes(nameOf(key)) ? 'store-absent' : 'store-foreign') : null);
-function keptLine(asked, key) {
+function keptLine(io, asked, key) {
   const why = whyKept(asked, key);
   if (why) return filled(W.keptStore, { key, why, unignored: key.startsWith(STORE) ? W.unignored : '' });
-  return filled(key.startsWith('~/') ? W.keptHome : W.keptYours, { key });
+  return key.startsWith('~/') ? filled(W.keptHome, { key, holds: W[homeHolds(io.root, key.slice(2))] }) : filled(W.keptYours, { key });
+}
+
+/** The last line under what stays: the one command that takes it, in both its forms; none where nothing it would take stays. */
+const removeKeptLine = (io, kept) => (kept.length ? [personLine(io, W.removeKept, 'uninstall --purge', { under: true })] : []);
+
+/** What a plain uninstall does here, said before the person types the phrase from the host's own plan (uninstallPlan), so words and act
+ * agree: what goes, and what stays, what a purge would take (`purge`: purgeNamed) among it. `books`: every plan store, the team's too. */
+function plainSaid(io, { files, lines: ours, linesHeld, folders, team }, { books, purge }) {
+  const beyond = [...purge.here, ...purge.strangers];
+  const each = (words, keys) => (keys.length ? [filled(words, { n: keys.length, files: keys.join(', ') })] : []);
+  const goes = [...each(W.goesFiles, files.removed), ...each(W.goesLines, ours), ...(folders.length ? [folders.join(', ')] : [])];
+  const stays = [...books.map((key) => filled(W.keepsBook, { key })), ...each(W.keepsHeld, files.held), ...each(W.keepsLines, linesHeld),
+    ...each(W.keepsYours, files.kept), ...each(W.keepsTeam, team), ...beyond.filter((key) => !books.includes(key)),
+    ...purge.list.home.map((key) => filled(W.keepsHome, { key, holds: W[homeHolds(io.root, key)] }))];
+  return filled(W.plain, { goes: goes.join('; ') || W.goesNothing, stays: stays.join('; ') || W.keepsNothing });
 }
 
 /** what a purge deletes beyond a plain uninstall, said before the person types the phrase, so the words and the act agree: a store a
  * package declares or DecisionBook's own by its name, a folder no installed package names (missing or a stranger's) as other files.
- * -> { list: the host's one list of it, said: the line that names it } */
+ * -> { list: the host's one list of it, here: the named stores of this repository, strangers: the words for the other files } */
 function purgeNamed(io, { stores, kept, home, free, team }) {
   const list = io.host.purgeList({ free, stores, home, team });
   const declared = (key) => stores.includes(key) || Object.keys(kept).some((path) => path === key || path.startsWith(`${key}/`));
   const strangers = list.here.every(declared) ? [] : [filled(W.otherFiles, { store: STORE })];
-  const named = [...list.here.filter(declared), ...list.home.map((key) => `~/${key}`), ...strangers].join(', ');
-  return { list, said: filled(W.purge, { named: named || W.purgeNothing }) };
+  return { list, here: list.here.filter(declared), strangers };
+}
+
+/** What stands above the phrase: a purge's list, or what a plain uninstall takes and leaves here. */
+function uninstallAsks(io, purging, { asked, own, purge, fromGit, clone }) {
+  if (!purging) return plainSaid(io, io.host.uninstallPlan({ ...asked, fromGit, clone }), { books: [...own.stores, ...own.team], purge });
+  const named = [...purge.here, ...purge.list.home.map((key) => `~/${key}`), ...purge.strangers];
+  return filled(W.purge, { named: named.join(', ') || W.purgeNothing });
 }
 
 /** Not traced around: its last act removes the trace store, so a record after it would put a file back. The one record comes first.
@@ -206,22 +234,24 @@ async function uninstall(args, io) {
   const clone = await cloneOf(io);
   const own = await bookStoreOf(io);
   const asked = { ...await storesOf(io), team: teamFilesOf(io.packages.installed().manifests) };
-  const named = args.flags.purge ? purgeNamed(io, { ...asked, stores: own.stores }) : { list: null, said: '' };
-  await typedOrRefused(args.ask, named.said);
-  const purge = named.list;
-  io.trace.record({ run: io.run, step: 'uninstall', ok: true, ref: { purge: Boolean(purge) } });
+  const beyond = purgeNamed(io, { ...asked, stores: own.stores });
   const fromGit = await fromGitOf(io, own.notes);
+  await typedOrRefused(args.ask, uninstallAsks(io, args.flags.purge, { asked, own, purge: beyond, fromGit, clone }));
+  const purge = args.flags.purge ? beyond.list : null;
+  io.trace.record({ run: io.run, step: 'uninstall', ok: true, ref: { purge: Boolean(purge) } });
   const { kept, team: ours, removed, tookFrom, fromGit: held, byGit } = await io.host.unwrite({ purge, free: asked.free, home: asked.home,
     stores: own.stores, team: asked.team, fromGit, clone });
   const team = [...ours, ...own.team];
   const left = (io.home && io.home.list(STORE)) || []; // what really stays, by its name, read after the removal
-  const machine = left.length ? [leftoversLine('machine', { store: STORE, names: left.sort().join(', '), part: leftoversLine(purge ? 'partGone' : 'part') })] : [];
+  const wordsIn = asked.words.map((key) => key.split('/')[1]); // the folders of the home that hold a person's words, any repository's
+  const machine = left.length ? [leftoversLine('machine', { store: STORE, names: left.sort().join(', '),
+    words: left.some((name) => wordsIn.includes(name)) ? leftoversLine('words') : '', part: leftoversLine(purge ? 'partGone' : 'part') })] : [];
   const text = lines([filled(W.uninstallHead, { root: io.root }), ...removed.map((key) => filled(W.removed, { key })),
-    ...tookFrom.map((key) => filled(W.tookLines, { key })), ...kept.map((key) => keptLine(asked, key)),
+    ...tookFrom.map((key) => filled(W.tookLines, { key })), ...kept.map((key) => keptLine(io, asked, key)),
     ...team.map((key) => filled(W.team, { key })), ...byGit.map((key) => filled(W.keptGit, { key })),
     ...held.map((key) => filled(key === io.host.noticeFile ? W.noticeKept : W.fromGit, { key })),
-    ...machine, ...own.notes, ...asked.notes, W.program]);
+    ...machine, ...(purge ? [] : removeKeptLine(io, [...beyond.list.here, ...beyond.list.home])), ...own.notes, ...asked.notes, W.program]);
   return { out: { root: io.root, kept, team, removed, tookFrom }, text };
 }
 
-module.exports = { setup, uninstall, firstRun, cloneOf };
+module.exports = { setup, uninstall, firstRun, moduleSays, cloneOf, removeKeptLine };

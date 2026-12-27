@@ -22,7 +22,7 @@ test('the deadline is the event\'s row\'s timeout less 2 s, from where the call 
   clock.moveTo(3000);
   assert.deepEqual([deadline.left(), deadline.past(), deadline.stopLeft()], [0, false, 1000], 'at the deadline: not past; a child is awaited half the spare more');
   clock.moveTo(3001);
-  assert.deepEqual([deadline.left(), deadline.past(), deadline.stopLeft()], [-1, true, 999]);
+  assert.deepEqual([deadline.left(), deadline.past(), deadline.stopLeft(), deadlineOf(clock, ROWS, 'Stop', -2000).stopLeft()], [-1, true, 999, 0], 'never below 0');
 });
 
 test('the port\'s read of a command is 300 ms and a handler\'s own deadline 1.5 s from where each starts, never past the call\'s', () => {

@@ -4,7 +4,7 @@
 'use strict';
 // PURE. One plan's records, in file order -> its view; nothing generated is stored, every reader folds the log again, so a view is never
 // stale. A write folds each record it holds onto the view it stands on (foldMore), one record at a time.
-const { shapeOf, isPlanLink, plannedPath } = require('../contracts/shapes.cjs');
+const { shapeOf, isPlanLink, plannedPath, refIs, refValue } = require('../contracts/shapes.cjs');
 const { isDangerPath } = require('../contracts/rubric.cjs');
 const { isTheirs } = require('../contracts/line.cjs');
 const { sameWords } = require('../base/words.cjs');
@@ -52,7 +52,9 @@ const APPLY = {
   // a yes holds for the plan it saw: `after` counts the planned paths there were then (core/ready); `amended`: what changed the plan after
   // the person saw it
   confirm: (v, r) => { // the person's yes: a line stated before it is theirs from now on (contracts/line locksKey)
-    v.confirm = { by: r.by, said: r.said, at: r.at ?? null, after: v.links.filter((l) => l.rel === 'plans').length };
+    v.confirm = { by: r.by, said: r.said, at: r.at ?? null, after: v.links.filter((l) => l.rel === 'plans').length,
+      ...(r.request && { request: r.request, open: r.open ?? [] }) }; // typed with the request, before the plan: when, what it left open
+    if (r.request) v.confirms.push(r.request);
     v.decisions.forEach((d) => delete d.stated);
     v.amended = [...(r.amended ?? [])];
   },
@@ -80,7 +82,7 @@ const APPLY = {
     v.stage = 'aside';
   },
   // the person put a question off: it stays open as it was, and readers say so until a person's answer ends it
-  later: (v, r) => v.later.push({ q: r.answers, by: r.by, said: r.said, at: r.at ?? null }),
+  later: (v, r) => v.later.push({ q: r.answers, by: r.by, said: r.said, start: r.start ?? null, at: r.at ?? null }),
   unlink: (v, r) => {
     v.links = v.links.filter((l) => !(l.rel === r.rel && l.to === r.to));
     v.unlinked.push(`${r.rel} ${r.to}`);
@@ -102,7 +104,8 @@ function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
   const [head] = records;
   const view = { id: head.id, branch: head.branch ?? null, head: head.head ?? null, by: head.by ?? null, at: head.at ?? null, title: null,
     why: null, success: null, goal: null, kind: null,
-    level: null, tags: [], research: [], pointers: [], questions: [], decisions: [], assumptions: [], confirm: null, amended: [],
+    level: null, tags: [], research: [], pointers: [], questions: [], decisions: [], assumptions: [], confirm: null,
+    confirms: [], amended: [],
     checks: [], items: [], receipts: { read: [], there: [], pins: [] }, // what was read here: a plan read alone has none (steps/store)
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
     resumes: [], shapes: [], reviews: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
@@ -123,6 +126,9 @@ function seenLinks(view) {
   const links = view.links.filter((l) => l.rel === 'plans');
   return view.confirm ? [...links.slice(0, view.confirm.after), ...links.slice(view.confirm.after).filter((l) => l.by)] : links;
 }
+/** The files and globs a decision record names as its place: those it governs (`files`) and those its answer lands in (a `file:` of its
+ * `effect`); none: it names no place, so it is its whole plan's. */
+const decisionPlace = ({ files = [], effect = [] }) => [...new Set([...files, ...effect.filter((ref) => refIs('file', ref)).map(refValue)])];
 const scopeOf = (view) => view.links.filter((l) => l.rel === 'plans').map(plannedPath); // the plan's files and globs
 // the plan as the person's yes covers it, `more` links added: what a level or a scope is read over once the plan is frozen
 const seenView = (view, more = []) => ({ ...view, links: [...view.links.filter((l) => l.rel !== 'plans'), ...seenLinks(view), ...more] });
@@ -137,4 +143,4 @@ const withProposed = (view, decisions) => decisions.map((d) => {
   return q && q.proposal && !sameWords(q.proposal, d.value) ? { ...d, proposedThen: q.proposal } : d;
 });
 
-module.exports = { foldPlan, foldMore, scopeOf, seenLinks, seenView, dangerSince, planChange, withProposed };
+module.exports = { foldPlan, foldMore, decisionPlace, scopeOf, seenLinks, seenView, dangerSince, planChange, withProposed };

@@ -7,7 +7,8 @@
 // the plan is left in, the trace's counts and the reply. All of it is told from the write's standing (steps/held).
 const { person: { isAiName } } = require('@atlasbound/kit');
 const { isPlanLink, refOf, refValue } = require('../contracts/shapes.cjs');
-const { builtOnOf } = require('../core/web.cjs');
+const { builtOnOf, isOpenState } = require('../core/web.cjs');
+const { scopeOf } = require('../core/fold.cjs');
 const { personSigned } = require('../contracts/line.cjs');
 const { FORKS } = require('../contracts/rubric.cjs');
 const { WORDS, STEP } = require('../contracts/codes.cjs');
@@ -50,6 +51,21 @@ async function linksBrought(io, write, values) {
   return { linked, linkedN, promises, issues: issueLink(io, write, values), wentOn: goesOn(io, write.filed) };
 }
 
+/** The question about other people's open plans, begun where a write names files (`plansBeside`, package.json `needs`: an add-on that holds
+ * such plans): what the add-on reads of this clone first is read while the write is judged, so nobody waits for it after. -> a promise of
+ * the function that asks, or null where no add-on answers. */
+const besideBegun = (io, values) => (values.some(isPlanLink) && typeof io.plansBeside === 'function' ? io.plansBeside() : null);
+/** What the add-on says of the open plans on the files this write is the first to name: its own lines, shown as they are. Asked once the
+ * plan is written: a notice, which holds nothing back. */
+async function toldBeside(io, write, begun) {
+  const ask = await begun;
+  const before = write.filed ? scopeOf(write.filed.view) : [];
+  const files = scopeOf(heldPlan(io, write).view).filter((file) => !before.includes(file));
+  if (!ask || !files.length) return [];
+  const ended = filedWeb(io, write).views.filter((view) => !isOpenState(view.state)).map((view) => view.id);
+  return ask({ plan: write.id, files, ended });
+}
+
 /** Step 4: the state the write left (steps/ready stateLadder). A complete draft becomes READY; a READY plan is frozen, and stored
  * again only on a yes given again (core/ready); a parked, closed or replaced plan is only told, never made READY again. */
 async function stateAfter(io, write, before) {
@@ -67,20 +83,22 @@ const theirsOf = ({ key, by, said, saidBy, source, supersedes: replaces, keeps, 
     ...(stated && { stated }) }] : []);
 
 /** After the write: the pointers traced, a confirm kept, and step 4's answer. */
-async function writtenState(io, write, { before, held, linked, linkedN, promises, issues, wentOn }) {
+async function writtenState(io, write, { before, beside: begun, held, linked, linkedN, promises, issues, wentOn }) {
   const pointers = held.filter(({ record }) => record.t === 'pointer').map(({ record }) => record.tool);
   pointers.forEach((tool) => io.trace.record({ run: io.run, step: STEP.pointer, ok: true, n: {}, codes: { 'research-pointer': 1 },
     ref: { plan: write.id, tool } }));
   if (held.some((record) => record.t === 'confirm')) trust.keepConfirm(io, heldPlan(io, write).view);
-  const { out: state, n: stateN, codes: stateCodes = {} } = await stateAfter(io, write, before); // READY's own codes too
+  // the plan is stored, so the add-on is asked while the state is read, and not after it
+  const [left, beside] = await Promise.all([stateAfter(io, write, before), toldBeside(io, write, begun)]);
+  const { out: state, n: stateN, codes: stateCodes = {} } = left; // READY's own codes too
   const existing = [...new Map(held.flatMap((record) => record.existing).map((d) => [d.ref, d])).values()];
   const types = [...new Set(held.map((record) => record.t))].join(', ');
   const theirs = held.flatMap(({ record }) => theirsOf(record));
   const recorded = { id: write.id, code: 'plan-recorded', t: types, records: held.length, theirs };
-  const out = { ...recorded, existing, linked, promises, issues, state, pointers };
+  const out = { ...recorded, existing, linked, promises, issues, state, pointers, beside };
   const bound = held.filter(({ record }) => record.t === 'decision' && record.answers && personSigned(record)).length;
   const n = { records: held.length, existing: existing.length, ...linkedN, ...stateN, ...(promises.length && { promises: promises.length }),
-    ...(bound ? { bound } : {}), ...(issues.length ? { issues: issues.length } : {}) };
+    ...(bound ? { bound } : {}), ...(issues.length ? { issues: issues.length } : {}), ...(beside.length ? { beside: beside.length } : {}) };
   // the trace says each step by its code: an answer recorded as the person's, READY, a later session going on, aside, no fork, a
   // question asked
   const count = (holds) => held.filter(({ record }) => holds(record)).length;
@@ -91,4 +109,4 @@ async function writtenState(io, write, { before, held, linked, linkedN, promises
     codes: { ...stateCodes, ...Object.fromEntries(Object.entries(steps).filter(([, count]) => count)) } };
 }
 
-module.exports = { unmetBefore, linksBrought, writtenState };
+module.exports = { unmetBefore, besideBegun, linksBrought, writtenState };

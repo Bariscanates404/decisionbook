@@ -194,7 +194,7 @@ test('a broken plan file that can be this work\'s is named by all in one sentenc
     assert.deepEqual(named, ['start', 'prompt', 'gate', 'issue', 'stop', 'new'], how);
     const sentence = answers.new.slice(answers.new.indexOf(': ') + 2);
     assert.deepEqual(named.filter((place) => !answers[place].includes(sentence)), [], `${how}: ${sentence}`);
-    for (const said of ['there is none', 'no plan on this branch yet', 'no earlier plan relates', 'decisionbook new']) assert.ok(!`${answers.prompt}${answers.gate}`.includes(said), said);
+    for (const said of ['No plan on this branch yet', 'no earlier plan relates', 'decisionbook new']) assert.ok(!`${answers.prompt}${answers.gate}`.includes(said), said);
   }
 });
 
@@ -202,7 +202,7 @@ test('a teammate\'s broken plan, committed and merged here, is named at the star
   for (const [how, mine, way] of [['merge', false, 'resolve them'], ['first', false, 'takes it out'], ['line', false, 'takes line 2 out'],
     ['newer', false, 'update AtlasBound'], ['newer', true, 'update AtlasBound']]) {
     const { answers, named } = await tornWorld(how, mine);
-    assert.deepEqual([named, answers.start.includes(way), answers.start.includes('No plan on this branch'), answers.prompt.includes('there is none')],
+    assert.deepEqual([named, answers.start.includes(way), answers.start.includes('No plan on this branch'), answers.prompt.includes('No plan on this branch yet')],
       [['start'], true, true, true], `${how}: ${JSON.stringify(answers)}`);
   }
 });

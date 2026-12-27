@@ -68,12 +68,17 @@ function cdTo(at, args) {
   else at.lost = true;
 }
 
-/** What the reader saw, cut in `lang`: each command's words as written (`literal` false where one expands; a PowerShell list's items)
- * and its redirections, then the commands its words and targets run first ($( ), backticks, <( ), >( ), an unquoted heredoc's). */
-const readWords = (command, lang = 'sh') => commandsOf(lexIn(command, lang)).filter((cmd) => !cmd.mark).flatMap(({ words, redirs }) => [{
+/** Every command of a text cut in `lang`, its words and redirections as tokens, then the commands its words and targets run first ($( ),
+ * backticks, <( ), >( ), an unquoted heredoc's). */
+const commandTokens = (command, lang = 'sh') => commandsOf(lexIn(command, lang)).filter((cmd) => !cmd.mark).flatMap((cmd) => [cmd,
+  ...[...cmd.words, ...cmd.redirs.map((one) => one.target ?? {})].flatMap((one) => one.subs ?? [])
+    .flatMap((sub) => commandTokens(sub, lang))]);
+
+/** What the reader saw, cut in `lang`: each command of commandTokens, its words as written (`literal` false where one expands; a PowerShell
+ * list's items) and its redirections. */
+const readWords = (command, lang = 'sh') => commandTokens(command, lang).map(({ words, redirs }) => ({
   words: words.flatMap((w) => w.items || [w]).map((w) => ({ word: spelled(w), literal: w.literal })),
-  redirs: redirs.map(({ op, target }) => ({ op, word: target ? spelled(target) : null })) },
-...[...words, ...redirs.map((one) => one.target ?? {})].flatMap((one) => one.subs ?? []).flatMap((sub) => readWords(sub, lang))]);
+  redirs: redirs.map(({ op, target }) => ({ op, word: target ? spelled(target) : null })) }));
 
 /** The words a command in `lang` hands each program it runs (literal, no option, a `<` file too), each with the folders a `cd` before it
  * moved to: what it may read, whatever program reads it; the caller keeps the ones that are files. After a cd no one can follow, no word
@@ -94,4 +99,8 @@ function readBy(command, { lang = 'sh' } = {}) {
   return out;
 }
 
-module.exports = { word, lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, readWords, readBy, spelled };
+/** What a written word is marked as in its row: a file only where the disk holds one (`maybe`), written by a program's code (`code`). */
+const writeMarks = ({ maybe, code }) => ({ ...(maybe && { maybe: true }), ...(code && { code: true }) });
+
+module.exports = { word, lexIn, commandsOf, scopeCd, namedWords, assigned, movesFolder, cdTo, commandTokens, readWords, readBy, spelled,
+  writeMarks };

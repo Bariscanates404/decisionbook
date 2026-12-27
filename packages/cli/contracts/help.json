@@ -45,7 +45,7 @@
       "--tally": "count the records per step" } },
   "debug doctor": { "line": "doctor's whole answer as JSON, for a script or your AI", "when": "when a tool, not a person, reads the check",
     "example": "atlasbound debug doctor", "changes": "nothing" },
-  "debug shell": { "usage": "'<command>'", "line": "show which files a shell command would write, as the checks read it", "when": "when a check held a command and you want to see why",
+  "debug shell": { "usage": "'<command>'", "line": "show which files a shell command would write, and what the gates say of it", "when": "when a check held a command and you want to see why",
     "example": "atlasbound debug shell 'echo hi > src/a.js'", "changes": "nothing" },
   "pin": { "usage": "[<x.y.z> | off]", "line": "say what holds this repository's AtlasBound version, pin it to one release, or take the pin off",
     "when": "when everyone working here should stay on one release; where your team holds the version, the team's setting stands and this changes nothing",

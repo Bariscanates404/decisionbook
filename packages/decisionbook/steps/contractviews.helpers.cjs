@@ -5,6 +5,7 @@
 // steps/contractviews' helper module: a card's name, how it stands against the contract file its module provides in this work tree,
 // and the pins of this repository that rely on it. All read the files alone.
 const treaty = require('@atlasbound/treaty');
+const { person: { typedFor } } = require('@atlasbound/kit');
 const { VERIFIED } = require('../contracts/reading.cjs');
 const { ruleOf } = require('../contracts/codes.cjs');
 const { providedFile } = require('../contracts/signing.cjs');
@@ -27,7 +28,7 @@ function cardStanding(io, card) {
     return text === null ? { code: READ.absent } : treaty.fileReading(Buffer.from(text, 'utf8'), anchorHere(io), { contract: card.contract });
   }, ({ code, routes }) => ({ code, next: routes?.[0] }));
   if (read.code === READ.absent) return { state: 'draft' };
-  if (read.code !== VERIFIED) return { state: 'unread', code: read.code, next: read.next ?? ruleOf(read.code) };
+  if (read.code !== VERIFIED) return { state: 'unread', code: read.code, next: read.next ?? ruleOf(read.code, typedFor(io)) };
   const same = read.revision === cardMeaning(card) && read.level === card.level;
   return { state: same ? 'published' : 'changed', revision: read.revision, digest: read.digest };
 }

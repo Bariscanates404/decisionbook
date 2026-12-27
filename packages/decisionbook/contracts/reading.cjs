@@ -18,17 +18,18 @@ const SAID = Object.fromEntries(Object.entries(SHOWN.contract)
 // whether a reading asked the host with the person's own login: bytes from git objects or a relayed copy say nothing of it
 const ACCESS = { host: 'checked', git: 'not-checked', team: 'not-checked' };
 const fetchedFrom = (source) => (source?.host ? `https://${source.host}/${source.owner}/${source.repo}.git` : 'origin'); // no host: this repository
-/** `of`: a pin's name and fields, or a file not pinned; `next`: what to do where it is not verified, naming its source's repository. */
-function readingOf(of, { code, why = null, via = null, next = ruleOf(code) }) {
+/** `of`: a pin's name and fields, or a file not pinned; `next`: what to do where it is not verified, naming its source's repository;
+ * `types`: how it says a command it hands the person (codes ruleOf). */
+function readingOf(of, { code, why = null, via = null, next }, types) {
   const verified = code === READ.verified;
   return { ...of, state: verified ? 'verified' : 'unverified', code, why, via, access: ACCESS[via] ?? null,
-    next: verified ? null : filled(next ?? '', { ...of.source, repository: fetchedFrom(of.source) }) || null }; // no rule: none
+    next: verified ? null : filled(next ?? ruleOf(code, types) ?? '', { ...of.source, repository: fetchedFrom(of.source) }) || null }; // no rule: none
 }
 /** The terms of a verified judgement as data, `relied` ones only where a pin names them. */
 const termsSaid = (judged, relied = null) => judged.terms.filter((term) => !relied || relied.includes(term.id))
   .map(({ id, kind, says, text, schema }) => ({ id, kind, says, text, ...(schema && { schema }) }));
 /** The reading of one pin file (steps/relied pinsHere) as `ended` says it; a file that is no pin names nothing it could hold. */
-const pinReading = ({ name, pin }, ended) => readingOf(pin ? { pin: name, consumer: { module: pin.consumer.module }, provider: pin.provider,
-  contract: pin.contract, source: pin.source, revision: pin.revision } : { pin: name, ...NO_PIN }, ended);
+const pinReading = ({ name, pin }, ended, types) => readingOf(pin ? { pin: name, consumer: { module: pin.consumer.module },
+  provider: pin.provider, contract: pin.contract, source: pin.source, revision: pin.revision } : { pin: name, ...NO_PIN }, ended, types);
 
 module.exports = { readingOf, pinReading, termsSaid, SAID, UNREAD, VERIFIED: READ.verified };

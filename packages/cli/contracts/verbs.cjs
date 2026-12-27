@@ -12,7 +12,7 @@
 // `looks` / `reads` / `cleans` / `host` / `wires` choose how compose opens the repository, `anywhere` it runs outside one too (no folder
 // written), `degrades` runs on the shipped config, `noWords` takes no word, `stdin` reads the JSON word from standard input, `short` the
 // word a person may type for the first word, `values` the flags that take the next word, `tasks` its lines in `debug --help`.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } }, person: { PRODUCT } } = require('@atlasbound/kit');
 const validate = require('./validate.cjs');
 const { WORDS: { leftovers: LEFT } } = require('./codes.cjs');
 
@@ -26,8 +26,6 @@ const [HELP_FLAGS, VERSION_FLAGS] = FLAGS.filter((row) => row.asks).map((row) =>
 const COMMON_FLAGS = FLAGS.filter((row) => !row.asks).map((row) => row.flag);
 // The refusals of a command typed wrong (exit 2, with the usage line), not of a command that could not be done (exit 1).
 const USAGE_CODES = ['verb-unknown', 'flag-unknown', 'flag-needs-value', 'args-invalid', 'plan-args', 'pin-invalid']; // plan-args: DecisionBook's, too few words
-// The product manifest's name: the one file that says the version (the workspace packages stay 0.0.0 and private).
-const PRODUCT = 'atlasbound';
 // The words a person types to take a module out, whichever verb does it (modules off, a setup that narrows the choice).
 const TURN_OFF = 'turn off';
 // The flag a person sends to say yes before the question. A grave act's phrase is typed all the same, so no phrase names it.
@@ -73,9 +71,9 @@ const CLI_VERBS = [
     tasks: [{ question: 'Is this repository wired, module by module and package by package?',
       run: 'debug doctor', read: ['ok', 'modules', 'packages', 'problems', 'host', 'advice', 'capabilities'] }] },
   { words: ['debug', 'shell'], run: 'debugShell', looks: true,
-    what: '<command>: what the gates\' shell reader sees: its words, the files it writes and by what, what it cannot place and why',
-    tasks: [{ question: 'Which files does a shell command write, and why can a gate not place one?', run: 'debug shell <command>',
-      read: ['commands', 'writes', 'unplaced', 'why'] }] },
+    what: '<command>: what the gates\' shell reader sees: its words, the files it writes and by what, what it cannot place and why, and what the gates say',
+    tasks: [{ question: 'Which files does a shell command write, and what do the gates say of it?', run: 'debug shell <command>',
+      read: ['commands', 'writes', 'unplaced', 'why', 'gate'] }] },
   { words: ['debug', 'who'], run: 'debugWho', noWords: true, looks: true, anywhere: true,
     what: 'who this process is to the product, a person at their own terminal or the AI, and why; the verbs only a person may run',
     tasks: [{ question: 'Is this command run by a person or by the AI, and what told the product so?', run: 'debug who',

@@ -27,7 +27,7 @@
     ],
     [
       "telemetry-consent-unreadable",
-      "the stored choice could not be read; telemetry stays off until atlasbound telemetry on or off writes it again"
+      "the stored choice could not be read; telemetry stays off until a choice is written again, by atlasbound telemetry off or by a person: {typed}"
     ],
     [
       "telemetry-module-unknown",
@@ -153,16 +153,17 @@
     "kept": "  Kept 30 days per id, then only monthly totals for 13 months. See it: atlasbound telemetry next · Stop: atlasbound telemetry off · Delete: atlasbound telemetry reset --forget",
     "yes": "[Y/n] (Enter = yes) ",
     "yesAgain": "Please answer y or n [Y/n] (Enter = yes) ",
-    "unchosen": "Telemetry: no choice was recorded (the answer was neither y nor n). A person chooses later: atlasbound telemetry on | off",
-    "hint": "Telemetry is not on. A person can turn it on: atlasbound telemetry on · what it is: atlasbound telemetry status",
+    "unchosen": "Telemetry: no choice was recorded (the answer was neither y nor n). A person chooses later: {typed}",
+    "hint": "Telemetry is not on. A person can turn it on: {typed} · what it is: atlasbound telemetry status",
     "relay": "Telemetry, for the person (say this to them as it is): AtlasBound's daily usage report turns on during the beta once its notice is shown to them at the next session start. It holds step counts, time ranges and outcome codes, the version, Node major and OS family; never code, prompts, names or paths. Every byte: atlasbound telemetry next · Stop: atlasbound telemetry off",
     "goes": "goes to: {url}, at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook",
     "goesTeam": "goes to: your Team server {server}, this repository's data home (never to AtlasBound), at most once per UTC day, from a command you or your AI session runs; never from a hook",
     "held": "held here: a data home ({server}) is set for this repository or machine; {why}. Nothing goes to AtlasBound, and the reports wait here (14 days)",
     "heldWhy": {
       "unconnected": "this clone is not connected to it (Team shows the connect line under Settings, Machines)",
-      "module": "this clone is connected, but the Team module is off or not installed here; a person turns it on: atlasbound modules on team",
-      "connection": "this clone is connected, but its connection is switched off; to turn it on: team-client on ."
+      "module": "this clone is connected, but the Team module is off or not installed here; a person turns it on: {typed}",
+      "connection": "this clone is connected, but its connection is switched off; to turn it on: team-client on .",
+      "unread": "this clone's own connection file, .team/connection.json, does not read; to connect it again: team-client connect . --setup <the code Team shows under Settings, Machines>"
     },
     "noAddress": "this build has no address: nothing is sent, whatever is chosen. Reports you turn on are made and kept here only (atlasbound telemetry next | history); a release that can send tells you at setup before anything leaves.",
     "onEmpty": "This build has no address to send to. Turning it on makes the daily reports here so you can read them; nothing leaves.",

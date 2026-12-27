@@ -4,8 +4,8 @@
 'use strict';
 // Rows in the person's own home, never in a repository (git would replace an ignored file); no home: whatever needs a yes is asked again.
 const { storedLine } = require('../contracts/shapes.cjs');
-const { STEP } = require('../contracts/codes.cjs');
-const { person: { saidAfter, isAiName }, lock: { withLock } } = require('@atlasbound/kit');
+const { STEP, WORDS } = require('../contracts/codes.cjs');
+const { person: { saidAfter, isAiName }, lock: { withLock }, said: { agreementOf } } = require('@atlasbound/kit');
 const { keptSaid } = require('../base/words.cjs');
 const { isTime, isAfter } = require('../base/time.cjs');
 const { files: { promises: KEPT }, rows: { session: ROW }, lockWaitMs: LOCK_WAIT_MS } = require('../contracts/home.json');
@@ -93,13 +93,25 @@ function worksOn(io, session, view) {
 const SAID_BY = { [ROW.packed]: (said, row) => new Set([...said, ...row.refs]), [ROW.forgot]: () => new Set() };
 const saidByPack = (io, session) => sessionRows(io, session)
   .reduce((said, row) => (SAID_BY[row.t] ? SAID_BY[row.t](said, row) : said), new Set());
+/** The rule of whose words a decision holds, for the answer of a verb that opens a plan in a context no message brought it to (one about
+ * unprotected files alone gives it to nobody): once a context, its row kept here as the prompt keeps its own. -> [the rule] | [] */
+function ruleOwed(io) {
+  const rows = sessionRows(io, io.session);
+  const context = rows.slice(rows.findLastIndex((row) => row.t === ROW.forgot) + 1);
+  if (!io.home || !io.session || context.some((row) => row.t === ROW.ruled)) return [];
+  ruleGiven(io, io.session);
+  return [WORDS.whoseGuide];
+}
+const ruleGiven = (io, session) => sessionAdd(io, session, { t: ROW.ruled });
 const FORGETS = ['compact', 'clear']; // a SessionStart source whose context no longer holds what was said
 const contextEnds = (io, event) => FORGETS.includes(event.source) && sessionAdd(io, event.session_id, { t: ROW.forgot });
-// a prompt's row: its flag, its sentences (in the person's home: they find a `said` as theirs and whose it is) and the issues it names
+// a prompt's row: its flag, its sentences (in the person's home: they find a `said` as theirs and whose it is), what the message agrees to,
+// judged here, on the text as it was typed, line ends and quotation marks in it (kit agreementOf), and the issues it names
 // (core/issue: `task` the work to do), numbers alone; git says which repository this is only for a message with an address
 async function keepPrompt(io, session, { as, text }) {
   const { issues, task } = issuesIn(text, hasAddress(text) ? await io.git.origin() : null);
-  sessionAdd(io, session, { t: ROW.prompt, as, said: keptSaid(text), ...(issues.length && { issues }), ...(task.length && { task }) });
+  sessionAdd(io, session, { t: ROW.prompt, as, said: keptSaid(text), agrees: agreementOf(text) ?? undefined,
+    ...(issues.length && { issues }), ...(task.length && { task }) });
 }
 /** The issue this session's work starts from: the task message's, else the first message since its last plan naming one as the work,
  * else the first naming any (a mere mention is no task), else HEAD's branch's; null where none or several. -> { issue, from } | null */
@@ -131,6 +143,6 @@ const keptStart = (io, session) => (session ? hereValue(io, fileFor.start(sessio
 const startedAt = (io, session) => [(keptStart(io, session) || {}).at].find(isTime) || null;
 
 module.exports = { everyRow, homeUnknown, hereRows, hereHas, hereAdd, hereRewrite, hereReplace, hereRemove, hereValue, hereKeep,
-  sessionRows, sessionAdd, sessionReads, sessionRead, sessionSearched, keepReads, readsByPlan, saidByPack, contextEnds, keepPrompt,
-  startedFrom, promptsIn, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows, keepRows, keptAt, keptStart, startedAt,
-  sessionNames };
+  sessionRows, sessionAdd, sessionReads, sessionRead, sessionSearched, keepReads, readsByPlan, saidByPack, ruleOwed, ruleGiven,
+  contextEnds, keepPrompt, startedFrom, promptsIn, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows, keepRows,
+  keptAt, keptStart, startedAt, sessionNames };

@@ -7,6 +7,7 @@
 
 const OPS = ['&&', '||', '|&', ';;', '&>>', '&>', '>>', '>|', '>&', '<<<', '<<-', '<<', '<>', '<&', '>', '<', ';', '|', '&', '(', ')', '\n'];
 const BLANK = /[ \t\r\v\f]/;
+const OF_A_WORD = ['\r', '\v', '\f']; // a shell reads these as a word's own characters, so a `#` behind one opens no comment
 const BREAK = /[ \t\r\n\v\f;&|()<>]/;
 const ESCAPED = /^[$`"\\\n]$/; // what a backslash keeps literal inside double quotes
 const HEREDOC = ['<<', '<<-'];
@@ -109,9 +110,9 @@ const PART = { "'": single, '"': double, '\\': escaped, $: dollar, '`': backquot
 const part = (s, w) => (PART[s.text[s.i]] || plain)(s, w);
 
 function readWord(s) {
-  const w = { word: '', literal: s.text[s.i] !== '~', subs: [], raw: s.i };
+  const w = { word: '', literal: s.text[s.i] !== '~', subs: [], at: s.i };
   while (s.i < s.text.length && !BREAK.test(s.text[s.i])) part(s, w);
-  return Object.assign(w, { raw: s.text.slice(w.raw, s.i) }); // `raw`: the word as written, what debug shows
+  return Object.assign(w, { raw: s.text.slice(w.at, s.i) }); // `raw`: the word as written, what debug shows
 }
 
 function bodies(s) {
@@ -131,8 +132,8 @@ function bodies(s) {
 
 function operator(s) {
   const op = OPS.find((o) => s.text.startsWith(o, s.i));
+  s.tokens.push({ op, at: s.i });
   s.i += op.length;
-  s.tokens.push({ op });
   if (op === '\n') bodies(s);
 }
 
@@ -149,7 +150,7 @@ function next(s) {
   const c = s.text[s.i];
   const after = s.text[s.i + 1];
   if (BLANK.test(c)) s.i += 1;
-  else if (c === '#') s.i = until(s.text, '\n', s.i); // a comment: a `#` where a word would begin
+  else if (c === '#' && !OF_A_WORD.includes(s.text[s.i - 1])) s.i = until(s.text, '\n', s.i); // a comment: where a word would begin
   else if (c === '\\' && after === '\n') s.i += 2;
   else if ((c === '<' || c === '>') && after === '(') processWord(s);
   else if (BREAK.test(c)) operator(s);
@@ -157,11 +158,12 @@ function next(s) {
 }
 
 function processWord(s) {
+  const at = s.i;
   s.i += 1;
-  s.tokens.push({ word: '$', literal: false, subs: [balanced(s, '(', ')')] });
+  s.tokens.push({ word: '$', literal: false, subs: [balanced(s, '(', ')')], at });
 }
 
-/** -> tokens: { word, literal: nothing expands, subs: substituted commands, raw? } | { op, body?: a heredoc's } */
+/** -> tokens, each `at` where it begins: { word, literal: nothing expands, subs: commands it runs, raw? } | { op, body?: a heredoc's } */
 function lex(text) {
   const s = { text, i: 0, tokens: [], pending: [] };
   while (s.i < text.length) next(s);

@@ -6,6 +6,7 @@
 // answers a question or put it off, what a keep keeps, its state.
 const { person: { isAiName } } = require('@atlasbound/kit');
 const { isBefore, isAfter } = require('../base/time.cjs');
+const { WORDS } = require('./codes.cjs');
 const { sameName } = require('../base/words.cjs');
 
 const decisionRef = (d) => `${d.plan}/${d.key}`;
@@ -23,6 +24,8 @@ const otherOf = (record, person) => (record.saidBy && !sameName(record.saidBy, p
 const personSigned = (d) => !d.proposed && !isAiName(d.by); // the person's own record: their name, on words they typed or an act of theirs
 // a human's line: the person's own, or someone's answer the AI wrote down, naming whose it is (`saidBy`) and where their words are
 const isTheirs = (d) => personSigned(d) || (!d.proposed && Boolean(d.saidBy && d.source));
+// in words the person typed: their own, or a colleague's they pass on
+const isTypedHere = (d) => !d.saidBy || d.source === WORDS.saidInSession;
 // a human's line that holds its key against anyone else's answer; one `stated` (task words, unasked) once the person's yes came after it
 const locksKey = (d) => isTheirs(d) && !d.stated;
 // the person's question is answered by the person, one parked with someone else (`to`) by any human's line, made after it was written
@@ -30,6 +33,19 @@ const personAnswers = (d, q) => d.answers === q.q && isTheirs(d) && !isBefore(d.
 const isAnswered = (view, q) => view.decisions.some((d) => personAnswers(d, q));
 /** The person's word that put a question off, where no answer of a person ended it since; null where none stands. */
 const putOff = (view, q) => (isAnswered(view, q) ? null : view.later.findLast((l) => l.q === q.q && !isBefore(l.at, q.at)) ?? null);
+/** The AI's own assumption the work goes on with while a question stays open: only where a message of the person put the question off and
+ * told the work to begin (`start`: core/agreement startGiven), never one that asks to replace a decision of theirs (that decision holds
+ * meanwhile); null: the question waits for them, whatever the AI assumed. */
+const assumedFor = (view, q) => (!q.supersedes.length && putOff(view, q)?.start
+  ? view.assumptions.findLast((a) => a.q === q.q && !isBefore(a.at, q.at)) ?? null : null);
+/** Whether a question holds its plan's close: a blocking one with no answer; and one that was put off, or that an assumption stands in for,
+ * however it was written since and whoever it is addressed to, until it is answered: one put off by words the person typed after that. */
+function holdsClose(view, q) {
+  const mark = view.later.findLast((l) => l.q === q.q);
+  if (mark) return !view.decisions.some((d) => d.answers === q.q && isTheirs(d) && isTypedHere(d) && isAfter(d.at, mark.at));
+  return (q.blocking || view.assumptions.some((a) => a.q === q.q)) && !isAnswered(view, q);
+}
+const isWaiting = (view, q) => !isAnswered(view, q) && !assumedFor(view, q); // the plan goes no further without their answer
 const asList = (value) => [].concat(value || []); // a record field that holds one value or a list of them, as a list
 // a person's answer (sent or folded) keeping the standing decisions it names, replacing none (state `kept`, core/web): no yes
 const isKeep = (d) => asList(d.keeps).length > 0 && !asList(d.supersedes).length;
@@ -60,6 +76,6 @@ const ofKind = (view, kind) => view.items.filter((i) => i.kind === kind);
 const keyArea = (key) => String(key).split('.')[0]; // `auth.session-ttl` -> `auth`
 
 module.exports = { decisionRef, lineKey, lineRef, lineRefAt, slotOf, sameSlot, planSlot, saidOf, stepPath, otherOf, personSigned,
-  isTheirs, locksKey, personAnswers, isAnswered, putOff, asList, isKeep, headsOf, replacedOf, personsOwn, conflictsIn, lineIn,
-  refsNamed, namedInConflict, STATE, isLive, isKeeping, isReplaced, isShown, isDecided, holdsAlone, forkQuestions, yesAgain, ofKind,
-  keyArea };
+  isTheirs, isTypedHere, locksKey, personAnswers, isAnswered, putOff, assumedFor, holdsClose, isWaiting, asList, isKeep, headsOf,
+  replacedOf, personsOwn, conflictsIn, lineIn, refsNamed, namedInConflict, STATE, isLive, isKeeping, isReplaced, isShown, isDecided,
+  holdsAlone, forkQuestions, yesAgain, ofKind, keyArea };

@@ -269,14 +269,20 @@ test('the prompt hook keeps the person\'s sentences in their home only; while a 
     'the repository holds none of them');
 });
 
+const LATER = 'Tamam tamam, sonra.';
 test('replies people type are their answers verbatim and are refused with one word changed', async () => {
   for (const said of REPLIES) {
     const w = await saidWorld();
     await w.say(said);
     assert.equal((await w.refused([theirAnswer('Q1', 'calc.presets', NEW, oneWordChanged(said))]))?.[0], 'said-not-theirs', said);
+    if (said === LATER) { // it puts the question off, so it answers nothing
+      assert.equal((await w.refused([theirAnswer('Q1', 'calc.presets', NEW, said)]))[0], 'ready-open-question');
+      continue;
+    }
     await w.add([theirAnswer('Q1', 'calc.presets', NEW, said)]);
     assert.deepEqual(w.decided().map((d) => d.by), ['Amy'], said);
   }
+  assert.ok(REPLIES.includes(LATER));
 });
 
 test('a question parked with the person is answered only in their typed words; no parked answer replaces or rivals theirs', async () => {

@@ -3,7 +3,8 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // doctor: never green on silence. Each package answers `measured`, `not-measured` or `problem`; the cli measures the wiring.
-const { traced, debug: { render: { columns } }, errors: { isFail }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { traced, debug: { render: { columns } }, errors: { isFail }, text: { lines: { filled } },
+  person: { personTypes, personLine } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA, CONFIG_FILE } = require('../contracts/shapes.cjs');
 const validate = require('../contracts/validate.cjs');
 const { shortOf, WORDS: { doctor: W, modules: { away: AWAY }, states: SAID, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
@@ -11,20 +12,22 @@ const { capabilitiesOf } = require('../core/capabilities.cjs');
 const { serversOf } = require('../core/host.cjs');
 const { probed, adviceOf, settingsReadable, hintOf } = require('./probes.cjs');
 const { noticeOf } = require('./protect.cjs');
-const { nameUnread } = require('../core/whoami.cjs');
+const { NAMES, nameUnread } = require('../core/whoami.cjs');
 const { moduleRows, moduleStateOf, moduleLine } = require('./modules.cjs');
 const GONE_SHOWN = 4;
+const PROBLEM = 'doctor-problem'; // the code of a doctor that is not ok
 const TONES = { measured: 'ok', 'not-measured': 'skip', problem: 'problem', failed: 'problem' }; // a row's colour by its health or state
 const row = (name, state, health, says = null) => ({ name, state, health, says });
 const absent = (io, name) => (io.catalog.modules.base.includes(name) ? row(name, 'not-installed', 'problem', W.required) : row(name, 'not-installed', 'not-measured'));
 
-/** A package whose module is off here is not asked: off is a choice, not a problem. Each row says where the package was found. */
-const packageRow = (io, name) => Promise.resolve().then(async () => {
+/** A package whose module is off here is not asked: off is a choice, not a problem. Each row says where the package was found; `reaching`:
+ * whether the package may look beyond this machine (Team asks whether its server answers now). */
+const packageRow = (io, name, reaching) => Promise.resolve().then(async () => {
   const from = io.packages.where(name)?.from?.name ?? null;
   if (io.packages.has(name) && !io.packages.wired(name)) return { ...row(name, moduleStateOf(io, name), 'not-measured', W.notOn), from };
   const entry = io.packages.load(name);
   if (typeof entry.doctor !== 'function') return { ...row(name, 'installed', 'not-measured'), from };
-  const res = validate.shape('Doctor', await entry.doctor(io.packages.ioFor(name)));
+  const res = validate.shape('Doctor', await entry.doctor(io.packages.ioFor(name), { reaching }));
   return { ...row(name, 'installed', res.ok ? 'measured' : 'problem', res.says), from };
 }).catch((err) => {
   if (err.code === 'package-not-installed') return absent(io, name);
@@ -45,12 +48,14 @@ const loadedEntry = (io) => (name) => {
   }
 };
 
-async function viewOf(io, { probing = true } = {}) { // `status` judges nothing, so it asks for no probe
+/** `probing`: whether the machine is probed; `status` judges nothing, so it asks for none. `reaching`: whether a package may look beyond
+ * this machine: asked by doctor alone. */
+async function viewOf(io, { probing = true, reaching = false } = {}) {
   const { manifests, problems: manifestProblems } = io.packages.declared();
   // the base and every package of a module with any package on disk: a module with none says so on its module line, not package by package
   const listed = io.packages.names.filter((name) => io.catalog.modules.base.includes(name)
     || io.catalog.modules.modules.some((m) => m.packages.includes(name) && m.packages.some(io.packages.has)));
-  const rows = await Promise.all(listed.map((name) => packageRow(io, name)));
+  const rows = await Promise.all(listed.map((name) => packageRow(io, name, reaching)));
   const plan = io.host.plan(manifests, io.packages);
   const missing = io.host.drift(plan);
   const owned = new Set(manifests.flatMap(namesOf));
@@ -71,18 +76,19 @@ async function viewOf(io, { probing = true } = {}) { // `status` judges nothing,
     return false;
   });
   const person = await io.identity(); // the person's records carry the name kept here (steps/whoami): none kept, none is written
-  const problems = problemsOf({ packages, modules, away: io.host.away(), manifests: manifestProblems, missing, probes,
+  const problems = problemsOf(io, { packages, modules, away: io.host.away(), manifests: manifestProblems, missing, probes,
     configRefused: io.configRefused, recordTracked, record: io.host.stateFile, person });
   return { schema: DEBUG_SCHEMA, verb: 'doctor', root: io.root, ok: problems.length === 0, modules, packages, problems, missing, capabilities,
     host: { wired: host.length === 0, missing: host }, probes, advice, protectedPaths: await noticeOf(io) };
 }
 
+const whoSaid = (io, person) => (person.unread ? nameUnread(person, personTypes(io, NAMES)) : personLine(io, W.noPerson, NAMES));
 /** The ONE list `ok` is judged from: whatever doctor saw go wrong, each with where and what it says. */
-const problemsOf = ({ packages, modules, away, manifests, missing, probes, configRefused, recordTracked, record, person }) => [
+const problemsOf = (io, { packages, modules, away, manifests, missing, probes, configRefused, recordTracked, record, person }) => [
   ...(configRefused ? [{ from: 'config', name: CONFIG_FILE, says: configRefused.message }] : []),
   ...(recordTracked ? [{ from: 'record', name: record, says: `state-tracked: ${record}: ${shortOf('state-tracked')}` }] : []),
-  ...(person.name ? [] : [{ from: 'person', name: 'person', says: person.unread ? nameUnread(person) : W.noPerson }]),
-  ...away.map((name) => ({ from: 'away', name, says: filled(AWAY, { name }) })),
+  ...(person.name ? [] : [{ from: 'person', name: 'person', says: whoSaid(io, person) }]),
+  ...away.map((name) => ({ from: 'away', name, says: personLine(io, AWAY, 'uninstall', { name }) })),
   ...(modules.some((m) => m.state === 'on') ? [] : [{ from: 'modules', name: 'modules', says: W.noModule }]),
   ...packages.filter((p) => p.health === 'problem').map((p) => ({ from: 'package', name: p.name, says: p.says || p.state })),
   ...manifests.map((m) => ({ from: 'manifest', name: m, says: 'manifest-invalid' })),
@@ -123,28 +129,28 @@ function doctorSays(view, plainName) {
 }
 
 async function doctor(args, io) {
-  const view = await viewOf(io);
+  const view = await viewOf(io, { reaching: true });
   const hint = await hintOf(io, args.flags);
   const said = doctorSays(view, io.catalog.plain);
   return { out: view, n: { problems: view.problems.length, probesFailed: view.probes.filter((p) => p.state === 'failed').length },
-    codes: view.ok ? {} : { 'doctor-problem': 1 }, text: `${said.text}${hint ? `${hint}\n` : ''}`, tones: said.tones, exit: view.ok ? 0 : 1 };
+    codes: view.ok ? {} : { [PROBLEM]: 1 }, text: `${said.text}${hint ? `${hint}\n` : ''}`, tones: said.tones, exit: view.ok ? 0 : 1 };
 }
 
 /** What this install says of itself in closed words, for a text a person sends by hand (any package may ask it: io.installFacts): the
  * version, platform and Node major, then doctor's verdict and codes, with each package and probe that is not measured by its name and
  * state. Never doctor's sentences, its paths or its findings. */
 async function installFacts(io) {
-  const { out: view, codes } = await doctor({}, io);
+  const view = await viewOf(io);
   const unwired = [...view.packages.filter((p) => p.wired === false).map((p) => [p.name, 'not-wired']), ...(view.host.wired ? [] : [['host', 'not-wired']])];
   const rows = [...view.packages.map((p) => [p.name, p.health]), ...view.probes.map((p) => [p.name, p.state])].filter(([, state]) => state !== 'measured');
   const said = [...unwired, ...rows].map(([name, state]) => `${name}=${state}`).join(', ');
   const slots = { version: io.version, platform: io.machine.platform, node: io.machine.node.split('.')[0],
-    verdict: view.ok ? 'ok' : Object.keys(codes).join(' '), said: said ? `; ${said}` : '' };
+    verdict: view.ok ? 'ok' : PROBLEM, said: said ? `; ${said}` : '' };
   return W.facts.map((fact) => filled(fact, slots));
 }
 
 async function debugDoctor(_args, io) {
-  const view = await viewOf(io);
+  const view = await viewOf(io, { reaching: true });
   return { out: view, n: { problems: view.problems.length }, codes: {}, text: `${JSON.stringify(view, null, 2)}\n` };
 }
 

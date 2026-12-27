@@ -20,7 +20,7 @@ test('setup, status, modules and doctor say nothing of an add-on that is not ins
   const said = [['setup'], ['status'], ['modules'], ['doctor'], ['debug', 'doctor']].map((words) => {
     const res = run(world.bin, [...words, '--target', repo], { plain: true });
     assert.equal(res.code, 0, exitSaid(res, words.join(' ')));
-    return res.out.replaceAll(repo, '<repo>').replaceAll(world.dir, '<install>');
+    return res.out.replaceAll(repo, '<repo>').replaceAll(world.bin, '<this program>').replaceAll(world.dir, '<install>');
   });
   said.forEach((out) => assert.doesNotMatch(out, ADD_ON));
   assert.match(said[0], /^ {2}modules on: handoff, decisionbook \(atlasbound modules lists them\)$/m);

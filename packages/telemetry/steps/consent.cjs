@@ -5,7 +5,7 @@
 // The one reader and writer of the choice (~/.atlasbound/telemetry-consent.json, in the home from the password database: HOME cannot
 // redirect it, a link is not followed), and what is said about it: setup's question, notice or hint, and the notice a session start
 // hands the host to show. What a record means is core/consent.
-const { errors: { fail, isFail }, text: { lines: { dayOf } } } = require('@atlasbound/kit');
+const { errors: { fail, isFail }, text: { lines: { dayOf } }, person: { personLine } } = require('@atlasbound/kit');
 const { NONE, SWITCH_NAMES, switchOf, choiceRead, reportingState, unanswered, choiceAfter, betaNotice } = require('../core/consent.cjs');
 const { PATHS, SCHEMA, WIRE, validate } = require('../contracts/shapes.cjs');
 const { TEXT, sentence, questionBlock } = require('../contracts/codes.cjs');
@@ -73,7 +73,7 @@ async function askOnce(io, { held, spaces, ask, host }) {
   const answer = Object.hasOwn(YES, first) || first === 'unsaid' ? first : await reply(TEXT.yesAgain);
   const yes = Object.hasOwn(YES, answer) ? YES[answer] : undefined;
   if (yes !== undefined) await writeChoice({ act: 'answer', names: open.map((space) => space.ns), yes, spaces }, io);
-  const line = yes === undefined && answer !== 'unsaid' ? TEXT.unchosen : null;
+  const line = yes === undefined && answer !== 'unsaid' ? personLine(io, TEXT.unchosen, 'telemetry on|off') : null;
   return { out: { line }, n: { asked: open.length, yes: Number(yes === true) }, codes: {} };
 }
 
@@ -85,7 +85,7 @@ function hintOnce(io, states, relay) {
   const waiting = relay || states.some((state) => state.code === 'telemetry-not-chosen');
   if (!waiting || (io.fs.readText(PATHS.hinted) || '').trim() === today) return NOTHING;
   io.fs.writeAtomic(PATHS.hinted, `${today}\n`);
-  return { out: { line: relay ? TEXT.relay : TEXT.hint }, n: { hinted: 1 }, codes: { 'telemetry-hint': 1 } };
+  return { out: { line: relay ? TEXT.relay : personLine(io, TEXT.hint, 'telemetry on') }, n: { hinted: 1 }, codes: { 'telemetry-hint': 1 } };
 }
 
 const silent = (held) => !WIRE.url || Boolean(held.killed || held.refused) || held.choice.all === 'off';

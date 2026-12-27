@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, bookWorld, writeConfig, wire, planRecords, logFile, starting, begin, added } = require('./world.cjs');
+const { PERSON, handed, bookWorld, writeConfig, wire, planRecords, logFile, starting, begin, added } = require('./world.cjs');
 
 const FILE = 'src/kargo.js';
 const FEE = 'Kargo ücreti 200 TL olsun.';
@@ -55,7 +55,8 @@ test('beside a teammate\'s READY plan a new plan of its file opens; beside this 
 test('an AI session never closes a teammate\'s plan; a person does, and the record says who closed it', async () => {
   const theirs = await feeClone(ABE);
   const refused = await theirs.sent(verbs.close(theirs.io, { rest: [theirs.id] }));
-  assert.ok(refused.startsWith(`plan-close-theirs: ${theirs.id} (it came with a commit from Abe): closing a teammate's plan ends their open work`), refused);
+  assert.ok(refused.startsWith(`plan-close-theirs: ${theirs.id} (it came with a commit from Abe): closing a teammate's plan ends their open work`)
+    && refused.endsWith(`they type in their own terminal: ${handed('decisionbook close <id>')}`), refused);
   assert.deepEqual([theirs.last().t, await theirs.stateOfPlan(theirs.id)], ['ready', 'ready'], 'nothing was written');
   theirs.io.session = null; // the person, at their terminal
   assert.equal(await theirs.sent(verbs.close(theirs.io, { rest: [theirs.id] })), 'plan-closed');

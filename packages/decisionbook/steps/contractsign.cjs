@@ -4,8 +4,7 @@
 'use strict';
 // THE signature of a person's confirmation of a bound test, made with this device's key the trust anchor holds as a person's seat, over
 // what core/contractconfirm says it covers; read back only where it verifies against such a seat over the row's own command and term.
-const { errors: { fail }, sign } = require('@atlasbound/kit');
-const { WORDS } = require('../contracts/codes.cjs');
+const { errors: { fail }, person: { shortCall, personTypes }, sign } = require('@atlasbound/kit');
 const { orRefused } = require('../base/refusal.cjs');
 const { SIGNED_AS } = require('../core/contractconfirm.cjs');
 const { signedBodyOf } = require('./contractconfirm.helpers.cjs');
@@ -28,8 +27,8 @@ function signerTrusted(io, anchor) {
   const signer = signerHere(io);
   const seat = anchor.seats[signer.seat];
   if (seat?.kind === 'person' && seat.keys.includes(signer.publicKey)) return signer;
-  const route = `${WORDS.call} contract trust --seat ${signer.seat} --key ${signer.publicKey}`;
-  throw Object.assign(fail('contract-seat-untrusted', route), { routes: [route] });
+  const trusts = `decisionbook contract trust --seat ${signer.seat} --key ${signer.publicKey}`;
+  throw Object.assign(fail('contract-seat-untrusted', shortCall(trusts)), { routes: [personTypes(io, trusts)] });
 }
 /** `row` with its confirmation signed by `signer` over the files it covers now (`now`: { contract, files }, digests read now). */
 const rowSigned = (row, now, signer) => ({ ...row, confirmed: { seat: signer.seat, contract: now.contract, files: now.files,

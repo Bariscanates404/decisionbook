@@ -12,7 +12,7 @@ const { typedSecret } = require('./confirming.cjs');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld, contractCardOf } = require('./pinned.cjs');
-const { PERSON } = require('./world.cjs');
+const { PERSON, handed } = require('./world.cjs');
 
 const ORIGIN = 'https://git.platewise.invalid/platewise/platewise-core.git';
 const PEM = '.atlasbound/treaty/key.pem';
@@ -29,7 +29,7 @@ async function providerClone(origin = ORIGIN) {
   const key = (await verbs.contractKey(io, { flags: { seat: 'emma' }, secret: typedSecret })).out;
   const untrusted = await stopped(verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret }));
   await verbs.contractTrust(io, { flags: { seat: 'emma', key: key.publicKey } });
-  await verbs.contractTrust(io, { flags: { policy: untrusted[1].split(' ').at(-1) } });
+  await verbs.contractTrust(io, { flags: { policy: untrusted[1].split(' ')[5] } });
   return { io, key, untrusted };
 }
 
@@ -106,7 +106,7 @@ test('trust --source adds a relayed copy\'s signers only for the keys its person
 
 test('[I-37] publish appends four signed records that stand under treaty\'s review; a changed term is a new revision of it', async () => {
   const { io, key, untrusted } = await providerClone();
-  assert.deepEqual([untrusted[0], /^atlasbound decisionbook contract trust --policy sha256:[0-9a-f]{64}$/.test(untrusted[1]), io.fs.exists(FILE), io.fs.readText('.gitattributes')],
+  assert.deepEqual([untrusted[0], untrusted[1] === handed(`decisionbook contract trust --policy ${untrusted[1].split(' ')[5]}`), io.fs.exists(FILE), io.fs.readText('.gitattributes')],
     ['contract-policy-untrusted', true, false, '*.png binary\n.treaty/** -text\n'], 'a policy the anchor does not vouch for writes nothing and says the line that vouches; trust kept .treaty byte-exact once');
   const first = (await verbs.contractPublish(io, { rest: ['pricing', 'ct-price'], flags: { terms: 'terms.json' } , secret: typedSecret })).out;
   const [trust, bytes] = [JSON.parse(io.fs.readText(treaty.LAYOUT.trust)), Buffer.from(io.fs.readText(FILE), 'utf8')];

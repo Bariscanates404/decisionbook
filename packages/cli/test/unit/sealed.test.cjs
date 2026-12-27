@@ -20,7 +20,7 @@ const HOST_FILES = { settings: '.claude/settings.local.json', ignore: '.gitignor
   whole: () => ['.claude/settings.json', '.claude/commands/decide.md'] };
 const USER = require('../../contracts/host.json').hostUser;
 const throwingIo = (code) => ({ root: '/repo', home: null, run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER }, env: { get: () => null, userHome: () => null },
-  packages: { installed: () => ({ manifests: [] }) }, machine: { bin: '/x/atlasbound.cjs' }, catalog: { verbs: [] },
+  packages: { installed: () => ({ manifests: [] }) }, self: { node: '/n/node', bin: '/x/atlasbound.cjs' }, machine: { bin: '/x/atlasbound.cjs' }, catalog: { verbs: [] },
   fs: { keyAt: () => { throw Object.assign(new Error(code), { code }); } } });
 const WRITE = { tool_name: 'Write', tool_input: { file_path: '/repo/lib/a.cjs', content: 'x' } };
 const SHELL = { tool_name: 'Bash', tool_input: { command: 'rm lib/a.cjs' } };
@@ -32,7 +32,7 @@ function wiredIo({ configDir = null, manifests = [{ sealed: ['.decisionbook/'] }
   const repo = named ? path.join(made, 'work', named) : made;
   nodeFs.mkdirSync(repo, { recursive: true });
   const io = { root: repo, fs: kitIo.createFs(repo), home: kitIo.createFs(home), run: 'r1', sessionWrites: () => [], host: { ownFiles: HOST_FILES, user: USER },
-    env: { get: (name) => (name === USER.env && configDir ? config : null), userHome: () => home }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs },
+    env: { get: (name) => (name === USER.env && configDir ? config : null), userHome: () => home }, self: { node: '/n/node', bin: '/x/atlasbound.cjs' }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs },
     catalog: { verbs: [] }, trace: { event: () => {} },
     packages: { installed: () => ({ manifests }) } };
   io.fs.writeAtomic('.claude/settings.local.json', WIRED);

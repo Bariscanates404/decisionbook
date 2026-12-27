@@ -28,14 +28,15 @@ function readingLines(reading) {
 const readingsText = ({ readings }) => [...(readings.length ? readings.flatMap((one) => readingLines(one)) : [W.noneApply]),
   filled(W.checked, { verified: readings.filter((one) => one.state === 'verified').length, pins: readings.length })].join('\n');
 /** What `contract diff` says: the ids that moved, each added or changed term in the other version's data frame, how to accept that. */
-function diffText(o) {
+function diffText(o, types) {
   const [added, changed, removed, relied, after] = [o.added, o.changed, o.removed, o.relied.changed, o.relied.after]
     .map((ids) => ids.join(', ') || W.noTerms);
   const head = filled(W.diffHead, { pin: o.pin, from: shortCommit(o.from.commit), to: shortCommit(o.to.commit) });
   const moved = o.terms.to.filter((term) => [...o.added, ...o.changed].includes(term.id));
   const frame = moved.length ? readingLines({ ...o, source: o.to, state: 'verified', terms: moved }) : [];
   return [head, filled(W.diffMoved, { added, changed, removed }), ...frame, filled(W.diffRelied, { changed: relied }),
-    filled(W.diffAccept, { pin: o.pin, digest: o.to.digest, revision: o.to.revision, after })].join('\n');
+    filled(W.diffAccept, { after,
+      typed: types(`decisionbook contract accept ${o.pin} --digest ${o.to.digest} --revision ${o.to.revision}`) })].join('\n');
 }
 const offlineText = ({ offline }) => (offline ? W.offlineOn : W.offlineOff);
 /** What a session's start and the plan pack say of the pins that apply (`known`: [{ reading }]), each as `told` says a reading (its
@@ -63,7 +64,8 @@ const pinsHeldWhy = (unread, moved) => [...(unread.length ? [unread.map((one) =>
   ...(moved.length ? [filled(W.pinsOther, { pins: moved.join(', ') })] : [])].join('; ');
 /** What the person's own verbs say: the key's public half and the line a consumer trusts it with, the anchor's counts, the revision
  * published, the version a pin is on now and the ids of the terms it relies on there. Never the private key, never a term's words. */
-const keyText = (o) => `${filled(W.keySaid, { ...o, state: W.keyStates[o.code], call: CALL })}${o.rekey ? `\n${o.rekey}` : ''}`;
+const keyText = (o, types) => `${filled(W.keySaid, { ...o, state: W.keyStates[o.code],
+  typed: types(`decisionbook contract trust --seat ${o.seat} --key ${o.publicKey}`) })}${o.rekey ? `\n${o.rekey}` : ''}`;
 const trustText = (o) => [...o.added.map((one) => filled(W.trustAdded, one)), filled(W.trustSaid, o)].join('\n');
 const publishedText = (o) => [filled(W.publishedSaid, { ...o, level: levelSaid(o.level), replaces: o.replaces ?? W.noTerms }),
   filled(W.publishedTrust, o), ...(o.onDisk ? [filled(W.organisationOnDisk, { organisation: o.onDisk })] : [])].join('\n');

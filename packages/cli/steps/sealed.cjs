@@ -9,11 +9,11 @@
 // one, and does not only read; of the .gitignore, which protects nothing, only a write placed on it) asks the person, refused where no
 // one is asked. A copy is judged where it lands. Named limit: a variable that holds the whole path from another line.
 const { paths: { resolveFrom, folderAfter, dirOf, nameOf, OWN_STORE }, host: { WRITE_TOOLS, SHELL_TOOLS }, person: { asksPerson },
-  store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { shell: { writtenBy, leadsIn,
-  lineReadsOnly, spelledOf, backIn } } } = require('@atlasbound/kit');
+  store: { sealedFile, sealedByShell, sealedReason }, scripts: { scriptReaders }, text: { lines: { filled }, shell: { writtenBy, leadsIn,
+  writerOf, spelledOf, backIn } } } = require('@atlasbound/kit');
 const { changesOwn } = require('../core/sealed.cjs');
 const { PORT_GATE } = require('../contracts/shapes.cjs');
-const { shortOf, ruleOf } = require('../contracts/codes.cjs');
+const { shortOf, ruleOf, WORDS: { sealed: W } } = require('../contracts/codes.cjs');
 const { shellRefused, looksVerb } = require('./person.cjs');
 const { keySealed } = require('./keysealed.cjs');
 const { PIN_FILE } = require('../core/pin.cjs');
@@ -98,16 +98,28 @@ function byShell(io, payload, own, deadline) {
   const under = (host, from) => from.map((source) => held(resolveFrom(host, nameOf(source.replace(/\\/g, '/'))))).find(Boolean);
   const reached = (host, from) => own.at(host)?.said ?? (from?.length ? under(host, from) : own.holds(host, Boolean(from)));
   // each write placed while the time lasts, in every reading of its path; past it, the text is read for the names alone
-  const said = read.writes.map((write) => (past() ? null : [folderAfter(write.cd, at.cwd, past), write])).filter((one) => one?.[0])
-    .flatMap(([dir, write]) => backIn(resolveFrom(dir, write.path), io.root).map((host) => reached(host, write.from))).find(Boolean);
-  if (said) return { code: 'own-file', file: said };
-  // a line naming one or its folder (or a word the shell may expand to one) asks, past the time too, unless it only reads (lineReadsOnly;
-  // the product's own looking verbs read: a contract file's link names the trust list's folder in its path)
+  const found = read.writes.map((write) => (past() ? null : [folderAfter(write.cd, at.cwd, past), write])).filter((one) => one?.[0])
+    .flatMap(([dir, write]) => backIn(resolveFrom(dir, write.path), io.root).map((host) => ({ file: reached(host, write.from), code: 'own-file', byCode: write.code ? write.by : null })))
+    .find(({ file }) => file);
+  if (found) return found;
+  // a line naming one or its folder (or a word the shell may expand to one) asks, past the time too, where a part of it may write the file
+  // (kit's writerOf; the product's own looking verbs read: a contract file's link names the trust list's folder in its path)
   const named = own.named(command, at);
-  const writes = named && (past() || !lineReadsOnly(command, read, (words) => looksVerb(io, words)));
+  const asked = { names: (text) => own.named(text, at) !== null, looks: (words) => looksVerb(io, words), at, past };
+  const writer = named && writerOf(command, read, asked);
   // a patch git reads from its standard input shows no name (`unseen`): it may write any file under the top, a host settings file too
-  const file = (writes ? named : null) ?? (read.unseen ? own.holds(io.root, true) : null);
-  return file ? { code: 'own-file', file } : null;
+  const file = (writer ? named : null) ?? (read.unseen ? own.holds(io.root, true) : null);
+  return file ? { code: 'own-file', file, writer } : null;
+}
+
+/** What the seal says after an own file's short word: the part of the line that is held, by its command (kit's writerOf), and the rule;
+ * the rule alone where a write names the file itself, or the time ran out; where a program's code writes it (`byCode`), how a record is
+ * read without code. */
+function ruleSaid({ file, writer, byCode }) {
+  const rule = ruleOf('own-file');
+  if (byCode) return filled(W.codeWrites, { command: byCode, rule });
+  if (!writer?.command) return writer?.apart ? filled(W.over, { file }) : rule;
+  return filled((writer.apart && W.apart) || (writer.code && W.code) || W.part, { file, command: writer.command, rule });
 }
 
 /** The seal's answer on a write or shell tool -> a decision, or null for any other event, tool or file; one coded trace row each.
@@ -120,7 +132,7 @@ function sealedOf(io, event, payload, deadline) {
   if (!found) return null;
   io.trace.event(io.run, 'cli.verb', { code: found.code, msg: found.file });
   const store = found.code === 'STORE_SEALED';
-  const reason = store ? sealedReason(found.file) : `atlasbound: own-file: ${found.file}: ${shortOf('own-file')}. ${ruleOf('own-file')}`;
+  const reason = store ? sealedReason(found.file) : `atlasbound: own-file: ${found.file}: ${shortOf('own-file')}. ${ruleSaid(found)}`;
   return { verdict: store || !asksPerson(payload.permission_mode) ? 'deny' : 'ask', pkg: 'cli', key: `cli.${found.code}`, reason };
 }
 

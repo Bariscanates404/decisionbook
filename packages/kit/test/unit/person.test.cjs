@@ -7,6 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createActor, saidAfter, asksPerson } = require('../../run/person.cjs');
+const { personTypes } = require('../../text/typed.cjs');
 const RULES = require('../../contracts/person.json');
 
 const PERSON = [['-zsh'], ['login', '-pfl', 'dev'], ['/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal']];
@@ -85,11 +86,13 @@ const seatOnWindows = (chain) => processOf({ above: chain, windows: true }).acto
 test('on Windows a person in plain PowerShell, cmd.exe or Git Bash is at their own terminal, npm\'s cmd shim between included', () => {
   const THEIRS = { who: 'terminal', why: 'own-terminal' };
   const shim = ['c:/windows/system32/cmd', '/d', '/s', '/c', '"C:/Users/ana/AppData/Roaming/npm/atlasbound.cmd" uninstall'];
-  for (const shell of [POWERSHELL, ['c:/windows/system32/cmd'], ['c:/program files/powershell/7/pwsh', '-NoLogo'],
-    ['c:/program files/git/bin/bash', '-i', '-l'], ['c:/windows/system32/cmd', '/d', '/q']]) {
-    assert.deepEqual(seatOnWindows([shell, ...DESKTOP]), THEIRS, shell.join(' '));
+  const IN_POWERSHELL = { ...THEIRS, shell: 'powershell' }; // named: a quoted program starts there only behind its call operator
+  for (const [shell, seat] of [[POWERSHELL, IN_POWERSHELL], [['c:/windows/system32/cmd'], THEIRS], [['c:/program files/powershell/7/pwsh', '-NoLogo'], IN_POWERSHELL],
+    [['c:/program files/git/bin/bash', '-i', '-l'], THEIRS], [['c:/windows/system32/cmd', '/d', '/q'], THEIRS]]) {
+    assert.deepEqual(seatOnWindows([shell, ...DESKTOP]), seat, shell.join(' '));
   }
-  assert.deepEqual(seatOnWindows([shim, POWERSHELL, ...DESKTOP]), THEIRS, 'the .cmd shim a shell starts for the person\'s command');
+  assert.deepEqual(seatOnWindows([['c:/windows/system32/cmd'], POWERSHELL, ...DESKTOP]), THEIRS, 'cmd.exe opened in a PowerShell window: the nearest one is typed into');
+  assert.deepEqual(seatOnWindows([shim, POWERSHELL, ...DESKTOP]), IN_POWERSHELL, 'the .cmd shim a shell starts for the person\'s command');
 });
 
 test('on Windows an AI host above, a shell handed a command, or no shell at all is no person; an unread walk stays no person', () => {
@@ -140,4 +143,13 @@ test('the actor tells its caller every answer, who and why, so the root writes o
 test('a hook ask reaches a person only in a permission mode that shows it; no mode named is the default one', () => {
   assert.deepEqual(['default', 'acceptEdits', 'plan', undefined].map(asksPerson), [true, true, true, true]);
   assert.deepEqual(['bypassPermissions', 'dontAsk', 'auto'].map(asksPerson), [false, false, false]);
+});
+
+test('a command\'s full form runs in the shell it is typed in: behind the call operator in PowerShell, as it is in any other', () => {
+  const self = { node: 'C:\\n\\node.exe', bin: 'C:\\a b\\atlasbound.cjs' };
+  const typed = (platform, actor) => personTypes({ self: { ...self, platform }, actor: () => actor }, 'pin off');
+  const plain = 'atlasbound pin off (if it is not found there: "C:\\n\\node.exe" "C:\\a b\\atlasbound.cjs" pin off)';
+  assert.equal(typed('win32', { who: 'terminal', shell: 'powershell' }), plain.replace(': "', ': & "'));
+  assert.deepEqual([typed('win32', { who: 'terminal' }), typed('win32', { who: 'ai' })], [plain, plain], 'another shell, or no person here: not known');
+  assert.equal(personTypes({ self: { ...self, platform: 'darwin' } }, 'pin off'), plain, 'elsewhere who acts is not asked: no process listing is paid for');
 });

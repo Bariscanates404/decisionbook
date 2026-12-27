@@ -10,7 +10,7 @@ const { commands: { env: ENV } } = require('./shell.json');
 const { programOf } = require('../base/paths.cjs');
 
 const TAKES = ['takes', 'out', 'chdir', 'into']; // a row's fields whose option takes an argument
-const NAMES = [...TAKES, 'glued', 'script', 'when', 'unless', 'whole']; // every option a row names
+const NAMES = [...TAKES, 'glued', 'script', 'when', 'unless', 'whole', 'only', 'valued']; // every option a row names
 const ASSIGNS = /^[A-Za-z_]\w*=/;
 
 /** THE reader of a row's option field: whether `word` is one of the options (or words) the row lists under `field`. */
@@ -44,7 +44,7 @@ function rowWordsOf(args, row) {
   };
   for (let i = 0, dashed = false; i < args.length; i += 1) {
     const w = args[i];
-    if (!dashed && w.word === '--') dashed = true;
+    if (!dashed && w.word === '--') dashed = !row.expression;
     else if (!dashed && w.word.length > 1 && w.word.startsWith('-')) i = optionAt(parts, args, i, row);
     else if (w.word) dashed = operand(w, i, dashed);
   }
@@ -100,4 +100,4 @@ function interpreterOf(text) {
   return programOf(said.map(({ word }) => word).find((word) => !ASSIGNS.test(word)));
 }
 
-module.exports = { commandsRun, optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };
+module.exports = { unitsOf, commandsRun, optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };

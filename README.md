@@ -2,8 +2,242 @@
 
 **Everything behind your code, kept with your code.**
 
-[Quick start](#quick-start) · [Example record](#what-a-plan-looks-like) · [Guide](GUIDE.md) · [Privacy](PRIVACY.md) ·
+[Install](#install) · [Example record](#what-a-plan-looks-like) · [Guide](GUIDE.md) · [Privacy](PRIVACY.md) ·
 [Security](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) · [Changelog](CHANGELOG.md)
+
+DecisionBook works with Claude Code: before the AI changes a file you protect, it shows you a plan, asks what the code cannot
+answer, and waits for your yes. The plan, the questions, your answers and the reasons stay in your repository, for the next session
+and the next colleague.
+
+## Install
+
+| You are | Your steps |
+|---|---|
+| one developer | the six steps below |
+| in a team that shares its plans through git | [In a team, through git](#in-a-team-through-git) |
+| invited to DecisionBook Team, the server where a colleague answers a plan's question | [With DecisionBook Team](#with-decisionbook-team) |
+| the person who sets up that server for a company | [With DecisionBook Team](#with-decisionbook-team) |
+
+### What you need
+
+- **Node 22 or newer.** `node --version` prints yours.
+- **git.** `git --version` prints yours.
+- **Claude Code**, installed and signed in. DecisionBook works with no other AI tool today. No minimum version is checked.
+- **macOS, Linux or Windows.** Every release is run on macOS before it is published. On Windows 11, 0.33.2 was run from
+  its packed packages with no model, before its last small fixes. It has not been run on Linux: the last release we ran there is 0.25.1.
+  On Windows you also need Git Bash, which comes with Git for
+  Windows.
+
+### Step by step
+
+Type the commands in a terminal of your own, not in the AI session. "…" marks what is left out here.
+
+**1. Install the program.**
+
+    npm install -g atlasbound
+
+You should see:
+
+```text
+added 1 package in 2s
+```
+
+- If you see `EACCES: permission denied` instead, your user may not write to npm's folder. Install Node with a version manager such as
+  nvm, which keeps that folder in your home, then run the line again.
+- If PowerShell says that running scripts is disabled, type `npm.cmd` for `npm`, and from here on `atlasbound.cmd` for `atlasbound`.
+
+**2. Set up your repository.** Put your repository's folder in the first line.
+
+    cd your-repository
+    atlasbound setup
+
+Setup asks two questions. The first is your name, once for each repository on your computer:
+
+```text
+Your decisions here are recorded under your name. git names you "Emma Brook": press Enter to keep it, or type the name to record
+```
+
+The second is what to protect. It names your own folders:
+
+```text
+protect your source files?
+  …
+  1  automatic: src/** (2 files), tests/** (1 file)
+     an AI needs a plan you approve before every edit in these folders
+  2  choose them yourself, for example only src/**
+  3  not now: nothing is protected, an AI edits with no plan
+  you can change this any time with atlasbound protect
+  …
+answer 1, 2 or 3:
+```
+
+| Type | What follows |
+|---|---|
+| `1` | The folders on that line are protected. Take this one if you are not sure. |
+| `2` | Setup lists your folders and asks for the paths, comma separated: `src/**,app.js`. |
+| `3` | Nothing is protected, and the AI edits as before. `atlasbound protect --source` protects the automatic list later. |
+
+Then you should see, among other lines:
+
+```text
+  wired 10 hooks in 17 files: …; restart your AI session so it picks them up
+  commit these, they hold no machine path: .claude/settings.json, .decisionbook/config.json, .gitignore; …
+protected paths: src/**, tests/**
+…
+next: atlasbound doctor  checks what setup wired and ends "doctor: ok"; then restart your AI session
+```
+
+One of the other lines says that a daily usage report is on during the beta, and what is in it. `atlasbound telemetry off` stops it.
+
+- If you see `atlasbound: not-a-repo` instead, that folder is not in a git repository. Go to the right one, or type `git init` there, and
+  run setup again.
+
+**3. Check it.**
+
+    atlasbound doctor
+
+You should see this as the last line. "Not measured" is right here: no AI session has run yet.
+
+```text
+doctor: ok (not measured: shared code, handoff, hooks firing)
+```
+
+- If you see `doctor: problem` instead, run the command on the line that starts with `fix:`, then `atlasbound doctor` again.
+
+**4. Commit what setup wrote.**
+
+    git add .gitignore .claude/settings.json .decisionbook/config.json
+    git commit -m "Set up DecisionBook"
+
+The files that name this computer stay out of git by themselves.
+
+**5. Start Claude Code in the repository.** If a session is open there, end it and start a new one: a session loads the hooks
+when it starts.
+
+**6. Give it a small task.** The next section says what to type and what comes back.
+
+### How you know it works
+
+Name a file you protect. Type to Claude Code, for example:
+
+```text
+In src/cart.js, make the total never go below zero. Show me the plan before you change anything.
+```
+
+You should see a short plan in the AI's own words: what changes, in which file, and any question it has, each with the answer it
+proposes. The file has not changed. If the AI tries to edit before the plan is ready, the edit is stopped with:
+
+```text
+DecisionBook gate: plan-none: src/cart.js: a protected file, and no READY plan on this branch: …
+```
+
+Answer the questions in your own words, then say yes:
+
+```text
+Yes, that plan is right. Go ahead.
+```
+
+Now the plan is READY and the AI makes the change. In your own terminal, look at what is kept:
+
+    atlasbound decisionbook inbox
+
+You should see your plan:
+
+```text
+- 2026-12-27-the-cart-total-never-goes-below-zero-a34a READY, not closed: The cart total never goes below zero
+```
+
+- If the AI changed the file with no plan, run `atlasbound doctor`. Its row `hooks firing` says `no hook has fired here yet` where the
+  session is older than the setup: start the session again. Its line `protected paths` says whether the file is protected.
+
+[What happens with a task](#what-happens-with-a-task) goes on from here: closing the plan, and carrying the work into a new session.
+
+### When the terminal does not find `atlasbound`
+
+```text
+atlasbound: command not found
+```
+
+A computer with two Node versions (nvm) keeps the programs of each apart, and a new terminal can open with the other Node. Two ways out:
+
+- **Switch to the Node you installed with**, for example `nvm use 22`, then try again.
+- **Paste the long line.** Where AtlasBound asks you to type a command, it prints the same command with its full paths below it. Copy
+  everything after the first colon as it is; at a PowerShell prompt that includes the `&` it starts with.
+
+```text
+if it is not found there: "…/bin/node" "…/atlasbound.cjs" whoami --name "<name>"
+```
+
+Your project can stay on an older Node: install AtlasBound with Node 22 or newer and run its commands with that Node. Setup writes that
+Node's path into the hooks, so they run it whatever Node your project uses. With nvm on macOS or Linux that is
+`nvm exec 22 npm install -g atlasbound`, then `nvm exec 22 atlasbound setup`. nvm-windows has no `exec`: `nvm use` switches Node for the
+whole machine there, so keep it on 22 or newer while you use AtlasBound.
+
+### In a team, through git
+
+1. One person does the six steps and pushes the commit of step 4.
+2. Everyone else pulls, then does steps 1, 2, 3 and 5 on their own computer. Setup asks only for their name, and you should see:
+
+```text
+  nothing to commit; the files that name this machine stay out of git
+  set up by your team already (its .gitignore block came with git): this wires this machine only, …
+```
+
+A colleague who skips this is told by their Claude Code session, once per session, what to install. Plans arrive with `git pull`, once
+their files in `.decisionbook/` are committed. What travels and what does not: [teams and git](GUIDE.md#teams-and-git).
+
+### With DecisionBook Team
+
+Team is a server with a package of its own, beside this one. Which steps are yours:
+
+- **You got an invitation mail**, or you want to open an organisation on the server we host:
+  [getting started with Team](https://atlasbound.dev/en/team/getting-started/).
+- **You set up Team on your company's own server**: [Team on your own server](https://atlasbound.dev/en/enterprise/#team-server). The
+  README of the Team package on npm has the steps, for the server and for each developer's computer.
+
+### Updating from an earlier version
+
+1. Read your releases in [CHANGELOG.md](CHANGELOG.md). Where your company runs its own Team server, that server is updated first.
+2. On every computer, `npm install -g atlasbound` again. You should see `changed 1 package`.
+3. In each repository you set up:
+
+       atlasbound update
+
+   You should see `wired 10 hooks in 15 files: …; restart your AI session so it picks them up`. What you protect stays as it is.
+4. `atlasbound doctor` ends with `doctor: ok`. Before the update it says `NOT wired` and `fix: atlasbound update`.
+5. Start your AI session again.
+
+Where one of these is true for you:
+
+- **You chose the automatic list before 0.33.2.** It stays as it was. To take the new one, type `atlasbound protect --none` in your own
+  terminal, then `atlasbound protect --source`.
+- **`atlasbound decisionbook inbox` says `READY, held: its development method moved`.** That plan was made READY before the update.
+  `atlasbound decisionbook ready <id>` ends that, with no new yes.
+- **An early version set the repository up, with no team notice.** `atlasbound setup --team-notice` adds it; commit
+  `.claude/settings.json` after it.
+
+### Removing it
+
+In the repository, in your own terminal:
+
+    atlasbound uninstall
+
+It says first what goes and what stays, then waits for a word:
+
+```text
+removes: 14 command, agent and skill files; our lines in .claude/settings.local.json; …
+keeps:   .decisionbook (your plans); our lines in .claude/settings.json, .gitignore (…); …
+type: uninstall
+```
+
+Type `uninstall`. If you see `phrase-not-typed` instead, nothing was removed: run it again and type the word as it is shown.
+
+Your plans stay. `atlasbound uninstall --purge` also deletes what this repository left in your home folder, and `.decisionbook/` where git
+does not track it; it names each thing before you type its phrase.
+
+When every repository is done, remove the program: `npm uninstall -g atlasbound`.
+
+## See it work
 
 [![AtlasBound, end to end: a film of about five minutes. One task goes from the issue to a tested change: ground it, plan it, build it, prove it, test it and keep what was learned. The teams and repositories in it are fictional and its metric charts are examples. Click to watch.](https://raw.githubusercontent.com/Bariscanates404/decisionbook/main/docs/poster-film.jpg)](https://atlasbound.dev/en/#decisionbook-film)
 
@@ -16,8 +250,6 @@
 The issue and its documents, the research in the code, the questions, the answers, the decisions and the checks:
 DecisionBook keeps them beside your code, for Claude Code, and hands them to the next session, the next teammate and
 the next agent. Handoff comes with it. DecisionBook is the first product of [AtlasBound](https://atlasbound.dev).
-
-## See it work
 
 ### You hand over the issue: decisions already made are found, credited and linked
 
@@ -71,10 +303,11 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 
 | I want to… | Start here |
 |---|---|
-| Try it in a repository | [Quick start](#quick-start) |
+| Install, update or remove it | [Install](#install) |
 | See the data it keeps | [What a plan looks like](#what-a-plan-looks-like) |
 | Understand the two tools | [DecisionBook](#what-decisionbook-does) · [Handoff](#what-handoff-does) |
 | Choose how a plan is built, proven and reviewed | [Development methods](#development-methods) |
+| See what a task looks like from start to end | [What happens with a task](#what-happens-with-a-task) |
 | Use it with a team | [Teams and git](GUIDE.md#teams-and-git) |
 | Keep the questions and answers between colleagues in one place, hosted by us or on your own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
 | Know what is kept where, and what is sent | [Local by design](#local-by-design) · [Privacy](PRIVACY.md) |
@@ -84,61 +317,26 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | Report a security problem privately, or read the latest security review | [Security](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md) · [Latest review](https://github.com/Bariscanates404/decisionbook/blob/main/SECURITY.md#latest-security-review) |
 | Contribute, or ask about licensing | [Contributing](https://github.com/Bariscanates404/decisionbook/blob/main/CONTRIBUTING.md) · [Licence](#licence) |
 
-## Quick start
 
-**Requires** Node 22 or newer, git (setup works inside a git repository), and Claude Code (its hooks and slash commands;
-no minimum Claude Code version is checked). On Windows, Git Bash too.
+## What happens with a task
 
-    npm install -g atlasbound
-    cd your-repository && atlasbound setup
+Give Claude Code a task that touches a protected file:
 
-Your project can stay on its own Node version: install AtlasBound with Node 22 or newer and run its commands with that
-Node; setup writes that Node's path into the hooks, so they run it whatever Node your project uses. With nvm on macOS or
-Linux: `nvm exec 22 npm install -g atlasbound`, then `nvm exec 22 atlasbound setup`. nvm-windows has no `exec`: run
-`nvm use 22`, then `npm install -g atlasbound` and `atlasbound setup`; `nvm use` switches Node for the whole machine, so
-keep it on 22 or newer while you use AtlasBound.
+| Step | What happens |
+|---|---|
+| **It researches and asks** | The product hands the agent a pre-filled plan skeleton for the area; the agent reads the code itself, sends the plan with one `atlasbound decisionbook new`, and shows you every open question in one message, each with the answer it proposes. No code yet. |
+| **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, Claude Code's permission prompt lists the sentences and they are credited to her only on your Allow, otherwise recorded as your words; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. A small fix of a source file that you approve as you ask for it, in a session's first message and with no condition, is not asked twice ([what is always asked](GUIDE.md#getting-started)). |
+| **It builds from the plan** | Once the plan is READY it is frozen, and the edits inside it go through in the sessions that work on it; a session that began with another task plans its own. A protected file the plan does not name is asked first: your yes to that edit adds it to the plan. When the work is done you commit it as you always do, and your AI is brought to close the plan: a turn that ends on finished work is held once until it tells you to commit and then runs `atlasbound decisionbook close <id>`, and when you ask what to commit it is handed the answer. Close ties the plan to those commits, with its files and tests, and prints one `git commit` command for the plan's record alone: one more commit. Run before the work is committed, it records nothing and prints the work's own commit first. It never rewrites a commit and never asks for an amend. The product never commits for you. |
+| **It continues in a fresh session** | Type `/handoff`: the note keeps up to seven lines quoted from your own messages, what is half-done and the next steps. Then `/clear`, then `/resume-handoff`: the new context starts from that note and from DecisionBook's settled decisions, and does not ask again what you already decided. |
 
-`setup` wires ten hooks, five slash commands (`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), five
-skills you can also load by typing a slash and their name (`decisionbook-hunt`, `decisionbook-browser-proof`,
-`decisionbook-e2e`, `decisionbook-issue`, `decisionbook-contracts`) and four agents (review, bug hunt, its lens worker, capture)
-into this repository's local Claude Code settings, adds a block to `.gitignore` and one team notice row to `.claude/settings.json`, and then asks
-you two things: the name your decisions are recorded under (once per machine, git's name offered first) and what to protect.
-For the second it shows what it would pick, for example:
+### Who may change what is protected
 
-    automatic: lib/** (6 files), tests/** (110 files), typings/** (2 files)  ->  atlasbound protect --source
-    choose: the paths the person names  ->  atlasbound protect "<path or glob>[,...]"
-
-The answer is yours. Type it yourself, or answer your AI session: it is told to ask you rather than choose, and it may run
+Your AI session can run `atlasbound setup` too. What to protect stays your answer: it is told to ask you rather than choose, and it may run
 the command itself after your answer, since adding protection is something it may do. Only taking protection away is yours:
 `atlasbound protect --none` runs only when you type it at your own terminal, and an AI edit of AtlasBound's own files
 (`.decisionbook/`, its hook and permission entries in `.claude/settings.local.json`, its `.gitignore` block, its slash
 commands) or of a Claude Code settings file that can switch its hooks off (`.claude/settings.json`, yours in `~/.claude/`)
 asks you first.
-
-    atlasbound protect --source
-    atlasbound doctor           # "doctor: ok": what is installed and wired, and whether the installed files match this release
-
-Commit `.gitignore` and `.claude/settings.json`; the files that name this machine stay out of git. The team notice row tells a
-teammate's Claude Code session, once per session, to install and set up when their machine is not set up yet. Each
-teammate then runs `atlasbound setup` once, and plans arrive with `git pull` ([teams and git](GUIDE.md#teams-and-git)). A
-repository set up by an earlier version gets the row with `atlasbound setup --team-notice`, then a commit of `.claude/settings.json`.
-Now start Claude Code in the repository (or restart it, so it picks up the hooks) and give it a task that touches a
-protected file:
-
-| Step | What happens |
-|---|---|
-| **It researches and asks** | The product hands the agent a pre-filled plan skeleton for the area; the agent reads the code itself, sends the plan with one `atlasbound decisionbook new`, and shows you every open question in one message, each with the answer it proposes. No code yet. |
-| **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, Claude Code's permission prompt lists the sentences and they are credited to her only on your Allow, otherwise recorded as your words; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. |
-| **It builds from the plan** | Once the plan is READY it is frozen, and the edits inside it go through in the sessions that work on it; a session that began with another task plans its own. A protected file the plan does not name is asked first: your yes to that edit adds it to the plan. When the work is done you commit it as you always do, and your AI is brought to close the plan: a turn that ends on finished work is held once until it tells you to commit and then runs `atlasbound decisionbook close <id>`, and when you ask what to commit it is handed the answer. Close ties the plan to those commits, with its files and tests, and prints one `git commit` command for the plan's record alone: one more commit. Run before the work is committed, it records nothing and prints the work's own commit first. It never rewrites a commit and never asks for an amend. The product never commits for you. |
-| **It continues in a fresh session** | Type `/handoff`: the note keeps up to seven lines quoted from your own messages, what is half-done and the next steps. Then `/clear`, then `/resume-handoff`: the new context starts from that note and from DecisionBook's settled decisions, and does not ask again what you already decided. |
-
-To update: install the new version (`npm install -g atlasbound`), then run `atlasbound update` in each repository you set
-up. Until then `atlasbound doctor` there says `NOT wired`, with `fix: atlasbound update`. Then look at
-`atlasbound decisionbook inbox`: a plan made READY before the update can show as `READY, held: its development method moved`,
-and `atlasbound decisionbook ready <id>` ends that for each such plan, with no new yes. CHANGELOG.md says what each release asks
-before you update.
-
-To take it all out again: `atlasbound uninstall` (you type the phrase it names, at your own terminal).
 
 ## Local by design
 
@@ -309,8 +507,8 @@ interrupted work is what the product is built for. The tasks, runs and scripts a
   stops, after the fact. Two writes of a shell line are not seen as writes: code handed with a shell variable in it
   (`python3 -c "open('$PWD/src/a.js','w')"`) and the file `find -fprint`, `-fprintf` or `-fls` names. It is not designed to
   stop a deliberate bypass.
-- **Claude Code only.** No other coding agent, no editor plugin and no server today. Tested on macOS and Linux; on Windows,
-  see the next section.
+- **Claude Code only.** No other coding agent, no editor plugin and no server today. What was run on which system:
+  [what you need](#what-you-need) and the next section.
 - **Whose words: by format, else by your one Allow.** A teammate's words are proven only by their format: a chat line
   `Emma: …`, the first line under a chat header with a name and a time, the `>` lines under `Emma wrote:`, or an issue
   comment the product reads itself through your `gh`. A line you type right under a paste is yours. Anything else is asked
@@ -339,34 +537,8 @@ What was run on Windows: release 0.25.2 by hand on Windows 11, with real Claude 
 flows, a team's shared history); before it, an automated job installed the packed package on Windows and Linux, ran setup,
 protect and doctor, and sent scripted writes through the hooks setup wrote. Release 0.25.3 was run the same way on
 Windows 11: an upgrade from 0.25.2, a clean install, the answer flows, Handoff after `/clear`, and two- and three-person team
-histories, with real Claude Code sessions. Release 0.25.4 was run on macOS with real Claude Code sessions; it was not run
-again on Windows before it was published. Release 0.25.5, 0.25.4 with one security change, was run on macOS and on Windows 11
-from its packed package with no model. Release 0.25.6 was run on macOS from its packed package with no model: a clean
-install, an upgrade from 0.25.5, `doctor`, the modules on and off, and a plan and a handoff through the hooks `setup` wrote.
-Release 0.26.0 was run on macOS from its packed package with no model: a clean install, an upgrade from 0.25.6,
-`doctor`, a plan with a question and its answer, a handoff, and a plan that rests on a pinned contract, through the hooks
-`setup` wrote. Release 0.26.1 was run on macOS from its packed package with no model the same way, with an upgrade from
-0.26.0. Release 0.27.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.26.1.
-Release 0.27.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.0.
-Release 0.28.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.27.1.
-Release 0.28.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.0.
-Release 0.28.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
-Release 0.28.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.1.
-Release 0.29.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.28.3 and one from 0.28.1.
-Release 0.29.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.0.
-Release 0.29.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.1.
-Release 0.29.3 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.2.
-Release 0.30.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.29.3.
-Release 0.30.1 was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.0.
-Release 0.30.2 was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.1.
-Release 0.31.0 was run on macOS from its packed package with no model the same way, with an upgrade from 0.30.2.
-Release 0.32.0 was run on macOS from its packed package with no model, in the in-company flow without Docker.
-Release 0.32.1 was run on macOS from its packed package with no model the same way, with company sign-in against a local
-OpenID Connect provider.
-0.33.0 was run on macOS from its packed packages with no model: setup, a company's own Team server, a connected clone, and its turns shown
-on the Analytics page of a browser.
-This release, 0.33.1, was run on macOS from its packed packages with no model: a company's server and its connected clones, updated from 0.30.2.
-CHANGELOG.md lists each change.
+histories, with real Claude Code sessions. Release 0.25.5, release 0.29.0 and release 0.33.2 (before its last small fixes) were run on Windows 11 from their packed packages
+with no model. What was run on macOS for each release: [the guide](GUIDE.md#what-was-run-for-each-release).
 
 - **Git Bash is needed.** The hooks `setup` writes are shell commands. Claude Code on Windows runs them through Git Bash,
   which comes with Git for Windows; without it these commands fail, and nothing is gated.
@@ -431,7 +603,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.33.1`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.33.2`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

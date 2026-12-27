@@ -74,8 +74,8 @@ function closeElsewhere(view, here) {
 }
 
 /** What is refused of a teammate's, named by `ref` (their plan's id: its close by an AI session, a compared link; `<plan>/<key>`: a
- * decision written over their line): who committed it, then the way on. -> [code, detail] */
-const teammates = (code, ref, author) => [code, `${shown.refs(ref)} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf(code)}`];
+ * decision written over their line): who committed it, then the way on (`types`: codes shortOf). -> [code, detail] */
+const teammates = (code, ref, author, types) => [code, `${shown.refs(ref)} (${WORDS.cameWith} ${shown.author(author)}): ${shortOf(code, types)}`];
 
 /** A close whose line another branch holds too (`held`: that branch and the commit both hold): git cannot tell how it
  * came to hold it, so the refusal names what is held and every route on, each behind a condition the person checks. */

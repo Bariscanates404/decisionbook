@@ -9,7 +9,7 @@ const { levelRows, UI_PATHS } = require('../contracts/rubric.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 const { anyOverlap, tooBroad } = require('../base/glob.cjs');
-const { ofKind, isAnswered } = require('../contracts/line.cjs');
+const { ofKind, isAnswered, isWaiting } = require('../contracts/line.cjs');
 const { times, item, theirs, answerTo, ai, person, planPaths } = require('../base/fill.cjs');
 const { scopeOf, dangerSince } = require('./fold.cjs');
 const { pinsUnread, termsUnnamed } = require('./pins.cjs');
@@ -56,9 +56,9 @@ const ROWS = {
     },
   },
   questions: {
-    holds: (v) => v.questions.every((q) => !q.blocking || isAnswered(v, q)),
+    holds: (v) => !v.questions.some((q) => q.blocking && isWaiting(v, q)),
     // one decision per open question, with its effect; a blocking one is handed here, the others by the answers row
-    fill: (v, n, ctx) => person(v.questions.filter((q) => q.blocking && !isAnswered(v, q)).map((q) => answerTo(q, ctx.checks[0]))),
+    fill: (v, n, ctx) => person(v.questions.filter((q) => q.blocking && isWaiting(v, q)).map((q) => answerTo(q, ctx.checks[0]))),
   },
   replaces: {
     holds: (v) => !v.changed?.length, // asked of the branch's plans (core/web changedOf); a plan read alone holds none
@@ -103,7 +103,7 @@ const ROWS = {
     // question). The row's own sentence says the duty: every behaviour left open is a question
     fill: (v, n, ctx) => {
       if (ROWS.answers.holds(v, n)) return ai([]);
-      const asked = v.questions.filter((q) => q.decides && q.whyNotCode && !q.to && !isAnswered(v, q));
+      const asked = v.questions.filter((q) => q.decides && q.whyNotCode && !q.to && isWaiting(v, q));
       return person(asked.filter((q) => !q.blocking).map((q) => answerTo(q, ctx.checks[0])));
     },
   },
