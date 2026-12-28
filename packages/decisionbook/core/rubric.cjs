@@ -9,12 +9,12 @@ const { levelRows, UI_PATHS } = require('../contracts/rubric.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 const { anyOverlap, tooBroad } = require('../base/glob.cjs');
-const { ofKind, isAnswered, isWaiting } = require('../contracts/line.cjs');
+const { ofKind, isWaiting } = require('../contracts/line.cjs');
 const { times, item, theirs, answerTo, ai, person, planPaths } = require('../base/fill.cjs');
 const { scopeOf, dangerSince } = require('./fold.cjs');
 const { pinsUnread, termsUnnamed } = require('./pins.cjs');
-const { forksOf, noFork, readResearch, unreadPlanned, yesTakenBack, answersKeep } = require('./ready.cjs');
-const { raiseOf } = require('./method.cjs');
+const { forksOf, noFork, readResearch, unreadPlanned, yesTakenBack, isFrozen } = require('./ready.cjs');
+const { raisesOf, sourcesStanding } = require('./looks.cjs');
 const { E2E_JUDGES } = require('./e2e.cjs');
 
 const ROWS = {
@@ -23,9 +23,20 @@ const ROWS = {
     fill: (v) => ai(v.success && v.kind ? [] : [{ t: 'amend', success: '', kind: '' }]),
   },
   research: {
-    holds: (v, n) => readResearch(v).length >= n,
+    // judged where the plan was made READY: that machine keeps what was read; a frozen plan is asked it again at a higher level alone
+    holds: (v, n) => readResearch(v).length >= n || isFrozen(v),
     says: (v, n) => ({ read: readResearch(v).length, needs: n, notRead: unreadPlanned(v) }),
-    fill: (v, n) => ai(times(n - v.research.length, () => ({ t: 'research', tool: '', asked: '', answer: '', source: '' }))),
+    fill: (v, n) => ai(times(n - v.research.length, () => ({ t: 'research', tool: 'read', asked: '', answer: '', source: '' }))),
+  },
+  sources: {
+    holds: (v) => isFrozen(v) || (!v.receipts.sources.unreadable && !sourcesStanding(v).owed.length),
+    says: (v) => (v.receipts.sources.unreadable ? { code: 'sources-unreadable', text: `${shortOf('sources-unreadable')} (${v.receipts.sources.unreadable})` }
+      : { owed: sourcesStanding(v).owed }),
+    // a look where none is recorded; where one could not be used, the person's own word to go on without it
+    fill: (v) => (({ look = [], word = [] }) => ({
+      ai: look.map(({ card }) => ({ t: 'research', tool: 'source', source: card.id, state: '', asked: '', answer: '', ref: '' })),
+      person: word.map(({ card }) => ({ t: 'skip', source: card.id, said: '' })) }))(
+      Object.groupBy(sourcesStanding(v).owed, ({ look }) => (look ? 'word' : 'look'))),
   },
   feature: {
     holds: (v) => ofKind(v, 'feature').length > 0,
@@ -133,18 +144,19 @@ const ROWS = {
     says: (v) => ({ code: v.method.refusal[0], text: `${shortOf(v.method.refusal[0])}: ${v.method.refusal[1]}` }),
   },
   confirm: {
-    // the yes holds for the plan it saw and what the frozen plan grew by since, but a danger path, and no keep answer newer than it
+    // the yes holds for the plan it saw and what the frozen plan grew by since, but a danger path, until a newer decision takes it back
     holds: (v, n, danger) => Boolean(v.confirm) && !yesTakenBack(v)
       && (v.confirm.after === scopeOf(v).length || (Boolean(v.ready) && !dangerSince(v, danger).length)),
-    // a yes on record that no longer holds was given before a danger path joined the plan: which
-    says: (v, n, danger) => (v.confirm ? { yesFor: dangerSince(v, danger) } : { keptAnswer: answersKeep(v) }),
-    // their yes once every question that names decisions has their answer (a keep is no yes)
-    fill: (v) => person(v.questions.some((q) => q.supersedes.length && !isAnswered(v, q)) ? [] : [{ t: 'confirm', by: '', said: '' }]),
+    // the danger paths that joined the plan since the yes on record; before any yes, the AI's own choices that yes would take with it
+    says: (v, n, danger) => (v.confirm ? { yesFor: dangerSince(v, danger) }
+      : { assumed: v.assumptions.filter((a) => !a.q).map((a) => a.text) }),
+    // never handed beside an answer they still owe: the yes is their next message
+    fill: (v) => person(v.questions.some((q) => !q.to && isWaiting(v, q)) ? [] : [{ t: 'confirm', by: '', said: '' }]),
   },
 };
 
 /** The rows `view` does not hold at `level`, each with its code, its sentence and what it says. */
-const unmet = (view, level, danger) => levelRows(level, raiseOf(view)).filter((row) => !ROWS[row.id].holds(view, row.floor[level], danger))
+const unmet = (view, level, danger) => levelRows(level, raisesOf(view)).filter((row) => !ROWS[row.id].holds(view, row.floor[level], danger))
   .map((row) => ({ id: row.id, code: row.code, text: shortOf(row.code), ...ROWS[row.id].says?.(view, row.floor[level], danger) }));
 
 module.exports = { ROWS, unmet };

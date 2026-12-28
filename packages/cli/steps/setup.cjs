@@ -10,6 +10,7 @@ const { STORE } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { setup: W, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
 const { adviceOf, hintOf, ignoredProbe } = require('./probes.cjs');
 const { askProtect, noticeOf } = require('./protect.cjs');
+const { sourcesRows } = require('./sources.cjs');
 const { saidFailure } = require('./failure.cjs');
 const { typedOrRefused } = require('./person.cjs');
 const { personAtSetup } = require('./whoami.cjs');
@@ -124,9 +125,11 @@ async function setup(args, io) {
   const plan = io.host.plan(manifests, io.packages, args.on, Boolean(args.flags['team-notice']));
   const { linked, retired, restored, placed, notice: team } = io.host.write(plan, clone); // a file of the person's there: nothing written
   const person = await personAtSetup(io); // who the person is here, kept before any work
-  const hint = await hintOf(io, args.flags, args.words[0] === 'setup'); // both before protect's question, which closes the terminal
+  const hint = await hintOf(io, args.flags, args.words[0] === 'setup');
   const asked = await protectRows(io);
   const notice = asked.length ? null : await noticeOf(io);
+  const sources = await sourcesRows(io);
+  io.terminal.close(); // setup's last question
   const committed = await committedRows(io, Object.keys(plan.desired.servers)).catch((err) => [saidFailure(io, 'setup', 'committed-unread', err)]);
   const first = await firstRun(io);
   const loose = await ignoredProbe(io, { plan }).catch((err) => ({ state: 'failed', says: saidFailure(io, 'setup', 'ignore-unasked', err).trim() }));
@@ -150,7 +153,7 @@ async function setup(args, io) {
     ...problems.map((name) => filled(MANIFEST_INVALID, { name })), ...retired.removed.map((key) => filled(W.retired, { key })),
     ...retired.kept.map((key) => filled(W.retiredKept, { key })), ...retired.held.map((key) => filled(W.retiredHeld, { key })),
     ...restored.map(([key, copy]) => filled(W.restored, { key, copy })),
-    ...noticeRows(io, team), ...committed, notice, ...first.rows, ...asked,
+    ...noticeRows(io, team), ...committed, notice, ...first.rows, ...asked, ...sources,
     hint, ...moduleNext, W.last]);
   const codes = { ...(linked.length ? { 'file-linked': linked.length } : {}), ...(problems.length ? { 'manifest-invalid': problems.length } : {}) };
   return { out, n: { rows: out.rows, files: out.files }, codes, text, exit: problems.length ? 1 : 0 };

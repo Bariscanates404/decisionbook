@@ -10,7 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, starting, writeConfig, textOf, LEVEL_KEPT } = require('./world.cjs');
+const { readFor, bookWorld, readyOne, starting, writeConfig, textOf, planTextOf, LEVEL_KEPT } = require('./world.cjs');
 
 const { handlers } = decisionbook;
 const { WORDS } = decisionbook.codes;
@@ -32,7 +32,7 @@ async function earlierWorld(session = 's2') {
 
 test('a later session gets the READY plan as the frozen intake; a new task is no cover for its edits until the person resumes', async () => {
   const { io, id, prompt, edit } = await earlierWorld();
-  const start = textOf(await handlers.session(starting('s2'), io));
+  const start = planTextOf(await handlers.session(starting('s2'), io));
   assert.ok(start.startsWith(intake(id)), start);
   assert.ok(!/earlier session|"t":"resume"|--file /.test(start), 'no call to send before the work goes on');
   const asked = await prompt(TASK);
@@ -70,6 +70,7 @@ test('an edit while the branch\'s plan is a draft is denied, naming that plan, w
       { t: 'link', rel: 'plans', to: 'file:app/x.rb', why: 'the quota' }, { t: 'check', id: 'AC-1', text: 'a quota holds', command: 'rake test' },
       { t: 'item', kind: 'task', text: 'add it', covers: ['AC-1'] }] })] });
   const own = made.out.id;
+  await readFor(io, own, ['app/x.rb']);
   const denied = await handlers.preEdit({ hook_event_name: 'PreToolUse', session_id: 's2', tool_name: 'Edit', tool_input: { file_path: '/fake/app/x.rb' } }, io);
   assert.deepEqual([denied.verdict, denied.code], ['deny', 'plan-draft-here']);
   assert.equal(denied.reason, `DecisionBook gate: plan-draft-here: app/x.rb: this branch's plan is not READY yet, so it covers no edit (${own} `

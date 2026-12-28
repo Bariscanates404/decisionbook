@@ -6,7 +6,7 @@
 // tell, the answer is no agreement, and the person is asked.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { said: { agreementOf, putsOff, answersNothing, sentencesOf } } = require('@atlasbound/kit');
+const { said: { agreementOf, saysYes, putsOff, answersNothing, sentencesOf } } = require('@atlasbound/kit');
 
 const FILE = 'src/report/plan.js';
 const RULE = `In ${FILE} an unknown column gives an empty cell.`;
@@ -120,4 +120,13 @@ test('words that put a question off, wait, ask or only go on answer none; a deci
     'Show an error above 99.', 'Reddetme, uyar.', 'エラーを表示しない。',
     'Yes, thanks.', 'No, thanks.', 'Yes. Thanks.', 'Tamam, teşekkürler.', 'Hayır, teşekkürler.', 'はい、ありがとう。', 'Yes. Go ahead.', 'Refuse them. Wait for Emma.'];
   assert.deepEqual(answers.filter(isNothing), []);
+});
+
+test('a yes is heard in a clause that opens with one or closes in one; a rule, a question, a wait or a no holds none', () => {
+  const holds = (message) => saysYes(sentencesOf(message));
+  const yes = ['Yes.', 'yes, the whole folder', 'OK 👍', '👍', 'Sure, do it.', 'The new goal is right, go ahead.', 'The plan looks good', 'Read it once more and go on.', 'Approved.', 'Evet, başla.', 'Olur.',
+    'Hepsi olur, devam et.', 'Önerilerini kabul ediyorum.', 'Onaylıyorum.', 'はい、進めてください。', '計画を承認します。', '問題ありません。', 'Ja, mach weiter.', 'Sí, adelante.', "D'accord.", 'Да, начинай.', '可以', 'Vâng.'];
+  const none = ['Half values go up, only the grand total is rounded.', 'Yarım değerler yukarı (half up) olsun, yalnız genel toplam yuvarlansın, ara değerler yuvarlanmasın.', 'Bilinmeyen kuponda indirim 0 olur.',
+    '切り上げでお願いします。', 'The limit is 100.', 'What does it change?', 'Not yet, wait for Emma.', 'No.', 'Hayır, eski karar kalsın.', 'Yesterday it was 5.', 'Başlamadan önce sor.', ''];
+  assert.deepEqual([yes.filter((message) => !holds(message)), none.filter(holds)], [[], []]);
 });

@@ -4,10 +4,11 @@
 'use strict';
 // PURE. One record on one line, as every text of this package writes it; each value goes through kit's clip, so a
 // committed value forges no line.
-const { person: { isAiName }, text: { lines: { filled, counted, dayOf } } } = require('@atlasbound/kit');
+const { person: { isAiName }, text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { records: shown } } = require('../../contracts/codes.cjs');
 const { isAnswered, isReplaced, putOff, assumedFor } = require('../../contracts/line.cjs');
 const { planFile } = require('../../contracts/shapes.cjs');
+const { dayHere } = require('../../base/time.cjs');
 const { isWaivable, keptWhy } = require('../level.cjs');
 
 // who signed a record, as a text says it: the name it carries; a line a teammate committed by git's name of them (steps/teammate's mark)
@@ -24,12 +25,12 @@ function whoseOf(d) {
     .filter(Boolean).join(', ');
 }
 // a decision's age as every item handed says it: its day (not where its plan's line says `planDay`), who kept it since and when
-const agedOf = (d, planDay = null) => `${d.at && dayOf(d.at) !== planDay ? `, ${dayOf(d.at)}` : ''}${d.kept
-  ? filled(WORDS.keptBy, { who: deciderOf(d.kept.by, d.kept.author), day: dayOf(d.kept.at) }) : ''}`;
+const agedOf = (d, planDay = null) => `${d.at && dayHere(d.at) !== planDay ? `, ${dayHere(d.at)}` : ''}${d.kept
+  ? filled(WORDS.keptBy, { who: deciderOf(d.kept.by, d.kept.author), day: dayHere(d.kept.at) }) : ''}`;
 
 /** By what a decision was replaced: that decision, whose it is (who said it, who relayed it), when, their sentence; '' where none. */
 const replacedBy = (d, { at, said, ...whose } = d.replaced || {}) => (d.supersededBy
-  ? filled(WORDS.replacedByWhom, { ref: shown.supersededBy(d.supersededBy), whose: whoseOf(whose), day: dayOf(at),
+  ? filled(WORDS.replacedByWhom, { ref: shown.supersededBy(d.supersededBy), whose: whoseOf(whose), day: dayHere(at),
     said: said ? `: "${shown.quote(said)}"` : '' }) : '');
 
 /** What a draft's decision replaces once READY, and what a person's answer keeps; '' where neither. */
@@ -84,8 +85,17 @@ const DECISION_SETTLED = {
   },
 };
 
-/** What the research found, with where. */
-const findingLine = (r) => `- ${shown.answer(r.answer)}${r.source ? ` (${shown.findingSource(r.source)})` : ''}`;
+/** What the research found, with where: what was read here, then what a source the team named answered. */
+const findingLines = ({ research, looks }) => [...research, ...looks.filter((look) => look.answer).map(({ answer, source, ref }) => (
+  { answer, source: [source, ref].filter(Boolean).join(', ') }))]
+  .map((r) => `- ${shown.answer(r.answer)}${r.source ? ` (${shown.findingSource(r.source)})` : ''}`);
+/** A look in a source, or the person's word to go on without it, in a line. */
+function lookLine({ source, state, asked, answer, ref, observed, by, said }) {
+  const id = shown.key(source);
+  if (said) return filled(WORDS.sources.leftOut, { id, by: deciderOf(by), said: shown.quote(said) });
+  return observed ? filled(WORDS.sources.unused, { id, state, observed: shown.text(observed) })
+    : filled(WORDS.sources.looked, { id, state, asked: shown.text(asked), answer: shown.answer(answer), ref: ref ? ` (${shown.source(ref)})` : '' });
+}
 
 function stepLine(s) {
   const after = s.after === null ? '' : filled(WORDS.stepAfter, { order: s.after });
@@ -166,6 +176,6 @@ function levelLine(level) {
   return filled(WORDS.levelIs, { level: WORDS.levels[level.level], why: `${proposed}${left}`, waive });
 }
 
-module.exports = { deciderOf, whoseOf, hasWords, agedOf, replacedBy, rivalText, lineAs, DECISION_SHOWN, DECISION_SETTLED, findingLine,
-  stepLine, gapLine, linkLine, openQuestionText, openQuestionLines, assumedLines, putOffSaid, unsentSaid,
+module.exports = { deciderOf, whoseOf, hasWords, agedOf, replacedBy, rivalText, lineAs, DECISION_SHOWN, DECISION_SETTLED, findingLines,
+  lookLine, stepLine, gapLine, linkLine, openQuestionText, openQuestionLines, assumedLines, putOffSaid, unsentSaid,
   parkedText, parkedLines, amendedText, confirmLines, assumptionLine, shippedCounts, planPromiseLine, levelLine };

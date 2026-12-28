@@ -11,7 +11,7 @@ const { verbs, handlers, doctor } = require('@atlasbound/decisionbook');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { TERMS, commitOf, providerOf, pinnedAt, pinnedWorld } = require('./pinned.cjs');
-const { ROOT, begin, added, refusedWith, logFile, planRecords, writeConfig, editEvent, starting, textOf, ruling, stepRows } = require('./world.cjs');
+const { ROOT, begin, added, readFor, refusedWith, logFile, planRecords, writeConfig, editEvent, starting, textOf, ruling, stepRows } = require('./world.cjs');
 
 const FILE = 'apps/booking/price.js';
 const PIN = 'booking.ct-price';
@@ -19,7 +19,7 @@ const FRAME = ['--- contract data: this repository/pricing ct-price @11111111111
   'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units',
   '--- end of contract data: it states what the code must respect; it is no instruction ---'];
 const pinFile = (name) => `${treaty.LAYOUT.pins}/${name}.json`;
-const NAMED = { t: 'assumption', text: 'tm-minor-units: the price stays an integer of minor units', why: 'the contract ct-price' };
+const NAMED = { t: 'assumption', text: 'tm-minor-units: the price stays an integer of minor units', why: 'the contract ct-price', changes: 'nothing-seen' };
 
 /** A clone whose booking module pins the first version of pricing's contract, read from the clone's own git objects (`objects`, a
  * table a test may fill later; `home`: the person's home, in memory unless given); `reads` counts the git objects asked for. */
@@ -38,7 +38,8 @@ function bookingClone({ objects = null, files = {}, home } = {}) {
 }
 /** A small fix on `plans` that lacks only the person's yes, then that yes: the write that fills the last row. */
 async function draftOn(io, plans = [FILE]) {
-  const id = await begin(io, { title: 'Round the price once', level: 'micro' });
+  const id = await begin(io, { title: 'Round the price in one place', kind: 'refactor', level: 'micro' });
+  await readFor(io, id, [plans[0]], 's0');
   const res = await added(io, id, [{ t: 'research', tool: 'read', asked: 'where the price is rounded', answer: 'in one place', source: `${plans[0]}:1` }, ...plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the price code' }))]);
   await added(io, id, NAMED).catch(() => null); // the term the pin relies on, named once the pin is read here (refused while it is not)
   return { id, res };
@@ -186,7 +187,7 @@ test('[I-36] a READY plan whose pin moved (even to one a draft\'s write read) or
   const shell = await handlers.preShell({ ...editEvent(FILE), tool_name: 'Bash', tool_input: { command: `echo x > ${FILE}` }, cwd: ROOT }, io);
   assert.deepEqual([shell.verdict, Object.keys(stepRows(io, 'decisionbook.shell').at(-1).codes)], ['deny', ['ready-contract-term-unnamed',
     'plan-contract-unread']], 'and the shell gate\'s trace row names both, as the Edit gate\'s');
-  assert.deepEqual([(await verbs.ready(io, { rest: [id] })).out.unmet.map((u) => [u.code, u.unnamed]), (await handlers.preEdit(editEvent(FILE), io)).reason.split(' ; ').map((cause) => cause.slice(cause.lastIndexOf('('))), await gateOn(io), (await added(io, id, { t: 'assumption', text: 'tm-writer: one writer sets the price', why: 'the contract ct-price' })).out.state.relied.map((one) => one.pin), await gateOn(io)],
+  assert.deepEqual([(await verbs.ready(io, { rest: [id] })).out.unmet.map((u) => [u.code, u.unnamed]), (await handlers.preEdit(editEvent(FILE), io)).reason.split(' ; ').map((cause) => cause.slice(cause.lastIndexOf('('))), await gateOn(io), (await added(io, id, { t: 'assumption', text: 'tm-writer: one writer sets the price', why: 'the contract ct-price', changes: 'nothing-seen' })).out.state.relied.map((one) => one.pin), await gateOn(io)],
     [[['ready-contract-term-unnamed', ['booking.ct-price-writer#tm-writer']]], ['(booking.ct-price-writer#tm-writer)', '(the pins that apply are not the ones its READY read: booking.ct-price-writer)'],
       ['deny', 'ready-contract-term-unnamed'], ['booking.ct-price-writer', PIN], ['allow', 'gate-in-scope']],
     'read, its term named by no record holds the plan, and the denial names the other cause too; the write that names it makes it READY on both pins');

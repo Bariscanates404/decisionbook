@@ -5,7 +5,7 @@
 // The one reader and writer of the choice (~/.atlasbound/telemetry-consent.json, in the home from the password database: HOME cannot
 // redirect it, a link is not followed), and what is said about it: setup's question, notice or hint, and the notice a session start
 // hands the host to show. What a record means is core/consent.
-const { errors: { fail, isFail }, text: { lines: { dayOf } }, person: { personLine } } = require('@atlasbound/kit');
+const { errors: { fail, isFail }, text: { lines: { dayOf } }, time: { localAt }, person: { personLine } } = require('@atlasbound/kit');
 const { NONE, SWITCH_NAMES, switchOf, choiceRead, reportingState, unanswered, choiceAfter, betaNotice } = require('../core/consent.cjs');
 const { PATHS, SCHEMA, WIRE, validate } = require('../contracts/shapes.cjs');
 const { TEXT, sentence, questionBlock } = require('../contracts/codes.cjs');
@@ -104,5 +104,11 @@ async function choiceSaid({ spaces, ask = null, host = false }, io) {
   if (!person) return hintOnce(io, namespaceStates(io, spaces, held), !shown);
   return askOnce(io, { held, spaces: spaces.filter((space) => !beta.includes(space)), ask, host: new URL(WIRE.url).host });
 }
+/** What a setup says of it: the same, else, while the default holds, when its notice was shown (a silent setup read as a notice missed). */
+async function setupSaid(asked, io) {
+  const said = await choiceSaid(asked, io);
+  const byDefault = namespaceStates(io, asked.spaces).find((state) => state.source === 'default');
+  return said.out.line === null && byDefault ? { ...said, out: { line: sentence('noticed', { day: localAt(Date.parse(byDefault.since)).day }) } } : said;
+}
 
-module.exports = { consentHeld, namespaceStates, read, writeChoice, choiceSaid };
+module.exports = { consentHeld, namespaceStates, read, writeChoice, choiceSaid, setupSaid };

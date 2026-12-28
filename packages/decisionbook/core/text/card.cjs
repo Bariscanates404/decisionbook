@@ -3,12 +3,13 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. One earlier plan as a card: which plan, why it is relevant to the work, what it decided and built, its links, what goes deeper.
-const { text: { lines: { dayOf, filled } } } = require('@atlasbound/kit');
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { showCall } = require('./calls.cjs');
 const { whoseOf, agedOf, replacedBy, lineAs } = require('./records.cjs');
 const { WORDS, SHOWN: { card: shown }, shortCommit } = require('../../contracts/codes.cjs');
 const { refOf } = require('../../contracts/shapes.cjs');
 const { says: { card: { builtFiles: BUILT_FILES } } } = require('../../contracts/bounds.json');
+const { dayHere } = require('../../base/time.cjs');
 
 /** What the plan built: its first files, then its last own commit, or the range from its first to its last. */
 function builtLine({ files, own }) {
@@ -34,7 +35,7 @@ function deeperLine(card) {
 }
 
 function cardText(card) {
-  const day = card.at ? dayOf(card.at) : null;
+  const day = card.at ? dayHere(card.at) : null;
   const replaced = card.replacedBy ? filled(WORDS.cardReplacedBy, { plan: shown.replacedBy(card.replacedBy) }) : '';
   // the decisions the card left out, and where they are
   const more = card.more ? filled(WORDS.cardMore, { n: card.more, call: showCall(card.id, 'decisions') }) : '';

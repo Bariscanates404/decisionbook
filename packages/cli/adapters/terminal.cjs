@@ -20,10 +20,20 @@ function createTerminal({ in: input, err, person }) {
     return done ? null : value;
   }
   const ask = async (question) => (await line(question))?.trim() ?? null;
+  /** The answer a person picks by its number (`answers`: { number: answer }): a word that is no number of theirs is asked again, three
+   * times at most; an empty one, and an input that ended, is no answer: null. */
+  async function choose(question, answers) {
+    for (let tries = 3; tries > 0; tries -= 1) {
+      const typed = await ask(question);
+      if (!typed) return null;
+      if (Object.hasOwn(answers, typed)) return answers[typed];
+    }
+    return null;
+  }
   const isPerson = () => (seated ??= person());
   return { get on() {
     return isPerson();
-  }, ask, secret: hiddenAsk({ input, err, line }), close };
+  }, ask, choose, secret: hiddenAsk({ input, err, line }), close };
 }
 
 module.exports = { createTerminal };

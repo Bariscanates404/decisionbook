@@ -8,6 +8,7 @@ const { errors: { fail }, host: { draftsOf }, text: { lines: { filled } } } = re
 const { SCHEMA, bound, argOf, refuseSecrets, isPlanLink, plannedPath, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { planIdOf } = require('../core/id.cjs');
+const { ungrounded } = require('../core/ready.cjs');
 const { writeBatch } = require('./batch.cjs');
 const { writeNew, writeTo, hold } = require('./held.cjs');
 const { newBesideOpen } = require('./open.cjs');
@@ -29,7 +30,8 @@ async function create({ rest }, io) {
     const plan = { ...asked, schema: SCHEMA, t: 'plan', id, branch, head };
     const untitled = typeof plan.title === 'string' && !/[\p{L}\p{N}]/u.test(plan.title);
     const bad = [...bound.problems('plan', plan), ...(untitled ? [WORDS.titleEmpty] : [])];
-    const refusedHead = bad.length ? [{ place: WORDS.thePlan, problems: [['record-invalid', bad.join(', ')]] }] : [];
+    const problems = [bad.length > 0 && ['record-invalid', bad.join(', ')], ungrounded(values)].filter(Boolean);
+    const refusedHead = problems.length ? [{ place: WORDS.thePlan, problems }] : [];
     const write = writeNew(id);
     hold(io, write, plan);
     const written = await writeBatch(io, write, values, refusedHead);

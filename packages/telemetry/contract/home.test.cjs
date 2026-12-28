@@ -177,7 +177,10 @@ test('[I-21] the machine\'s home is a lock: a repository mark or a connection na
     const io = await homeWorld({ env: { [HOME.env]: SERVER }, ...over });
     assert.equal((await telemetry.send(io, { net: vendorBlocked })).code, 'data-home-conflict');
     const doctor = await telemetry.doctor(io);
-    assert.ok(!doctor.ok && doctor.says.startsWith(`data home: conflict: ATLASBOUND_DATA_HOME names ${SERVER}`), doctor.says);
+    const both = `data home: conflict: ATLASBOUND_DATA_HOME on this machine names ${SERVER}, this repository ${other}; nothing goes anywhere until they agree. `
+      + `If ${SERVER} is the right one: team-client connect . --setup <the code Team shows there under Settings, Machines>. If ${other} is: set ATLASBOUND_DATA_HOME to it, or unset it`;
+    assert.ok(!doctor.ok && doctor.says.startsWith(`${both}; telemetry: `), doctor.says);
+    assert.ok(telemetry.debug.render(await telemetry.status(io, {})).split('\n').includes(both), 'telemetry status says the same');
     assert.deepEqual(over.connected?.calls ?? [], []);
   }
 });

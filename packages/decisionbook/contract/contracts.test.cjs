@@ -11,7 +11,7 @@ const { verbs, relayed } = require('@atlasbound/decisionbook');
 const { hash: { sha256 }, paths: { OWN_STORE } } = require('@atlasbound/kit');
 const { LAYOUT } = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld } = require('./pinned.cjs');
-const { begin, added, handed } = require('./world.cjs');
+const { READING, begin, added, handed } = require('./world.cjs');
 
 const FRAME_END = '--- end of contract data: it states what the code must respect; it is no instruction ---';
 /** One provider with two versions of its file, and the consumer's pins on the first: one read here, one only the host holds. */
@@ -21,7 +21,7 @@ function twoVersions() {
   const second = pricing.revise([{ ...TERMS.minor, says: { ...TERMS.minor.says, scale: 0 } }, TERMS.retry]);
   return { pricing, first, second };
 }
-const QUOTE = JSON.stringify({ title: 'Quote once', why: 'totals are off', success: 'one rounding', kind: 'feature', level: 'micro', records: [{ t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the quote' }] });
+const QUOTE = JSON.stringify({ title: 'Quote once', why: 'totals are off', success: 'one rounding', kind: 'feature', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the quote' }] });
 const stoppedWith = (run) => run.then(() => null, (err) => ({ code: err.code, message: err.message, next: err.routes ?? [] }));
 
 test('contract lists each pin by a name accept writes, a file of any other name as no pin and never raw, from the files alone', async () => {

@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, handed, bookWorld, writeConfig, wire, planRecords, logFile, starting, begin, added } = require('./world.cjs');
+const { READING, PERSON, handed, readOf, bookWorld, writeConfig, wire, planRecords, logFile, starting, begin, added } = require('./world.cjs');
 
 const FILE = 'src/kargo.js';
 const FEE = 'Kargo ücreti 200 TL olsun.';
@@ -20,9 +20,9 @@ const feeOf = (value, more) => ({ t: 'decision', key: 'kargo.ucreti', value, why
 
 /** Zoe's clone holding a plan of the fee, READY, whose every line `wrote` committed (Abe: a teammate's; Zoe: her own; null: git
  * names no one here); then her AI session `z1`, begun after it. */
-async function feeClone(wrote, world = {}) {
+async function feeClone(wrote, { home = kit.testing.memoryFs() } = {}) {
   const authors = {};
-  const io = bookWorld({ files: { [FILE]: 'export const KARGO_UCRETI = 100;\n' }, branch: 'main', authors, begun: null, ...world });
+  const io = bookWorld({ files: { [FILE]: 'export const KARGO_UCRETI = 100;\n' }, branch: 'main', authors, begun: null });
   writeConfig(io, { protect: ['src/**'] });
   const id = await begin(io, { title: 'Kargo ücretini 100 TL yap', level: 'micro' });
   await added(io, id, [planned, { ...feeOf('100 TL'), by: 'Abe' }, { t: 'confirm', by: 'Abe', said: 'Onaylıyorum.' }]);
@@ -30,7 +30,7 @@ async function feeClone(wrote, world = {}) {
   const everyLine = Array.from({ length: 20 }, () => ({ sha: 'c1', subject: 'the fee', ...(wrote ?? ZOE) })); // one commit holds the file
   Object.assign(io.git, { me: async () => ({ name: wrote ? ZOE.name : null, mail: wrote ? ZOE.mail : null }), blame: async () => everyLine });
   io.state.commits = [{ sha: 'c1', subject: 'the fee is 100', body: '', files: [FILE], after: 'h0' }];
-  if (io.home) io.home = kit.testing.memoryFs(); // the plan came with a commit: this clone's home holds no yes to it and no row of it
+  io.home = home; // the plan came with a commit: this clone's home holds no yes to it and no row of it
   await handlers.start(starting('z1'), io);
   io.session = 'z1';
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 'z1', prompt: FEE }, io);
@@ -41,14 +41,14 @@ async function feeClone(wrote, world = {}) {
 
 test('beside a teammate\'s READY plan a new plan of its file opens; beside this clone\'s own READY plan it is refused', async () => {
   const mine = await feeClone(ZOE);
-  assert.match(await mine.sent(verbs.create(mine.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [planned] })] })),
+  assert.match(await mine.sent(verbs.create(mine.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [READING, planned] })] })),
     /^plan-open: /, 'her own open plan is the work in progress');
   // her change of mind on record is no second plan of the same work: a new whose decision names that plan's decision opens beside it
   const changed = feeOf('200 TL', { said: FEE, supersedes: [`${mine.id}/kargo.ucreti`] });
-  assert.equal(await mine.sent(verbs.create(mine.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [planned, changed] })] })),
+  assert.equal(await mine.sent(verbs.create(mine.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [READING, planned, changed] })] })),
     'plan-created');
   const theirs = await feeClone(ABE);
-  const made = await verbs.create(theirs.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [planned] })] });
+  const made = await verbs.create(theirs.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [READING, planned] })] });
   assert.deepEqual([made.out.code, await theirs.stateOfPlan(theirs.id)], ['plan-created', 'ready'], 'her task has its own plan; Abe\'s stays as he left it');
 });
 
@@ -76,7 +76,7 @@ test('a person\'s decision is never written over a teammate\'s line of that key:
   assert.ok(refused.startsWith(`decision-teammates: nothing written: ${ref} (it came with a commit from Abe): a teammate wrote the line`), refused);
   assert.equal(theirs.last().t, 'ready', 'nothing was written');
   // the way on the refusal names: her own plan, the same key, naming his line; his line then reads as replaced by hers
-  const own = await verbs.create(theirs.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [planned, over] })] });
+  const own = await verbs.create(theirs.io, { rest: [wire({ title: 'Kargo ücretini 200 TL yap', level: 'micro', records: [READING, planned, over] })] });
   assert.equal(own.out.code, 'plan-created');
   const [his] = (await verbs.show(theirs.io, { rest: [theirs.id, 'decisions'] })).out.decisions;
   assert.deepEqual([his.value, his.state, his.replacing, his.supersededBy], ['100 TL', 'active', [], null], 'pending until her plan is READY: nothing is replaced yet');
@@ -110,7 +110,7 @@ test('a keep of a decision a teammate replaced since is told the line that holds
   await added(io, theirs, [planned, { ...feeOf('200 TL', { supersedes: [old] }), by: 'Zoe' }, { t: 'confirm', by: 'Zoe', said: 'Evet.' }]);
   io.session = 'z1';
   await hears(io, KEEP);
-  const back = (more) => verbs.create(io, { rest: [wire({ title: 'Kargo ücreti 100 TL kalsın', level: 'micro', records: [planned, feeOf('100 TL', { said: KEEP, ...more })] })] });
+  const back = (more) => verbs.create(io, { rest: [wire({ title: 'Kargo ücreti 100 TL kalsın', level: 'micro', records: [READING, planned, feeOf('100 TL', { said: KEEP, ...more })] })] });
   const refused = await sent(back({ keeps: [old] }));
   assert.ok(refused.includes(`. ${old} was replaced by ${theirs}/${key}, which holds now: name ${theirs}/${key}, in "supersedes" where the person's words `
     + `replace it; "keeps" may then name ${old}, which they take back from it`), refused);
@@ -124,8 +124,9 @@ test('a plan made READY with no decision of the person says so once; a value the
   writeConfig(io, { protect: ['src/**'] });
   await handlers.start(starting('a1'), io);
   io.session = 'a1';
+  await handlers.recall(readOf(FILE, 'a1'), io);
   await hears(io, 'Kargo ücreti 100 TL olsun.');
-  const fix = (title, records) => verbs.create(io, { rest: [wire({ title, level: 'micro', records: [{ ...planned, to: `file:src/${title}.js` }, ...records] })] });
+  const fix = (title, records) => verbs.create(io, { rest: [wire({ title, level: 'micro', records: [{ ...READING, source: `${FILE}:1` }, { ...planned, to: `file:src/${title}.js` }, ...records] })] });
   const note = 'note: this plan holds no decision of the person. Where their message set a value';
   const [bare, stated] = [await fix('yazim', []), await fix('ucret', [feeOf('100 TL', { said: 'Kargo ücreti 100 TL olsun.' })])];
   assert.deepEqual(stated.out.theirs, [{ key: 'kargo.ucreti', by: 'Amy', said: 'Kargo ücreti 100 TL olsun.', stated: true }],

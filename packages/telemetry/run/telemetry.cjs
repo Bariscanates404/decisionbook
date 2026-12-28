@@ -104,7 +104,8 @@ async function lookOnly(io, ctx) {
   return { ...view, body: nextRequest(io, view.states, false).body };
 }
 
-const hintSaid = (io, ctx, args) => tracedOut(io, 'hint', consent.choiceSaid)({ spaces: spacesIn(io).spaces, ask: args.ask ?? null }, ctx);
+const hintSaid = (io, ctx, args) => tracedOut(io, 'hint', args.isSetup ? consent.setupSaid : consent.choiceSaid)(
+  { spaces: spacesIn(io).spaces, ask: args.ask ?? null }, ctx);
 const noticeSaid = (io, ctx) => tracedOut(io, 'notice', consent.choiceSaid)({ spaces: spacesIn(io).spaces, host: true }, ctx);
 
 module.exports = { consentStatus, nextShown, sendNow, dueNow, turnOn, turnOff, resetNow, historyKept, lookOnly, hintSaid, noticeSaid };

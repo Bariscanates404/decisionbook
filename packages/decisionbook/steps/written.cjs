@@ -6,7 +6,7 @@
 // write (the earlier plans it builds on, the promises that ride in the plan, the issue its work starts from), and after it the state
 // the plan is left in, the trace's counts and the reply. All of it is told from the write's standing (steps/held).
 const { person: { isAiName } } = require('@atlasbound/kit');
-const { isPlanLink, refOf, refValue } = require('../contracts/shapes.cjs');
+const { isPlanLink, isLook, refOf, refValue } = require('../contracts/shapes.cjs');
 const { builtOnOf, isOpenState } = require('../core/web.cjs');
 const { scopeOf } = require('../core/fold.cjs');
 const { personSigned } = require('../contracts/line.cjs');
@@ -15,6 +15,7 @@ const { WORDS, STEP } = require('../contracts/codes.cjs');
 const { sessionReads, sessionRead, startedFrom } = require('./here.cjs');
 const { hold, heldPlan, heldWeb, filedWeb, writtenReading } = require('./held.cjs');
 const { goesOn } = require('./open.cjs');
+const { unusedSources } = require('./looks.cjs');
 const { planPromises } = require('./promise.cjs');
 const { planRubric, stateLadder } = require('./ready.cjs');
 const { phase } = require('./phase.cjs');
@@ -94,7 +95,8 @@ async function writtenState(io, write, { before, beside: begun, held, linked, li
   const existing = [...new Map(held.flatMap((record) => record.existing).map((d) => [d.ref, d])).values()];
   const types = [...new Set(held.map((record) => record.t))].join(', ');
   const theirs = held.flatMap(({ record }) => theirsOf(record));
-  const recorded = { id: write.id, code: 'plan-recorded', t: types, records: held.length, theirs };
+  const recorded = { id: write.id, code: 'plan-recorded', t: types, records: held.length, theirs,
+    unused: unusedSources(io, held.map(({ record }) => record)) };
   const out = { ...recorded, existing, linked, promises, issues, state, pointers, beside };
   const bound = held.filter(({ record }) => record.t === 'decision' && record.answers && personSigned(record)).length;
   const n = { records: held.length, existing: existing.length, ...linkedN, ...stateN, ...(promises.length && { promises: promises.length }),
@@ -104,7 +106,8 @@ async function writtenState(io, write, { before, beside: begun, held, linked, li
   const count = (holds) => held.filter(({ record }) => holds(record)).length;
   const steps = { 'answer-bound': bound, 'plan-ready': Number(state.ready === true && held.length > 0),
     'plan-continued': Number(wentOn), 'plan-set-aside': count((r) => r.t === 'aside'),
-    'no-fork-stated': count((r) => r.t === 'item' && r.kind === FORKS.NONE), 'question-asked': count((r) => r.t === 'question') };
+    'no-fork-stated': count((r) => r.t === 'item' && r.kind === FORKS.NONE), 'question-asked': count((r) => r.t === 'question'), 'source-looked': count(isLook),
+    'source-unused': recorded.unused.length, 'source-left-out': count((r) => r.t === 'skip') };
   return { out, code: 'plan-recorded', n,
     codes: { ...stateCodes, ...Object.fromEntries(Object.entries(steps).filter(([, count]) => count)) } };
 }

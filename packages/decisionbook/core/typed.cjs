@@ -6,11 +6,10 @@
 // row's sentences as kit reads them, the whole sentences a found place stands in, how those words are stored, the refusal of words that
 // are not theirs, and THE one rule for the time a record's words must have been typed after.
 const { said: { wholeOf, quotedAt } } = require('@atlasbound/kit');
-const { isKeep, lineRefAt } = require('../contracts/line.cjs');
+const { isTheirs, lineRefAt } = require('../contracts/line.cjs');
 const { wordCut } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { said: SAID_MAX } = require('../contracts/bounds.json');
-const { oneAnswer } = require('./ready.cjs');
 const { notSaid } = require('./text/refused.cjs');
 
 /** A prompt row's kept sentences ([text, head, lead, gap], base/words keptSaid) as kit's units. */
@@ -30,19 +29,16 @@ function theirWords(heard, said, since = null) {
 /** The refusal of words that are not theirs (no message of theirs here: said first). -> [code, detail] */
 const unsaid = (code, heard) => [code, notSaid(code, (heard || []).length > 0)];
 
-/** A yes in the words `said` comes after the plan's `new`, or after its newest keep unless it quotes the keep's own message (the two
- * are one answer of the person's, core/ready oneAnswer). */
-function yesSince(view, said) {
-  const kept = view.decisions.filter(isKeep).reduce((last, d) => (!last || isAfter(d.at, last.at) ? d : last), null);
-  return kept && !oneAnswer(kept, said) ? kept.at : view.at;
-}
+/** The time a yes to the plan is typed after: its `new`, and the last decision of a person it recorded, asked for or not. What they decided
+ * changed the plan, so the yes to it is a message of its own, once they saw it so; what they stated before the plan was in it. */
+const yesSince = (view) => view.decisions.filter((d) => isTheirs(d) && !d.stated).map((d) => d.at)
+  .reduce((last, at) => (isAfter(at, last) ? at : last), view.at);
 /** THE time a record's words must have been typed after, or null where any message of the session may hold them: a link's (a
- * `compared` one is the only link judged by its words) after the line it names was written; a confirm's by yesSince; a waiver's after
- * `new`; an answer's that ends a conflict (`ended`: its lines) after its replace question. */
-function sinceOf({ record, view, heard, ended = [] }) {
+ * `compared` one is the only link judged by its words) after the line it names was written; a waiver's after `new`; an answer's that ends a
+ * conflict (`ended`: its lines) after its replace question. A confirm's: yesSince. */
+function sinceOf({ record, view, ended = [] }) {
   if (record.t === 'link') return lineRefAt(record.to);
-  if (record.t === 'confirm') return yesSince(view, theirWords(heard, record.said) ?? record.said);
   return (record.t === 'waiver' && view.at) || (ended.length > 0 && view.questions.find((q) => q.q === record.answers)?.at) || null;
 }
 
-module.exports = { unitsKept, wholeAt, foundIn, theirWords, unsaid, sinceOf };
+module.exports = { unitsKept, wholeAt, foundIn, theirWords, unsaid, sinceOf, yesSince };

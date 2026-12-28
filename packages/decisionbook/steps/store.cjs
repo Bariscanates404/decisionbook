@@ -6,16 +6,20 @@
 // and the config; an unreadable plan is named, never stops the others. What one write holds before its commit is steps/held's.
 const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { SCHEMA, DIR, CONFIG, SHAPES, planFile, planIdAt, storedLine, bound } = require('../contracts/shapes.cjs');
+const { FILE: SOURCES_FILE } = require('../contracts/sources.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { WORDS, SHOWN: { store: shown } } = require('../contracts/codes.cjs');
 const { foldPlan, scopeOf, seenView } = require('../core/fold.cjs');
 const { webOf } = require('../core/web.cjs');
 const { planUnread } = require('../core/text/open.cjs');
+const { guardCount } = require('../core/policy.cjs');
+const { cardsIn, sourcesText, withVia } = require('../core/sources.cjs');
 const { bareWord, isGlob } = require('../base/glob.cjs');
 const { FORKS, LEVELS } = require('../contracts/rubric.cjs');
 const { stepPath } = require('../contracts/line.cjs');
 const { pinStanding } = require('../core/pins.cjs');
 const { readsByPlan } = require('./here.cjs');
+const { boundHere } = require('./bindings.cjs');
 const { pinsHere, receiptsHere } = require('./relied.cjs');
 const { methodsHere } = require('./method.cjs');
 const METHOD = require('../contracts/method.json');
@@ -80,7 +84,7 @@ const plansOf = (io) => plansRead(planIds(io), (id) => readPlan(io, id));
 /** What was read here for each open plan among the views it is handed, the readers read once: what its research rests on (core/ready:
  * the files read in its sessions, which planned or no-fork files are here; a new one has nothing to read) and what its contracts row
  * reads (each pin here applying to its paths, with its latest receipt for the plan); the methods here, its method is picked from
- * (core/web). -> (views) => { [id]: receipts } */
+ * (core/web); the sources the team named, which its work may have to look in (core/looks). -> (views) => { [id]: receipts } */
 function receiptsBy(io) {
   const readOf = readsByPlan(io);
   const pins = pinsHere(io);
@@ -89,8 +93,9 @@ function receiptsBy(io) {
     .filter((f) => !isGlob(f));
   const there = (v) => [...new Set(named(v))].filter((file) => io.fs.exists(file) && io.fs.list(file) === null);
   const methods = methodsHere(io);
+  const sources = readSources(io);
   return (views) => Object.fromEntries(views.filter((v) => v.stage !== 'closed').map((v) => [v.id, { ...readOf(v.id), there: there(v),
-    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)), methods }]));
+    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)), methods, sources }]));
 }
 
 /** The web over the plans read (`plans`: { views, refused }); a policy that does not read is named in `refused` and marks no folder
@@ -165,6 +170,28 @@ const readPolicy = (io) => orRefused(() => ({ config: bookConfig(io), text: text
 
 const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG,
   `${JSON.stringify(Object.fromEntries(Object.entries(config).filter(([, v]) => v !== null)))}\n`);
+/** The cards of the sources the team named here (none: no file); a file that does not read is refused by its name, never read as none. */
+const teamSources = (io) => orRefused(() => cardsIn(textAt(io, SOURCES_FILE)), ({ code, detail }) => {
+  throw fail(code, `${SOURCES_FILE}: ${detail}`);
+});
+/** The cards as a judgement reads them, each with how this machine reaches it; `unreadable`: why their file does not read. */
+const readSources = (io) => orRefused(() => ({ cards: withVia(teamSources(io), boundHere(io)) }),
+  ({ detail }) => ({ cards: [], unreadable: detail }));
+/** What is known of where the team's rules live outside the code -> { cards, unreadable, none: the person's word that there is none | null,
+ * unanswered: files are protected and nobody said either }. Silence is never read as none. `config`: the policy; null, it does not read. */
+function sourcesKnown(io, config) {
+  const { cards, unreadable } = readSources(io);
+  const none = config?.answer?.sources ?? null;
+  return { cards, unreadable, none, unanswered: Boolean(config) && guardCount(config) > 0 && !cards.length && !unreadable && !none };
+}
+/** A person's word that there is no outside source (`none`: { answer, by, door, said? }) kept beside their protect answer; null takes it
+ * back out. */
+function writeNoSource(io, config, none) {
+  const held = Object.entries({ ...config.answer, sources: none }).filter(([, said]) => said);
+  writeConfig(io, { ...config, answer: held.length ? Object.fromEntries(held) : null });
+}
+/** The sources file written whole; with no card left it goes: a repository that names no source holds no file. */
+const writeSources = (io, cards) => (cards.length ? io.fs.writeAtomic(SOURCES_FILE, sourcesText(cards)) : io.fs.remove(SOURCES_FILE));
 const keepsPlan = (io) => io.fs.list(DIR) !== null;
 const taken = (io) => (id) => io.fs.exists(planFile(id));
 
@@ -175,4 +202,5 @@ async function branchReady(io) {
 }
 
 module.exports = { branchReady, textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
-  receiptsBy, webOver, readWeb, unreadPlans, unreadHere, bookConfig, readPolicy, writeConfig, keepsPlan, taken };
+  receiptsBy, webOver, readWeb, unreadPlans, unreadHere, bookConfig, readPolicy, writeConfig, teamSources, readSources, sourcesKnown,
+  writeNoSource, writeSources, keepsPlan, taken };

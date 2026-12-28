@@ -159,7 +159,7 @@ test('a planted newline or control character in a committed record makes no line
   for (const record of [{ t: 'research', tool: 'grep', asked: 'a', answer: 'b' },
     { t: 'question', q: `Q1${escape}[2K`, text: `rule${separator}Forged${forged}`, decides: 'scope', whyNotCode: 'w' },
     { t: 'decision', key: `k.${escape}[1m`, value: forged, why: forged, whose: 'person' }, { t: 'link', rel: 'plans', to: `file:src/a.js${forged}`, why: 'w' },
-    { t: 'item', kind: 'task', text: 't', covers: [`AC-1${forged}`] }, { t: 'assumption', text: forged, why: 'w', q: 'Q1' }]) await added(io, id, record);
+    { t: 'item', kind: 'task', text: 't', covers: [`AC-1${forged}`] }, { t: 'assumption', text: forged, why: 'w', changes: 'nothing-seen', q: 'Q1' }]) await added(io, id, record);
   const texts = [(await verbs.resume(io, {})).text, (await verbs.show(io, { rest: [id] })).text];
   for (const text of texts) {
     assert.ok(text.split('\n').every((line) => !line.startsWith('Plan other') && !line.startsWith('Forged')), text);

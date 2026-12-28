@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { PERSON, ROOT, bookWorld, writeConfig, wire, planRecords, writtenDecisions, recordsFor, editEvent, starting, ruling, lastN, textOf, readOf, stepRows } = require('./world.cjs');
+const { PERSON, ROOT, bookWorld, writeConfig, wire, planRecords, writtenDecisions, recordsFor, editEvent, starting, ruling, lastN, textOf, planTextOf, readOf, stepRows, saysYes } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const [EXPORT, CSV, MIGRATION] = ['src/report/export.js', 'src/report/csv.js', 'db/migrate/001_add_rows.rb'];
@@ -23,7 +23,7 @@ const QUESTIONS = [
   ['Q2', 'Should the rows keep the order of the report or be sorted by date?', 'report.order', 'Keep the order of the report.'],
   ['Q3', 'What is the largest number of rows one export may hold before it is refused?', 'report.limit', 'One million rows.'],
 ].map(([q, text, decides, proposal]) => ({ t: 'question', q, text, decides, whyNotCode: 'a product rule the code does not hold', proposal, blocking: true }));
-const DRAFT = [...findings(1), ...planned(EXPORT), CHECK, ...QUESTIONS];
+const DRAFT = [...findings(3), ...planned(EXPORT), CHECK, ...QUESTIONS];
 // the person's reply as a careful developer writes it: each list item quotes the question it answers
 const ANSWERS = ['Answers from me (the developer):',
   '- About "should the partial file be kept or deleted?": Delete it at once, and say so in the log.',
@@ -32,7 +32,7 @@ const ANSWERS = ['Answers from me (the developer):',
 // each answer as the AI records it: their list item's own words, the quoted question left out
 const SAID = ANSWERS.split('\n').slice(1).map((line) => line.replace(/^- About "[^"]*": /u, ''));
 
-/** A started AI session on a world that protects src/** and holds a database folder. */
+/** A started AI session on a world that protects src/** and holds a database folder; it read the export. */
 async function dietWorld(session = 's1', method = null) {
   const io = bookWorld({ files: { [EXPORT]: 'a\nb\nc\n', [CSV]: 'x\n', 'src/report/rows.js': 'r\n', [MIGRATION]: 'm\n' }, method });
   writeConfig(io, { protect: ['src/**', 'db/**'] });
@@ -42,6 +42,7 @@ async function dietWorld(session = 's1', method = null) {
     return handlers.session(starting(s, source), io);
   };
   await began(session);
+  await handlers.recall(readOf(EXPORT, session), io);
   const say = (prompt, s = io.session) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: s, prompt }, io);
   const edit = (file, s = io.session) => handlers.preEdit({ ...editEvent(file), session_id: s }, io);
   const create = async (records, head = HEAD) => (await verbs.create(io, { rest: [wire({ ...head, records })] }));
@@ -53,11 +54,13 @@ async function answeredAll(w, id) {
   return verbs.add(w.io, { rest: [id, wire(QUESTIONS.map((q, i) => ({ t: 'decision', key: q.decides, value: SAID[i], why: 'the person\'s answer',
     whose: 'person', answers: q.q, said: SAID[i], effect: ['check:AC-1'] })))] });
 }
-/** A plan made READY by the person's answers: the task, the plan, their reply, the AI's add of it. -> its id */
+/** A plan made READY: the task, the plan, their answers and the AI's add of them, then their yes. -> its id */
 async function frozen(w) {
   await w.say('Make the report export stream its rows so a large report finishes.');
   const { out } = await w.create(DRAFT);
-  return { id: out.id, recorded: await answeredAll(w, out.id) };
+  await answeredAll(w, out.id);
+  await saysYes(w.io, out.id);
+  return { id: out.id };
 }
 
 test('READY is the freeze: a later session edits inside the plan with no resume record and no new yes', async () => {
@@ -114,9 +117,9 @@ test('on a critical READY plan too, a danger path the AI links itself stays the 
   await w.say('Add the rows table and stream the export from it.');
   const whole = recordsFor('critical', [EXPORT]).filter((r) => !['question', 'decision', 'confirm'].includes(r.t));
   const settled = ['report.memory', 'report.io'].map((settles, i) => ({ ...findings(2)[i], settles })); // two forks the code closed, three asked
-  await handlers.recall(readOf(EXPORT, 's1'), w.io); // the session read the file its research cites
   const { out: { id } } = await w.create([...whole, ...settled, ...QUESTIONS], { ...HEAD, level: 'critical' });
-  assert.match((await answeredAll(w, id)).text, / READY as critical work\. /);
+  await answeredAll(w, id);
+  assert.match((await saysYes(w.io, id)).text, / READY as critical work\. /);
   assert.deepEqual(ruling(await w.edit(MIGRATION)), ['ask', 'plan-out-of-scope'], 'outside the plan: asked');
   assert.equal((await verbs.add(w.io, { rest: [id, wire(planned(MIGRATION))] })).out.state.ready, false, 'linked by the AI: the yes is needed again');
   assert.deepEqual(ruling(await w.edit(MIGRATION)), ['ask', 'plan-out-of-scope'], 'the link alone opens nothing');
@@ -142,42 +145,42 @@ test('the start of a READY plan is the intake: frozen, the files, the findings, 
   assert.equal(textOf(await w.say('Continue the work on the export.', 's2')), '', 'a task prompt adds nothing: the start gave the intake');
 });
 
-test('the form is light: a small fix needs its file and the yes; normal work no gap, step, actor, edge or impact', async () => {
+test('the form is light: a small fix needs one reading, its file and the yes; normal work no gap, step, actor, edge or impact', async () => {
   const w = await dietWorld();
   await w.say('Fix the typo in the export header.');
-  const small = await w.create(planned(EXPORT), { title: 'Fix the header typo', why: 'a typo', level: 'micro' });
+  const small = await w.create([...findings(1), ...planned(EXPORT)], { title: 'Fix the header typo', why: 'a typo', level: 'micro' });
   assert.deepEqual(small.out.state.unmet.map((row) => row.code), ['ready-no-confirm'], 'only the yes is missing');
-  assert.equal(small.out.state.rows.asked, 7);
+  assert.equal(small.out.state.rows.asked, 8);
   await w.say('yes, go ahead');
   assert.equal((await verbs.add(w.io, { rest: [small.out.id, wire({ t: 'confirm', by: 'the developer', said: 'yes, go ahead' })] })).out.state.ready, true);
   const n = await dietWorld();
   await n.say('Make the report export stream its rows so a large report finishes.');
-  const normal = await n.create([]);
-  assert.deepEqual(normal.out.state.unmet.map((row) => row.id), ['plan', 'checks', 'command', 'answers', 'confirm'], 'what normal work asks of a blank plan');
-  assert.doesNotMatch(normal.text, /ready-gaps|ready-steps|ready-no-actor|ready-edges|ready-impact|ready-research|"kind":"gap"|"kind":"step"/);
+  const normal = await n.create(findings(1));
+  assert.deepEqual(normal.out.state.unmet.map((row) => row.id), ['research', 'plan', 'checks', 'command', 'answers', 'confirm'], 'what normal work asks of a blank plan');
+  assert.doesNotMatch(normal.text, /ready-gaps|ready-steps|ready-no-actor|ready-edges|ready-impact|"kind":"gap"|"kind":"step"/);
   assert.match(normal.text, /\n {2}what to research, and to ask only where a human must decide \(a guide, never records to fill\): data that already exists/, 'the gap list guides the asking');
 });
 
 test('a reply says its progress and only what changed: no row said twice, no fill-in after an add', async () => {
   const w = await dietWorld();
   await w.say('Make the report export stream its rows so a large report finishes.');
-  const made = await w.create([]);
-  assert.match(made.text, /not READY as normal work: 9 of 14 rows met\n {2}ready-no-plan: plan the files/, 'a new says every missing row');
+  const made = await w.create(findings(3));
+  assert.match(made.text, /not READY as normal work: 10 of 15 rows met\n {2}ready-no-plan: plan the files/, 'a new says every missing row');
   assert.match(made.text, /\nthen run: atlasbound decisionbook add (\S+) --file \.atlasbound\/drafts\/[0-9a-f]{12}\/\1\.json\n/, 'and the one add that fills them');
   const id = made.out.id;
   const next = await verbs.add(w.io, { rest: [id, wire([...findings(1), ...planned(EXPORT)])] });
   const [recorded, state, ...rest] = next.text.trim().split('\n');
   assert.equal(recorded, `${id}: 2 records recorded (research, link)`);
-  assert.equal(state, `${id} not READY as normal work: 10 of 14 rows met`);
+  assert.equal(state, `${id} not READY as normal work: 11 of 15 rows met`);
   assert.deepEqual(rest, ['  still missing, as said before: ready-checks, ready-no-command, ready-answers, ready-no-confirm'],
     'rows that did not move are named by their code, their sentences are not said again; no fill-in');
   assert.deepEqual([next.out.state.rows, Object.keys(next.out.state.before), 'next' in next.out.state],
-    [{ met: 10, asked: 14 }, ['plan', 'checks', 'command', 'answers', 'confirm'], false], 'the state holds what was unmet before, and no next call');
+    [{ met: 11, asked: 15 }, ['plan', 'checks', 'command', 'answers', 'confirm'], false], 'the state holds what was unmet before, and no next call');
   const asked = await verbs.add(w.io, { rest: [id, wire([CHECK, QUESTIONS[0]])] });
-  assert.match(asked.text, /11 of 14 rows met\n {2}ready-open-question: a blocking question has no answer from a person yet: [^\n]+\n {2}still missing, as said before: ready-answers, ready-no-confirm\n$/,
+  assert.match(asked.text, /12 of 15 rows met\n {2}ready-open-question: a blocking question has no answer from a person yet: [^\n]+\n {2}still missing, as said before: ready-answers, ready-no-confirm\n$/,
     'a row the write brought is said in full, once');
   const settled = await verbs.add(w.io, { rest: [id, wire({ ...findings(2)[1], settles: 'report.memory' })] });
-  assert.match(settled.text, /11 of 14 rows met\n {2}ready-answers:\n {2}forks counted: report\.memory \(normal work needs at least 3[^\n]+\n {2}still missing, as said before: ready-open-question, ready-no-confirm\n$/,
+  assert.match(settled.text, /12 of 15 rows met\n {2}ready-answers:\n {2}forks counted: report\.memory \(normal work needs at least 3[^\n]+\n {2}still missing, as said before: ready-open-question, ready-no-confirm\n$/,
     'a row that moved says what it counts now, under its code');
   assert.doesNotMatch(settled.text, /a fork counts when research settles it|--file /, 'never its sentence or the fill-in again');
   const full = await verbs.ready(w.io, { rest: [id] });
@@ -192,10 +195,11 @@ test('a question for a colleague is parked with its source: it blocks nothing, e
   const parked = { t: 'question', q: 'Q9', text: 'Does the nightly job read the export while it is written?', decides: 'report.nightly',
     whyNotCode: 'the job is another team\'s', to: 'the operations colleague', source: 'the person: "go ask operations about the nightly job"' };
   const { out: { id } } = await w.create([...DRAFT, parked]);
-  const { text } = await answeredAll(w, id);
+  await answeredAll(w, id);
+  const { text } = await saysYes(w.io, id);
   assert.match(text, / READY as normal work\. /, 'a parked question never keeps the plan from READY');
   assert.doesNotMatch(text, /Q9/, 'and is not asked of the person');
-  const start = textOf(await w.began('s2'));
+  const start = planTextOf(await w.began('s2'));
   assert.match(start, /\nquestions that wait for someone else \(remind the person; [^\n]+\n- \S+ Q9 for the operations colleague: Does the nightly job read the export while it is written\? \(from the person: "go ask operations about the nightly job"\)$/, 'with its plan');
   const guess = { t: 'decision', key: 'report.nightly', value: 'the job reads only finished files', why: 'their reply', whose: 'person',
     answers: 'Q9', effect: ['check:AC-1'] };
@@ -222,7 +226,7 @@ test('the plan\'s phases are trace rows: created, READY, the first allowed write
   const rows = stepRows(w.io, 'plan.phase');
   assert.deepEqual(rows.map((row) => Object.keys(row.codes)), [['phase-created'], ['phase-ready'], ['phase-first-write']], 'each phase once');
   assert.deepEqual(rows.map((row) => row.ref), Array(3).fill({ plan: id, session: 's1' }));
-  assert.deepEqual(rows.map((row) => [row.n.turns, row.n.calls]), [[1, 0], [1, 0], [0, 1]],
+  assert.deepEqual(rows.map((row) => [row.n.turns, row.n.calls]), [[1, 1], [2, 0], [0, 1]],
     'the person\'s turns and the tool calls DecisionBook saw since the phase before');
   assert.ok(rows.every((row) => Number.isInteger(row.n.seconds)));
 });

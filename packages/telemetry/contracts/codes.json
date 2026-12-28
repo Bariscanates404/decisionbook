@@ -75,7 +75,7 @@
     ],
     [
       "data-home-conflict",
-      "ATLASBOUND_DATA_HOME on this machine names another Team server than this repository's mark or connection: nothing is sent anywhere until they agree"
+      "ATLASBOUND_DATA_HOME on this machine names another Team server than this repository's mark or connection: nothing is sent anywhere until they agree (atlasbound telemetry status names both, and the command that connects to the right one)"
     ],
     [
       "telemetry-held",
@@ -145,6 +145,7 @@
   "texts": {
     "question": "Send a daily usage report during the beta? It goes to {host}, run by AtlasBound, to find the product's faults and slow steps.",
     "notice": "AtlasBound telemetry is on during the beta (until {until}): a daily usage report goes to {host}, run by AtlasBound, to find the product's faults and slow steps.",
+    "noticed": "AtlasBound telemetry is on here: its notice was shown on {day}, once for your user on this machine, and is not shown again. What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off",
     "sent": [
       "  Sent: which AtlasBound steps ran, how often, how long (in ranges) and their outcome codes; sizes in ranges (decisions and open points per plan, a plan's time, turns, questions, answers and research until it is READY and its time until it is closed, open plans older than 7 days, lines and messages of a handoff note, answers not recorded at stop);",
       "        the version, Node major and OS family; a random id that changes every 30 days.",
@@ -159,6 +160,7 @@
     "goes": "goes to: {url}, at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook",
     "goesTeam": "goes to: your Team server {server}, this repository's data home (never to AtlasBound), at most once per UTC day, from a command you or your AI session runs; never from a hook",
     "held": "held here: a data home ({server}) is set for this repository or machine; {why}. Nothing goes to AtlasBound, and the reports wait here (14 days)",
+    "conflict": "data home: conflict: ATLASBOUND_DATA_HOME on this machine names {machine}, this repository {here}; nothing goes anywhere until they agree. If {machine} is the right one: team-client connect . --setup <the code Team shows there under Settings, Machines>. If {here} is: set ATLASBOUND_DATA_HOME to it, or unset it",
     "heldWhy": {
       "unconnected": "this clone is not connected to it (Team shows the connect line under Settings, Machines)",
       "module": "this clone is connected, but the Team module is off or not installed here; a person turns it on: {typed}",

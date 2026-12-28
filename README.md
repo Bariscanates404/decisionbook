@@ -51,7 +51,7 @@ added 1 package in 2s
     cd your-repository
     atlasbound setup
 
-Setup asks two questions. The first is your name, once for each repository on your computer:
+Setup asks three questions. The first is your name, once for each repository on your computer:
 
 ```text
 Your decisions here are recorded under your name. git names you "Emma Brook": press Enter to keep it, or type the name to record
@@ -77,10 +77,24 @@ answer 1, 2 or 3:
 | `2` | Setup lists your folders and asks for the paths, comma separated: `src/**,app.js`. |
 | `3` | Nothing is protected, and the AI edits as before. `atlasbound protect --source` protects the automatic list later. |
 
+The third comes once files are protected. It shows what is connected on your computer, by name alone:
+
+```text
+does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?
+  …
+  found on this computer, by name alone: atlassian, figma
+  1  yes: your AI session asks you which at its next start (/sources)
+  2  no: this repository has no outside source
+  3  later: nothing is recorded, and your AI session goes on saying that it read the code only
+answer 1, 2 or 3:
+```
+
+Take `3` if you are not sure. What each answer leads to: [where your team's rules live](#where-your-teams-rules-live).
+
 Then you should see, among other lines:
 
 ```text
-  wired 10 hooks in 17 files: …; restart your AI session so it picks them up
+  wired 10 hooks in 18 files: …; restart your AI session so it picks them up
   commit these, they hold no machine path: .claude/settings.json, .decisionbook/config.json, .gitignore; …
 protected paths: src/**, tests/**
 …
@@ -176,7 +190,8 @@ whole machine there, so keep it on 22 or newer while you use AtlasBound.
 ### In a team, through git
 
 1. One person does the six steps and pushes the commit of step 4.
-2. Everyone else pulls, then does steps 1, 2, 3 and 5 on their own computer. Setup asks only for their name, and you should see:
+2. Everyone else pulls, then does steps 1, 2, 3 and 5 on their own computer. Setup asks only for their name (and
+   where your team's rules live, while nobody has answered that), and you should see:
 
 ```text
   nothing to commit; the files that name this machine stay out of git
@@ -203,7 +218,7 @@ Team is a server with a package of its own, beside this one. Which steps are you
 
        atlasbound update
 
-   You should see `wired 10 hooks in 15 files: …; restart your AI session so it picks them up`. What you protect stays as it is.
+   You should see `wired 10 hooks in 16 files: …; restart your AI session so it picks them up`. What you protect stays as it is.
 4. `atlasbound doctor` ends with `doctor: ok`. Before the update it says `NOT wired` and `fix: atlasbound update`.
 5. Start your AI session again.
 
@@ -308,6 +323,7 @@ calls no model of its own and needs no account: your existing Claude Code sessio
 | Understand the two tools | [DecisionBook](#what-decisionbook-does) · [Handoff](#what-handoff-does) |
 | Choose how a plan is built, proven and reviewed | [Development methods](#development-methods) |
 | See what a task looks like from start to end | [What happens with a task](#what-happens-with-a-task) |
+| Have it look in Confluence, Jira, Notion or a knowledge base before it plans | [Where your team's rules live](#where-your-teams-rules-live) |
 | Use it with a team | [Teams and git](GUIDE.md#teams-and-git) |
 | Keep the questions and answers between colleagues in one place, hosted by us or on your own server | [DecisionBook Team](https://atlasbound.dev/en/enterprise/#team-server) |
 | Know what is kept where, and what is sent | [Local by design](#local-by-design) · [Privacy](PRIVACY.md) |
@@ -328,6 +344,29 @@ Give Claude Code a task that touches a protected file:
 | **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, Claude Code's permission prompt lists the sentences and they are credited to her only on your Allow, otherwise recorded as your words; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. A small fix of a source file that you approve as you ask for it, in a session's first message and with no condition, is not asked twice ([what is always asked](GUIDE.md#getting-started)). |
 | **It builds from the plan** | Once the plan is READY it is frozen, and the edits inside it go through in the sessions that work on it; a session that began with another task plans its own. A protected file the plan does not name is asked first: your yes to that edit adds it to the plan. When the work is done you commit it as you always do, and your AI is brought to close the plan: a turn that ends on finished work is held once until it tells you to commit and then runs `atlasbound decisionbook close <id>`, and when you ask what to commit it is handed the answer. Close ties the plan to those commits, with its files and tests, and prints one `git commit` command for the plan's record alone: one more commit. Run before the work is committed, it records nothing and prints the work's own commit first. It never rewrites a commit and never asks for an amend. The product never commits for you. |
 | **It continues in a fresh session** | Type `/handoff`: the note keeps up to seven lines quoted from your own messages, what is half-done and the next steps. Then `/clear`, then `/resume-handoff`: the new context starts from that note and from DecisionBook's settled decisions, and does not ask again what you already decided. |
+
+### Where your team's rules live
+
+Many rules a change must respect are not in the code. They are in Confluence, Notion, Jira, Asana, Figma or a knowledge base. Type
+`/sources` in Claude Code. Your AI looks at what your repository's files say and at what is connected on your computer, by name alone. It
+asks you which places to look in, what answers live there and whether there is a company knowledge base, tries each one once, and keeps
+what you named in `.decisionbook/sources.json`, which you commit.
+
+One person does this for the team. A colleague who pulls the file only connects: their AI is told to say, at a session's start, which
+sources their computer does not reach yet, with the one step for each.
+
+From then on, a task is told which of them it must look in before its plan, and the plan cites what they said. A source that could not be
+used (a login that ran out, no access) is said to you beside the questions. The plan waits until it works, or until you say of that source
+that the work goes on without it.
+
+If your team has no such place, say so once: answer `2` when setup asks, type `atlasbound sources none`, or tell your AI in your own words.
+Until you name a place or say there is none, your AI is told to say that it read the code only, with its questions and again where it asks
+for your yes.
+
+DecisionBook itself calls none of these services and keeps no login: your AI session looks, with the tools you connected. A look counts
+only where a tool of that source's MCP server, its command or a fetch was called and answered (for a source reached by its address, any
+fetch that answered in the plan's sessions). That shows a call was made. It does not show that the page was the right one, or
+that it was understood: read what the plan cites. The guide has [the details](GUIDE.md#where-your-teams-rules-live).
 
 ### Who may change what is protected
 
@@ -373,9 +412,9 @@ Later sessions can retrieve the recorded decisions for `src/store.js`, with the 
 ## What DecisionBook does
 
 - Before an AI session edits a protected file, it needs a READY plan at its level (small fix, normal, critical). The agent
-  proposes the level and code only raises it: a small fix that plans more than 2 files, a glob or a shared path runs as
+  proposes the level and code only raises it: a small fix that plans more than 2 files, a glob or a shared path, or, but in a refactor, a file named for what someone pays, runs as
   normal work (unless it writes only tests, fixtures or docs); a path under `danger` or a database schema path, or a risk area (a folder or file named for money or for who gets in; your repository can name its own) you did not waive, makes it critical; no level
-  proposed is critical; a proposal is never lowered. A small fix needs its files, your answers to its blocking questions and your yes; normal work adds a success signal, a check with its command and the questions the task
+  proposed is critical; a proposal is never lowered. A small fix needs a record of what the agent read, its files, your answers to its blocking questions and, after them, your yes; normal work adds a success signal, a check with its command and the questions the task
   leaves open; critical work the whole form ([levels](GUIDE.md#settings)). While a decision of the plan holds a conflict (two
   answers a merge kept), the plan covers no edit until you say which holds.
 - When a new plan starts in an area with earlier work, the agent receives a bounded context pack: selected decisions,
@@ -603,7 +642,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.33.2`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.33.3`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

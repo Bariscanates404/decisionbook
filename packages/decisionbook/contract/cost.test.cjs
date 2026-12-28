@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld: world, begin, added, writeConfig, readyOne, starting, textOf, lastN, recordsFor, planRecords, theirAnswer, LEVEL_KEPT } = require('./world.cjs');
+const { READING, readyOnceRead, bookWorld: world, begin, added, writeConfig, readyOne, starting, textOf, planTextOf, lastN, recordsFor, planRecords, theirAnswer, LEVEL_KEPT } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const { WORDS } = decisionbook.codes;
@@ -38,12 +38,12 @@ test('an earlier session\'s READY plan is the start\'s intake: frozen, files, st
     theirAnswer('Q9', 'report.colour', 'Blue, like the logo.', 'Blue, like the logo.'),
     { t: 'decision', key: 'report.cache', value: 'none', why: 'simplest', whose: 'assumed' }]);
   await handlers.start(starting('s2'), io);
-  const start = textOf(await handlers.session(starting('s2'), io));
+  const start = planTextOf(await handlers.session(starting('s2'), io));
   // one text a new session builds from: no session reads the plan again to find what is left, what was found or what was said
   assert.deepEqual(start.split('\n'), [`Plan ${id} READY on feat/export: Report export is slow`, WORDS.frozen, WORDS.data, LEVEL_KEPT,
     'why: large exports time out', 'files: app/x.rb',
     'steps:', '- step 1 app/x.rb: stream the rows (verify AC-1)',
-    'found by the research:', ...[1, 2, 3].map((n) => `- src/report/export.js:${n} (src/report/export.js:${n})`),
+    'found by the research:', `- ${READING.answer} (${READING.source})`, ...[1, 2, 3].map((n) => `- src/report/export.js:${n} (src/report/export.js:${n})`),
     'confirmed by Amy: yes, go ahead',
     `settled, do not re-ask unless its source, scope or requirement changed (whole: atlasbound decisionbook show ${id} decisions):`,
     ...[1, 2, 3].map((n) => `- report.export.rule${n} = v${n} (support; by Amy, 2026-11-02)`),
@@ -59,7 +59,7 @@ test('an earlier session\'s READY plan is the start\'s intake: frozen, files, st
   // the start gave the plan: the task prompt says nothing more and hands no new while the plan is open
   assert.deepEqual([asked, textOf(asked)], [{ code: 'prompt-passed' }, '']);
   assert.deepEqual(lastN(io, 'decisionbook.session'), { changed: 0, stale_draft: 0, stale_ready: 0, decision_allow: 1 }, 'the start row counts no earlier session');
-  assert.equal(textOf(await handlers.session(starting('s2', 'resume'), io)), start, 'a resumed session: the same intake');
+  assert.equal(planTextOf(await handlers.session(starting('s2', 'resume'), io)), start, 'a resumed session: the same intake');
   const own = world({ files: { 'app/x.rb': 'class X\n' } });
   writeConfig(own, { protect: ['app/**'] });
   await handlers.start(starting('s1'), own);
@@ -79,7 +79,8 @@ test('[I-30] a plan of a test file where a promise is heard carries the contract
     records: recordsFor('micro', ['test/sched-unit/parse.test.js']) })] });
   const { id } = res.out;
   assert.equal(res.text.split('\n')[0], CONTRACT, 'the write states the contract in its first line');
-  assert.equal(res.text.split(CONTRACT).length - 1, 2, 'and the READY reply repeats it once');
+  const ready = await readyOnceRead(io, id, ['src/report/export.js']);
+  assert.deepEqual([ready.out.ready, ready.text.split(CONTRACT).length - 1], [true, 1], 'and the READY reply repeats it once');
   assert.deepEqual(planRecords(io, id).filter((r) => r.rel === 'promise').map((r) => [r.t, r.to, r.why, r.source]),
     [['link', 'file:lib/sched/index.js', "const { createScheduler, replay } = require('./lib/sched')", 'heard:h1.1']]);
   assert.doesNotMatch((await added(io, id, { t: 'note', text: 'more' })).text, /contract/, 'a later write: written once, said once');

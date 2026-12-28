@@ -460,6 +460,14 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
   fs.writeFileSync(file, JSON.stringify({ ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}), method: { default: 'standard' } })); };
 // what a hand-built READY record binds where its plan proposes no level: such a plan is critical work, so its level picks critical (a small fix: none)
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
-module.exports = { PASSPHRASE, READY_METHOD, standardPolicy, fileJson, textOrNone, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
+/** The AI host's session `s-read` reads `files` of `repo` and shows plan `id`: the reading READY rests on, which a plan typed whole at a
+ * terminal has of no session (`env`: the home that keeps it). */
+function readInSession(bin, repo, id, files, env = {}) {
+  const session = 's-read';
+  files.forEach((file) => replyOk(run(bin, ['hook', 'PostToolUse'], { cwd: repo, env: { ...env, CLAUDE_PROJECT_DIR: repo }, input: JSON.stringify({ session_id: session, cwd: repo,
+    hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: path.join(repo, file) }, tool_response: { type: 'text' } }) })));
+  return run(bin, ['decisionbook', 'show', id, '--target', repo], { env: { ...env, CLAUDE_CODE_SESSION_ID: session }, input: '' });
+}
+module.exports = { readInSession, PASSPHRASE, READY_METHOD, standardPolicy, fileJson, textOrNone, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
   makeRepo, protect, git, run, startedRun, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

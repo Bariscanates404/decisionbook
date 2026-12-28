@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers, answers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, begin, added, logFile, planRecords, waitsForAnswer, editEvent, starting } = require('./world.cjs');
+const { bookWorld, writeConfig, begin, added, readFor, logFile, planRecords, waitsForAnswer, editEvent, starting } = require('./world.cjs');
 
 const FILE = 'src/store.js';
 const KEY = 'history.limit';
@@ -23,6 +23,7 @@ async function limitWorld(sides, before = [], order = sides.map((side, i) => i))
   const io = bookWorld({ files: { [FILE]: 'a\n' }, branch: 'main' });
   writeConfig(io, { protect: ['src/**'] });
   const id = await begin(io, { title: 'Undo history limit', level: 'micro' });
+  await readFor(io, id, [FILE], 's0');
   await added(io, id, [{ t: 'research', tool: 'read', asked: 'store', answer: 'none kept', source: `${FILE}:1` },
     { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'store' }, limitAsk('Q1', KEY, 'How many past states?'),
     limitAsk('Q2', 'history.option', 'Is it an option?'), limit('100'), ...before]);
@@ -112,7 +113,7 @@ test('a line with no stamp replaces none, so such a file shows its conflict; the
 test('a READY plan whose key two branches changed covers no edit until the person answers; then it does, with no new yes', async () => {
   const option = { t: 'decision', key: 'history.option', value: 'yes', why: 'theirs', whose: 'person', said: 'Yes, an option.', answers: 'Q2',
     effect: [`file:${FILE}`] };
-  const { io, id } = await limitWorld([change('50'), change('200')], [option]);
+  const { io, id } = await limitWorld([change('50'), change('200')], [option, { t: 'confirm', by: 'Amy', said: 'yes' }]);
   assert.equal(planRecords(io, id).filter((r) => r.t === 'ready').length, 1, 'READY before the branches');
   const denied = await handlers.preEdit({ ...editEvent(FILE), session_id: 's1' }, io);
   assert.equal(denied.code, 'plan-conflict');

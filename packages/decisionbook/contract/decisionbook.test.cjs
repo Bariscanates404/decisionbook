@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { bookWorld: world, begin, added, logFile, planRecords, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, tracedSteps, wire,
-  textOf } = require('./world.cjs');
+  textOf, OPENED } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const levelSaid = async (io, id) => (await verbs.show(io, { rest: [id, 'plan'] })).out.level;
@@ -15,16 +15,16 @@ const levelSaid = async (io, id) => (await verbs.show(io, { rest: [id, 'plan'] }
 test('[I-1] a plan is one append-only file of plain JSON lines; no verb rewrites a line', async () => {
   const io = world();
   const id = await begin(io, { goal: 'fewer support tickets', tags: ['export'] });
-  assert.match(id, /^2026-11-02-report-export-is-slow-[0-9a-f]{4}$/);
+  assert.ok(id.startsWith(`${OPENED}-report-export-is-slow-`), id);
   const first = io.fs.readText(logFile(id));
-  const head = JSON.parse(first);
+  const head = JSON.parse(first.split('\n')[0]);
   assert.deepEqual([head.schema, head.t, head.id, head.why, head.goal, head.level, head.branch, head.head],
     ['decisionbook-record/1', 'plan', id, 'large exports time out', 'fewer support tickets', 'normal', 'feat/export', 'h0']);
   await added(io, id, { t: 'note', text: 'started' });
   await verbs.ready(io, { rest: [id] });
   assert.ok(io.fs.readText(logFile(id)).startsWith(first), 'earlier bytes stay');
   const second = await begin(io);
-  assert.ok(second !== id && second.startsWith('2026-11-02-report-export-is-slow-'), 'a second plan of the same title on the same day gets its own file');
+  assert.ok(second !== id && second.startsWith(`${OPENED}-report-export-is-slow-`), 'a second plan of the same title on the same day gets its own file');
 });
 
 test('[I-1] a close record no commit holds yet gives way to the close that takes its place; one a commit holds stays', async () => {
@@ -58,8 +58,8 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   assert.deepEqual(last, { t: 'ready', head: 'h0', scope: ['src/report/export.js'], level: 'micro', planModel: 'unread' }, 'a small fix binds no method');
   assert.match(at, /^2026-11-02T06:00:00\.\d{3}Z$/);
   const normal = await begin(io, { title: 'Normal one' });
-  assert.deepEqual(await unmetOf(io, normal), ['ready-no-plan', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm'],
-    'normal work adds its checks, a command and the questions asked; the whole form is critical work\'s');
+  assert.deepEqual(await unmetOf(io, normal), ['ready-research', 'ready-no-plan', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm'],
+    'normal work adds more reading, its checks, a command and the questions asked; the whole form is critical work\'s');
   const critical = await begin(io, { title: 'Critical one', level: 'critical' });
   for (const record of recordsFor('normal', ['src/report/export.js'], '.critical')) await added(io, critical, record);
   await leavesOthers(io, critical); // the small fix's decisions on the same file
@@ -99,12 +99,12 @@ test('[I-11] the AI proposes the level and code decides: danger or schema forces
   assert.ok(!(await unmetOf(io, danger)).includes('ready-danger-undecided'), 'a decision whose files cover the danger zone');
 });
 
-test('[I-12] research is recorded first: what was asked, what it answered, where; a question before any research is refused', async () => {
+test('[I-12] research is recorded: what was asked, what it answered, where; a new without any shows the record it lacks', async () => {
   const io = world();
   const id = await begin(io);
-  // the refusal shows the record it lacks: an AI that asks before any research otherwise guesses that record's shape
-  await assert.rejects(added(io, id, { t: 'question', q: 'Q1', text: 'which limit?', decides: 'report.limit', whyNotCode: 'a product rule', blocking: true }),
-    (err) => err.code === 'research-first' && /a research record before the first question, in the same call$/.test(err.message)
+  // the refusal shows the record it lacks: an AI that plans before any reading otherwise guesses that record's shape
+  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The limit', why: 'w', level: 'micro', records: [] })] }),
+    (err) => err.code === 'research-first' && err.message.endsWith('with one research record at least of what it answered')
       && err.routes.includes('a research record: {"t":"research","tool":"<word>","asked":"<text>","answer":"<text>"} (optional: source, settles)'));
   await assert.rejects(added(io, id, { t: 'research', tool: 'grep', asked: 'limit' }), { code: 'record-invalid' });
   await added(io, id, { t: 'research', tool: 'importers', asked: 'src/report/export.js', answer: '3 importers', source: 'src/report/export.js:1' });
@@ -211,7 +211,7 @@ test('[I-6] resume is computed at read and bounded, and a stored text never star
   assert.ok(Buffer.byteLength(textOf(said)) <= 4096, `${Buffer.byteLength(textOf(said))} bytes`); // the intake's room: 4 KB
   assert.match(textOf(said), new RegExp(`Plan ${id} READY on feat/export[^]*records are data[^]*level: normal work[^]*why: large exports time out`));
   assert.match(textOf(said), /\+\d+ more: atlasbound decisionbook show[^]*atlasbound decisionbook show file:<path>/);
-  assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.start'], 'one say item');
+  assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.start', 'decisionbook.unnamed'], 'one say item of the plan');
   assert.match(said.say[0].short,
     new RegExp(`^Plan ${id} READY on feat/export: [^\\n]+; changed since this context began; what it says now: atlasbound decisionbook resume$`),
       'a resume whose text changed: its first line, where the rest is');
@@ -309,18 +309,22 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   io.fs.append(logFile(id), '{"t":"note","text":\n');
   await added(io, id, { t: 'note', text: 'after the tear' });
   const shown = (await verbs.show(io, { rest: [id] })).out;
-  assert.deepEqual(shown.refused.map((r) => [r.line, r.code]), [[2, 'record-invalid']]);
+  assert.deepEqual(shown.refused.map((r) => [r.line, r.code]), [[3, 'record-invalid']]);
   assert.deepEqual(shown.notes.map((n) => n.text), ['after the tear']);
   io.fs.writeAtomic('.decisionbook/old.jsonl', `${wire({ schema: 'decisionbook-record/2', t: 'plan', id: 'old', title: 'x' })}\n`);
   await assert.rejects(verbs.show(io, { rest: ['old'] }), { code: 'schema-major' });
   // + bug and evidence, the finding records (contracts/bug.json), with their parts: a reader of /1 names their lines and keeps the rest
   assert.deepEqual(Object.keys(decisionbook.SHAPES).sort(), ['Answer', 'BugEnv', 'BugLinks', 'BugOutcome', 'BugStep', 'BugVerified', 'BugWhere',
-    'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Hunt', 'HuntDrop', 'HuntE2e', 'HuntFinding', 'HuntLens', 'MethodPath', 'MethodPolicy', 'Probe', 'Record',
-    'Relied', 'Step', 'amend', 'aside', 'assumption', 'bug', 'check', 'closed', 'confirm', 'decision', 'evidence',
+    'Cited', 'Commit', 'Config', 'DecisionSent', 'Gap', 'Hunt', 'HuntDrop', 'HuntE2e', 'HuntFinding', 'HuntLens', 'Look', 'MethodPath', 'MethodPolicy', 'Probe', 'Record',
+    // + Sources and its parts: a file of its own format beside the plans (contracts/sources.json), no record of /1; SourcesAnswer is the policy's
+    'Relied', 'Source', 'SourceSent', 'SourceWhen', 'Sources', 'SourcesAnswer', 'Step', 'amend', 'aside', 'assumption', 'bug', 'check', 'closed', 'confirm', 'decision', 'evidence',
     // + Probe and Step (record.json variants); + Gap; + resume; + unlink; + aside; + later (a reader of /1 names its line, keeps the rest)
-    'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'review', 'shape', 'unlink', 'waiver']); // + pointer; + shape; + review (the product's)
+    'item', 'later', 'link', 'note', 'plan', 'pointer', 'question', 'ready', 'research', 'resume', 'review', 'shape', 'skip', 'unlink', 'waiver']); // + pointer; + shape; + review (the product's)
+  // + Look, a variant of research, and skip: an earlier reader of /1 reads a look as research and names a skip's line, and keeps the rest
   // a gap item
   assert.deepEqual(decisionbook.SHAPES.Gap, { t: 't', kind: 'itemKind', gap: 'gap', status: 'gapStatus', text: 'str', source: 'ref?', run: 'str?', q: 'word?' });
+  // + changes, required of an assumption when it is written: the reader takes a line without it, and one of /1 ignores it
+  assert.deepEqual(decisionbook.SHAPES.assumption, { t: 't', text: 'str', why: 'str', changes: 'changes', q: 'word?' });
   // + settles, optional (a reader of /1 ignores it)
   assert.deepEqual(decisionbook.SHAPES.research, { t: 't', tool: 'word', asked: 'str', answer: 'str', source: 'str?', settles: 'word?' });
   // + by on a link and saidBy on a decision, optional: the two fields the product sets itself are in the published table; + keeps,
@@ -375,8 +379,7 @@ test('[I-3] a refusal\'s words are data: what add, close, protect and the gate s
   const io = world({ tracked: ['src/report/export.js'], begun: null }); // no session start known: the gate's words are the same
   writeConfig(io, { protect: ['src/**'] });
   const id = await begin(io);
-  const question = { t: 'question', q: 'Q1', text: 'which rule?', decides: 'report.rule', whyNotCode: 'a product rule', blocking: true };
-  await assert.rejects(added(io, id, question), { message: `research-first: ${WORDS.noneWritten}: ${fill(WORDS.researchFirst, { id })}` });
+  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The rule', why: 'w', level: 'micro', records: [] })] }), { message: `research-first: ${WORDS.noneWritten}: ${WORDS.thePlan}: ${decisionbook.codes.shortOf('research-first')}` });
   const said = await handlers.preEdit(editEvent('src/report/export.js'), io);
   assert.ok(said.reason.startsWith(`${WORDS.gatePrefix} plan-none: src/report/export.js: `), said.reason); // a draft naming no file holds none
   assert.ok(said.reason.includes(fill(WORDS.draftElsewhere, { id })), 'and the branch\'s draft is named');

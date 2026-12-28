@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers, debug, answers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, begin, added, logFile, editEvent, waitsForAnswer, starting, planRecords } = require('./world.cjs');
+const { OPENED, bookWorld, writeConfig, begin, added, logFile, editEvent, waitsForAnswer, starting, planRecords } = require('./world.cjs');
 
 const FILE = 'index.html';
 const KEY = 'metin.bicimi';
@@ -303,9 +303,9 @@ test('every reader of a lost plan says its one open item, the inbox counts it, a
     answer: `part ${i} holds ${'a line of the footer and what stands around it, '.repeat(3)}` }));
   const c = await pagePlan(io, 'Footer colour', [...read, { ...updateAsk(), text: 'Grey or navy in the bottom strip?', decides: 'footer' },
     personSaid('Grey', 'Grey.', [], 'footer'), { t: 'item', kind: 'non-goal', text: 'the update line stays as it is', covers: [`${a}/metin`] }]);
-  const start = (await verbs.resume(io, { room: 2100 })).text; // the plan's head lines and the item are never cut: a room that holds them
+  const start = (await verbs.resume(io, { room: 2130 })).text; // the plan's head lines and the item are never cut: a room that holds them
   assert.ok(start.startsWith(`Plan ${c} READY on y`) && !start.includes('covers no new edit'), `the open plan is not told it lost:\n${start}`);
-  assert.ok(start.split('\n').includes(item) && Buffer.byteLength(start) <= 2100, `${Buffer.byteLength(start)} bytes:\n${start}`);
+  assert.ok(start.split('\n').includes(item) && Buffer.byteLength(start) <= 2130, `${Buffer.byteLength(start)} bytes:\n${start}`);
   const tight = (await verbs.resume(io, { room: 700 })).text.trimEnd().split('\n'); // an item over half the room is pointed at, never appended
   assert.deepEqual([tight.includes(item), tight.at(-1)], [false, '+1 more: atlasbound decisionbook inbox --json'], tight.join('\n'));
 });
@@ -321,7 +321,7 @@ test('a READY plan carrying the open item blocks no new plan of its files, and s
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'Bring the old update line back with a new plan.' }, io);
   const made = await begin(io, { title: 'Bring the update line back', level: 'micro', records: [{ t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the page' }] })
     .then((id) => id, (err) => err.code);
-  assert.match(made, /^2026-11-02-bring-the-update-line-back-/, 'the restoring plan opens beside it');
+  assert.ok(made.startsWith(`${OPENED}-bring-the-update-line-back-`), 'the restoring plan opens beside it');
   io.session = undefined;
   await added(io, b, { t: 'aside', by: 'Amy', said: 'Set it aside.' });
   assert.match((await verbs.show(io, { rest: [b] })).text, new RegExp(`^open: ${b} was built and edited`, 'm'), 'aside keeps the item');

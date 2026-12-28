@@ -10,7 +10,7 @@
 // a linked worktree of it. None of them: AtlasBound's own address (WIRE.url), as before.
 const { home: { HOME, dataHomeOf, connectedAs } } = require('@atlasbound/kit');
 const { WIRE, PATHS, VENDOR, validate } = require('../contracts/shapes.cjs');
-const { reportsHeldWhy } = require('../contracts/codes.cjs');
+const { sentence, reportsHeldWhy } = require('../contracts/codes.cjs');
 const { recordAt, writeRecord } = require('../contracts/helpers.cjs');
 const { queued, dropWaiting } = require('./collect.cjs');
 
@@ -25,12 +25,14 @@ function homeUnanswered(io, mark) {
   return { to: 'held', server: (mark ?? kept)?.server ?? null, off: kept ? offIn(kept) : 'unconnected' };
 }
 
-/** This repository's data home -> { to: 'team' | 'held' | 'conflict' | 'vendor', server, binding?, off? }. */
+/** This repository's data home -> { to: 'team' | 'held' | 'conflict' | 'vendor', server, binding?, off?, other? }; in a conflict
+ * `server` is the machine's, `other` the one this clone is connected to, else the one the repository's mark names. */
 async function homeOf(io) {
   const machine = dataHomeOf(null, io.env.get(HOME.env));
   const repository = io.root ? dataHomeOf(io.fs.readText(HOME.file), null) : null;
   const connected = io.root && io.dataHome ? await io.dataHome() : null;
-  if (machine && [repository, connected].some((other) => other && other.server !== machine.server)) return { to: 'conflict', server: machine.server };
+  const other = machine && [connected, repository].find((one) => one && one.server !== machine.server);
+  if (other) return { to: 'conflict', server: machine.server, other: other.server };
   if (connected) return { to: 'team', server: connected.server, binding: connected.binding };
   return homeUnanswered(io, machine ?? repository);
 }
@@ -72,7 +74,7 @@ function senderOf(home, io, net) {
 
 /** The one line of where everything goes, for the doctor and status (`types`: codes reportsHeldWhy). */
 function homeSaid(home, { on, types }) {
-  if (home.to === 'conflict') return `data home: conflict: ATLASBOUND_DATA_HOME names ${home.server}, this repository another; nothing goes anywhere`;
+  if (home.to === 'conflict') return sentence('conflict', { machine: home.server ?? 'an address that does not read', here: home.other ?? 'an address that does not read' });
   if (home.to !== 'vendor') return `data home: ${home.server ?? 'unknown'} (everything goes here)${home.to === 'held' ? `; held: ${reportsHeldWhy(home.off, types)}` : ''}`;
   return `data home: none (vendor telemetry: ${on ? 'on' : 'off'})`;
 }

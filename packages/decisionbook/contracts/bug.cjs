@@ -6,7 +6,7 @@
 // sit beside its plan, the report page's folder, and every problem of a bug record as written: its shape, a key no shape names, and the
 // lines a shape alone cannot say (one line of a title, the unseen line of a bug with no screen, the why of a blocked one).
 const BUG = require('./bug.json');
-const { DIR, SHAPES, bound } = require('./shapes.cjs');
+const { DIR, bound, strayFields } = require('./shapes.cjs');
 
 const EVIDENCE = `${DIR}/evidence`; // beside the plans, as their methods are: committed with the plan, written by the verbs alone
 const PAGE = `${DIR}/bugs`; // the report page's folder: it ignores itself, so a page made again is never a change of the work tree
@@ -25,19 +25,9 @@ const isBugId = (word) => IS_ID.test(String(word ?? ''));
 /** The finding ids `text` names, each once, in its order (an id inside a longer word is none). */
 const bugIdsIn = (text) => [...new Set(String(text ?? '').match(IDS) ?? [])];
 
-/** Every key `value` holds at any depth that shape `type` does not name, as `<Shape>.<key>`. */
-function findingStrays(type, value) {
-  const name = type.replace(/\?$/, '').replace(/\[\]$/, '');
-  if (type.replace(/\?$/, '').endsWith('[]')) return (Array.isArray(value) ? value : []).flatMap((one) => findingStrays(name, one));
-  const fields = SHAPES[name];
-  if (!fields || !value || typeof value !== 'object' || Array.isArray(value)) return [];
-  const odd = Object.keys(value).filter((key) => !Object.hasOwn(fields, key)).map((key) => `${name}.${key} is not a field`);
-  return [...odd, ...Object.entries(fields).flatMap(([field, t]) => findingStrays(t, value[field]))];
-}
-
 /** Every problem of bug record `bug` as it is written; [] when it holds. */
 function bugProblems(bug) {
-  const shaped = [...bound.problems('bug', bug), ...findingStrays('bug', bug)];
+  const shaped = [...bound.problems('bug', bug), ...strayFields('bug', bug)];
   if (shaped.length) return shaped;
   const { bounds } = BUG;
   return [

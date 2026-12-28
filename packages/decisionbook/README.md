@@ -5,13 +5,19 @@ Git keeps what changed; DecisionBook keeps why. A person plans protected work as
 shipped. A gate holds every write of a protected file to a READY plan. It imports kit only, so it can be published on its own. Its
 invariants have ids (I-n); each is named in the title of the test that holds it.
 
+The loop, at every level: the AI reads and records what it found; a rule the code cannot answer is put to the person as a question, and their
+answer recorded; the plan as it then stands is shown and waits for their yes, a message of its own; then the code is written and tested. The
+product holds the AI to the records (a plan with no research, an assumption that says it changes an outcome, a yes no message of theirs
+gave are refused) and the protected files to the plan. It cannot see a choice the AI never writes down, or one it calls unseen and is not.
+
 A person types `atlasbound decisionbook <new|add|ready|show|find|related|plan|resume|inbox|why|pr|close>`, or `db` for the first word; the slash
 command is `/decisionbook`; `/analytics` runs `atlasbound analytics`.
 
 ## A plan file, by example
 
-Six of the nine lines of `.decisionbook/2026-11-02-add-undo-and-redo.jsonl`, a plan for undo and redo in a small state library. A
-record is one line in the file; the long ones are wrapped here. Left out: the link that plans `src/store.js`, a `no-fork` item and the `confirm`.
+Six of the eleven lines of `.decisionbook/2026-11-02-add-undo-and-redo.jsonl`, a plan for undo and redo in a small state library. A
+record is one line in the file; the long ones are wrapped here. Left out: two more research records, the link that
+plans `src/store.js`, a `no-fork` item and the `confirm`.
 
 ```json
 {"title":"Add undo and redo","why":"users want to step back through state changes",
@@ -26,13 +32,12 @@ record is one line in the file; the long ones are wrapped here. Left out: the li
 {"t":"decision","key":"store.history.limit","value":"keep the last 100 states; the limit is an option",
  "why":"the answer to Q1","by":"Mark","answers":"Q1","said":"Keep 100, and make it an option.",
  "effect":["check:AC-1"],"head":"6c1f0a9b3e5d47c2a8f1b0d9e7c6a5b4d3e2f1a0","at":"2026-11-02T06:14:31.507Z"}
-{"t":"ready","head":"6c1f0a9b3e5d47c2a8f1b0d9e7c6a5b4d3e2f1a0","scope":["src/store.js"],"level":"normal","at":"2026-11-02T06:14:31.512Z"}
+{"t":"ready","head":"6c1f0a9b3e5d47c2a8f1b0d9e7c6a5b4d3e2f1a0","scope":["src/store.js"],"level":"normal","at":"2026-11-02T06:16:02.418Z"}
 ```
 
 The decision's `value` is what the person's AI understood they decided; `said` is their own words, copied from their message; the
-product writes `by`. Their answer to the one blocking question is their yes, so the same call writes the `confirm` and the `ready` line,
-unless a record reached the plan after it was last shown and before their message (a teammate's answer between two turns): then no
-yes is written and the plan waits for their yes in words after they were shown it. The format is `contracts/record.json`.
+product writes `by`. Their answer is no yes to the plan: they were shown the plan with it, and their next message ("Yes, go ahead.") gave the
+`confirm` and, with it, the `ready` line. The format is `contracts/record.json`.
 
 ## The flows the tests prove
 
@@ -56,7 +61,7 @@ flowchart TD
   S[Stop] --> ST{a protected file this session changed that no READY or closed plan records?}
   ST -->|yes, once| BL[block, naming the files]
   Q[a task prompt, a file's first read or edit] --> RC[at most 3 cards of the area's earlier plans, in 2 KB]
-  Q -->|a task prompt told to plan: no open plan on this branch| PK[the plan pack of the same area, in 5,938 characters, instead of the cards]
+  Q -->|a task prompt told to plan: no open plan on this branch| PK[the plan pack of the same area, in 6,438 characters, instead of the cards]
   CL[close, on the plan's branch] --> CO[only its own first-parent commits; a line another branch holds is refused with routes]
 ```
 
@@ -105,14 +110,16 @@ git's name is the suggestion), and "the AI" is your coding session.
   The level line says when that list decided.
 - The level comes from what the plan touches, never from what it says of itself: its title and reason raise nothing.
 - `micro` is one or two files with none of these signals; a glob or a shared or entry folder makes it `normal`.
+- So does a price path, one named for what someone pays (`cart`, `price`, `tax`, `discount` and the rest of `PAID_NAMES` in `contracts/rubric.cjs`,
+  read as a risk area is): a changed amount is worth a check. A plan of kind `refactor` stays `micro` there: a rename changes no amount.
 - A plan of only tests, fixtures or docs may stay `micro` at any count, and a test, fixture or doc path is no risk area.
 - The level line always says why: the signal and the path that holds it when code raised it, or what keeps it as proposed.
 - READY is a yes or no list at the plan's level, never a score. The rows are data in `contracts/rubric.cjs`:
 
 | Level | READY needs |
 |---|---|
-| `micro` | its files, no open blocking question, your yes |
-| `normal` | also how success is seen and the kind of work, one check with its command, 3 settled forks |
+| `micro` | 1 research record, its files, no open blocking question, your yes |
+| `normal` | also 3 research records, how success is seen and the kind of work, one check with its command, 3 settled forks |
 | `critical` | also 5 research records, the feature, an actor, 3 edge cases, the impact, 2 checks, a task for every check, risk, rollback, 5 forks |
 
 - A bug also needs repro evidence, a user-interface path a precedent, and a planned file in a danger zone a decision that covers it.
@@ -128,23 +135,47 @@ git's name is the suggestion), and "the AI" is your coding session.
 - Your own draft an earlier session left is named in one line too; a message on its files or its title brings it whole, any other task
   is planned beside it, and nothing is asked first.
 
-### Research before questions
+### Research before a plan
 
-- Research is recorded first: what was asked or run, what it answered, and where. A question before any research record is refused.
+- Research is recorded first: what was asked or run, what it answered, and where. A `new` with no research record is refused at every level.
 - Research is the AI's own reading: a record counts toward a level's number only if its `source` names a file read in the plan's sessions.
-- Critical work needs 5 such records, with no ceiling. Normal work with fewer than 3 gets one note at READY, never a refusal.
+- A small fix needs 1 such record, normal work 3, critical work 5, with no ceiling. A session has to have read the file here: a plan you write
+  whole at your own terminal becomes READY once a session that worked on it read what its research cites. A READY plan keeps it on every machine.
+- A plan is to run a method for a number (rounding, a limit) at its boundary values before it proposes it; that is asked of the AI, not checked.
 - A tool's answer, from an MCP server or a web or documentation tool, is stored as a `pointer` and never counted as research.
 - Research that `settles` a fork cites a `file:line`, and that line must exist.
+
+### The sources your team names
+
+- `.decisionbook/sources.json` holds one card per source: what lives where, and which plans must look there. A person names each one; in a
+  session a card stands on words they typed there. How a machine reaches a source is kept in the person's home, never in the file.
+- `sources scan` reads configuration files for names alone: it starts nothing, and no other word of such a file leaves it.
+- A task told to plan is given, after the plan pack, the sources it must look in, and the others in a line. With no file there is none.
+- Where your team has no such place, `sources none` (or "no" to setup's question) keeps that as your word, beside your protect answer; the
+  first card ends it. Until a source is named or you say there is none, and where files are protected, your AI is told to say that it read
+  the code only: at a session's start, with its questions, and where it asks for your yes. `doctor` says which of the three it is.
+- One person names them, everyone else connects: at a session's start the AI is told to name each source this machine does not reach yet,
+  with its one step, and `sources bind` says how it is reached.
+- A look is a research record of tool `source`, kept apart from the reading of the code. One that says it answered is refused until a tool
+  of that source answered in the plan's sessions. That proves a call, not that its answer was the right page or was understood.
+- One that could not be used hands the AI the sentence the person is to hear. READY then waits for a look that answers or for a `skip`: the
+  person's own words for that source, typed after they could hear of it, never the words of their yes to the plan.
 
 ### How questions are asked, and how your answer becomes your decision
 
 - A question names the decision it unlocks, `decides`, and why the code cannot answer it, `whyNotCode`.
 - Refused: a question that restates the task, asks leave to edit a planned file, or reopens a fork a person decided on those files.
 - A question is only what the code cannot answer and a human must decide: a business or product rule, what a user or an operator will
-  see, pay or lose, a trade-off. An implementation choice is the AI's: it states it as an `assumption`, shown to you with the plan.
+  see, pay or lose, a trade-off. An implementation choice is the AI's: it states it as an `assumption`, shown to you with the plan, and says
+  whether it `changes` an outcome you, a customer or an operator would see. One that does, or does not say, is refused: it is a question to
+  you, or research that settles it. Whether it says so truly is the AI's word.
 - Normal work settles at least 3 forks and critical work 5. A fork is settled by research that cites the line, or by your
   answer to a question with its effect on the plan; an answer you relay or point at settles a question parked with a colleague the
   same way. The AI's own answer, proposal or copy settles nothing, and no question is asked to reach the number.
+- Your yes to the plan is a message of its own: one that says yes, typed after the last decision of yours on record and after the plan as it
+  then stands was shown. The message that answers a question or states a rule is no yes, in its own words or any earlier one
+  (`confirm-with-decision`), nor is a sentence with no word of a yes in it (`confirm-no-yes`: kit's word lists, no reading of what it is
+  a yes to). The one exception is a small fix your first message asks for, states whole and approves, with nothing open.
 - A plan with fewer forks says so with a `no-fork` item per planned file. That counts only once every question asked has your answer.
 - A question goes to someone else (`to`) only with a `source` that names them as the one who answers it (the issue, a comment, a
   document, your own sentence); else it is yours. Parked, it blocks nothing; every session start and `inbox` name it, with its plan, whom
@@ -330,7 +361,7 @@ for the other two. A session's start and the plan pack say one line for each pin
 - A task prompt, or a file the session reads or edits, brings at most 3 cards of earlier plans in 2 KB: plans of that file, its
   folder or the same concern, newer first.
 - Where something is protected and the branch has no open plan, a task prompt is told to plan and gets the plan pack instead of cards.
-- The pack fits 5,938 characters: up to 8 binding decisions newest first, 3 unconfirmed assumptions, 3 check commands, 12 files,
+- The pack fits 6,438 characters: up to 8 binding decisions newest first, 3 unconfirmed assumptions, 3 check commands, 12 files,
   the level this task runs at, and the two calls as fill-in JSON.
 - `plan <path|words>` prints the same pack, `related <path|words>` up to 10 cards, `find <words>` the plans that hold a word.
 - `close <id>` runs on the plan's branch once the work is committed and records the plan's own commits with the files it plans and

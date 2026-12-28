@@ -6,7 +6,7 @@
 // looks.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { STEP, WORDS } = require('../contracts/codes.cjs');
-const { readWeb } = require('../steps/store.cjs');
+const { readWeb, readPolicy, sourcesKnown } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { isTrusted } = require('../steps/trust.cjs');
@@ -61,7 +61,7 @@ async function decisionbook(io, args) {
 
 async function bookDoctor(io) {
   const web = readWeb(io);
-  return doctorSaid(web, openLines({ ...await openItems(io, web), lost: [] }));
+  return doctorSaid(web, openLines({ ...await openItems(io, web), lost: [] }), sourcesKnown(io, readPolicy(io).config));
 }
 
 module.exports = { decisionbook, bookDoctor, plansHere };

@@ -10,55 +10,45 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { host: { draftsOf } } = require('@atlasbound/kit');
-const { bookWorld, readyOne, added, starting, writeConfig, textOf, lastN, readOf, sentBy, noForks, planRecords, readFor } = require('./world.cjs');
+const { bookWorld, readyOne, added, starting, writeConfig, textOf, planTextOf, lastN, readOf, sentBy, noForks, planRecords, readFor, readyOnceRead } = require('./world.cjs');
 
-const { handlers, verbs } = decisionbook;
-const PACK = { budget: 5938 }; // contracts/bounds.json `pack`; the normal layout alone is 3,325 characters
+const { handlers, verbs, codes: { WORDS } } = decisionbook;
+const PACK = { budget: 6438 }; // contracts/bounds.json `pack`; the normal layout alone is about 4,000 characters
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'test/sched.test.js': 't\n' };
 const TASK = 'Add tenants and quotas to lib/sched/index.js, with tests';
-// the calls line says to plan every file, tests included (a plan otherwise names the source files only), and to send the plan with its
-// questions in it before asking anything: an AI that asks first and writes the plan after makes the person say every decision twice
-// words.json `packCalls`: the research steps are named and no question is asked before them; a question is what a human must decide,
-// an implementation choice is the AI's stated assumption; every question goes to the person in one message, each asked on its own
-// (proposals offered as a whole get one yes over many questions); someone else's answer names who said it; a question a source gives
-// to someone else is parked
-const RESEARCH = 'the issue thread whole; past plans: this pack; a sideways search: git log of the files, the issues; then the code';
-const CALLS = `If this changes a protected file: research first, no question yet (${RESEARCH}), fill every "" of this \`new\` (plan EVERY file you will change, tests `
-  + 'included; add a record of a row you need more of; a question is only what the code cannot answer and a human must decide (a business or product '
-  + 'rule; what a user or an operator sees, pays or loses; a trade-off), one each, never invented and never asked to reach a number: '
-  + '{"t":"question","q":"Q1","text":"","decides":"<area.topic>","whyNotCode":"","proposal":"<the answer you propose>","blocking":true}; an implementation '
-  + 'choice is yours, stated, never asked: {"t":"assumption","text":"<what you will do>","why":""}; before the first question what the research answered, '
-  + 'else it is refused: {"t":"research","tool":"read","asked":"","answer":"","source":"<file you read>"}) and send it once, before you ask the person '
-  + 'anything and before your first edit; then show the person the plan, EVERY question in one message, each with your proposal, never the proposals as a '
-  + 'whole, then your assumptions, and stop. Then record their answers in one add, a decision per question answered: "answers" its q, "value" what you '
-  + 'understood they decided, whose words it holds and the words, by the rule of whose words a decision holds. A rule the issue, the repository or the person gives to someone else to decide (an owners table, "Emma will confirm", "that is Emma\'s call") is their question, never the '
-  + 'person\'s: it carries "to":"<who>" and "source":"<where they are named>", waits for them without blocking, and the person may relay their answer. '
-  + 'If it changes none, go on.';
+// the calls text (words.json `packCalls`) stands between these two lines
+const [CALLS_FIRST, CALLS_LAST] = ['If this changes a protected file, in this order:', 'If it changes none, go on.'];
+/** A pack's lines in its parts: those before the calls text, that text, those after it. */
+function partsOf(pack) {
+  const lines = pack.split('\n');
+  const [from, to] = [lines.indexOf(CALLS_FIRST), lines.findIndex((line) => line.endsWith(CALLS_LAST)) + 1];
+  assert.ok(from >= 0 && to > from, pack);
+  return { before: lines.slice(0, from), calls: lines.slice(from, to).join('\n'), after: lines.slice(to) };
+}
 // a prompt naming no file is laid out as normal work, and ONE line says the small form in the gate's own words
-const RAISERS = 'more than 2 files, a glob, a shared or entry path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
+const RAISERS = 'more than 2 files, a glob, a shared or entry path, a price path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
 // the light form: the rows a blank plan misses at each level
-const UNNAMED = 'this task runs as normal work (the prompt names no file, so the plan is laid out for several files); READY there needs: success, plan, checks, '
-  + 'command, answers 3, confirm';
+const UNNAMED = 'this task runs as normal work (the prompt names no file, so the plan is laid out for several files); READY there needs: success, research 3, plan, '
+  + 'checks, command, answers 3, confirm';
 // an area no earlier plan holds says so, apart from a record that could not be read and a file no plan touched
 const NONE = 'no record here: no earlier plan relates to this work';
-const SMALL_FORM = `A small fix instead ("level":"micro") when none of these holds: ${RAISERS}; it needs only: plan, confirm`;
+const SMALL_FORM = `A small fix instead ("level":"micro") when none of these holds: ${RAISERS}; it needs only: research, plan, confirm`;
 const CRITICAL_NEEDS = 'success, research 5, feature, plan, checks 2, command, tasks, actors, edges 3, impact, answers 5, risk, rollback, confirm';
 // one line says what a
 // blank must hold where its published type is not free text
 const SHAPED = 'where a blank is not free text: `kind`: bug, feature, chore or refactor';
 // without this line a request that only sets a value ("the fee is 100") became a small fix with a yes and no decision: nothing to compare later
-const STATED = 'A value the person\'s message sets, or says stays, is a decision at any level, unasked, its "value" saying no more than their words; '
-  + 'a pointer to earlier work ("it builds on #4") sets none: {"t":"decision","key":"<area.topic>","value":"",'
-  + '"why":"","whose":"<person | the teammate whose words the message gives>","said":"<the words, copied>"} in the new, by the rule of whose words a '
-  + 'decision holds; of the same thing as a decision above: its key, naming it in "supersedes" (changed) or "keeps" '
-  + '(it stays; in that decision\'s own plan under a key of its own).';
+const STATED = 'A value the person\'s message sets, or says stays, is a decision at any level, unasked, recorded in the new by the rule of whose words a decision '
+  + 'holds, its "value" saying no more than their words; a pointer to earlier work ("it builds on #4") sets none. Of the same thing as a decision above: '
+  + 'its key, naming it in "supersedes" (changed) or "keeps" (it stays; in that decision\'s own plan under a key of its own).';
 const S1 = draftsOf('s1'); // the drafts folder of the session the prompts come from
 const NORMAL_NEW = `write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}new.json:\n{"title":"","why":"","success":"","kind":"","level":"normal","records":[`;
-const SMALL = 'this task runs as small fix (from its files, as the gate decides); READY there needs: plan, confirm';
+const SMALL = 'this task runs as small fix (from its files, as the gate decides); READY there needs: research, plan, confirm';
+const READ_BLANK = '{"t":"research","tool":"read","asked":"","answer":"","source":""}';
 // the two calls a small fix sends, as the pack hands them (`file`: the path the prompt names, else "" to fill); each a draft to write
 // and the call that reads it
 const MICRO = (file = '') => [`write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}new.json:`,
-  `{"title":"","why":"","level":"micro","records":[{"t":"link","rel":"plans","to":"file:${file}","why":""}]}`,
+  `{"title":"","why":"","level":"micro","records":[${READ_BLANK},{"t":"link","rel":"plans","to":"file:${file}","why":""}]}`,
   `then run: atlasbound decisionbook new --file ${S1}new.json`, `write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}<id>.json:`,
   '[{"t":"confirm","by":"","said":""}]', `then run: atlasbound decisionbook add <id> --file ${S1}<id>.json`];
 const askAt =(io, text = TASK, session = 's1') => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }, io);
@@ -77,29 +67,52 @@ async function fiveEarlier() {
     ids.push((await readyOne(io, { plans: [i % 2 ? 'lib/sched/index.js' : 'lib/sched/parse.js'], title })).id);
   }
   await added(io, ids[3], { t: 'decision', key: 'report.export.five.rule1', value: 'v9', why: 'changed', whose: 'person', supersedes: [`${ids[4]}/report.export.five.rule1`] });
-  await added(io, ids[2], { t: 'assumption', text: 'ticks are whole numbers', why: 'the parser reads integers' });
+  await added(io, ids[2], { t: 'assumption', text: 'ticks are whole numbers', why: 'the parser reads integers', changes: 'nothing-seen' });
   io.state.branch = 'feat/sched';
   return { io, ids };
 }
 
-// 3,400: each plan's decisions under the line of where they came from, its day, why it was picked and the call that shows it whole.
-// 3,460: each of the four draft paths names the session's own drafts folder (13 characters each).
-// 3,910: each plan id ends in four letters of the moment it was started (five characters for each id the pack names); the line of a
-// value the person's message sets is 355 of it, and the line of how a person replaces one grew by 63.
-// 4,420: the line of a value the person's message sets says its value is no more than their words, and a pointer to earlier work sets none.
-// 4,370: the calls line says what a question is, shows the assumption record, asks who said a relayed answer (their own words where
-// the person only points at them) and whose question a rule is that the repository gives to someone else.
-// 3,020: room for the calls line, which leads with the duty to ask every open behaviour and shows the research record a question
-// stands on (without it a first plan asks before any research and is refused), and for each call's draft path, written once for the
-// write tool and once for the call that reads it
-test('a task prompt in an area of five earlier plans gets the plan pack, within 4,420 characters', async () => {
+const ORDER = ['Say to the person in ONE short line, before anything else, that the file is protected, so you research first',
+  'Research (the issue thread whole; past plans: this pack; git log of the files, the issues; then the code)', 'before you write a method down, run that very expression at several half or boundary values (1.005, 10.075) and one either side',
+  '{"t":"research","tool":"run","command":"","observed":""}', 'send it once, before you ask or edit anything', 'is a question, never invented nor asked to reach a number',
+  '{"t":"question","q":"Q1","text":"","decides":"<area.topic>","whyNotCode":"","proposal":"","blocking":true}',
+  '{"t":"assumption","text":"<what you will do>","why":"","changes":"<nothing-seen | outcome>"}',
+  'What a number someone pays, is paid or is shown comes out as is never one, nor is reversing a rule the code or its comments name as someone\'s', '"outcome" is refused',
+  'EVERY question with your proposal (of a number: what each option gives at those values), never the proposals as a whole', 'ask no yes to the plan there, nor call their answer one; stop',
+  'show the plan as it now stands (files, checks, assumptions) and ask for the yes, their NEXT message', 'None is open: say "no open decision" and what settles it',
+  '"to":"<who>", "source":"<where they are named>"'];
+const ASKED_FIRST = 'In any file, before you edit: a rule the code cannot answer and a person must decide (what a user, a customer or an operator sees, pays or loses), or reversing a rule the code, its comments or an issue name as someone\'s, is asked first, with what each option gives; edit nothing until they answer.';
+test('a request is told the loop in its order; with nothing protected too, what a person must decide is asked first', async () => {
+  const told = async (protect, prompt = 'Round the total in lib/sched/index.js to two decimals.') => {
+    const io = bookWorld({ files: FILES });
+    writeConfig(io, { protect });
+    const said = await askAt(io, prompt);
+    return { said, text: textOf(said) };
+  };
+  const { said, text } = await told(['lib/**']);
+  const { calls } = partsOf(packOf(said).text);
+  const at = ORDER.map((words) => calls.indexOf(words));
+  assert.deepEqual(at.filter((from, i) => from < 0 || from <= (at[i - 1] ?? -1)), [], `${at}`);
+  const unnamed = await told(['lib/**'], 'The rounding of the totals must go up from now on.');
+  // it last rose for the one line that has the AI say it read the code only, which ends once a source is named or the person says there is none
+  assert.ok(text.length <= 8270 && unnamed.text.length <= 8850, `every request pays for this text: ${text.length}, ${unnamed.text.length}`);
+  const free = await told(['test/**']);
+  assert.equal(free.text, `DecisionBook: protected here: test/**; an edit there needs a READY plan. Any other file needs no plan: edit it directly. ${ASKED_FIRST}\nWhere the request also changes a `
+    + 'protected file: `atlasbound decisionbook plan <its path>` first, it prints how its plan is made.');
+  const none = await told([]);
+  assert.deepEqual([none.said.code, none.text], ['prompt-passed', ASKED_FIRST], 'no plan, no gate, and the one sentence');
+  assert.ok(text.startsWith('DecisionBook: protected here: lib/**') && text.includes(ASKED_FIRST));
+});
+
+// each plan's decisions stand under the line of where they came from, its day, why it was picked and the call that shows it whole
+test('a task prompt in an area of five earlier plans gets the plan pack, within 4,900 characters', async () => {
   const { io, ids } = await fiveEarlier();
   const said = await askAt(io);
   assert.equal(said.code, 'prompt-nudge');
   assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.pack', 'decisionbook.whose'],
     'the pack, then the rule of whose words a decision holds; no recall card beside it');
   const lines = packOf(said).text.split('\n');
-  assert.ok(packOf(said).text.length <= 4420, `within the budget: ${packOf(said).text.length}`);
+  assert.ok(packOf(said).text.length <= 4900, `within the budget: ${packOf(said).text.length}`);
   assert.equal(lines[0], 'Decisions that bind this area (data, settled; a person changes them, not you; what was decided then is no proof it holds '
     + 'today: check the code):');
   const day = '2026-11-02';
@@ -126,7 +139,7 @@ test('a task prompt in an area of five earlier plans gets the plan pack, within 
   assert.equal(lines[16], 'files earlier plans planned and built: lib/sched/parse.js (3), lib/sched/index.js (2)', 'files with the count of plans');
   assert.equal(lines[17], SMALL, 'the level line, from core/level and the rubric rows a plan with nothing yet misses at that level');
   // the small form's new holds no blank whose type is not free text, so no shapes line stands between the calls line and the calls
-  assert.deepEqual(lines.slice(18), [CALLS, STATED, ...MICRO('lib/sched/index.js')], 'the two calls last, as fill-in JSON');
+  assert.deepEqual(partsOf(packOf(said).text).after, [STATED, ...MICRO('lib/sched/index.js')], 'the two calls last, as fill-in JSON');
   assert.equal(lastN(io, 'decisionbook.prompt').packed, 1, 'the trace counts the pack');
 });
 
@@ -139,20 +152,20 @@ const COST_TASK = 'Jobs should be able to wait for each other. Add two things to
 test('an empty area and a prompt that names no file: the level line of normal work, one line of the small form, the calls', async () => {
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['lib/**'] });
-  const lines = packOf(await askAt(io, LOG_TASK)).text.split('\n');
-  assert.deepEqual([lines.slice(0, 6), lines.length], [[NONE, UNNAMED, SMALL_FORM, CALLS, STATED, SHAPED], 12]);
-  assert.ok(lines.slice(6).join('\n').startsWith(NORMAL_NEW), lines[6]);
-  assert.deepEqual(callsOf(lines.join('\n')).made.records.map((r) => [r.t, r.to ?? r.id]), [['link', 'file:'], ['check', 'AC-1']],
-    'the skeleton holds the planned path to fill and one check with its command: no step row is asked');
-  assert.ok(lines.join('\n').length <= PACK.budget, `${lines.join('\n').length}`);
+  const pack = packOf(await askAt(io, LOG_TASK)).text;
+  const { before, after } = partsOf(pack);
+  assert.deepEqual([before, after.slice(0, 2), after.length], [[NONE, UNNAMED, SMALL_FORM], [STATED, SHAPED], 8]);
+  assert.ok(after.slice(2).join('\n').startsWith(NORMAL_NEW), after[2]);
+  assert.deepEqual(callsOf(pack).made.records.map((r) => [r.t, r.to ?? r.id ?? r.tool]), [...Array(3).fill(['research', 'read']), ['link', 'file:'], ['check', 'AC-1']],
+    'the skeleton holds what was read, the planned path to fill and one check with its command: no step row is asked');
+  assert.ok(pack.length <= PACK.budget, `${pack.length}`);
 });
 
 test('where another package names the research to do first, the calls line sends the research there before the pack', async () => {
   const io = bookWorld({ files: FILES, research: 'the calls named above' });
   writeConfig(io, { protect: ['lib/**'] });
-  const lines = packOf(await askAt(io, LOG_TASK)).text.split('\n');
-  assert.equal(lines[3], CALLS.replace(`(${RESEARCH})`, `(the calls named above; then ${RESEARCH})`));
-  assert.notEqual(lines[3], CALLS, 'the research named first is in the line');
+  const { calls } = partsOf(packOf(await askAt(io, LOG_TASK)).text);
+  assert.ok(calls.includes('Research (the calls named above; then the issue thread whole; past plans: this pack;'), calls);
 });
 
 test('the level line comes from the gate\'s own rule: a risk area or a hard path the prompt names raises it, its words never',
@@ -183,7 +196,7 @@ test('a one-file, test-only prompt in an area of normal work: the pack says smal
   assert.match(said.text, /\nfiles earlier plans planned and built: [^\n]*lib\/sched\/c\.js/, 'the area holds the normal plan\'s files');
   assert.match(said.text, /^this task runs as small fix \(from its files, as the gate decides\); /m, said.text);
   const made = await verbs.create(io, { rest: [JSON.stringify({ title: 'Empty source case', why: 'w', level: 'micro',
-    records: [{ t: 'link', rel: 'plans', to: 'file:test/sched.test.js', why: 'the case' }] })] });
+    records: [readOne('test/sched.test.js'), { t: 'link', rel: 'plans', to: 'file:test/sched.test.js', why: 'the case' }] })] });
   assert.equal(made.out.state.level.level, 'micro', 'the gate judges the same plan as small fix');
 });
 
@@ -199,7 +212,7 @@ test('eight earlier plans of long values give a pack cut to its budget, and the 
   for (let i = 0; i < 8; i += 1) ids.push((await readyOne(io, { plans: ['lib/sched/parse.js'], title: `T${i}` })).id);
   for (const [i, id] of ids.entries()) {
     await added(io, id, [...['a', 'b', 'c'].map((n) => ({ t: 'decision', key: `sched.${'k'.repeat(70)}${i}${n}`, value: long, why: 'w', whose: 'person' })),
-      { t: 'assumption', text: `${long} ${i}`, why: 'w' }, { t: 'check', id: `AC-${i}9`, text: 'c', command: `npm test -- ${long} ${i}` }]);
+      { t: 'assumption', text: `${long} ${i}`, why: 'w', changes: 'nothing-seen' }, { t: 'check', id: `AC-${i}9`, text: 'c', command: `npm test -- ${long} ${i}` }]);
   }
   io.state.branch = 'feat/new';
   // normal work: its calls are the longest a small area gives, so the lists are cut (a small fix's fit whole in the budget)
@@ -213,8 +226,9 @@ test('eight earlier plans of long values give a pack cut to its budget, and the 
   assert.match(lines.find((line) => line.startsWith('- sched.')), / = x{159}~ \(Amy\)$/, 'a decision\'s value keeps 160 characters');
   assert.equal(lines.filter((line) => line.endsWith('no person confirmed it)')).length, 0, 'the assumptions cut before the decisions');
   assert.ok(!lines.some((line) => line.startsWith('files earlier plans')), 'the files line cut first');
-  assert.match(lines.at(-10), /^this task runs as normal work /);
-  assert.deepEqual(lines.slice(-9, -6), [CALLS, STATED, SHAPED]);
+  const { before, after } = partsOf(lines.join('\n'));
+  assert.match(before.at(-1), /^this task runs as normal work /);
+  assert.deepEqual(after.slice(0, -6), [STATED, SHAPED]);
   assert.deepEqual([lines.at(-6), lines.at(-4), lines.at(-3), lines.at(-1)], [`write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}new.json:`,
     `then run: atlasbound decisionbook new --file ${S1}new.json`, `write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}<id>.json:`,
     `then run: atlasbound decisionbook add <id> --file ${S1}<id>.json`],
@@ -230,8 +244,8 @@ test('an earlier session\'s READY plan is given by the start as the frozen intak
   const { id } = await readyOne(io, { plans: ['lib/sched/parse.js'] });
   await handlers.start(starting('s2'), io);
   const start = await handlers.session(starting('s2'), io);
-  assert.deepEqual([start.code, start.say.map((s) => s.key)], ['session-ready', ['decisionbook.start']]);
-  const intake = textOf(start).split('\n');
+  assert.deepEqual([start.code, start.say.map((s) => s.key)], ['session-ready', ['decisionbook.start', 'decisionbook.unnamed']]);
+  const intake = planTextOf(start).split('\n');
   assert.deepEqual(intake.slice(0, 2), [`Plan ${id} READY on feat/export: Report export is slow`, 'Frozen: this plan is the settled intake of the work. Build from it; '
     + 'in a session that works on it, edits inside it pass in silence (a session that began with a new task plans its own); a protected file outside it is asked, and the person\'s yes to that edit adds it to the plan. /clear if the context is full, then continue '
     + 'from it: the next session starts from this plan.']);
@@ -285,16 +299,16 @@ test('decisionbook plan <path|words> prints the pack the task prompt gives, read
   const { io, ids } = await fiveEarlier();
   const records = () => ids.map((id) => io.fs.readText(`.decisionbook/${id}.jsonl`)).join('');
   const before = records();
-  io.session = 's1'; // the AI session that typed the task runs the verb: its calls name the same drafts folder
-  const asked = packOf(await askAt(io)).text;
+  io.session = 's2'; // the AI session that typed the task runs the verb: its calls name the same drafts folder
+  const asked = packOf(await askAt(io, TASK, 's2')).text;
   const byHand = await verbs.pack(io, { rest: TASK.split(' ') });
-  assert.equal(byHand.text, `${asked}\n`);
+  assert.equal(byHand.text, `${asked}\n${WORDS.sources.gap}\n`, 'the prompt says the last line beside its pack, the verb under it');
   assert.equal(records(), before, 'nothing written');
   assert.equal(lastN(io, 'decisionbook.pack').packed, 1);
   const words = await verbs.pack(io, { rest: ['tenants', 'quotas'] });
-  assert.deepEqual(words.text.split('\n').slice(0, 6), [NONE, UNNAMED, SMALL_FORM, CALLS, STATED, SHAPED],
-    'words no plan holds: no record here, the level, the small form and the calls');
-  assert.ok(words.text.split('\n').slice(6).join('\n').startsWith(NORMAL_NEW));
+  const { before: head, after } = partsOf(words.text);
+  assert.deepEqual([head, after.slice(0, 2)], [[NONE, UNNAMED, SMALL_FORM], [STATED, SHAPED]], 'words no plan holds: no record here, the level, the small form and the calls');
+  assert.ok(after.slice(2).join('\n').startsWith(NORMAL_NEW.replace(S1, draftsOf('s2'))));
 });
 
 // the pack hands the `new` the AI fills and sends once, built from the rubric rows of the level; the person's answers and yes are the `add`
@@ -314,6 +328,7 @@ function fillIn(record, shape, cite) {
     return [field, (type === 'word' && `w.${own}`) || (type === 'ref' && `${cite}:1`) || CHOSEN[type] || `${own}a ${own}b ${own}c`];
   }));
 }
+const readOne = (file) => ({ t: 'research', tool: 'read', asked: 'how runs start', answer: 'build() starts them', source: `${file}:1` });
 const callsOf = (text) => ({ made: sentBy(text, 'new'), add: sentBy(text, 'add <id>') });
 const SCHED = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n', 'test/sched.test.js': 't\n' };
 const HOOK = 'lib/billing/hook.js'; // a path in a risk area: what makes a plan of it critical
@@ -333,11 +348,11 @@ for (const [level, prompt, file = 'lib/sched/index.js'] of [['micro', 'Fix the d
     assert.equal(created.out.state.level.level, level, 'the gate runs it at the level the pack said');
     // no blank question is handed at any level (it made the AI invent one). No blank no-fork item either (it made
     // the cheapest plan the one that asks nothing): the answers row stays open until the plan asked, or says of each planned file what was read
-    // critical research counts once it rests on a file read in the plan's sessions: not yet, so the row names the file
-    const unread = level === 'critical' ? ['ready-research'] : [];
-    assert.deepEqual(created.out.state.unmet.map((u) => u.code), level === 'micro' ? ['ready-no-confirm'] : [...unread, 'ready-answers', 'ready-no-confirm'], created.text);
-    if (unread.length) assert.ok(created.text.includes(`0 of 5 research records cite a file read in this plan's sessions; the planned files here not read yet: ${file}`));
-    if (unread.length) await readFor(io, created.out.id, [file]);
+    // research counts once it rests on a file read in the plan's sessions: not yet, so the row names the file
+    assert.deepEqual(created.out.state.unmet.map((u) => u.code), ['ready-research', ...(level === 'micro' ? [] : ['ready-answers']), 'ready-no-confirm'], created.text);
+    const [asks, plans] = [made.records.filter((r) => r.t === 'research').length, filledNew.records.filter((r) => r.rel === 'plans').map((r) => r.to.slice('file:'.length))];
+    assert.ok(created.text.includes(`0 of ${asks} research records cite a file read in this plan's sessions; the planned files here not read yet: ${plans.join(', ')}\n`), created.text);
+    await readFor(io, created.out.id, [file]);
     assert.equal(made.records.filter((r) => r.t === 'question').length, 0, 'no blank question in the pack');
     assert.equal(made.records.filter((r) => r.kind === 'no-fork').length, 0, 'no blank no-fork item in the pack');
     // the add the reply hands is the pack's own add, and it is the one sent here
@@ -359,12 +374,11 @@ for (const [level, prompt, file = 'lib/sched/index.js'] of [['micro', 'Fix the d
 test('a third file keeps a small fix READY; a danger path joining says in one reply why the level rose and asks a new yes', async () => {
   const io = bookWorld({ files: SCHED });
   writeConfig(io, { protect: ['lib/**'] });
-  const small = [{ t: 'research', tool: 'read', asked: 'how runs start', answer: 'build() starts them', source: 'lib/sched/index.js:1' }, { t: 'item', kind: 'feature', text: 'workers' },
+  const small = [readOne('lib/sched/index.js'), { t: 'item', kind: 'feature', text: 'workers' },
     { t: 'link', rel: 'plans', to: 'file:lib/sched/index.js', why: 'the limit' }, { t: 'check', id: 'AC-1', text: 'the limit holds', command: 'npm test' },
     { t: 'item', kind: 'task', text: 'limit runs', covers: ['AC-1'] }, { t: 'confirm', by: 'Amy', said: 'yes' }];
   const { out: made } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers', why: 'runs compete', success: 'a limit holds', kind: 'feature', level: 'micro', records: small })] });
-  assert.equal(made.state.ready, true);
-  await readFor(io, made.id, Object.keys(SCHED).slice(0, 3)); // its research and its no-fork items rest on files the session read
+  assert.equal((await readyOnceRead(io, made.id, Object.keys(SCHED).slice(0, 3))).out.ready, true); // its research and its no-fork items rest on files a session read
   const more = ['lib/sched/parse.js', 'lib/sched/run.js'].map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the statement' }));
   const grown = await verbs.add(io, { rest: [made.id, JSON.stringify(more)] });
   const stored = () => planRecords(io, made.id).filter((r) => r.t === 'ready').map((r) => [r.level, r.scope.length]);
@@ -387,10 +401,10 @@ test('a third file keeps a small fix READY; a danger path joining says in one re
 });
 
 for (const level of ['micro', 'normal', 'critical']) {
-  test(`${level}: a new of the head alone is answered with one add of every missing row that, filled, is accepted and READY`, async () => {
+  test(`${level}: a new of its first reading alone is answered with one add of every missing row that, filled, is accepted and READY`, async () => {
     const io = bookWorld({ files: SCHED });
     writeConfig(io, { protect: ['lib/**'] });
-    const { out, text } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers in the scheduler', why: 'runs compete', level })] });
+    const { out, text } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers in the scheduler', why: 'runs compete', level, records: [readOne('lib/sched/index.js')] })] });
     await readFor(io, out.id, ['lib/sched/index.js']); // what the research will cite was read
     const filled = sentBy(text, `add ${out.id}`).map((r) => fillIn(r, shapeName(r), 'lib/sched/index.js'));
     const sent = await verbs.add(io, { rest: [out.id, JSON.stringify(beforeYes(filled, noForks(filled)))] });

@@ -7,6 +7,7 @@
 const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../../contracts/codes.cjs');
 const { amendedText, levelLine } = require('./records.cjs');
+const { stateLine } = require('./sources.cjs');
 
 /** One plan: its state and level, the rubric rows a draft misses, a READY not confirmed on this machine, what changed
  * after the yes, and whether a person's prompt came after it in this session. */
@@ -45,12 +46,15 @@ function debugText(out) {
   return [branch, ...plans, ...refused, ...out.open, ...sessionLines(out), ...promises, kept, ...unknown, ...journal].join('\n');
 }
 
-/** The doctor's answer: how many plans read, or each file or line that does not (a policy, then `open`: the open items' own lines). */
-function doctorSaid({ refused, views }, open) {
+/** The doctor's answer: how many plans read, or each file or line that does not (a policy, the sources file, then `open`: the open items'
+ * own lines); then what is known of the team's sources, which never makes it a problem but where their file does not read. */
+function doctorSaid({ refused, views }, open, { unreadable, ...sources }) {
   const policy = refused.filter((one) => one.code === 'policy-unreadable')
     .map(({ id, code }) => filled(WORDS.debugRepair, { id, code, what: shortOf(code) }));
-  const unread = [...policy, ...open];
-  return { ok: !unread.length, says: unread.join('; ') || filled(WORDS.debugPlansHere, { plans: counted(views.length, WORDS.planUnit) }) };
+  const torn = unreadable ? [`${shortOf('sources-unreadable')} (${unreadable})`] : [];
+  const unread = [...policy, ...torn, ...open];
+  const plans = unread.length ? unread : [filled(WORDS.debugPlansHere, { plans: counted(views.length, WORDS.planUnit) })];
+  return { ok: !unread.length, says: [...plans, ...(unreadable || policy.length ? [] : [stateLine(sources)])].join('; ') };
 }
 
 module.exports = { debugText, doctorSaid };

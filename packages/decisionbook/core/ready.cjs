@@ -3,20 +3,21 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. What a plan's rubric rows read (core/rubric holds each row's tests): the forks it settled, the research it read, the person's
-// answers and yes, the level it is read at; which questions and no-fork items a write may add; when READY is stored again.
-const { FORKS, higher, levelRows } = require('../contracts/rubric.cjs');
+// answers and yes, the level it is read at; which questions, assumptions and no-fork items a write may add; when READY is stored again.
+const { FORKS, higher, levelRows, isPointerTool } = require('../contracts/rubric.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
-const { researchFirst, restatesTask, asksPermission, settledDecision, unknownRefs } = require('./text/refused.cjs');
-const { asksLeave, refOf } = require('../contracts/shapes.cjs');
+const { restatesTask, asksPermission, settledDecision, unknownRefs } = require('./text/refused.cjs');
+const { asksLeave, refOf, isLook } = require('../contracts/shapes.cjs');
 const { globCovers, globsOverlap, anyOverlap, isGlob } = require('../base/glob.cjs');
-const { personAnswers, isAnswered, isWaiting, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn,
+const { personAnswers, isWaiting, putOff, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn,
   lineIn, isKeep, ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
 const { alike, wordCount, mentions } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
 const { pinsMoved } = require('./pins.cjs');
-const { methodMoved, raiseOf } = require('./method.cjs');
+const { methodMoved } = require('./method.cjs');
+const { raisesOf } = require('./looks.cjs');
 
 function lands(v, effect) {
   const kind = effect.split(':')[0];
@@ -28,13 +29,16 @@ const askedFork = (v, d) => d.effect.length > 0 && d.effect.every((e) => lands(v
   && forkQuestions(v).some((q) => q.whyNotCode && personAnswers(d, q));
 const forksOf = (v) => [
   ...new Set(
-  [...v.research.filter((r) => r.settles).map((r) => r.settles), ...v.decisions.filter((d) => askedFork(v, d)).map((d) => d.key)])];
+  [...[...v.research, ...v.looks].map((r) => r.settles).filter(Boolean),
+    ...v.decisions.filter((d) => askedFork(v, d)).map((d) => d.key)])];
 // Research is the AI's own reading: a record counts only where its source names a file of this repository read in the plan's sessions
 // (`receipts.read`, steps/here); a tool's answer is a pointer (steps/batch), never research. What it lacks names the planned files that are
 // here and were not read. a run probe also names what it ran (its command): one that runs a file the session read rests on that reading
 const citedFiles = (r) => `${r.source || ''} ${r.tool === 'run' ? r.asked : ''}`.split(/[,;\s]+/)
   .map((s) => stepPath(s).replace(/^\.\//, '')).filter(Boolean);
 const readResearch = (v) => v.research.filter((r) => citedFiles(r).some((file) => v.receipts.read.includes(file)));
+/** A frozen plan at the level it was made READY at: what it read and looked in is not asked again, only at a higher level. */
+const isFrozen = (v) => Boolean(v.ready) && !higher(v.level.level, v.ready.level);
 const unreadPlanned = (v) => v.receipts.there.filter((file) => scopeOf(v).includes(file) && !v.receipts.read.includes(file));
 // a file the plan names was read, or is not here yet (a new file has nothing to read)
 const readOrNew = (v, file) => v.receipts.read.includes(file) || !v.receipts.there.includes(file);
@@ -48,20 +52,14 @@ const noFork = (v, n) => {
   const unread = asked.length >= n ? [] : scopeOf(v).filter((glob) => !own.some((i) => globCovers(glob, stepPath(i.file))));
   return said.length > 0 && { waiting: asked.filter((q) => isWaiting(v, q)).map((q) => q.q), unread, asked: asked.length };
 };
-// a yes in the words of a keep quotes the keep's own message (those words were found in it when the keep was written): the two are one
-// answer of the person, and that yes needs no later words (core/heard sinceOf; the write stores it after the keep)
-const oneAnswer = (keep, yesSaid) => keep.said === yesSaid;
-// a keep answer written after the person's yes, of a decision a question or a decision of the plan names to replace: what the plan was
-// to replace they kept since, so that yes covers nothing (core/gate). A record keeps no mark of its message, so the order decides, never
-// the words: one word typed twice is two answers. A keep of any other line stands beside the plan
+// a decision of theirs written after the person's yes takes it back: of a draft any (but one stated before the plan), it was not whole when
+// they said it; of a frozen plan a keep of a decision a question or a decision of the plan names to replace, what the plan was to replace
+// they kept since (core/gate). A record keeps no mark of its message, so the order decides, never the words: one word typed twice is two
+// answers. A keep of any other line stands beside the plan
 const namedToReplace = (v) => [...v.questions, ...v.decisions].flatMap((record) => asList(record.supersedes));
-const yesTakenBack = (v) => Boolean(v.confirm) && v.decisions
-  .some((d) => isKeep(d) && isAfter(d.at, v.confirm.at) && d.keeps.some((ref) => namedToReplace(v).includes(ref)));
-// every blocking question has the person's answer (a plan that asks none: no); one of those answers keeps a standing decision: the plan
-// was to replace it, so it no longer stands as they saw it and their answers are not yet their yes (said with the confirm row)
-const allAnswered = (v, asked = v.questions.filter((q) => q.blocking)) => asked.length > 0 && asked.every((q) => isAnswered(v, q));
-const keeps = (v, q) => q.blocking && isKeep(v.decisions.findLast((d) => personAnswers(d, q)));
-const answersKeep = (v) => allAnswered(v) && v.questions.some((q) => keeps(v, q));
+const takesBack = (v, d) => (!v.ready && isTheirs(d) && !d.stated)
+  || (isKeep(d) && d.keeps.some((ref) => namedToReplace(v).includes(ref)));
+const yesTakenBack = (v) => Boolean(v.confirm) && v.decisions.some((d) => isAfter(d.at, v.confirm.at) && takesBack(v, d));
 /** The level a plan's rubric is read at: the one code decides (`level`), but a frozen plan keeps the level of its READY for as long
  * as its yes holds: what the AI linked to it since changes nothing, a danger path that joined it does, and so does a file the
  * person's yes to the gate added (core/fold seenLinks) where the paths that yes covers run at a higher level. */
@@ -83,7 +81,6 @@ const settledBy = (view, decisions, q) => decisions.filter((d) => d.plan !== vie
 const unstanding = (view, decisions, refs) => asList(refs).filter((ref) => !decisions.some((d) => d.ref === ref && (d.plan === view.id
   || isLive(d) || isKeeping(d) || String(d.supersededBy).startsWith(`${view.id}/`) || asList(refs).includes(d.supersededBy))));
 function questionRefused(view, decisions, q) {
-  if (!view.research.length) return ['research-first', researchFirst(view.id)];
   const field = FORKS.TASK.find((name) => view[name] && alike(q.text, view[name], FORKS.RESTATE));
   if (field) return ['question-restates', restatesTask(q, field, view[field])];
   const named = newPathsOf(view, []).find((path) => asksLeave(q.text, path)); // leave to edit a file the plan names is no fork
@@ -92,6 +89,19 @@ function questionRefused(view, decisions, q) {
   if (unknown.length) return unknownRefs(unknown, decisions);
   const settled = settledBy(view, decisions, q);
   return settled ? ['question-settled', settledDecision(q, settled)] : null;
+}
+
+/** A `new` whose records (`values`) bring no research plans on what no one read, whatever its level; a tool's answer is a pointer and a
+ * look in a source of the team is no reading of the code. -> [code, detail] | null */
+const ungrounded = (values) => (values.some((value) => value?.t === 'research' && !isPointerTool(value.tool) && !isLook(value)) ? null
+  : ['research-first', shortOf('research-first')]);
+
+/** An assumption that changes an outcome, or does not say whether it does, is the person's to decide: refused, but where it stands in for
+ * a question they put off. -> [code, detail] | null */
+function outcomeAssumed(view, record) {
+  if (record.t !== 'assumption' || record.changes === 'nothing-seen') return null;
+  const asked = view.questions.find((q) => q.q === record.q);
+  return asked && putOff(view, asked) ? null : ['assumption-outcome', shortOf('assumption-outcome')];
 }
 
 /** "No further fork" with no why is refused, and so is one about a file the plan does not plan (the files it names are the plan's);
@@ -131,7 +141,7 @@ function changedOf(v, decisions, holdsOn) {
  * rows its level asks it holds. */
 function unreadyState(view) {
   const was = view.ready ? view.ready.level : null;
-  const asked = levelRows(view.level.level, raiseOf(view)).length;
+  const asked = levelRows(view.level.level, raisesOf(view)).length;
   return { id: view.id, ready: false, code: 'plan-not-ready', level: view.level, unmet: view.unmet, parked: null, was,
     rows: { met: asked - view.unmet.length, asked } };
 }
@@ -142,5 +152,5 @@ function unreadyState(view) {
 const readyAgain = (v) => v.state === 'draft'
   || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level || pinsMoved(v).length > 0 || methodMoved(v)));
 
-module.exports = { forksOf, noFork, yesTakenBack, oneAnswer, allAnswered, answersKeep, unreadyState, levelAt, unstanding, questionRefused,
-  noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned };
+module.exports = { forksOf, noFork, yesTakenBack, unreadyState, levelAt, unstanding, questionRefused, ungrounded, outcomeAssumed,
+  noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned, isFrozen };

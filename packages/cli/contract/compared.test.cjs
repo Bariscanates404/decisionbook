@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, knownIn, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf } = require('./support.cjs');
+const { readInSession, makeWorld, makeRepo, knownIn, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf } = require('./support.cjs');
 
 const FILE = 'src/util.js';
 const ANSWER = 'Gördüm, kod 300 TL diyor; 150 TL için yeni bir plan açalım.';
@@ -38,9 +38,12 @@ function shippingClones() {
   const made = (repo, home, title, file, records) => {
     const res = person(repo, home, 'decisionbook', 'new', shippingPlan(title, file, records));
     assert.equal(res.code, 0, res.err);
+    const id = res.out.split(' ')[0];
+    readInSession(world.bin, repo, id, [file], { HOME: home });
+    assert.ok(person(repo, home, 'decisionbook', 'ready', id).out.includes(`${id} READY as `));
     git(repo, 'add', '.decisionbook');
     git(repo, 'commit', '-qm', title);
-    return res.out.split(' ')[0];
+    return id;
   };
   const pa = made(a, homeA, 'Shipping limit', FILE, [shippingAsk('limit', 'Free shipping above?'), shippingAnswer('limit', '150 TL', 'Limit 150 TL olsun.', FILE)]);
   git(b, 'pull', '-q', '--no-rebase', '--no-edit');

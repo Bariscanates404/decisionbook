@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, planRecords, editEvent, ruling, sentBy, textOf, readyOne, starting, theirAnswer, stateOf, noForks, storedOf } = require('./world.cjs');
+const { READING, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, editEvent, ruling, sentBy, textOf, planTextOf, readyOne, starting, theirAnswer, stateOf, noForks, storedOf, OPENED } = require('./world.cjs');
 
 const ISSUE = '# Deprecated options\nPeople who keep a command line program built on this library want to retire an option without breaking the scripts that '
   + 'still pass it. Add a way to mark an option as deprecated.';
@@ -23,8 +23,9 @@ const Q1 = { t: 'question', q: 'Q1', text: 'Warn on every occurrence (--old a --
 const Q2 = { t: 'question', q: 'Q2', text: 'Should a value supplied by the option\'s .env() variable also warn, or only command-line use? Recommendation: command line only.',
   decides: 'deprecated.envVar', whyNotCode: 'Task says \'run with a deprecated option\'; env case is ambiguous.', blocking: false };
 const link = (file, why) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why });
-const FIRST = [{ t: 'research', tool: 'read', asked: 'Where are CLI option values handled and where does error output go?',
-  answer: 'Command.addOption registers an option listener calling handleOptionValue; error output goes through writeErr.', source: 'lib/command.js:1' },
+const FOUND = { t: 'research', tool: 'read', asked: 'Where are CLI option values handled and where does error output go?',
+  answer: 'Command.addOption registers an option listener calling handleOptionValue; error output goes through writeErr.', source: 'lib/command.js:1' };
+const FIRST = [FOUND, { ...FOUND, asked: 'Where is an option made?' }, { ...FOUND, asked: 'Where is it parsed?' },
 { t: 'item', kind: 'feature', text: 'Add Option.deprecated(message?) storing isDeprecated/deprecationMessage, returning this.' },
 link('lib/option.js', 'new deprecated() method and fields'), link('lib/command.js', 'emit the warning when the option is used'),
 link('typings/index.d.ts', 'declare deprecated(message?: string): this'), link('tests/options.deprecated.test.js', 'new tests'),
@@ -51,6 +52,7 @@ async function openWorld() {
     return handlers.session(starting(id), io);
   };
   await enter('s1');
+  await handlers.recall(readOf('lib/command.js'), io); // what the plan's research cites
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: io.session, prompt }, io);
   const create = (records, head = HEAD) => verbs.create(io, { rest: [wire({ ...head, records })] }).then((res) => res.out.id, (err) => err.code);
   const add = (id, records) => verbs.add(io, { rest: [id, wire(records)] });
@@ -67,7 +69,7 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   await w.say(ISSUE);
   const id = await w.create(FIRST);
   // a new context: the first session died at the boundary. Its start names the draft in one line that asks nothing of the person
-  const start = textOf(await w.enter('s2'));
+  const start = planTextOf(await w.enter('s2'));
   assert.match(start, new RegExp(`^Plan ${id} draft on main: [^\\n]+: an open draft an earlier session left, not READY\\. Ask the person nothing about it first: `
     + `when their task goes on with it or is on its files, finish it \\(\`atlasbound decisionbook ready ${id}\` shows what it lacks;[^\\n]+$`));
   assert.equal(w.codes('decisionbook.session')['draft-shown'], undefined, 'not said as the work in progress before a message is on it');
@@ -80,7 +82,7 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   assert.deepEqual([told.code, told.say.map((s) => s.key), w.codes('decisionbook.prompt')['draft-shown']], ['prompt-earlier', ['decisionbook.start', 'decisionbook.answers'], 1]);
   const whole = told.say[0].text;
   assert.match(whole, new RegExp(`^Plan ${id} draft \\(normal\\) on main: [^\\n]+: the work in progress here\\. Finish this plan before any research or edit`, 'm'));
-  // the light form: normal work asks no research count, gap, step, actor, edge or impact row; this plan lacks the answers and the yes
+  // the light form: normal work asks no gap, step, actor, edge or impact row; this plan lacks the answers and the yes
   assert.match(whole, new RegExp(`^not READY: ${id} lacks answers, confirm\\. Yours to fill now, with no one asked: `
     + 'answers\\. The person\'s: ask them all in one message, in plain words, each with the answer you propose [^\\n]+: Q1: [^\\n]+; Q2: [^\\n]+'
     + `The one call that shows what is missing, as one add you fill and send: \`atlasbound decisionbook ready ${id}\`; the person types no command$`, 'm'));
@@ -92,16 +94,15 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   // the one call: what is missing as one add; no blank question and no blank no-fork item, the person's answers and yes
   const shown = await verbs.ready(w.io, { rest: [id] });
   const handed = sentBy(shown.text, `add ${id}`);
-  assert.deepEqual(handed.map((r) => r.answers || r.t), ['Q1', 'Q2', 'confirm'], 'the person\'s part only: an answer to each question asked, and their yes');
+  assert.deepEqual(handed.map((r) => r.answers || r.t), ['Q1', 'Q2'], 'the person\'s part only: an answer to each question asked; their yes is asked after them');
   assert.match(shown.text, /ready-answers: a fork counts when research settles it citing file:line/);
   assert.match(shown.text, /forks counted: none \(normal work needs at least 3, or a no-fork item per planned file: ask only what a human must decide, never to reach the number\)/);
   // the person answers; the AI records their answers in one add, the values as it read them, their words beside. Two questions were
   // asked, fewer than the level's three, so the plan says of each planned file what was read there and why nothing in it is open
   await w.say(REPLY_TEXT);
   const fill = handed.map((r) => ({ ...r, ...(r.answers === 'Q1' && answered('Q1', 'deprecated.frequency', 'One warning per parse')),
-    ...(r.answers === 'Q2' && answered('Q2', 'deprecated.envVar', 'Only when the person typed the option on the command line')),
-    ...(r.t === 'confirm' && { by: 'the developer', said: 'Yes, go ahead.' }) }));
-  const short = await w.add(id, fill.filter((r) => r.t !== 'confirm'));
+    ...(r.answers === 'Q2' && answered('Q2', 'deprecated.envVar', 'Only when the person typed the option on the command line')) }));
+  const short = await w.add(id, fill);
   assert.equal(stateOf(short), 'ready-answers,ready-no-confirm', 'the row waits');
   assert.match(short.text, /\n {2}forks counted: deprecated\.frequency, deprecated\.envVar \(/);
   const decided = () => planRecords(w.io, id).filter((r) => r.t === 'decision').map((r) => [r.answers, r.by, r.said]);
@@ -109,9 +110,10 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   const traced = w.codes('decisionbook.add');
   assert.deepEqual([traced['plan-continued'], traced['answer-bound']], [1, 2], JSON.stringify(traced));
   assert.deepEqual(ruling(await w.edit()), ['deny', 'plan-draft-here'], 'two answers of theirs and nothing said of the files: no READY yet');
-  const done = await w.add(id, [...noForks(FIRST), ...fill.filter((r) => r.t === 'confirm')]);
-  assert.equal(stateOf(done), 'READY', done.text);
-  assert.deepEqual([w.codes('decisionbook.add')['no-fork-stated'], w.codes('decisionbook.add')['plan-ready']], [6, 1]);
+  assert.equal(stateOf(await w.add(id, noForks(FIRST))), 'ready-no-confirm', 'the "Yes, go ahead." beside their answers was of a plan without them');
+  assert.equal(w.codes('decisionbook.add')['no-fork-stated'], 6);
+  assert.equal(stateOf(await saysYes(w.io, id)), 'READY');
+  assert.equal(w.codes('decisionbook.add')['plan-ready'], 1);
   assert.deepEqual(ruling(await w.edit()), ['allow', 'gate-in-scope'], 'code can be written');
   assert.equal(w.plans(), 1, 'one plan: no re-plan');
 });
@@ -128,7 +130,7 @@ test('[I-32] a draft an earlier session here left stops no unrelated task: one l
     assert.ok(!/Finish this plan|set aside|No plan on this branch yet/.test(start + textOf(told)), `${start}\n${textOf(told)}`);
   }
   const other = { title: 'AU to km', why: 'lessons convert', success: 'one helper', kind: 'feature', level: 'micro' };
-  assert.match(await w.create([link('ortak/fizik.js', 'the helper')], other), /^2026-11-02-au-to-km-[0-9a-f]{4}$/, 'its plan opens beside the draft');
+  assert.ok((await w.create([READING, link('ortak/fizik.js', 'the helper')], other)).startsWith(`${OPENED}-au-to-km-`), 'its plan opens beside the draft');
   const on = await w.say('In lib/option.js the deprecated warning should name the option.');
   assert.deepEqual([on.code, /the work in progress here\. Finish this plan/.test(textOf(on))], ['prompt-earlier', true], 'a message on its file: the draft whole');
 });
@@ -227,7 +229,7 @@ test('[I-32] an open plan is never dropped silently: a new is refused beside it,
   const set = await w.add(id, [{ t: 'aside', by: 'the developer', said: 'Yes, leave the deprecated option plan for now.' }]);
   assert.deepEqual([set.out.state.state, planRecords(w.io, id).at(-1).by, w.codes('decisionbook.add')['plan-set-aside']], ['aside', 'Amy', 1]);
   assert.equal(set.text.trim().split('\n').at(-1), `${id} aside`);
-  const made = await w.create([], other);
+  const made = await w.create([READING], other);
   assert.match(made, /readme-typo-[0-9a-f]{4}$/, 'now the other work is planned');
   assert.ok(!textOf(await w.enter('s3')).includes(id), 'the plan set aside is no session\'s work in progress');
   // a READY plan an earlier session left: the same rule. READY is the freeze, so a resume record of this session lifts nothing
@@ -237,7 +239,7 @@ test('[I-32] an open plan is never dropped silently: a new is refused beside it,
     writeConfig(r, { protect: ['app/**'] });
     return r;
   };
-  const again = (r) => verbs.create(r, { rest: [wire(other)] }).then((res) => res.out.code, (err) => err.code);
+  const again = (r) => verbs.create(r, { rest: [wire({ ...other, records: [READING] })] }).then((res) => res.out.code, (err) => err.code);
   const r = world();
   const ready = await readyOne(r, { plans: ['app/x.rb'] });
   await handlers.start(starting('s2'), r);
@@ -272,7 +274,7 @@ test('[I-32] a teammate\'s open draft stops no one: one line that asks nothing, 
   };
   const codes = (io, step) => io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line)).filter((r) => r.step === step).at(-1).codes;
   const io = world(); // another machine: the draft came with the branch, no session here made it
-  const start = textOf(await enter(io, 's9'));
+  const start = planTextOf(await enter(io, 's9'));
   assert.equal(start, `Plan ${id} draft on main: ${HEAD.title} (lib/option.js, lib/command.js, typings/index.d.ts, tests/options.deprecated.test.js, `
     + 'tests/option.chain.test.js, Readme.md): a teammate\'s open draft that came with the branch, not this session\'s work. Ask the person nothing about it '
     + `and leave it as it is; only work on its files goes on in it (\`atlasbound decisionbook ready ${id}\` shows what it lacks). Any other work on protected files is planned `
@@ -287,10 +289,10 @@ test('[I-32] a teammate\'s open draft stops no one: one line that asks nothing, 
   assert.equal(await create([link('lib/option.js', 'the flag')]), 'plan-open', 'a new that names the draft\'s file is that draft\'s work: refused, it goes on there');
   const denied = await handlers.preEdit({ ...editEvent('lib/option.js'), session_id: 's9' }, io);
   assert.deepEqual(ruling(denied), ['deny', 'plan-draft-here'], 'an edit of its file still meets the draft, with what it lacks');
-  assert.equal(await create([]), 'plan-created', 'other work is planned beside it with no word about it');
+  assert.equal(await create([READING]), 'plan-created', 'other work is planned beside it with no word about it');
   // this machine's own draft comes first, though the teammate's file sorts after it; a new session names it in its one line until a
   // message is on it
-  const mine = (await verbs.create(io, { rest: [wire({ ...other, title: 'Hide hints quietly', records: [FIRST[0], link('lib/suggest.js', 'the flag'), FIRST[8], Q1] })] })).out.id;
+  const mine = (await verbs.create(io, { rest: [wire({ ...other, title: 'Hide hints quietly', records: [FIRST[0], link('lib/suggest.js', 'the flag'), FIRST[10], Q1] })] })).out.id;
   assert.ok(mine < id, 'the teammate\'s draft is the last plan file');
   const next = textOf(await enter(io, 's10'));
   assert.match(next, new RegExp(`^Plan ${mine} draft on main: Hide hints quietly \\(lib/suggest\\.js\\): an open draft an earlier session left`), next);

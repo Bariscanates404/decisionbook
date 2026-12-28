@@ -5,11 +5,11 @@
 // Research is the AI's own reading of the code, never a tool's answer. A research record counts only
 // where its source names a file of this repository read in the plan's sessions (a Read, or a shell command naming it); a tool's answer
 // is stored as a pointer. Critical work needs five such records (no ceiling) and the refusal names the planned files here not read;
-// normal work gets one note under three; a small fix nothing. At critical a no-fork item stands for a planned file only once it was read.
+// a small fix needs one, normal work three. At critical a no-fork item stands for a planned file only once it was read.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, begin, added, recordsFor, unmetOf, planRecords, readFor, readyOne, noForks, stateOf, stepRows: trace, readOf, ROOT } = require('./world.cjs');
+const { READING, bookWorld, begin, beginUnread, added, recordsFor, unmetOf, planRecords, readFor, noForks, wire, stateOf, stepRows: trace, readOf, ROOT } = require('./world.cjs');
 
 const FILES = { 'src/report/export.js': 'a\nb\nc\n', 'src/report/csv.js': 'x\n', 'src/report/rows.js': 'r\n' };
 const filesWorld = () => bookWorld({ files: FILES });
@@ -27,9 +27,7 @@ test('[I-12] a tool\'s answer sent as research is stored as a pointer to what it
   assert.match(res.text, /kept as a pointer, not research \(a tool's answer: mcp__some-server__examples\)/);
   assert.match((await verbs.show(io, { rest: [id, 'pointers'] })).text, /^pointer mcp__some-server__examples: test patterns -> /m);
   assert.deepEqual(trace(io, 'research.pointer').map((r) => [r.ref.tool, r.codes]), [[POINTED.tool, { 'research-pointer': 1 }]]);
-  assert.match((await verbs.ready(io, { rest: [id] })).text, /0 of 5 research records cite a file read/, 'a pointer is no research record');
-  const asked = { t: 'question', q: 'Q1', text: 'Keep the order?', decides: 'report.order', whyNotCode: 'a product rule', blocking: true };
-  await assert.rejects(added(io, id, asked), { code: 'research-first' }, 'a pointer alone is no research before a question');
+  assert.match((await verbs.ready(io, { rest: [id] })).text, /1 of 5 research records cite a file read/, 'a pointer is no research record: only the first reading is');
   for (const tool of ['WebFetch', 'atlasbound-tool', 'mcp__context7__query-docs']) {
     await added(io, id, { ...POINTED, tool });
     assert.equal(planRecords(io, id).at(-1).t, 'pointer', tool);
@@ -41,7 +39,7 @@ test('[I-12] a tool\'s answer sent as research is stored as a pointer to what it
 test('[I-12] critical READY: five records on files read in its sessions, no ceiling; not READY names the files not read',
   async () => {
   const io = filesWorld();
-  const id = await begin(io, { level: 'critical' });
+  const id = await beginUnread(io, { level: 'critical' });
   const records = recordsFor('critical', ['src/report/export.js', 'src/report/csv.js', 'src/report/new.js']);
   const res = await added(io, id, records);
   assert.deepEqual(stateOf(res), 'ready-research', 'every other row holds');
@@ -66,7 +64,7 @@ test('[I-12] critical READY: five records on files read in its sessions, no ceil
 
 test('[I-12] the reads of another session count only where that session worked on the plan', async () => {
   const io = filesWorld();
-  const id = await begin(io, { level: 'critical' });
+  const id = await beginUnread(io, { level: 'critical' });
   for (const file of Object.keys(FILES)) await handlers.recall({ hook_event_name: 'PostToolUse', session_id: 'other', tool_name: 'Read', tool_input: { file_path: `${ROOT}/${file}` } }, io);
   await added(io, id, recordsFor('critical', ['src/report/export.js']));
   assert.deepEqual(await unmetOf(io, id), ['ready-research'], 'a session that never named this plan');
@@ -91,19 +89,32 @@ test('[I-12] critical: a no-fork item stands for a planned file only once that f
   assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, true);
 });
 
-test('[I-12] normal work: one note at READY under three research records on read files, never a refusal; a small fix: nothing', async () => {
+test('[I-12] a new with no research is refused at every level, and writes nothing; a tool\'s answer is none', async () => {
   const io = filesWorld();
-  const normal = await readyOne(io, { title: 'Normal one' });
-  assert.equal(normal.res.out.ready, true);
-  assert.match(normal.res.text, /\nnote: 0 of 3 research records cite a file read in this plan's sessions: is the work grounded in the code you read\?\n/);
-  const small = await readyOne(io, { title: 'Small one', level: 'micro', plans: ['src/report/export.js'] });
-  assert.equal(small.res.out.ready, true);
-  assert.doesNotMatch(small.res.text, /research records cite/);
-  const read = bookWorld({ files: FILES });
-  const id = await begin(read, { title: 'Read one' });
-  await readFor(read, id, ['src/report/export.js']);
-  for (const record of recordsFor('normal', ['src/report/**'])) await added(read, id, record);
-  assert.doesNotMatch((await verbs.ready(read, { rest: [id] })).text, /note:/, 'three read: no note');
+  const plan = (level, records) => verbs.create(io, { rest: [wire({ title: 'Totals drift', why: 'off by a cent', level, records })] });
+  const link = { t: 'link', rel: 'plans', to: 'file:src/report/export.js', why: 'the totals' };
+  for (const level of ['micro', 'normal', 'critical']) {
+    for (const records of [[link], [link, POINTED]]) {
+      const refused = await plan(level, records).then(() => null, (err) => err);
+      assert.equal(refused.code, 'research-first', level);
+      assert.ok(refused.message.includes('nothing written: the plan: a plan begins with what was read, at every level'), refused.message);
+      assert.ok(refused.routes[0].startsWith('a research record: {"t":"research","tool":'), 'the shape it lacks');
+    }
+  }
+  assert.deepEqual(io.fs.list('.decisionbook') ?? [], []);
+  assert.equal((await plan('micro', [link, READING])).out.code, 'plan-created');
+});
+
+test('[I-12] READY asks one reading of a small fix and three of normal work, each on a file read in its sessions', async () => {
+  const readyAt = async (level, begun) => {
+    const io = filesWorld();
+    const id = await begun(io, { level });
+    const rest = recordsFor(level, ['src/report/export.js']).filter((r) => r.t !== 'research');
+    const first = stateOf(await added(io, id, rest));
+    return [first, stateOf(await added(io, id, [{ ...READING, asked: 'the order' }, { ...READING, asked: 'the limit' }]))];
+  };
+  assert.deepEqual([await readyAt('micro', begin), await readyAt('micro', beginUnread)], [['READY', 'READY'], ['ready-research', 'ready-research']]);
+  assert.deepEqual(await readyAt('normal', begin), ['ready-research', 'READY'], 'one of three, then three');
 });
 
 test('[I-12] show decisions gives a person\'s decision in their own sentence beside the value an AI wrote of it', async () => {

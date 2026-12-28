@@ -21,6 +21,7 @@ const { protectLine } = require('../core/text/protect.cjs');
 const { says: { start: { bytes: START_BYTES } } } = require('../contracts/bounds.json');
 const { startText, startSaid, sharedPart, changedLine, scopeLine, unreadableLine } = require('../core/text/start.cjs');
 const { carriedLines } = require('./carry.cjs');
+const { sourcesAtStart } = require('./grounding.cjs');
 const { slashLoad } = require('./skill.cjs');
 const { policyChange, guardCount } = require('../core/policy.cjs');
 const { isGuarded } = require('../core/gate.cjs');
@@ -35,7 +36,7 @@ const trust = require('./trust.cjs');
 // `waiting`: the plan's questions that wait with someone on the team (steps/teammate parkedWaiting), as the lists say them
 const allFields = async (io, v, links, waiting) => ({
   why: v.why, goal: v.goal, plan: scopeOf(v), promise: v.links.filter((l) => l.rel === PROMISE_LINK), steps: v.steps, gaps: v.gaps,
-    research: v.research, pointers: v.pointers, checks: v.checks, items: v.items,
+    research: v.research, pointers: v.pointers, sources: [...v.looks, ...v.skips], checks: v.checks, items: v.items,
   decisions: withProposed(v, await markTeammates(io, await markTouched(io, v.decisions))),
     questions: v.questions.map((q) => ({ ...q, answered: isAnswered(v, q), later: putOff(v, q), assumed: assumedFor(v, q),
       unsent: waiting.find((one) => one.q === q.q)?.unsent ?? null })),
@@ -134,13 +135,14 @@ async function session(event, io) {
     return { out: { verdict: 'allow', code: 'policy-unreadable', context }, code: 'policy-unreadable', n: { changed: changed.length } };
   }
   const { config } = policy;
-  const room = START_BYTES - bytes([...changed, '']); // each changed line with its newline
   const guarded = guardCount(config);
+  const sources = sourcesAtStart(io, config);
+  const room = START_BYTES - bytes([...changed, ...sources.map(({ text }) => text), '']); // each of these lines with its newline
   const none = { out: { code: 'session-none', text: '' }, n: {} };
   const { out: said, n: stale } = store.keepsPlan(io) ? await resume({ room, guarded: guarded > 0 }, io) : none;
   const code = guarded ? said.code : 'session-unprotected';
   const told = said.text ? [startSaid(said.text, said.whose)] : []; // with nothing guarded and no plan: only what waits, if anything
-  const say = [...(guarded ? [] : [{ key: 'decisionbook.protect', text: protectLine(config) }]), ...told];
+  const say = [...(guarded ? [] : [{ key: 'decisionbook.protect', text: protectLine(config) }]), ...told, ...sources];
   const out = { verdict: 'allow', code, ...(changed.length ? { context: changed.join('\n') } : {}), say };
   return { out, code, n: { changed: changed.length, ...stale }, codes: draftShown(said, told.length) };
 }
@@ -178,7 +180,8 @@ const namesOnlyFree = (io, config, text, named = namedFiles(io, text)) => named.
   && !named.some((file) => isGuarded(config, file));
 async function promptLine(text, io, heard) { // a slash command or a short reply never is
   const policy = store.readPolicy(io);
-  if (!policyNudges(policy) || !isTaskPrompt(text)) return null;
+  if (!isTaskPrompt(text)) return null;
+  if (!policyNudges(policy)) return { code: 'prompt-passed', context: scopeLine(policy.config) }; // no plan is asked for
   const branch = await io.git.branch();
   const web = store.readWeb(io);
   const items = await openItems(io, web);

@@ -16,7 +16,8 @@ const FEE_FILE = 'src/kargo.js';
 const KEY = 'kargo.ucreti';
 const feeLink = { t: 'link', rel: 'plans', to: `file:${FEE_FILE}`, why: 'the fee is here' };
 const feeSaid = (value, said, more) => ({ t: 'decision', key: KEY, value, why: 'their words', whose: 'person', said, ...more });
-const feePlan = (title, records) => JSON.stringify({ title, why: 'the person asked', level: 'micro', records: [feeLink, ...records] });
+const feeRead = { t: 'research', tool: 'read', asked: 'the fee', answer: 'one constant', source: `${FEE_FILE}:1` };
+const feePlan = (title, records) => JSON.stringify({ title, why: 'the person asked', level: 'micro', records: [feeRead, feeLink, ...records] });
 const yesOf = (said) => JSON.stringify({ t: 'confirm', by: '', said });
 const saidCode = (res) => (res.code === 0 ? 'written' : res.err.slice('atlasbound: '.length).split(':')[0]);
 const startedId = (res) => res.out.split(' ')[0];
@@ -31,6 +32,7 @@ function teamPerson(bin, name, repo, kept = name) { // `kept`: the name setup ke
     input: JSON.stringify({ session_id: session, cwd: repo, hook_event_name: event, ...payload }) });
   const session = (id) => {
     assert.equal(hook(id, 'SessionStart', { source: 'startup' }).code, 0);
+    assert.equal(hook(id, 'PostToolUse', { tool_name: 'Read', tool_input: { file_path: path.join(repo, FEE_FILE) }, tool_response: { type: 'text' } }).code, 0);
     return { hears: (prompt) => assert.equal(hook(id, 'UserPromptSubmit', { prompt }).code, 0),
       ai: (...args) => run(bin, ['decisionbook', ...args, '--target', repo], { env: { HOME: home, CLAUDE_CODE_SESSION_ID: id }, input: '' }),
       gate: (file = FEE_FILE) => hookDecisionOf(hook(id, 'PreToolUse', { tool_name: 'Edit', tool_input: { file_path: path.join(repo, file),
@@ -92,7 +94,7 @@ test('two people, two plans: no session closes or overwrites the teammate\'s; th
   // what an AI session must never do to the teammate's open plan: close it, write the replacement into it
   assert.equal(saidCode(z1.ai('close', pa)), 'plan-close-theirs');
   assert.equal(saidCode(z1.ai('add', pa, JSON.stringify(hers))), 'decision-teammates');
-  assert.deepEqual(zoe.rows(pa).map((r) => r.t), ['plan', 'link', 'decision', 'confirm', 'ready'], 'Abe\'s plan is as he left it');
+  assert.deepEqual(zoe.rows(pa).map((r) => r.t), ['plan', 'research', 'link', 'decision', 'confirm', 'ready'], 'Abe\'s plan is as he left it');
   // her task is planned beside his plan, her decision names his
   const beside = z1.ai('new', feePlan('Kargo ücretini 200 TL yap', [hers]));
   assert.equal(beside.code, 0, beside.err);
@@ -185,7 +187,6 @@ test('one person is no teammate of their own: under an author.email or a .mailma
   }
 });
 
-const research = { t: 'research', tool: 'read', asked: 'the fee', answer: 'one constant', source: `${FEE_FILE}:1` };
 const whichAsk = (refs) => ({ t: 'question', q: 'Q9', text: 'Two people set the fee: which holds?', decides: KEY, whyNotCode: 'two people decided',
   blocking: true, proposal: '100 TL', supersedes: refs });
 const lastAt = (who, plan) => who.rows(plan).filter((r) => r.t === 'decision').at(-1).at;
@@ -197,7 +198,7 @@ test('two plans, one key: readers name the teammate, the answer keeps the line i
   const z1 = zoe.session('z1'); // she has not pulled: her plan knows nothing of his
   z1.hears('Kargo ücreti 200 TL olsun.');
   const hers = z1.ai('new', JSON.stringify({ title: 'Sepette kargo 200 TL', why: 'the person asked', level: 'micro', records: [
-    { ...feeLink, to: 'file:src/sepet.js' }, { ...research, source: 'src/sepet.js:1' }, feeSaid('200 TL', 'Kargo ücreti 200 TL olsun.')] }));
+    { ...feeLink, to: 'file:src/sepet.js' }, feeRead, feeSaid('200 TL', 'Kargo ücreti 200 TL olsun.')] }));
   assert.equal(hers.code, 0, hers.err);
   const pz = startedId(hers);
   z1.hears('Evet, onaylıyorum.');
@@ -247,7 +248,7 @@ test('two answers to one question of one plan: the reader says where this person
   protect(a, ['src/**']);
   const abe = teamPerson(bin, 'abe', a);
   const asked = { ...whichAsk([]), q: 'Q1', text: 'What is the fee?', whyNotCode: 'a product decision' };
-  const pq = startedId(abe.session('a0').ai('new', feePlan('Kargo ücreti', [research, asked])));
+  const pq = startedId(abe.session('a0').ai('new', feePlan('Kargo ücreti', [asked])));
   abe.commits('the question');
   const b = path.join(tmp('teamwork-b2-'), 'shop');
   git(path.dirname(b), 'clone', '-q', a, b);
@@ -265,7 +266,7 @@ test('two answers to one question of one plan: the reader says where this person
   assert.ok(shown.includes('CONFLICT (2 person decisions in this plan') && shown.includes(', by abe: "100 TL olsun."'), shown);
   assert.ok(shown.includes('in a new plan of this clone\'s own'), `his line stands in this plan, so her answer goes in a plan of her own: ${shown}`);
   const z3 = zoe.session('z3');
-  const own = z3.ai('new', feePlan('Kargo ücreti: hangisi', [research, whichAsk([`${pq}/${KEY}`])]));
+  const own = z3.ai('new', feePlan('Kargo ücreti: hangisi', [whichAsk([`${pq}/${KEY}`])]));
   assert.equal(own.code, 0, own.err);
   z3.hears('Abe\'ninki, 100 TL.');
   const taken = z3.ai('add', startedId(own), JSON.stringify({ ...feeSaid('100 TL', 'Abe\'ninki, 100 TL.', { supersedes: [`${pq}/${KEY}`] }), answers: 'Q9',

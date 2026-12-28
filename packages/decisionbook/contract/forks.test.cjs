@@ -35,6 +35,7 @@ const settledBy = (key, line) => ({ t: 'research', tool: 'read', asked: `${key}?
   source: `app/validators/pin_limit_validator.rb:${line}`, settles: key });
 async function pinPlanned(io, records, over = {}) {
   const id = await begin(io, { ...TASK, kind: 'feature', level: 'normal', ...over });
+  await readFor(io, id, ['app/validators/pin_limit_validator.rb']); // the file its research cites
   for (const record of [...PLANNED, ...records, { t: 'confirm', by: 'the developer', said: 'yes' }]) await added(io, id, record);
   return id;
 }
@@ -56,10 +57,10 @@ test('[I-19] filler earns nothing: one-word questions, a decision with no effect
   await added(io, id, personDecides('Q3', 'pins.zero', ['check:AC-1'], { whose: 'assumed' }));
   await added(io, id, personDecides('Q3', 'pins.zero', ['check:AC-1'], { proposed: true }));
   const res = await verbs.ready(io, { rest: [id] });
-  assert.deepEqual(res.out.unmet.map((u) => u.code), ['ready-answers']);
-  assert.deepEqual(res.out.rows, { met: 13, asked: 14 });
+  assert.deepEqual(res.out.unmet.map((u) => u.code), ['ready-answers', 'ready-no-confirm'], 'an answer after the yes takes it back');
+  assert.deepEqual(res.out.rows, { met: 13, asked: 15 });
   const FORKS = 'forks counted: none \\(normal work needs at least 3, or a no-fork item per planned file: ask only what a human must decide, never to reach the number\\)';
-  assert.match(res.text, new RegExp(`not READY as normal work: 13 of 14 rows met\\n {2}ready-answers: [^\\n]+\\n {2}what to research, and to ask only where a human must decide [^\\n]+\\n {2}${FORKS}$`, 'm'));
+  assert.match(res.text, new RegExp(`not READY as normal work: 13 of 15 rows met\\n {2}ready-answers: [^\\n]+\\n {2}what to research, and to ask only where a human must decide [^\\n]+\\n {2}${FORKS}$`, 'm'));
 });
 
 test('[I-19] a question that restates the task, or a fork a person already decided on the same files, is refused and names it', async () => {
@@ -96,7 +97,6 @@ test('[I-19] real forks reach READY: research citing a real line, or one asked f
   const critical = await pinPlanned(io, [...pinResearch(2), { t: 'item', kind: 'edge', text: 'negative' }, { t: 'item', kind: 'risk', text: 'r' },
     { t: 'item', kind: 'rollback', text: 'revert' },
     settledBy('pins.a', 1), settledBy('pins.b', 2), settledBy('pins.c', 3), settledBy('pins.d', 4)], { title: 'Critical pins', level: 'critical' });
-  await readFor(io, critical, ['app/validators/pin_limit_validator.rb']); // critical research rests on a file read
   await leavesOthers(io, critical);
   assert.deepEqual(await unmetOf(io, critical), ['ready-answers'], 'the floor per level stays: critical work needs five');
 });

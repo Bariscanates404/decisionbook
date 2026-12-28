@@ -2,6 +2,67 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.33.3
+
+It goes with DecisionBook Team 0.33.3. After the update run `atlasbound update` in each repository, and start your AI session again. The update
+changes which tools two of the hooks listen to, adds the command file of `/sources`, and lets `atlasbound sources` commands run without a
+prompt. Until then a look in a source through an MCP server or a fetch cannot be recorded as made, and `atlasbound doctor` says
+`fix: atlasbound update`.
+
+- New: your team can name where its rules live outside the code: Confluence, Notion, Jira, Figma, a knowledge base, an internal site. Type
+  `/sources` in your AI session. Your AI looks at what your repository's files say and at what is connected on your computer, by name
+  alone, asks which places to look in, what answers live there and whether there is a company knowledge base, tries each one once, and
+  keeps what you named in `.decisionbook/sources.json`. Commit that file, so your team shares it. The commands behind it are
+  `atlasbound sources scan | list | add | remove | none | bind`. How a computer reaches a source stays on that computer; `bind` says it.
+  So one person names the sources, and a colleague who pulls the file only connects: at a session's start the AI is told to say which of them that
+  computer does not reach yet, with the one step for each.
+- New: a source can be named for files, for the start of your ids (`PAY-`), or for every plan of normal and critical work. A plan it is named
+  for must look there before it is READY, and keeps what it found with the page or item it cites. Any other source is given to your AI in
+  one line, for it to judge.
+- New: `setup` and `update` ask at your own terminal whether your team keeps rules outside the code, once files are protected and while
+  nobody has answered. They show what is connected on your computer, by name alone, and make no source of it. If there is no such place,
+  answer no there, type `atlasbound sources none`, or tell your AI session in your own words: that is kept with your name beside what you
+  protect, and nobody is asked again until someone names a source. Until one of the two is said, research reads the code only and your AI is
+  told to say so: at a session's start, with its questions, and where it asks for your yes. `atlasbound doctor` always says which it is: the
+  sources by name, none and who said so, or not answered yet.
+- New: a source that could not be used (the login ran out, access was refused, no answer came, or it is not set up on this computer) is said
+  to you beside the questions, with what your team wrote on how to get access. The plan waits until a later look answers, or until you say
+  of that source, in your own words, that the work goes on without it. Your yes to the plan does not say that.
+- New: a look that says it answered counts only where Claude Code reported that a tool of that MCP server, the source's command or a fetch
+  answered, where a file of its folder was read, or where you typed the passage yourself. That shows that a call was made, not that the page
+  was the right one or that it was understood, so open what the plan cites. DecisionBook itself calls none of these services, and stores or
+  refreshes no login.
+- Changed: your AI reads before it plans. A plan sent with no record of what was read is refused, and READY asks for 1 such record for a small
+  fix, 3 for normal work and 5 for critical work, each naming a file read in the plan's sessions. Before, a small fix needed none, and
+  normal work with fewer than 3 got a note. A plan you write whole at your own terminal waits until a session that works on it has read
+  those files.
+- Changed: a rule that the code cannot answer and you must decide (which way a number rounds, a limit, a cut-off, a default) is to come to you
+  as a question, with what each option gives and the answer your AI proposes. Your AI must say of each choice of its own whether it changes
+  what someone sees, pays, loses or gets (`changes` in the `assumption` record). One that does, or that does not say, is refused, unless it
+  stands in for a question you put off. The other choices are said back to it before it asks for your yes, so that one that is yours still
+  becomes a question. The product cannot see a choice your AI never writes down, or one it calls unseen and is not.
+- Changed: your yes to a plan is a message of its own. You answer the questions, your AI shows you the plan as it then stands, and your next
+  message is the yes. It must hold words that say yes ("yes", "go ahead"; the product knows such words in nine languages). A sentence that
+  answers a question or states a rule is no longer taken as the yes.
+- Changed: a small fix on a folder or file named for what someone pays (`cart`, `price`, `tax`, `fee`, `discount` and the like) runs as normal
+  work, with a check and the command that runs it. Only a plan of kind `refactor`, a change nobody sees such as a rename, stays a small fix
+  there; nothing checks that word, so read the diff. A small fix you approve as you ask for it ("... I approve it.") still needs no second
+  message, but on such a path only as a refactor: a new rounding rule in `src/cart.js` is planned, shown to you and waits for your yes. Your
+  AI is also told to ask first where your request leaves a rule open.
+- Changed: with each task your AI is told, also where nothing is protected, to ask you before any edit when a person must decide a rule, or
+  when the work reverses a rule that the code, its comments or an issue name as someone's. This is an instruction to your AI: nothing stops
+  an edit of a file that is not protected.
+- Changed: a plan's id begins with the day where you are, and its decisions and the cards of earlier plans show your day too. It was the UTC
+  day, so a plan opened in the morning in Japan had the day before in its id. Stored times stay in UTC, and an id written before stays as
+  it is.
+- Fixed: of two drafts opened on one branch on one day, the later one is taken as the open plan. It was the one whose title came last in the
+  alphabet.
+- Fixed: once the telemetry notice had been shown on this computer, `atlasbound setup` said nothing of telemetry while it was on. While the
+  default holds, setup now says in one line on which day the notice was shown and how to stop telemetry.
+- Fixed: where `ATLASBOUND_DATA_HOME` on a computer names another Team server than the repository, `atlasbound doctor` and
+  `atlasbound telemetry status` name both, the command that connects the clone to the computer's server, and what to set where the
+  repository's is the right one. They named one, and no way out.
+
 ## 0.33.2
 
 It goes with DecisionBook Team 0.33.2. After the update run `atlasbound update` in each repository, and start your AI session again.

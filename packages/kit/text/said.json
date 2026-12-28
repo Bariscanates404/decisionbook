@@ -7,7 +7,7 @@
     "`agrees`, for a whole message (text/consent.cjs), clause by clause: `approves` an approval, `starts` a word to begin, `beside` what may stand with",
     "them, each a whole clause; `putsOff` what a clause that puts a question off ends in, `negates` what undoes it there; work starts beside it only",
     "where it speaks of settling (`talks`) and not of the work itself (`work`); `idles` what a clause holds that waits or does not know, and answers",
-    "nothing; `thanks` whole clauses that thank; `joins` the words between two clauses; `asks` how the sentence that asks reads as a change, by its",
+    "nothing; `thanks` whole clauses that thank; `yes` what a clause that says yes to something shown opens with or closes in; `joins` the words between two clauses; `asks` how the sentence that asks reads as a change, by its",
     "first word or two (a verb with its article, where the verb alone is a noun too), a word it holds or the form it ends in: no other is one. What holds an agreement back, so it counts for nothing: `waits` in any",
     "sentence (to see, check or wait first, another's words, a judgement or an agreement in other words); `limits` in the sentence that asks (a",
     "negation, a condition, an exception, a doubt); `endings` of a word that say either. They are no whole list and stay short: a word plain requests",
@@ -37,6 +37,13 @@
           "parts": ["do it", "do this", "do that"]
         },
         "thanks": ["thanks", "thank you", "many thanks"],
+        "yes": {
+          "opens": ["yes", "yep", "yeah", "yup", "ok", "okay", "sure", "fine", "agreed", "i agree", "approved", "i approve", "i accept",
+            "confirmed", "i confirm", "perfect", "great", "good", "lgtm", "looks good", "looks right", "looks fine", "sounds good",
+            "all good", "go ahead", "please go ahead", "go for it", "do it", "build it", "ship it", "proceed", "continue", "go on", "👍"],
+          "closes": ["is fine", "is good", "is ok", "is okay", "is right", "looks good", "looks right", "looks fine", "sounds good",
+            "works for me", "i agree", "go for it", "do it", "build it", "ship it", "proceed", "go on"]
+        },
         "idles": {
           "words": ["wait"],
           "parts": ["wait for", "not now", "not yet", "hold on", "hold off", "not start", "n't start", "not begin", "n't begin", "not know",
@@ -100,6 +107,13 @@
           "parts": []
         },
         "thanks": ["teşekkürler", "teşekkür ederim", "sağol", "sağ ol"],
+        "yes": {
+          "opens": ["evet", "tamam", "tamamdır", "olur", "peki", "kabul", "onay", "onaylıyorum", "onayladım", "onaylandı", "uygun",
+            "uygundur", "aynen", "güzel", "harika", "süper", "hadi", "devam", "böyle devam", "başla", "başlayabilirsin", "uygula",
+            "böyle yap", "öyle yap", "yap", "yardır", "okey", "tabi", "tabii", "elbette"],
+          "closes": ["tamam", "tamamdır", "kabul", "kabul ediyorum", "kabul ettim", "uygun", "uygundur", "katılıyorum", "devam", "devam et",
+            "devam edebilirsin", "devam edelim", "böyle yap", "öyle yap", "yapabilirsin"]
+        },
         "idles": {
           "words": ["bekle", "bekleyin", "dur", "başlama", "başlamayın", "bilmiyorum"],
           "parts": ["şimdi değil", "henüz değil", "emin değilim", "karar vermedim"]
@@ -134,6 +148,10 @@
     },
     "de": {
       "agrees": {
+        "yes": {
+          "opens": ["ja", "jawohl", "einverstanden", "genehmigt", "passt", "mach weiter", "leg los"],
+          "closes": ["einverstanden", "passt", "in ordnung", "mach weiter", "leg los"]
+        },
         "waits": {
           "words": ["zeig", "zeige", "warte", "bevor", "erst", "zuerst", "prüfe", "plan"],
           "parts": []
@@ -146,6 +164,10 @@
       "intent": ["fertig", "erledigt", "abbrechen", "vergiss", "streich", "ändern", "geändert"], "common": ["der", "die", "das", "und", "ein", "eine"] },
     "es": {
       "agrees": {
+        "yes": {
+          "opens": ["sí", "vale", "de acuerdo", "adelante", "perfecto", "apruebo", "aprobado"],
+          "closes": ["de acuerdo", "adelante", "está bien"]
+        },
         "waits": {
           "words": ["muestra", "muéstrame", "espera", "antes", "primero", "revisa", "plan"],
           "parts": []
@@ -158,6 +180,10 @@
       "intent": ["listo", "hecho", "cancela", "olvida", "cambia", "quita"], "common": ["los", "las", "una"] },
     "fr": {
       "agrees": {
+        "yes": {
+          "opens": ["oui", "d'accord", "vas-y", "allez-y", "parfait", "j'approuve", "approuvé"],
+          "closes": ["d'accord", "vas-y", "allez-y", "c'est bon"]
+        },
         "waits": {
           "words": ["montre", "attends", "avant", "abord", "vérifie", "plan"],
           "parts": []
@@ -170,6 +196,10 @@
       "intent": ["fini", "terminé", "annule", "oublie", "laisse"], "common": ["les", "des", "une"] },
     "vi": {
       "agrees": {
+        "yes": {
+          "opens": ["vâng", "đồng ý", "được", "duyệt"],
+          "closes": ["đồng ý", "được rồi"]
+        },
         "waits": {
           "words": ["xem", "trước", "chờ", "đợi"],
           "parts": ["kế hoạch"]
@@ -182,6 +212,10 @@
       "intent": ["xong", "bỏ", "hủy", "thôi", "đổi"] },
     "ru": {
       "agrees": {
+        "yes": {
+          "opens": ["да", "хорошо", "согласен", "согласна", "одобряю", "давай", "начинай"],
+          "closes": ["согласен", "согласна", "одобряю", "начинай"]
+        },
         "waits": {
           "words": ["покажи", "сначала", "подожди", "проверь", "план", "пока"],
           "parts": []
@@ -211,6 +245,11 @@
           "parts": ["コード", "ファイル", "作業", "変更", "修正", "実装"]
         },
         "thanks": ["ありがとう", "ありがとうございます"],
+        "yes": {
+          "opens": ["はい", "ええ", "了解", "承知", "承認", "わかりました", "分かりました", "大丈夫", "問題ありません", "問題ない", "いいです", "それで", "お願いします", "進めて", "始めて",
+            "開始して"],
+          "closes": ["問題ありません", "大丈夫です", "いいです", "了解です", "進めて"]
+        },
         "idles": {
           "words": [],
           "parts": ["待って", "お待ち", "今はまだ", "始めない", "進めない", "分かりません", "わかりません"]
@@ -247,6 +286,10 @@
     },
     "zh": {
       "agrees": {
+        "yes": {
+          "opens": ["是的", "好的", "好", "可以", "同意", "批准", "开始", "開始", "没问题", "沒問題"],
+          "closes": ["可以", "同意", "没问题", "沒問題"]
+        },
         "waits": {
           "words": [],
           "parts": ["计划", "計劃", "先看", "先给", "之前", "等我", "等等", "等一下", "给我看", "检查", "檢查"]

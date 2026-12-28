@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, begin, added } = require('./world.cjs');
+const { bookWorld, writeConfig, begin, added, readFor } = require('./world.cjs');
 
 const FILE = 'src/stock.js';
 const KEY = 'plan.assumptions';
@@ -19,6 +19,7 @@ const assumptionSaid = (value, words, more = {}) => ({ t: 'decision', key: KEY, 
   answers: 'Q1', effect: [`file:${FILE}`], ...more });
 const stockPlan = async (io, title, records) => {
   const id = await begin(io, { title, level: 'micro' });
+  await readFor(io, id, [FILE], 's0');
   await added(io, id, [{ t: 'research', tool: 'read', asked: 'stock', answer: 'reserve on payment', source: `${FILE}:1` },
     { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the stock' }, ...records]);
   return id;
@@ -37,6 +38,7 @@ test('a person\'s decision under a key another plan\'s person line holds, with a
   assert.ok(unnamed.includes('another matter than that decision takes a key of its own'), unnamed);
   const changed = { ...assumptionSaid('Reserved at payment, released on refund', 'Change it.'), supersedes: [ref] };
   assert.equal(await writeRefusal(added(io, second, changed)), null);
+  await added(io, second, { t: 'confirm', by: 'Amy', said: 'yes' }); // READY: its line holds now
   assert.ok(!(await verbs.show(io, { rest: [second, 'decisions'] })).text.includes('CONFLICT'));
   const third = await stockPlan(io, 'Count stock nightly', [stockAsk('stock.count')]);
   assert.equal(await writeRefusal(added(io, third, assumptionSaid('Reserved at payment, released on refund', 'Same as now.'))), null, 'the same value');

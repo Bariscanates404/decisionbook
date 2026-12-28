@@ -13,7 +13,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling, turnStops } = require('./world.cjs');
+const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling, turnStops, readOf } = require('./world.cjs');
 // the close's own truth: every world here names standard for every level, the method whose close asks no proof and no review (contract/proof, review)
 const econWorld = (over = {}) => anyWorld({ method: 'standard', ...over });
 
@@ -32,13 +32,14 @@ const QUESTION = { t: 'question', q: 'Q9', text: 'which date format do the rows 
 // the rows it does ask each have their near miss here: the one check with a command, the third fork, an open question, the yes
 const THIRD_FORK = [{ t: 'question', q: 'Q3', text: 'rule 3?', decides: 'report.export.rule3', whyNotCode: 'a product rule', blocking: true },
   { t: 'decision', key: 'report.export.rule3', value: 'v3', why: 'support', whose: 'person', answers: 'Q3', effect: ['check:AC-1'] }];
+const YES = { t: 'confirm', by: 'Amy', said: 'yes, both files' }; // an answer after the yes takes it back: they say it again
 const NEAR_MISSES = [
   { row: 'ready-no-command', drop: (r) => r.id === 'AC-1', add: [{ t: 'check', id: 'AC-1', text: 'the export finishes in 5 s', how: 'e2e' }],
     fix: [{ t: 'check', id: 'AC-3', text: 'the whole export suite passes', command: 'npm test -- export' }] },
-  { row: 'ready-answers', drop: (r) => [r.decides, r.key].includes('report.export.rule3'), fix: THIRD_FORK },
+  { row: 'ready-answers', drop: (r) => [r.decides, r.key].includes('report.export.rule3'), fix: [...THIRD_FORK, YES] },
   { row: 'ready-open-question', add: [QUESTION], fix: [{ t: 'decision', key: 'report.export.dates', value: 'ISO 8601', why: 'support', whose: 'person',
-    answers: 'Q9', effect: ['check:AC-2'] }] },
-  { row: 'ready-no-confirm', early: true, fix: [{ t: 'confirm', by: 'Amy', said: 'yes, both files' }] },
+    answers: 'Q9', effect: ['check:AC-2'] }, YES] },
+  { row: 'ready-no-confirm', early: true, fix: [YES] },
 ];
 // what the light form does not ask for, so a plan without one of them is still whole: the task, one gap, one planned file's step
 const NOT_ASKED = [['the task', (r) => r.kind === 'task'], ['a gap', (r) => r.gap === 'config-docs'],
@@ -61,7 +62,7 @@ test('[I-2] a plan one record short is not READY: the missing row is named and t
     for (const record of nearMiss(miss)) await added(io, id, record);
     const res = await verbs.ready(io, { rest: [id] });
     assert.deepEqual(res.out.unmet.map(({ code }) => code), [miss.row], miss.row);
-    assert.match(res.text, new RegExp(`not READY as normal work: 13 of 14 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
+    assert.match(res.text, new RegExp(`not READY as normal work: 14 of 15 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
     assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'ready'), [], `${miss.row}: nothing READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['deny', 'plan-draft-here', id], `${miss.row}: the gate stays shut, naming this session's draft (the world's session began first)`);
     for (const record of miss.fix) await added(io, id, record);
@@ -624,7 +625,7 @@ test('a plan made on a detached HEAD closes on a detached HEAD only; on a branch
   io.state.branch = 'main';
   const message = `plan-close-off-branch: ${id}: close it on its branch detached as it was when the work was done (if it is gone: git checkout --detach <its merge>^2); HEAD: main`;
   await assert.rejects(closeReady(io, { rest: [id] }), { code: 'plan-close-off-branch', message });
-  assert.deepEqual(planRecords(io, id).map((r) => r.t), ['plan', 'ready'], 'nothing appended');
+  assert.deepEqual(planRecords(io, id).map((r) => r.t), ['plan', 'research', 'ready'], 'nothing appended');
   io.state.branch = null;
   assert.equal((await closeReady(io, { rest: [id] })).out.code, 'plan-closed', 'back on a detached HEAD it closes');
 });
@@ -792,6 +793,8 @@ async function readyRepo(early = () => null) {
   repo.commit('src/report/export.ts', 'export const a = 1;\n', 'start');
   repo.git('checkout', '-q', '-b', 'feat/export');
   const id = await begin(repo.io);
+  // the session that worked on the plan read what its research cites, in this repository's own folder
+  await handlers.recall({ ...readOf('', 's0'), tool_input: { file_path: path.join(repo.root, 'src/report/export.js') } }, repo.io);
   const records = recordsFor('normal', ['src/report/**']);
   for (const record of records.slice(0, -1)) await added(repo.io, id, record);
   early(repo); // before the person's yes, the write that makes it READY

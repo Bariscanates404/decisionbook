@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const kit = require('@atlasbound/kit');
 const { handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, begin, added, writeConfig, starting, readOf, tracedSteps, logFile, planRecords } = require('./world.cjs');
+const { bookWorld, begin, added, writeConfig, starting, readOf, tracedSteps, logFile, planRecords, refusalOf } = require('./world.cjs');
 
 const FILES = { 'src/report/export.js': 'line one\n' };
 
@@ -30,7 +30,6 @@ function readThrows(io, key) {
     return read(asked, ...rest);
   };
 }
-const crashed = (promise) => promise.then(() => null, (err) => err);
 
 test('node\'s own error is no failure of the product: only an error kit\'s fail made is one', () => {
   const err = nodeError();
@@ -44,7 +43,7 @@ test('a node error thrown while a record is checked crashes the add: no refusal 
   const before = planRecords(io, id).length;
   readThrows(io, 'src/report/export.js');
   const cited = { t: 'research', tool: 'grep', asked: 'where', answer: 'there', source: 'src/report/export.js:1', settles: 'report.export.where' };
-  const err = await crashed(added(io, id, cited));
+  const err = await refusalOf(added(io, id, cited));
   assert.deepEqual([err.code, kit.errors.isFail(err)], ['ENOENT', false], err.message);
   assert.match(err.message, /^ENOENT: no such file or directory/, 'the error as node made it, not a refusal built around its code');
   assert.deepEqual(tracedSteps(io).at(-1), ['decisionbook.add', false, 'unexpected-error']);
@@ -55,7 +54,7 @@ test('a node error thrown while the policy is read crashes the session start: it
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['src/**'] });
   readThrows(io, '.decisionbook/config.json');
-  const err = await crashed(handlers.session(starting(), io));
+  const err = await refusalOf(handlers.session(starting(), io));
   assert.deepEqual([err && err.code, kit.errors.isFail(err)], ['ENOENT', false]);
   assert.deepEqual(tracedSteps(io).at(-1), ['decisionbook.session', false, 'unexpected-error']);
 });
@@ -66,7 +65,7 @@ test('a node error from the import graph the root hands crashes the recall: it i
   io.imports = async () => {
     throw nodeError();
   };
-  const err = await crashed(handlers.recall(readOf('src/report/export.js'), io));
+  const err = await refusalOf(handlers.recall(readOf('src/report/export.js'), io));
   assert.deepEqual([err && err.code, kit.errors.isFail(err)], ['ENOENT', false]);
   assert.deepEqual(tracedSteps(io).at(-1), ['decisionbook.recall', false, 'unexpected-error']);
 });

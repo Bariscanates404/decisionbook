@@ -7,23 +7,24 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { PERSON, bookWorld: world, recordsFor, logFile, planRecords, added, wire } = require('./world.cjs');
+const { PERSON, bookWorld: world, recordsFor, logFile, planRecords, added, wire, readFor, readyOnceRead } = require('./world.cjs');
 
 const { verbs } = decisionbook;
 const HEAD = { title: 'Report export is slow', why: 'large exports time out', success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'normal' };
 const econStart = (io, over = {}) => verbs.create(io, { rest: [wire({ ...HEAD, ...over })] });
 
-test('one new call starts the plan with its whole plan and makes it READY; the text names what it recorded and the state', async () => {
+test('one new call holds the whole plan; the text names what it recorded and the state, and a session\'s reading makes it READY', async () => {
   const io = world();
   const res = await econStart(io, { records: recordsFor('normal', ['src/report/**']) });
   const { id } = res.out;
-  assert.deepEqual([res.out.state.ready, res.out.records, planRecords(io, id).map((r) => r.t).at(-1)], [true, recordsFor('normal', ['src/report/**']).length, 'ready'],
-    'the plan and the READY record are in the plan file, last line ready');
-  assert.match(res.text, new RegExp(`^${id} started: \\.decisionbook/${id}\\.jsonl\\n${id}: \\d+ records recorded \\([^)]+\\)\\n${id} READY as normal work`));
-  assert.equal(io.fs.readText(logFile(id)).trim().split('\n').length, recordsFor('normal', ['src/report/**']).length + 2, 'the head, the records, one ready');
+  assert.deepEqual([res.out.state.unmet.map((u) => u.code), res.out.records, planRecords(io, id).map((r) => r.t).at(-1)], [['ready-research'], recordsFor('normal', ['src/report/**']).length, 'confirm'],
+    'a person\'s own call: no session read what its research cites');
+  assert.match(res.text, new RegExp(`^${id} started: \\.decisionbook/${id}\\.jsonl\\n${id}: \\d+ records recorded \\([^)]+\\)\\n${id} not READY as normal work: 14 of 15 rows met\\n`));
   const row = io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line)).find((r) => r.step === 'decisionbook.create');
-  assert.deepEqual([row.ref, row.n.records, row.n.unmet], [{ file: `.decisionbook/${id}.jsonl`, plan: id }, res.out.records, 0],
+  assert.deepEqual([row.ref, row.n.records, row.n.unmet], [{ file: `.decisionbook/${id}.jsonl`, plan: id }, res.out.records, 1],
     'debug trace answers which plan a write made and what it left, never its text');
+  assert.equal((await readyOnceRead(io, id, ['src/report/export.js'])).out.ready, true);
+  assert.equal(io.fs.readText(logFile(id)).trim().split('\n').length, recordsFor('normal', ['src/report/**']).length + 2, 'the head, the records, one ready');
 });
 
 test('without the person yes the same call leaves a draft and names the missing row; the yes alone then makes it READY', async () => {
@@ -31,20 +32,19 @@ test('without the person yes the same call leaves a draft and names the missing 
   const records = recordsFor('normal', ['src/report/**']);
   const res = await econStart(io, { records: records.slice(0, -1) });
   const { id } = res.out;
-  assert.deepEqual([res.out.state.ready, res.out.state.unmet.map((u) => u.code)], [false, ['ready-no-confirm']]);
-  assert.deepEqual(res.out.state.rows, { met: 13, asked: 14 }, 'its progress: the rows met of the rows its level asks');
-  assert.match(res.text, /not READY as normal work: 13 of 14 rows met\n {2}ready-no-confirm: /);
+  assert.deepEqual([res.out.state.ready, res.out.state.unmet.map((u) => u.code)], [false, ['ready-research', 'ready-no-confirm']]);
+  assert.deepEqual(res.out.state.rows, { met: 13, asked: 15 }, 'its progress: the rows met of the rows its level asks');
+  assert.match(res.text, /not READY as normal work: 13 of 15 rows met\n {2}ready-research: /);
+  await readFor(io, id, ['src/report/export.js']);
   const yes = await added(io, id, records.at(-1));
   assert.deepEqual([yes.out.state.ready, planRecords(io, id).at(-1).t], [true, 'ready'], 'the second and last call: the yes makes it READY');
-  // normal work with fewer than 3 research records on files read in its sessions gets one note at READY, never a refusal
-  const note = decisionbook.codes.WORDS.researchNote.replace('{read}', '0').replace('{needs}', '3');
   const { frozen, whoDecided, readyMethod, methodBy, methodModels, methodModelsFrom, readyNext, readyCarries } = decisionbook.codes.WORDS;
   const method = [readyMethod.replace('{id}', 'standard').replace('{by}', methodBy.ladder.replace('{level}', 'normal work')).replace('{about}',
     'Plan to READY; /clear; build from the plan, the task text and the shapes it names. Close waits for no checks and no review.'),
   methodModels.replace('{phases}', 'plan sonnet, build sonnet').replace('{from}', methodModelsFrom.default)].join('\n');
   const decided = [1, 2, 3].map((n) => `  you (${PERSON}) decided: report.export.rule${n} = v${n}`).join('\n');
   assert.equal(yes.text, `${id}: confirm recorded\n${id} READY as normal work. ${frozen}\n${method}\n${readyNext['after-ready'].replace('{model}', 'sonnet')
-    .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\n${whoDecided}\n${decided}\n${note}\n`,
+    .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\n${whoDecided}\n${decided}\n`,
     'READY says the freeze, and who decided what for the person to see');
   const again = await added(io, id, { t: 'note', text: 'more' });
   assert.deepEqual([again.out.state.ready, planRecords(io, id).filter((r) => r.t === 'ready').length], [true, 1], 'a later write tells READY, stores no second one');
@@ -54,13 +54,14 @@ test('without the person yes the same call leaves a draft and names the missing 
 test('a refused record in new writes nothing, not even the plan, and says so', async () => {
   const io = world();
   const bad = [{ t: 'question', q: 'Q1', text: 'which page size?', decides: 'report.page', whyNotCode: 'a rule', blocking: true }];
-  await assert.rejects(econStart(io, { records: bad }), (err) => err.code === 'research-first' && /^research-first: nothing written: 2026-11-02-report-export-is-slow-[0-9a-f]{4}: /.test(err.message));
+  await assert.rejects(econStart(io, { records: bad }), (err) => err.code === 'research-first' && err.message.startsWith('research-first: nothing written: the plan: '));
   assert.equal(io.fs.list('.decisionbook'), null, 'no file');
 });
 
 test('the first full show of a session ends with the node map, and a second bare show gives head and map only', async () => {
   const io = world();
   const { id } = (await econStart(io, { records: recordsFor('normal', ['src/report/export.js', 'src/report/csv.js']) })).out;
+  await readyOnceRead(io, id, ['src/report/export.js']);
   io.session = 's1'; // the whole plan with its yes is a person's own call; a session then reads it
   const first = await verbs.show(io, { rest: [id] });
   assert.deepEqual([first.out.seen, first.out.steps.length, first.out.nodes.steps, first.out.nodes.gaps], [false, 2, 2, 7]);

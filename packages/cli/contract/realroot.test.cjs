@@ -40,6 +40,7 @@ for (const hookVia of ['link', 'real']) {
     // the plan the person says yes to holds its file; a file added after the yes to a plan of none would more than double it
     const id = ab('s1', 'decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
       level: 'micro', records: PLAN.slice(0, -1) })).out.split(' ')[0];
+    assert.equal(said('s1', 'PostToolUse', { tool_name: 'Read', tool_input: { file_path: path.join(repo, FILE) }, tool_response: { type: 'text' } }).code, 0);
     const yes = () => ab('s1', 'decisionbook', 'add', id, JSON.stringify(PLAN.slice(-1))); // the yes needs the person's prompt row
     assert.deepEqual([yes().code, (yes().err.match(/atlasbound: ([a-z-]+):/) || [])[1]], [1, 'confirm-not-asked'], 'no prompt row of s1 yet: refused');
     assert.deepEqual([said('s1', 'UserPromptSubmit', { prompt: 'yes, go ahead' }).code, yes().code], [0, 0], 'their prompt row is found through the other spelling');

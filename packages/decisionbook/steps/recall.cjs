@@ -66,9 +66,11 @@ async function promptCards(said, text, session, io) {
 // the pack is said once per context by the cli's one rule, a later different one as its short line; a record that uses one of its plans
 // is linked
 async function promptPack(said, text, session, io) {
-  const { pack, n } = await packFor(io, { text, session, door: 'card' });
-  const say = [...(said.out.say ?? []), { key: 'decisionbook.pack', text: pack.text, short: WORDS.packShort }];
-  return { ...said, out: { ...said.out, say }, n: { ...said.n, ...n } };
+  const { pack, grounding, gap, n } = await packFor(io, { text, session, door: 'card' });
+  const say = [...(said.out.say ?? []), { key: 'decisionbook.pack', text: pack.text, short: WORDS.packShort },
+    ...(grounding ? [{ key: 'decisionbook.sources', text: grounding }] : [])]; // no short form: another task's duties are said whole
+  const context = [said.out.context, gap].filter(Boolean).join('\n'); // the gap with every such prompt: the pack is said once a context
+  return { ...said, out: { ...said.out, say, ...(context && { context }) }, n: { ...said.n, ...n } };
 }
 
 // an event with no session is no one's: nothing is given

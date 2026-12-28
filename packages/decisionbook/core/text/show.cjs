@@ -11,7 +11,7 @@ const { isShown } = require('../../contracts/line.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
 const { lineAs, DECISION_SHOWN, stepLine, gapLine, linkLine, confirmLines, assumptionLine, shippedCounts, planPromiseLine,
-  levelLine, deciderOf, putOffSaid, unsentSaid } = require('./records.cjs');
+  levelLine, deciderOf, putOffSaid, unsentSaid, lookLine } = require('./records.cjs');
 const { says: { show: { bytes: SHOW_BYTES, found: FOUND_SHOWN } } } = require('../../contracts/bounds.json');
 
 /** The research and the pointers of a plan, a line each: the record's kind first, the tool, what was asked, the answer, its source. */
@@ -43,6 +43,7 @@ const SECTIONS = {
   steps: (o) => o.steps.map(stepLine),
   gaps: (o) => o.gaps.map(gapLine),
   ...TOOL_SECTIONS,
+  sources: (o) => o.sources.map(lookLine),
   checks: (o) => o.checks.map(criterionLine),
   items: (o) => o.items.map(planItemLine),
   decisions: (o) => o.decisions.filter(isShown).flatMap((d) => [`- ${lineAs(d, DECISION_SHOWN)}`,

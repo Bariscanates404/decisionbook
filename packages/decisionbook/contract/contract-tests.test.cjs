@@ -12,7 +12,7 @@ const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { TERMS, commitOf, providerOf, pinnedAt, pinnedWorld, contractCardOf } = require('./pinned.cjs');
 const { personConfirms: confirmBy } = require('./confirming.cjs');
-const { ROOT, handed, begin, added, readyOne, writeConfig, starting, closeAnswer, committedAs, stepRows } = require('./world.cjs');
+const { ROOT, handed, begin, added, readFor, readyOne, writeConfig, starting, closeAnswer, committedAs, stepRows } = require('./world.cjs');
 
 const FILE = 'src/report/export.js';
 const PAY = 'src/payments/pay.js';
@@ -32,8 +32,8 @@ const EVENT_ROW = { card: 'payments/payment-completed', term: EVENT, command: RU
 const testRan = (io, command, green = true, cwd = undefined) => handlers.check({ hook_event_name: green ? 'PostToolUse' : 'PostToolUseFailure',
   session_id: 's1', tool_name: 'Bash', tool_input: { command }, ...(cwd && { cwd }) }, io);
 const bindTerm = (io, whose, term, flags = { command: RUN, file: SPEC }) => verbs.contractTest(io, { rest: [whose, term], flags });
-const refusalOf = (run) => run.then(() => null, (err) => [err.code, err.detail || null]);
-const bindRefused = (io, whose, term, flags) => refusalOf(bindTerm(io, whose, term, flags));
+const testRefused = (run) => run.then(() => null, (err) => [err.code, err.detail || null]);
+const bindRefused = (io, whose, term, flags) => testRefused(bindTerm(io, whose, term, flags));
 const termStatesOf = (judged) => judged.terms.map((term) => [term.id, term.state]);
 const checkOf = async (io, args = {}) => {
   const { out, text, exit = 0 } = await verbs.contractCheck(io, { rest: [], ...args });
@@ -153,7 +153,7 @@ test('no session binds its way out: another command or file for a bound term is 
   assert.deepEqual([await bindRefused(io, CARD, EVENT, { command: `node --test ${SPEC}`, file: SPEC }), await bindRefused(io, CARD, EVENT, { command: RUN, file: FILE })],
     [['contract-test-taken', call], ['contract-test-unnamed', EVENT]]);
   assert.equal((await closeAnswer(io, id))[0], 'close-unproven', 'the red command is still the one owed');
-  assert.deepEqual(await refusalOf(verbs.contractUnbind(io, { rest: [CARD, 'event.other'] })), ['contract-test-unbound', null]);
+  assert.deepEqual(await testRefused(verbs.contractUnbind(io, { rest: [CARD, 'event.other'] })), ['contract-test-unbound', null]);
   const { out, text } = await verbs.contractUnbind(io, { rest: [CARD, EVENT] });
   assert.deepEqual([out.removed, text, io.fs.readText(BOUND)], [1,
     `contract unbind: 1 binding(s) of term ${EVENT} taken out of ${BOUND}: commit it; the term can be bound again\n`, '']);
@@ -186,10 +186,11 @@ async function pinWorld() {
   const io = pinnedWorld({ pins, trust: pricing.trust, objects, files: { 'apps/booking/price.js': '// price\n', ...specFiles } });
   writeConfig(io, { protect: ['apps/**'] });
   await handlers.start(starting('s1'), io);
-  const id = await begin(io, { title: 'Round the price once', level: 'micro' });
+  const id = await begin(io, { title: 'Round the price in one place', kind: 'refactor', level: 'micro' });
   await added(io, id, [{ t: 'research', tool: 'read', asked: 'where the price is rounded', answer: 'in one place', source: 'apps/booking/price.js:1' },
     { t: 'link', rel: 'plans', to: 'file:apps/booking/price.js', why: 'the price code' }]);
-  await added(io, id, { t: 'assumption', text: 'tm-minor-units: the price stays an integer of minor units', why: 'the contract ct-price' });
+  await added(io, id, { t: 'assumption', text: 'tm-minor-units: the price stays an integer of minor units', why: 'the contract ct-price', changes: 'nothing-seen' });
+  await readFor(io, id, ['apps/booking/price.js']);
   const made = await added(io, id, { t: 'confirm', by: 'Amy', said: 'yes, go ahead' });
   assert.equal(made.out.state.ready, true, 'the plan is READY over its pin');
   await bindTerm(io, 'booking.ct-price', 'tm-minor-units', { command: `node --test ${SPEC}`, file: SPEC }).then(() => confirmBy(io, 'booking.ct-price'));

@@ -14,6 +14,7 @@ const { halfWidth, tight, isLoose } = require('./unspaced.cjs');
 const AGREES = Object.values(RULES.languages).map(({ agrees }) => agrees).filter(Boolean);
 const formsOf = (name) => AGREES.flatMap((language) => language[name] ?? []);
 const [APPROVES, STARTS, BESIDE, PUTS_OFF, JOINS, THANKS] = ['approves', 'starts', 'beside', 'putsOff', 'joins', 'thanks'].map(formsOf);
+const [YES_OPENS, YES_CLOSES] = ['opens', 'closes'].map((end) => AGREES.flatMap(({ yes }) => yes?.[end] ?? []));
 const [TALKS, WORK, IDLES] = ['talks', 'work', 'idles'].map((name) => roleList(AGREES, name));
 const ASIDES = [',', ';', '—', '–', '、'];
 const CLAUSE_ENDS = [...ASIDES, ':', ...JOINS];
@@ -48,6 +49,14 @@ function beforeForm(clause, form) {
   const before = clause.slice(0, clause.length - form.length);
   return !before || before.endsWith(' ') || isLoose(form[0]) ? before : null;
 }
+/** Whether `clause` opens with a form as words of its own. */
+const opensWith = (clause, form) => clause.startsWith(form)
+  && (clause.length === form.length || clause[form.length] === ' ' || isLoose(form.at(-1)));
+/** Whether a person's sentences hold a yes to what they were shown: a clause that opens with one ("yes, the whole folder") or closes in
+ * one, an approval or a word to begin ("I like it, go ahead"). A test of words: it never says what the yes is to. */
+const saysYes = (sentences) => sentences.flatMap(({ text }) => clausesOf(text))
+  .some((clause) => YES_OPENS.some((form) => opensWith(clause, form))
+    || [...YES_CLOSES, ...APPROVES, ...STARTS].some((form) => beforeForm(clause, form) !== null));
 /** Whether a sentence puts a question off: a clause of it ends in a form that does, with no negation before it ("not later" does not). */
 const putsOff = (sentence) => clausesOf(sentence).some((clause) => PUTS_OFF.map((form) => beforeForm(clause, form))
   .some((before) => before !== null && !AGREES.some(({ negates }) => negates && holdsAny(negates, before))));
@@ -132,4 +141,4 @@ function agreementOf(message) {
     ? { kind: off.length ? 'starts' : 'approves', said: parts.agreeing.join(' '), asks: asking.length === 1 } : null;
 }
 
-module.exports = { agreementOf, putsOff, answersNothing };
+module.exports = { agreementOf, saysYes, onlyAgrees, putsOff, answersNothing };

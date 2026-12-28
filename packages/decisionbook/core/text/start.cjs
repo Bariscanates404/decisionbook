@@ -15,7 +15,7 @@ const { draftWhy, asideWay, heldTitles } = require('./gate.cjs');
 const { openLines, unreadOurs, NONE } = require('./open.cjs');
 const { heldCauses } = require('../gate.cjs');
 const { pinnedLines } = require('./contract.cjs');
-const { lineAs, DECISION_SETTLED, findingLine, stepLine, openQuestionLines, parkedLines, confirmLines, assumptionLine,
+const { lineAs, DECISION_SETTLED, findingLines, stepLine, openQuestionLines, parkedLines, confirmLines, assumptionLine,
   levelLine } = require('./records.cjs');
 
 const { says: { start: { bytes: START_BYTES, open: OPEN_SHOWN, assumed: ASSUMED_SHOWN,
@@ -56,7 +56,7 @@ function readyPlanLines(view, branch, max) {
   const room = max - bytes([...top, ...settled, ...tail]);
   const each = Math.floor((room - Math.min(bytes(decided), Math.floor(room / 2))) / 2); // the decisions first, up to half the room
   // the steps and the findings, each a list under its heading in its share; none, or no room for more than its heading: no line
-  const lists = [[WORDS.stepsLeft, view.steps.map(stepLine), 'plan'], [WORDS.found, view.research.map(findingLine), 'research']]
+  const lists = [[WORDS.stepsLeft, view.steps.map(stepLine), 'plan'], [WORDS.found, findingLines(view), 'research']]
     .flatMap(([heading, list, node]) => (list.length && each >= LIST_MIN
       ? boundedLines({ head: [heading], list, tail: [], max: each, more: showCall(view.id, node) }) : []));
   const head = [...top, ...lists, ...settled];
@@ -105,11 +105,13 @@ function changedLine({ gone, added, unreadable }) {
   const torn = unreadable ? [WORDS.unreadable] : [];
   return `${WORDS.changed}: ${[...lost, ...gained, ...torn].join('; ')}.`;
 }
-/** What needs a plan here and that nothing else does (`config`: the policy as it reads), said with each task prompt. */
+/** What needs a plan here and that nothing else does (`config`: the policy as it reads), and what is asked first in any file, said with
+ * each task prompt; where nothing is protected, only the latter. */
 function scopeLine({ protect, danger }) {
   const all = [...new Set([...protect, ...danger])].join(', ');
   const globs = shown.protected(all);
-  return filled(WORDS.scope, { globs: globs === all ? all : `${globs}${WORDS.scopeCut}` });
+  const scope = all ? [filled(WORDS.scope, { globs: globs === all ? all : `${globs}${WORDS.scopeCut}` })] : [];
+  return [...scope, WORDS.askFirst].join(' ');
 }
 const unreadableLine = (why) => `${WORDS.tell} ${shortOf('policy-unreadable')} (${why}).`;
 

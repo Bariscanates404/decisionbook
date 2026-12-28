@@ -1,0 +1,33 @@
+{
+  "$comment": "decisionbook-sources/1: the grounding sources a team names, as data. Sources is the committed file `.decisionbook/sources.json`, a list of cards. Source: id, the card's name in records; name, as a person says it; product, one of the closed list; where, the tenant and the place (a lookup in another company's workspace is not this source); holds, what answers live there, in the person's words; search, how to search it well; trust, what is authoritative there and when to doubt it; when, the source is a duty of a plan whose files meet one of `paths` or whose task message or branch holds an id that starts with one of `prefixes`; always, a duty of every plan of normal and critical work; setup, one line for a teammate with no access yet; by, at and said, who named it, when, and their own words. A card with neither when nor always is in the catalogue: said in one line, looked in where the task touches it. `sources add` takes a card without by and at, which the product writes, and with `via` beside it: the binding, how this machine reaches the source, kept in the person's home for this clone and never in the file. doors: each way there is, `<door>:<name>` where it takes a name (true): mcp, a server of the AI host by its name; cli, a command on this machine; folder, a folder of this repository; url, the address itself; person, a place only the person's own browser opens. states: what a look in a source came to (record.json Look): it answered, or it could not be used. scan: what `sources scan` reads, by name alone. servers: the file where each AI host keeps its MCP servers (at: in the repository, in the person's home, moved by the variable `env` where that is set, or on the machine by platform); keys: the word the servers stand under in each format (a file of the home may hold more of them per folder, under `projects`); transports: the ones it says; commands: the tools it looks for on the PATH, with the endings a program has on Windows; folders: the documentation folders it says.",
+  "schema": "decisionbook-sources/1",
+  "doors": { "mcp": true, "cli": true, "folder": true, "url": false, "person": false },
+  "states": { "answered": ["found", "empty", "stale", "conflict"], "unusable": ["login-needed", "denied", "unreachable", "not-set-up"] },
+  "scan": {
+    "servers": [
+      { "host": "Claude Code", "at": "repository", "file": ".mcp.json", "format": "json" },
+      { "host": "Claude Code", "at": "home", "file": ".claude.json", "format": "json", "env": "CLAUDE_CONFIG_DIR" },
+      { "host": "Claude Code (managed)", "at": "machine", "format": "json", "file": { "linux": "/etc/claude-code/managed-mcp.json",
+        "darwin": "/Library/Application Support/ClaudeCode/managed-mcp.json", "win32": "C:/Program Files/ClaudeCode/managed-mcp.json" } },
+      { "host": "Cursor", "at": "repository", "file": ".cursor/mcp.json", "format": "json" },
+      { "host": "Cursor", "at": "home", "file": ".cursor/mcp.json", "format": "json" },
+      { "host": "Gemini CLI", "at": "repository", "file": ".gemini/settings.json", "format": "json" },
+      { "host": "Gemini CLI", "at": "home", "file": ".gemini/settings.json", "format": "json" },
+      { "host": "Codex", "at": "home", "file": ".codex/config.toml", "format": "toml" },
+      { "host": "Grok", "at": "home", "file": ".grok/config.toml", "format": "toml" }
+    ],
+    "keys": { "json": "mcpServers", "toml": "mcp_servers" },
+    "transports": ["stdio", "http", "sse", "ws"],
+    "commands": ["gh", "glab", "jira", "acli", "az"],
+    "endings": [".exe", ".cmd", ".bat"],
+    "folders": ["docs", "doc", "documentation", "adr", "wiki", "docs/adr"]
+  },
+  "enums": {
+    "product": ["asana", "jira", "linear", "confluence", "notion", "figma", "github", "gitlab", "slack", "drive", "kb", "site", "folder", "other"]
+  },
+  "shapes": {
+    "Sources": { "schema": "str", "sources": "Source[]" },
+    "Source": { "id": "id", "name": "str", "product": "product", "where": "str", "holds": "str", "search": "str?", "trust": "str?", "when": "SourceWhen?", "always": "bool?", "setup": "str?", "by": "str", "at": "str", "said": "str?" },
+    "SourceWhen": { "paths": "str[]?", "prefixes": "str[]?" }
+  }
+}

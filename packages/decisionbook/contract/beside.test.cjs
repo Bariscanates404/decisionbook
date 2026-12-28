@@ -7,12 +7,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, reader } = require('@atlasbound/decisionbook');
-const { bookWorld } = require('./world.cjs');
+const { READING, bookWorld } = require('./world.cjs');
 
 const NOTICE = 'Add-on: another open plan touches these files.';
 const linkTo = (file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the rule' });
 const planOn = (title, file) => ({ rest: [JSON.stringify({ title, why: 'the shop asks', success: 'a rule holds', kind: 'feature', level: 'micro',
-  records: [linkTo(file)] })] });
+  records: [READING, linkTo(file)] })] });
 
 test('a write that first names a file asks once what other open plans touch it, after the plan is stored, and shows the answer', async () => {
   const io = bookWorld({ files: { 'src/a.js': 'a\n', 'src/b.js': 'b\n' } });

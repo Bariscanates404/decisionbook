@@ -66,8 +66,9 @@ test('[I-28] the gate needs no row of the session: no start row, no session id o
   assert.deepEqual(ruling(await handlers.preShell(shellIn('s0'), io)), ['allow', 'shell-allowed']);
   const asked = await handlers.preEdit(editIn('s0', 'app/db/schema.rb'), io);
   assert.deepEqual([...ruling(asked), asked.plan], ['ask', 'plan-out-of-scope', id], 'a danger path outside the plan is still the person\'s');
-  const homeless = guardedWorld({ home: null });
-  await readyOne(homeless, { plans: ['app/x.rb'] });
+  const homeless = guardedWorld();
+  await readyOne(homeless, { plans: ['app/x.rb'] }); // made READY where a home keeps what was read, then met with none
+  homeless.home = null;
   assert.equal((await handlers.start(starting('s1'), homeless)).code, 'start-unkept');
   assert.deepEqual(ruling(await handlers.preEdit(editIn('s1'), homeless)), ['ask', 'plan-not-here'],
     'no home: no yes of a person is kept here, so the plan is asked about, whichever session it is');

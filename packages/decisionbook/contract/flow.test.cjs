@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, planRecords, recordsFor, editEvent, ruling, lastN, theirAnswer, stateOf, storedOf } = require('./world.cjs');
+const { bookWorld, writeConfig, wire, planRecords, recordsFor, editEvent, ruling, lastN, theirAnswer, stateOf, storedOf, readOf, saysYes } = require('./world.cjs');
 
 const ISSUE = 'Add a way to mark an option as deprecated: when the program is run with a deprecated option, the library writes a warning';
 const FILES = { 'lib/option.js': 'a\nb\n', 'lib/command.js': 'c\nd\n', 'Readme.md': 'r\n' };
@@ -28,6 +28,7 @@ async function answerWorld(session = 's1') {
   const enter = async (id) => {
     await handlers.start({ hook_event_name: 'SessionStart', session_id: id, source: 'startup' }, io);
     io.session = id;
+    for (const file of ['lib/command.js', 'src/report/export.js']) await handlers.recall(readOf(file, id), io); // what the plans' research cites
   };
   await enter(session);
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: io.session, prompt }, io);
@@ -53,7 +54,7 @@ const FIRST_SAID = { Q1: 'Any clear wording, as long as it names the option and 
 
 // the person answers in their own words; the AI records each answer in one add with the value it understood, and the product checks
 // only that the words beside it are theirs
-test('[I-31] the AI records the answers in one add with its own values, their words beside them, and it is READY', async () => {
+test('[I-31] the AI records the answers in one add, their words beside its values; the yes is their next message', async () => {
   const w = await answerWorld();
   await w.say(ISSUE);
   const id = await w.create([...BODY, ...FIRST_QUESTIONS]);
@@ -65,10 +66,13 @@ test('[I-31] the AI records the answers in one add with its own values, their wo
   const decisions = planRecords(w.io, id).filter((r) => r.t === 'decision');
   assert.deepEqual(decisions.map((r) => [r.answers, r.by, r.said]), ['Q1', 'Q2', 'Q3'].map((q) => [q, 'Amy', storedOf(FIRST_REPLY, FIRST_SAID[q])]));
   assert.deepEqual(decisions.map((r) => r.value), ['warning: option \'<flag>\' is deprecated[: <message>]', 'once per parse', 'cli only'], 'the AI\'s reading');
-  assert.equal(planRecords(w.io, id).filter((r) => r.t === 'confirm').length, 1, 'the yes their answers give is recorded by the product');
-  assert.equal(stateOf(res), 'READY');
-  assert.deepEqual(await w.edit('lib/option.js'), ['allow', 'gate-in-scope']);
   assert.deepEqual(lastN(w.io, 'decisionbook.add').bound, 3, 'the trace counts the answers recorded as theirs');
+  assert.equal(planRecords(w.io, id).filter((r) => r.t === 'confirm').length, 0, 'their answers are no yes to the plan');
+  assert.deepEqual([stateOf(res), await w.edit('lib/option.js')], ['ready-no-confirm', ['deny', 'plan-draft-here']]);
+  const early = await w.add(id, [{ t: 'confirm', by: '', said: 'Yes, go ahead.' }]).then(() => null, (err) => err.code);
+  assert.equal(early, 'confirm-with-decision', 'nor is a yes typed with them: they had not seen the plan with their answers in it');
+  assert.equal(stateOf(await saysYes(w.io, id)), 'READY');
+  assert.deepEqual(await w.edit('lib/option.js'), ['allow', 'gate-in-scope']);
 });
 
 const SECOND_QUESTIONS = [
@@ -85,15 +89,13 @@ const SECOND_RECORDS = [
   theirAnswer('Q2', 'deprecated.repeat', 'one warning per parse', FIRST_SAID.Q2),
   theirAnswer('Q3', 'deprecated.help', 'keep it in the help and add (deprecated) at the end of its description', 'Keep it in the help, and add " (deprecated)" at the end of its description there. Nothing else in the help changes.')];
 
-test('an item of an answer list is theirs though another item holds a negation; READY, the gate opens', async () => {
+test('an item of an answer list is theirs though another item holds a negation', async () => {
   const w = await answerWorld();
   await w.say(ISSUE);
   const id = await w.create([...BODY, ...SECOND_QUESTIONS]);
   await w.say(SECOND_REPLY);
   const res = await w.add(id, SECOND_RECORDS);
-  assert.deepEqual(w.deciders(id), { Q1: 'Amy', Q2: 'Amy', Q3: 'Amy' });
-  assert.equal(stateOf(res), 'READY');
-  assert.deepEqual(await w.edit('lib/command.js'), ['allow', 'gate-in-scope']);
+  assert.deepEqual([w.deciders(id), stateOf(res)], [{ Q1: 'Amy', Q2: 'Amy', Q3: 'Amy' }, 'ready-no-confirm']);
 });
 
 // a record made as the person's quotes this session only (a prompt of another session could be one the AI started itself), so an
@@ -107,7 +109,7 @@ test('an answer typed in a session that died is not quoted from the next one: th
   assert.equal(await w.add(id, SECOND_RECORDS).then(() => null, (err) => err.code), 'said-not-theirs');
   assert.deepEqual(w.deciders(id), {}, 'nothing written');
   await w.say(SECOND_REPLY);
-  assert.equal(stateOf(await w.add(id, SECOND_RECORDS)), 'READY');
+  assert.equal(stateOf(await w.add(id, SECOND_RECORDS)), 'ready-no-confirm');
   assert.deepEqual(w.deciders(id), { Q1: 'Amy', Q2: 'Amy', Q3: 'Amy' });
 });
 
@@ -121,10 +123,9 @@ test('the answers settle the forks normal work needs; the full "About" line is a
   const line = (n) => FIRST_REPLY.split('\n')[n];
   const res = await w.add(id, [theirAnswer('Q2', 'warnfrequency', 'one warning per parse', line(2)),
     theirAnswer('Q3', 'envsource', 'only on the command line; env, default, preset give no warning', line(3)),
-    theirAnswer('Q1', 'warningtext', 'any clear wording that names the option and includes the message', line(1)),
-    { t: 'confirm', by: 'the developer', said: 'Yes, go ahead.' }]);
-  assert.deepEqual(w.deciders(id), { Q1: 'Amy', Q2: 'Amy', Q3: 'Amy' });
-  assert.equal(stateOf(res), 'READY');
+    theirAnswer('Q1', 'warningtext', 'any clear wording that names the option and includes the message', line(1))]);
+  assert.deepEqual([w.deciders(id), stateOf(res)], [{ Q1: 'Amy', Q2: 'Amy', Q3: 'Amy' }, 'ready-no-confirm']);
+  assert.equal(stateOf(await saysYes(w.io, id)), 'READY');
 });
 
 test('terse answers count when they answer the one question shown: a few words, a yes, a pick, a number', async () => {
@@ -135,7 +136,7 @@ test('terse answers count when they answer the one question shown: a few words, 
     const id = await w.create([...BODY, planQuestion('Q1', 'Warn once (proposed) or on every occurrence?', 'warn.frequency', true)]);
     await w.say(said);
     const res = await w.add(id, [theirAnswer('Q1', 'warn.frequency', value, said)]);
-    assert.deepEqual([w.deciders(id).Q1, stateOf(res)], ['Amy', 'READY'], said);
+    assert.deepEqual([w.deciders(id).Q1, stateOf(res)], ['Amy', 'ready-no-confirm'], said);
   }
 });
 
@@ -162,7 +163,8 @@ test('a new session goes on with the open READY plan whatever its first message 
   await w.say(ISSUE);
   const id = await w.create([...BODY, ...SECOND_QUESTIONS]);
   await w.say(SECOND_REPLY);
-  assert.equal(stateOf(await w.add(id, SECOND_RECORDS)), 'READY');
+  await w.add(id, SECOND_RECORDS);
+  assert.equal(stateOf(await saysYes(w.io, id)), 'READY');
   const resume = () => w.add(id, [{ t: 'resume', why: 'the same task: the plan\'s steps are still open' }]).then((res) => res.out.code, (err) => err.code);
   const begun = await handlers.session({ hook_event_name: 'SessionStart', session_id: 's2', source: 'startup' }, w.io);
   await w.enter('s2');

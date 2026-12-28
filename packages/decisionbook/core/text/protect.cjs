@@ -6,6 +6,7 @@
 // there are none and who chose that.
 const { text: { lines: { counted, filled }, safe, shell } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { protect: shown } } = require('../../contracts/codes.cjs');
+const { stateLine } = require('./sources.cjs');
 
 /** One line: the protected paths, or none (a person's answer, or nobody chose yet). */
 function protectLine({ protect, answer }) {
@@ -44,7 +45,7 @@ function protectText(out) {
     if (out.answer === 'none') return WORDS.answeredNone;
     const held = (out.held || []).map(([glob, by]) => filled(WORDS.protectHeld, { glob: safe.line(glob), by: safe.line(by) }));
     return [filled(WORDS.protectedPaths, { globs: out.current.map((glob) => safe.line(glob)).join(', ') }), ...held, ...(out.quote ? [WORDS.protectQuote] : []),
-      WORDS.protectNext].join('\n');
+      WORDS.protectNext, ...(out.unanswered ? [stateLine({ cards: [] })] : [])].join('\n');
   }
   const now = filled(WORDS.protectedNow, { globs: (out.current || []).map((glob) => safe.line(glob)).join(', ') || WORDS.noneChosen });
   const folders = out.candidates.length ? out.candidates.map(candidateLine) : [WORDS.protectNoFolder];

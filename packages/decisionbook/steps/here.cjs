@@ -63,15 +63,26 @@ function keepReads(io, session, files, via) {
     io.trace.record({ run: io.run, step: STEP.read, ok: true, n: {}, codes: { [code]: 1 }, ref: { file, via, session } });
   });
 }
+// the words of the messages a plan was made from: in the session that opened it, the person's since the plan made before it there; a plan
+// no session here opened is asked for by this session's, since its last plan
+function askedWords(sessions, id) {
+  const isMade = (row) => row.t === ROW.phase && row.phase === 'created';
+  const made = (rows) => rows.findIndex((row) => isMade(row) && row.id === id);
+  const opened = sessions.map(([, rows]) => rows).find((rows) => made(rows) >= 0);
+  const rows = opened ? opened.slice(0, made(opened)) : sessions.find(([here]) => here)?.[1] ?? [];
+  return promptsIn(rows.slice(rows.findLastIndex(isMade) + 1)).flatMap((row) => row.said.map(([text]) => text));
+}
 /** What was read in each plan's sessions (a session whose rows name the plan, and this one), per plan id: the files, the plans a
- * `show` gave in full, and whether a search (`find`, `show file:`) really ran there; no home: none. -> (id) => { read, shown, searched } */
+ * `show` gave in full, whether a search (`find`, `show file:`) really ran there, the tools and commands that answered there (steps/looks)
+ * and the words that asked for it; no home: none. -> (id) => { read, shown, searched, called, asked } */
 function readsByPlan(io) {
   const named = (rows, id) => rows.some((row) => row.id === id || Object.hasOwn(row.plans || {}, id));
   const sessions = sessionNames(io).map((name) => [io.session && name === fileFor.session(io.session), hereRows(io, name)]);
   const kept = (id, keep) => [...new Set(sessions.filter(([here, rows]) => here || named(rows, id)).flatMap(([, r]) => r.flatMap(keep)))];
   return (id) => ({ read: kept(id, (row) => (row.t === ROW.opened ? [row.file] : [])),
     shown: kept(id, (row) => (row.t === ROW.read && row.door === 'show' ? [row.id] : [])),
-    searched: kept(id, (row) => (row.t === ROW.searched ? [row.t] : [])).length > 0 });
+    searched: kept(id, (row) => (row.t === ROW.searched ? [row.t] : [])).length > 0,
+    called: kept(id, (row) => (row.t === ROW.called && row.ok ? [row.tool] : [])), asked: askedWords(sessions, id) });
 }
 
 // how a session began (task, resume or other) and each person's /resume-handoff in it, a flag per row, never the prompt's words; no row: it

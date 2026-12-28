@@ -20,7 +20,7 @@ const BLANKET = 'replace-blanket'; // someone else's standing decision replaced 
 const NO_WHOSE = 'decision-whose'; // a decision that does not say whose words it holds
 const NO_VALUE = 'answer-no-value'; // an answer that leaves its value to a question that proposed nothing
 const DECIDED = ['decision', 'unlink', 'waiver']; // the records whose `by` whoseRecord sets: the person's name, or the AI
-const THEIRS = ['aside', 'later', 'confirm']; // the person's alone: signed with their name here, judged theirs after (core/heard)
+const THEIRS = ['aside', 'later', 'skip', 'confirm']; // the person's alone: signed with their name here, judged theirs after (core/heard)
 /** A record the person signs (theirs alone, a `compared` link, a decided one not the AI's) where no one is named as the person here:
  * refused with the one way to give the name (`types`: codes shortOf). -> [code, detail] | null */
 function unnamedRefused(value, person, types) {
@@ -49,10 +49,10 @@ function decidedRecord(raw, named, view) {
 /** Whether a taken record is judged against the web's decisions (the lines it must place): a decision, or one that keeps any. */
 const namesLines = (sent) => sent.t === 'decision' || asList(sent.keeps).length > 0;
 /** A taken record with whose it is, as stored (whoseRecord over `ask`: the write's evidence, the plan's view, the web's decisions where
- * it names lines, what the product read at its source), or why it is refused. -> { value, refused?, fresh? } */
+ * it names lines, what the product read at its source), or why it is refused. -> { value, refused? } */
 function signedRecord({ sent, named }, ask) {
-  const { refused, fresh, ...signed } = whoseRecord({ ...ask, record: sent, person: named });
-  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused, fresh };
+  const { refused, ...signed } = whoseRecord({ ...ask, record: sent, person: named });
+  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused };
 }
 /** The teammate words of a record call's draft (`records`) that no format names, quoted as whole sentences: what the host's prompt
  * puts to the person; one they allowed before (`allowed`) is asked no more. -> [{ who, said }] */
@@ -69,7 +69,7 @@ function refsUnplaced(view, decisions, record) {
   return (unknown.length && unknownRefs(unknown, decisions)) || (unplaced.length && refusedRefs('replace-unplaced', unplaced)) || null;
 }
 
-/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, fresh?, stated? } | { refused }: the AI's own is the AI's
+/** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, stated? } | { refused }: the AI's own is the AI's
  * and, as an answer read at its source, changes no person's decision; the person's at their terminal as typed, an unlink after their prompt
  * since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, allowed, person, read } */
 function whoseRecord(sent) {
@@ -78,7 +78,7 @@ function whoseRecord(sent) {
   const { words, ...held } = takenAs(ask, typing);
   if (held.refused) return held;
   const { read, ...other } = held; // read at its source: no typed words behind it, so it gives no yes
-  if (other.by === AI || read) return othersOwn({ ...other, ...(read && { fresh: false }) }, ask);
+  if (other.by === AI || read) return othersOwn(other, ask);
   const refused = ask.record.t === 'decision' && decisionRefused(ask, typing, words);
   return refused ? { refused } : { ...other, asks: undefined, ...typedWhen(ask, words) }; // asks: the host's prompt's, never stored
 }

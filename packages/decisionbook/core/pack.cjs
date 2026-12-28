@@ -6,6 +6,7 @@
 // (active, the plans as the walk ranked them), the assumptions no person confirmed, how the area is checked, its files, what was not
 // found, the level this task runs at with what READY needs there, the two calls. This module chooses and cuts; core/text/pack writes.
 const { pack: PACK } = require('../contracts/bounds.json');
+const { UNCHANGING_KIND } = require('../contracts/rubric.cjs');
 const { isAnswered, isLive } = require('../contracts/line.cjs');
 const { byTime } = require('../base/time.cjs');
 const { foldPlan, scopeOf } = require('./fold.cjs');
@@ -23,16 +24,16 @@ const assumedOf = (views) => views.flatMap((v) => v.assumptions.filter((a) => !a
   .sort((a, b) => byTime(b, a));
 
 /** The level the gate's own rule gives a plan of these files (proposed as small, the lowest a plan may ask) and a blank plan's fill-in
- * there, from the same rubric rows (core/skeleton): core/level and core/ready, never a second rule. The level comes from the planned
- * paths, so a prompt naming no file is laid out as normal work, with the small form beside it. */
+ * there, from the same rubric rows (core/skeleton): core/level and core/ready, never a second rule. A prompt naming no file is laid out as
+ * normal work. `small`: the small form beside a higher layout, where a plan of these files that changes nothing anyone sees may take it. */
 function levelNeeds({ files, danger = [], risk = null }) {
   const links = files.map((file) => ({ t: 'link', rel: 'plans', to: refOf('file', file) }));
-  const judged = planLevel(foldPlan([{ id: 'pack', level: 'micro' }, ...links]), danger, risk);
-  const unnamed = !files.length;
-  const level = unnamed ? 'normal' : judged.level;
+  const [judged, unchanging] = [null, UNCHANGING_KIND]
+    .map((kind) => planLevel(foldPlan([{ id: 'pack', level: 'micro', kind }, ...links]), danger, risk));
+  const level = files.length ? judged.level : 'normal';
   const blankAt = (at) => skeletonOf(foldPlan([{ id: 'pack', level: at }]), at, { files, danger });
-  const [fill, small] = (unnamed ? [level, 'micro'] : [level]).map(blankAt);
-  return { level, signals: judged.signals, named: !unnamed, fill, small: small || null };
+  const isSmallToo = level !== 'micro' && unchanging.level === 'micro';
+  return { level, signals: judged.signals, named: files.length > 0, fill: blankAt(level), small: isSmallToo ? blankAt('micro') : null };
 }
 
 /** Each key with the count of lists holding it, most first; a tie keeps the first seen. */
@@ -52,19 +53,20 @@ function listsOf({ views, first, checks, files, absent }, cut) {
 /** The pack: `views` the area's earlier plans with `built` (none: a first task, the level line and calls only) and `picked`; `seeds` the
  * work's files; `named` the prompt's; `policy` as steps/store reads it (unreadable: the level is judged without it, and the pack says
  * so); `first` where research is sent first (none: ''); `absent` what was not found; `open` the open items' lines (the lists give way);
- * `session` whose drafts its calls name -> { text, refs, ids } (refs: `<id>/<key>`). */
+ * `session` whose drafts its calls name -> { text, level, refs, ids } (level: the one the work's named files give; refs: `<id>/<key>`). */
 function packOf({ views, seeds = [], named = [], policy, first, absent = [], open = [], session }) {
   const commands = views.map((v) => v.checks.map((c) => c.command).filter(Boolean));
   const paths = views.map((v) => [...scopeOf(v), ...v.built]);
   const [checks, files] = [[commands, PACK.checks], [paths, PACK.files]].map(([lists, most]) => heldCounts(lists).slice(0, most));
-  const tail = [...levelLines(levelNeeds({ files: named, ...policy.config }), first, session),
+  const judged = levelNeeds({ files: named, ...policy.config });
+  const tail = [...levelLines(judged, first, session),
     ...(policy.unreadable ? [unreadableLine(policy.unreadable)] : []), ...open];
   const fit = (cut) => {
     const { lines, refs } = listsOf({ views, first: seeds[0], checks, files, absent }, cut);
     const text = [...lines, ...tail].join('\n');
     return text.length <= PACK.budget || cut > PACK.decisions + PACK.assumptions ? { text, refs } : fit(cut + 1);
   };
-  return { ...fit(0), ids: views.map((v) => v.id) };
+  return { ...fit(0), level: judged.level, ids: views.map((v) => v.id) };
 }
 
 module.exports = { packOf };

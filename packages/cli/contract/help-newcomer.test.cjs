@@ -113,7 +113,8 @@ test('with --json a refusal is one JSON object on stdout: code, message, next; a
 test('a record of the wrong shape names its field and shows that kind\'s record, each field a placeholder of its type', () => {
   const repo = makeRepo();
   const ab = (...args) => run(helpWorld().bin, [...args, '--target', repo]);
-  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Round once', why: 'off', success: 'ok', kind: 'bug', level: 'micro' })).out.split(' ')[0];
+  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Round once', why: 'off', success: 'ok', kind: 'bug', level: 'micro',
+    records: [{ t: 'research', tool: 'read', asked: 'the sum', answer: 'one line', source: 'README.md:1' }] })).out.split(' ')[0];
   const bad = ab('decisionbook', 'add', id, JSON.stringify([{ t: 'decision', key: 'a.b' }, { t: 'item', kind: 'step', order: 1 }]));
   assert.match(bad.err, /^atlasbound: record-invalid: nothing written: record 1 of 2: decision\.value is not str, /);
   assert.ok(bad.err.includes('\n  a decision record: {"t":"decision","key":"<word>","value":"<text>","why":"<text>","whose":"<text>"} (optional: '), bad.err);

@@ -242,12 +242,12 @@ function settingsReadable({ fs, host, machine }, { settings }) {
   return mode & 0o044 ? [filled(W.readable, { key, mode: mode.toString(8) })] : [];
 }
 
-/** The one line of the answer `hint` (telemetry's) for setup and doctor, or null; never where no person reads the lines (--json). `asks`:
- * setup hands it the terminal's question, for a person sitting there; update and doctor never do. */
-const hintOf = (io, flags, asks = false) => Promise.resolve().then(async () => {
+/** The one line of the answer `hint` (telemetry's) for setup and doctor, or null; never where no person reads the lines (--json).
+ * `isSetup`: setup hands it the terminal's question, for a person sitting there; update and doctor never do. */
+const hintOf = (io, flags, isSetup = false) => Promise.resolve().then(async () => {
   const lines = flags && !flags.json;
-  const ask = asks && lines && io.terminal.on ? io.terminal.ask : null;
-  return lines ? (await io.answer('hint', { ask }))?.line ?? null : null;
+  const ask = isSetup && lines && io.terminal.on ? io.terminal.ask : null;
+  return lines ? (await io.answer('hint', { ask, isSetup }))?.line ?? null : null;
 }).catch((err) => {
   saidFailure(io, 'probes', 'hint-unread', err); // the record keeps it; a hint that cannot be had is no line
   return null;

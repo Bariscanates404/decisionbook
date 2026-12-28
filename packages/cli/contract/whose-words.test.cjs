@@ -31,7 +31,7 @@ test('a teammate\'s words in the task message or beside a draft plan are told th
   // the task message carries the teammate's answer: no plan and no question yet, and the rule comes with this message
   const first = told(TASK);
   assert.match(first, RULE, 'the rule, with the task message that carries a teammate\'s words');
-  assert.match(first, /"whose":"<person \| the teammate whose words the message gives>"/, 'and the new\'s own decision line asks whose the words are');
+  assert.match(first, /"whose":"<person \| a teammate's name \| assumed>"/, 'and its decision record asks whose the words are');
   const made = ai(['decisionbook', 'new'], JSON.stringify({ title: 'CSV export', why: 'people need the rows offline', success: 'a CSV downloads',
     kind: 'feature', level: 'micro', records: [...DRAFT,
       { t: 'decision', key: 'export.cap', value: '500 rows', why: 'the BA set the size', whose: 'Emma (BA)', said: 'cap it at 500 rows' }] }));

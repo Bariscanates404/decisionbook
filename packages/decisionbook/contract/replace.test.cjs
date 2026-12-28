@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, planRecords, starting, theirAnswer, stateOf } = require('./world.cjs');
+const { readyOnceRead, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, starting, theirAnswer, stateOf } = require('./world.cjs');
 
 const LESSON = 'lessons/orbit-transfer.html';
 const replaceAsks = (q, decides, text, proposal) => ({ t: 'question', q, text, decides, whyNotCode: 'only the person changes it', proposal, blocking: true });
@@ -49,9 +49,11 @@ async function replaceWorld(words, { naming = true, asks = words.asks, value = w
     { t: 'link', rel: 'plans', to: `file:${LESSON}`, why: 'the calculator' }, { t: 'check', id: 'AC-1', text: 'it shows', command: 'node --check x' }];
   const old = (await verbs.create(io, { rest: [wire({ ...head, title: 'Hohmann calculator', records: [...draft,
     { t: 'decision', key: 'inputs', value, why: 'scope', whose: 'person', said: words.old }, { t: 'confirm', by: 'Eve', said: 'yes' }] })] })).out.id;
+  await readyOnceRead(io, old, [LESSON]);
   io.state.branch = 'lesson-change';
   await handlers.start(starting('s1'), io);
   io.session = 's1';
+  await handlers.recall(readOf(LESSON), io);
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
   await say(words.task);
   const ref = `${old}/inputs`;
@@ -74,7 +76,8 @@ test('[I-3] the person\'s answer that names a teammate\'s decision in supersedes
     await w.say(asNumbered(words.said));
     const res = await w.add(theirThree(words, w.ref));
     assert.deepEqual(w.decided(), [['Q1', 'Amy', [w.ref]], ['Q2', 'Amy', []], ['Q3', 'Amy', []]], 'what their answer replaces, as the AI read it');
-    assert.equal(stateOf(res), 'READY', 'their answers are their yes: no second message');
+    assert.equal(stateOf(res), 'ready-no-confirm', 'their answers are no yes to the plan they make');
+    assert.equal(stateOf(await saysYes(w.io, w.id)), 'READY');
     assert.deepEqual(await w.inputs(), [['old', 'superseded'], ['new', 'active']], 'one live decision of the key, never two');
     const shown = (await verbs.show(w.io, { rest: ['decision:inputs'] })).text;
     assert.ok(shown.includes(` superseded by ${w.id}/inputs (Amy, 2026-11-02: "${words.said[0]}")`), `who replaced it, when, their sentence:\n${shown}`);
@@ -91,6 +94,7 @@ test('[I-3] a replaced decision says so before the person\'s own sentence, in sh
   const w = await replaceWorld(TR, { value: 'Jüpiter yok, 0,4–5 AU.' });
   await w.say(asNumbered(TR.said));
   await w.add(theirThree(TR, w.ref));
+  await saysYes(w.io, w.id);
   const mark = `- inputs = Jüpiter yok, 0,4–5 AU. (scope; by Amy) superseded by ${w.id}/inputs (Amy, 2026-11-02: "${TR.said[0]}"); Amy: "${TR.old}"`;
   assert.equal((await verbs.show(w.io, { rest: ['decision:inputs'] })).text.split('\n')[1], `${mark} in ${w.old}`);
   assert.ok((await verbs.show(w.io, { rest: [w.old, 'decisions'] })).text.split('\n').includes(mark));

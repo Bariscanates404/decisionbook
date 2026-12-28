@@ -47,14 +47,14 @@ const pathWithout = (tmp, value) => value.split(path.delimiter).map((dir) => {
     return links;
   } catch { return dir; }
 }).join(path.delimiter);
-/** What every test process runs in: a home of its own (HOME = PASSWD_HOME, a new folder under `tmp`), kit's password-home preload and
- * a PATH with no installed atlasbound, so no test and no program a test starts reads or writes the home of whoever runs the tests. */
+/** What every test process runs in: one time zone, a home of its own (HOME = PASSWD_HOME, a new folder under `tmp`), kit's password-home
+ * preload and a PATH with no installed atlasbound: no test and no program one starts touches the home of whoever runs the tests. */
 function worldEnv(tmp, spawnsFile) {
   const home = path.join(tmp, 'home');
   fs.mkdirSync(home);
   const options = process.env.NODE_OPTIONS ?? '';
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'; // Windows spells it Path
-  return { ...process.env, HOME: home, PASSWD_HOME: home, [SPAWNS_VAR]: spawnsFile, [pathKey]: pathWithout(tmp, process.env[pathKey] ?? ''),
+  return { ...process.env, TZ: 'UTC', HOME: home, PASSWD_HOME: home, [SPAWNS_VAR]: spawnsFile, [pathKey]: pathWithout(tmp, process.env[pathKey] ?? ''),
     NODE_OPTIONS: options.includes(PRELOAD) ? options : `${options} --require ${JSON.stringify(PRELOAD)}`.trim() };
 }
 

@@ -13,6 +13,7 @@ const { LEVELS, FORKS, GAPS } = require('./rubric.cjs');
 const { asList, isKeep } = require('./line.cjs');
 const RECORD = require('./record.json');
 const FINDINGS = require('./bug.json'); // the finding records (bug, evidence): their kinds, enums and shapes in one file of their own
+const SOURCES = require('./sources.json'); // the grounding sources a team names: their products and shapes in one file of their own
 const { prompt: { task: TASK_MIN } } = require('./bounds.json');
 
 const SCHEMA = 'decisionbook-record/1';
@@ -47,18 +48,22 @@ const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'hand
 // What `show <id> <field>...` may pick; id, title, state, level and branch always come, and a decision always keeps its state, scope and
 // conflicts.
 const FIELDS = ['why', 'goal', 'plan', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
-  'assumptions', 'confirm', 'links', 'notes', 'resumes', 'closed'];
+  'assumptions', 'confirm', 'links', 'notes', 'resumes', 'sources', 'closed'];
 // written by their own verb or the product only: `add` refuses them
 const VERB_ONLY = ['plan', 'ready', 'closed', 'review', ...FINDINGS.types];
 
-const ENUMS = { ...RECORD.enums, ...FINDINGS.enums, t: [...RECORD.enums.t, ...FINDINGS.types], schema: [SCHEMA],
+const ENUMS = { ...RECORD.enums, ...FINDINGS.enums, ...SOURCES.enums, t: [...RECORD.enums.t, ...FINDINGS.types], schema: [SCHEMA],
+  lookState: Object.values(SOURCES.states).flat(),
   rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
 // a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the
 // lines it revises), and `whose` (person, a teammate's name, assumed) in their place; an answer may leave key and why to its question
 const WRITTEN = ['by', 'saidBy', 'confirmed', 'head', 'revises'];
 const sentDecision = ({ t, key, value, why, said, ...rest }) => ({ t, key, value, why, whose: 'str', said,
   ...Object.fromEntries(Object.entries(rest).filter(([field]) => !WRITTEN.includes(field))) });
-const SHAPES = { ...RECORD.shapes, ...FINDINGS.shapes, DecisionSent: sentDecision(RECORD.shapes.decision) };
+// a source's card as it is sent: the stored shape without what the product writes (who named it, when), and how this machine reaches it
+const sentSource = (card) => ({ ...Object.fromEntries(Object.entries(card).filter(([field]) => !['by', 'at'].includes(field))), via: 'str?' });
+const SHAPES = { ...RECORD.shapes, ...FINDINGS.shapes, ...SOURCES.shapes, DecisionSent: sentDecision(RECORD.shapes.decision),
+  SourceSent: sentSource(SOURCES.shapes.Source) };
 /** The shape a record is read by: its type's, or the variant one of its fields names (record.json variants: a step item, a run probe). */
 function shapeOf(value) {
   const [field, by] = Object.hasOwn(RECORD.variants, value.t) ? RECORD.variants[value.t] : [];
@@ -69,6 +74,7 @@ const isPlanLink = (value) => Boolean(value) && value.t === 'link' && value.rel 
 const refOf = (type, value) => `${type}:${value}`;
 const refValue = (ref) => String(ref).slice(String(ref).indexOf(':') + 1);
 const refIs = (type, ref) => String(ref).startsWith(refOf(type, ''));
+const isLook = (value) => shapeOf(value) === 'Look'; // research of tool `source`: a look in a source the team named
 const plannedPath = (link) => refValue(link.to); // a `plans` link's file or glob
 const VARIANTS = Object.values(RECORD.variants).flatMap(([, by]) => Object.values(by));
 const REFUSE = { ...Object.fromEntries([...ENUMS.t, 'Record', ...VARIANTS].map((name) => [name, 'record-invalid'])),
@@ -78,6 +84,16 @@ const effectOk = (e) => typeof e === 'string' && /^[^:]+:./.test(e) && FORKS.EFF
 const effectHolds = (v, e = v.effect ?? []) => Array.isArray(e) && !(v.answers && !e.length && !isKeep(v)) && e.every(effectOk);
 
 const bound = createValidate({ shapes: SHAPES, enums: ENUMS, refuse: REFUSE, isCode });
+
+/** Every key `value` holds at any depth that shape `type` does not name, as `<Shape>.<key> is not a field`. */
+function strayFields(type, value) {
+  const name = type.endsWith('?') ? type.slice(0, -1) : type;
+  if (name.endsWith('[]')) return (Array.isArray(value) ? value : []).flatMap((one) => strayFields(name.slice(0, -2), one));
+  const fields = SHAPES[name];
+  if (!fields || !value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const odd = Object.keys(value).filter((key) => !Object.hasOwn(fields, key)).map((key) => `${name}.${key} is not a field`);
+  return [...odd, ...Object.entries(fields).flatMap(([field, t]) => strayFields(t, value[field]))];
+}
 
 /** A node reference `type:value` -> { type, value }, or node-invalid. */
 function nodeOf(ref) {
@@ -105,6 +121,12 @@ function fieldsAsked(words) {
   return asked;
 }
 
+/** What a look's state needs that it does not say, as its fields' names. */
+function lookLacks({ state, said, ...look }) {
+  const needs = SOURCES.states.answered.includes(state) ? ['asked', 'answer', ...(state === 'empty' || said ? [] : ['ref'])] : ['observed'];
+  return needs.filter((field) => !look[field]);
+}
+
 // what `add` refuses beyond a type's shape, per type: [holds, code, what it names]; each judges any value, a shape problem is the shape's
 // to name
 const CHECKS = {
@@ -123,7 +145,11 @@ const CHECKS = {
     // a ref the person's answer both replaces and keeps is placed nowhere
     [(v) => !asList(v.keeps).some((ref) => asList(v.supersedes).includes(ref)), 'placed-twice',
       (v) => `${v.key}: ${shortOf('placed-twice')}`]],
-  research: [[(v) => !v.settles || bound.shape('Cited', v), 'research-uncited', (v) => v.source]],
+  skip: [[(v) => !isAiName(v.by), 'skip-not-said', (v) => v.by]], // going on without a source is the person's
+  research: [[(v) => !v.settles || isLook(v) || bound.shape('Cited', v), 'research-uncited', (v) => v.source],
+    [(v) => !isLook(v) || !lookLacks(v).length, 'look-short',
+      (v) => filled(WORDS.sources.lacks, { id: v.source, state: v.state, fields: lookLacks(v).join(', '), why: shortOf('look-short') })],
+    [(v) => !isLook(v) || !v.settles || v.state === 'found', 'look-unsettled', (v) => `${v.source}: ${shortOf('look-unsettled')}`]],
 };
 /** every reason `value` is no record `add` takes, in one pass: the fields its shape misses, then each of its type's CHECKS; an
  * unknown type, or one only its verb writes, is refused alone. */
@@ -162,5 +188,5 @@ function refuseSecrets(items, place) {
 }
 
 module.exports = { SCHEMA, DIR, isBookFile, CONFIG, CARDS, METHODS_DIR, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave,
-  RELS, BUILT_ON, SHAPES, shapeOf, bound, isPlanLink, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems,
-  shapesTold, refuseSecrets };
+  RELS, BUILT_ON, SHAPES, shapeOf, bound, strayFields, isPlanLink, isLook, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked,
+  recordProblems, shapesTold, refuseSecrets };

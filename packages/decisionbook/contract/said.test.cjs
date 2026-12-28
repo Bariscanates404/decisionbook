@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { paths: { hereKey } } = require('@atlasbound/kit');
-const { bookWorld, PERSON, writeConfig, wire, planRecords, logFile, starting, theirAnswer, stateOf, editEvent, ruling, sentBy } = require('./world.cjs');
+const { bookWorld, PERSON, writeConfig, wire, planRecords, logFile, starting, theirAnswer, stateOf, editEvent, ruling, sentBy, saysYes, readOf, readyOnceRead } = require('./world.cjs');
 const { REPLIES, oneWordChanged } = require('./replies.cjs');
 
 const LESSON = 'lessons/orbit.html';
@@ -30,9 +30,11 @@ async function saidWorld({ home, asks = [jupiterAsk('Q1', 'calc.presets', 'Jüpi
   const old = (await verbs.create(io, { rest: [wire({ ...HEAD, title: 'Hohmann calculator', records: [...DRAFT,
     { t: 'decision', key: 'inputs', value: OLD, why: 'scope', whose: 'person', said: OLD }, { t: 'decision', key: 'range', value: '0.4–5 AU', why: 'scope', whose: 'person' },
     ...olds, { t: 'confirm', by: 'Eve', said: 'yes' }] })] })).out.id;
+  if (home !== null) await readyOnceRead(io, old, [LESSON]);
   io.state.branch = 'lesson-change';
   await handlers.start(starting('s1'), io);
   io.session = 's1';
+  await handlers.recall(readOf(LESSON), io);
   const say = (prompt, session = 's1') => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt }, io);
   for (const said of ['Hesaplayıcıya Jüpiter ön ayarını ekle.', ...before]) await say(said); // the task, and what they typed before the plan
   const ref = `${old}/inputs`;
@@ -55,15 +57,22 @@ async function saidWorld({ home, asks = [jupiterAsk('Q1', 'calc.presets', 'Jüpi
 }
 const inputsAnswer = (said, more = {}) => ({ ...theirAnswer('Q1', 'inputs', NEW, said), ...more });
 const confirms = (w) => planRecords(w.io, w.id).filter((r) => r.t === 'confirm').length;
+/** Their answer recorded, then their yes in a message of its own: the state it leaves. */
+async function answeredAndYes(w, answer) {
+  assert.equal(stateOf(await w.add([answer])), 'ready-no-confirm', 'an answer is no yes to the plan');
+  return stateOf(await saysYes(w.io, w.id));
+}
 
-test('a reply is recorded as the person\'s in one add with the AI\'s value, and the product\'s confirm makes it READY', async () => {
+test('a reply is recorded as the person\'s in one add with the AI\'s value; a reply that also agrees is no yes to the plan', async () => {
   for (const said of ['Tamam, devam.', 'Önerilerini kabul ediyorum.']) {
     const w = await saidWorld();
     assert.deepEqual(await w.edit(), ['deny', 'plan-draft-here']);
     await w.say(said);
     const res = await w.add([theirAnswer('Q1', 'calc.presets', NEW, said)]);
     assert.deepEqual(w.decided().map((d) => [d.by, d.value, d.said]), [['Amy', NEW, said]], 'the value as the AI sent it, their words beside it');
-    assert.deepEqual([confirms(w), stateOf(res), await w.edit()], [1, 'READY', ['allow', 'gate-in-scope']]);
+    assert.deepEqual([confirms(w), stateOf(res), await w.edit()], [0, 'ready-no-confirm', ['deny', 'plan-draft-here']]);
+    assert.equal((await w.refused([{ t: 'confirm', by: '', said }]))[0], 'confirm-with-decision');
+    assert.deepEqual([stateOf(await saysYes(w.io, w.id)), await w.edit()], ['READY', ['allow', 'gate-in-scope']]);
     assert.deepEqual(res.out.theirs, [{ key: 'calc.presets', by: 'Amy', said }]);
     assert.ok(res.text.includes(`recorded, by Amy: calc.presets: "${said}"`), res.text);
   }
@@ -78,13 +87,14 @@ test('a reply that replaces names the old decision in supersedes, with or withou
   for (const [w, said] of [[named, 'Evet, Jüpiter eklensin.'], [await saidWorld(), 'Evet, eski kararı değiştiriyorum: Jüpiter düğmesi olmasın.']]) {
     await w.say(`1. ${said}`);
     const res = await w.add([inputsAnswer(said, { supersedes: [w.ref] })]);
-    assert.deepEqual([w.decided().map((d) => [d.by, d.supersedes]), stateOf(res)], [[['Amy', [w.ref]]], 'READY']);
+    assert.deepEqual([w.decided().map((d) => [d.by, d.supersedes]), stateOf(res)], [[['Amy', [w.ref]]], 'ready-no-confirm']);
+    assert.equal(stateOf(await saysYes(w.io, w.id)), 'READY');
     assert.deepEqual(await w.states(), [['old', 'superseded', 0], ['new', 'active', 0]], 'one live decision of the key');
     assert.ok(res.text.includes(`recorded, by Amy: inputs: "${said}", replaces ${w.ref}`), res.text);
   }
 });
 
-test('a keep holds the plan until their yes: neither a yes recorded before it nor another blocking answer after it makes READY', async () => {
+test('an answer or a keep takes back the yes recorded before it, and the next answer brings none', async () => {
   const w = await saidWorld({ asks: [] });
   await askToReplace(w, [w.ref], [jupiterAsk('Q2', 'calc.color', 'Hangi renk?', 'turuncu')]);
   await w.say('Evet, uygula.');
@@ -93,14 +103,14 @@ test('a keep holds the plan until their yes: neither a yes recorded before it no
   await w.add([inputsAnswer('Eski karar kalsın.', { value: OLD, keeps: [w.ref] })]);
   await w.say('Renk turuncu olsun.');
   const later = await w.add([theirAnswer('Q2', 'calc.color', 'turuncu', 'Renk turuncu olsun.')]);
-  assert.deepEqual([stateOf(later), await w.edit()], ['ready-no-confirm', ['deny', 'plan-draft-here']], 'a keep waits for their yes in words');
+  assert.deepEqual([stateOf(later), await w.edit()], ['ready-no-confirm', ['deny', 'plan-draft-here']], 'the plan waits for their yes in words');
 });
 
 test('a keep after a replace takes it back: the old decision stands again, and the READY plan covers no edit until their yes', async () => {
   const w = await saidWorld({ asks: [] });
   await askToReplace(w);
   await w.say('Evet, Jüpiter eklensin.');
-  assert.equal(stateOf(await w.add([inputsAnswer('Evet, Jüpiter eklensin.', { supersedes: [w.ref] })])), 'READY');
+  assert.equal(await answeredAndYes(w, inputsAnswer('Evet, Jüpiter eklensin.', { supersedes: [w.ref] })), 'READY');
   await w.say('Hayır, eski karar kalsın.');
   await w.add([inputsAnswer('Hayır, eski karar kalsın.', { value: OLD, keeps: [w.ref] })]);
   assert.deepEqual([await w.states(), await w.edit()], [[['old', 'active', 0], ['new', 'kept', 0]], ['deny', 'plan-yes-taken']]);
@@ -120,13 +130,13 @@ test('a keep written after the yes takes it back: where only a decision named th
   const replaced = 'Evet, eski kararı değiştiriyorum: Jüpiter düğmesi olmasın.';
   const named = await saidWorld(); // no question names the old decision: the plan's own decision is what was to replace it
   await named.say(`1. ${replaced}`);
-  assert.equal(stateOf(await named.add([inputsAnswer(replaced, { supersedes: [named.ref] })])), 'READY');
+  assert.equal(await answeredAndYes(named, inputsAnswer(replaced, { supersedes: [named.ref] })), 'READY');
   await named.say('Hayır, eski karar kalsın.');
   await named.add([inputsAnswer('Hayır, eski karar kalsın.', { value: OLD, keeps: [named.ref] })]);
   const twice = await saidWorld({ asks: [] }); // "Tamam." answers the replace; a later "Tamam." settles the AI's proposal to keep after all
   await askToReplace(twice);
   await twice.say('Tamam.');
-  assert.equal(stateOf(await twice.add([inputsAnswer('Tamam.', { supersedes: [twice.ref] })])), 'READY');
+  assert.equal(await answeredAndYes(twice, inputsAnswer('Tamam.', { supersedes: [twice.ref] })), 'READY');
   await twice.say('Tamam.');
   assert.equal(stateOf(await twice.add([inputsAnswer('Tamam.', { value: OLD, keeps: [twice.ref] })])), 'ready-no-confirm');
   assert.deepEqual([await named.edit(), await twice.edit()], [['deny', 'plan-yes-taken'], ['deny', 'plan-yes-taken']]);
@@ -144,7 +154,9 @@ test('a keep and a replace of one decision, merged from two copies of the plan, 
       await w.add([inputsAnswer(said, more)]);
       sides.push(w.io.fs.readText(logFile(w.id)).slice(base.length));
     }
-    w.io.fs.writeAtomic(logFile(w.id), base + order.map((i) => sides[i]).join(''));
+    await saysYes(w.io, w.id); // the last side is READY here: the merge below is of the plan it froze
+    sides.push(w.io.fs.readText(logFile(w.id)).slice(base.length + sides[1].length));
+    w.io.fs.writeAtomic(logFile(w.id), base + [...order, 2].map((i) => sides[i]).join(''));
     assert.ok((await verbs.show(w.io, { rest: [w.id, 'decisions'] })).text.includes('CONFLICT ('), `${order}`);
     assert.deepEqual(await w.edit(), ['deny', 'plan-conflict'], `${order}`);
   }
@@ -184,8 +196,8 @@ test('a decision that keeps one standing decision and replaces another stands be
   const range = `${w.old}/range`;
   await askToReplace(w, [w.ref, range]);
   await w.say('Ön ayarlar kalsın, aralık değişsin.');
-  const res = await w.add([{ ...theirAnswer('Q1', 'inputs', OLD, 'Ön ayarlar kalsın, aralık değişsin.'), supersedes: [range], keeps: [w.ref] }]);
-  assert.deepEqual([stateOf(res), await w.states(), await w.states('range')], ['READY', [['old', 'active', 0], ['new', 'active', 0]], [['old', 'superseded', 0]]],
+  const res = await answeredAndYes(w, { ...theirAnswer('Q1', 'inputs', OLD, 'Ön ayarlar kalsın, aralık değişsin.'), supersedes: [range], keeps: [w.ref] });
+  assert.deepEqual([res, await w.states(), await w.states('range')], ['READY', [['old', 'active', 0], ['new', 'active', 0]], [['old', 'superseded', 0]]],
     'the kept decision of its own key is no rival');
 });
 
@@ -232,8 +244,8 @@ test('an AI decision cannot replace a person\'s; a person\'s beside one of its k
   assert.ok(beside[0] === 'decision-unnamed' && beside[1].includes(w.ref), 'in one copy no write makes the conflict a merge would');
   await askToReplace(w);
   await w.say('Evet, eski kararı değiştiriyorum.');
-  const again = await w.add([inputsAnswer('Evet, eski kararı değiştiriyorum.', { supersedes: [w.ref] })]);
-  assert.deepEqual([stateOf(again), await w.states()], ['READY', [['old', 'superseded', 0], ['new', 'active', 0]]]);
+  const again = await answeredAndYes(w, inputsAnswer('Evet, eski kararı değiştiriyorum.', { supersedes: [w.ref] }));
+  assert.deepEqual([again, await w.states()], ['READY', [['old', 'superseded', 0], ['new', 'active', 0]]]);
 });
 
 test('a relayed answer names who said it and where; a copied one needs its source; a stored said is cut at 500 characters', async () => {
@@ -305,7 +317,7 @@ test('a question parked with the person is answered only in their typed words; n
     'keep-theirs', 'keeps is the person\'s answer only');
 });
 
-test('a keep is no yes the product writes; the AI may record the yes from the keep\'s own message, in one write or after', async () => {
+test('the yes is never of the message that answered or kept: in one write or after, in any order, it is refused', async () => {
   for (const shape of ['after', 'yes first', 'keep first']) {
     const w = await saidWorld({ asks: [] });
     await askToReplace(w);
@@ -314,20 +326,11 @@ test('a keep is no yes the product writes; the AI may record the yes from the ke
     await w.say('Hepsi olur, devam et.');
     const [keep, yes] = [inputsAnswer('Hepsi olur, devam et.', { value: OLD, keeps: [w.ref] }), { t: 'confirm', by: '', said: 'Hepsi olur, devam et.' }];
     const kept = shape === 'after' ? await w.add([keep]) : null;
-    if (kept) assert.equal(stateOf(kept), 'ready-no-confirm', 'no yes of the product\'s from a keep');
-    if (kept) assert.match(kept.text, /one answer keeps a decision this plan was to replace[^\n]*not yet their yes/, 'and the reply says why');
-    const res = await w.add({ after: [yes], 'yes first': [yes, keep], 'keep first': [keep, yes] }[shape]);
-    assert.deepEqual([stateOf(res), await w.edit()], ['READY', ['allow', 'gate-in-scope']], shape);
+    if (kept) assert.equal(stateOf(kept), 'ready-no-confirm');
+    assert.equal((await w.refused({ after: [yes], 'yes first': [yes, keep], 'keep first': [keep, yes] }[shape]))[0], 'confirm-with-decision', shape);
+    if (!kept) await w.add([keep]);
+    assert.deepEqual([stateOf(await saysYes(w.io, w.id)), await w.edit()], ['READY', ['allow', 'gate-in-scope']], shape);
   }
-});
-
-test('the product\'s own confirm comes only from answers typed after the plan: task words sent again wait for a yes', async () => {
-  const w = await saidWorld();
-  const task = 'Hesaplayıcıya Jüpiter ön ayarını ekle.';
-  await w.add([theirAnswer('Q1', 'calc.presets', NEW, task)]);
-  await w.say('Dur, bekle.');
-  const again = await w.add([theirAnswer('Q1', 'calc.presets', NEW, task)]);
-  assert.deepEqual([confirms(w), stateOf(again)], [0, 'ready-no-confirm']);
 });
 
 test('a kept answer is no standing decision of its own: the area\'s cards list the decision it keeps once', async () => {

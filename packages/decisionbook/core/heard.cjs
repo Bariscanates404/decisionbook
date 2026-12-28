@@ -5,25 +5,27 @@
 // PURE. THE person's words, one owner: where a record's quoted words stand (typed here, after what; or read at `source`), the whole
 // sentences kept, when typed, and what their yes covers (ADR I-13, "What a yes covers"). Every judgement reads one evidence record
 // (steps/heard): { actor, heard, turns, allowed }. Whose a record is and the lines it must place: core/whose.
-const { person: { saidAfter, isAiName }, said: { sentencesOf, quotedAt, wholeOf, voicedBy, putsOff },
+const { person: { saidAfter, isAiName }, said: { sentencesOf, quotedAt, wholeOf, voicedBy, putsOff, saysYes, onlyAgrees },
   text: { lines: { filled } } } = require('@atlasbound/kit');
-const { saidOf, personSigned, otherOf, conflictsIn, namedInConflict } = require('../contracts/line.cjs');
+const { saidOf, otherOf, conflictsIn, namedInConflict } = require('../contracts/line.cjs');
 const { wordCut, sameWords } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { said: SAID_MAX } = require('../contracts/bounds.json');
-const { WORDS } = require('../contracts/codes.cjs');
-const { foldPlan, planChange, scopeOf } = require('./fold.cjs');
+const { WORDS, shortOf } = require('../contracts/codes.cjs');
+const { foldPlan, planChange } = require('./fold.cjs');
 const { grownSince } = require('./level.cjs');
-const { allAnswered, answersKeep } = require('./ready.cjs');
 const { notSaid, refusedRefs, yesOutgrown, yesUnseen, yesUnshown } = require('./text/refused.cjs');
 const { unproven } = require('./text/whose.cjs');
 const { requestYes } = require('./agreement.cjs');
-const { wholeAt, foundIn, theirWords, unsaid, sinceOf } = require('./typed.cjs');
+const { unusedLook } = require('./looks.cjs');
+const { wholeAt, foundIn, theirWords, unsaid, sinceOf, yesSince } = require('./typed.cjs');
 
 const NOT_THEIRS = 'said-not-theirs'; // a record made as the person's whose words they did not type in this session
 const UNASKED = 'conflict-unasked'; // an answer ending a conflict that no question on record showed the person before they typed it
 const UNPROVEN = 'said-unproven'; // someone's words the person did not type, which the product could not read where the record says
 const NOT_ASKED = 'confirm-not-asked'; // a confirm that is no yes of the person's
+const WITH_DECISION = 'confirm-with-decision'; // a yes no later than the plan's last decision of a person
+const NO_YES = 'confirm-no-yes'; // words of theirs that say no yes
 const UNSEEN = ['amend', 'task', 'check']; // the plan's goal, tasks and checks: a yes covers them only once the person saw them
 
 /** Why `said` is not where the product read the record's source itself (`read`: { text } | { unread: why }), or null where it is. */
@@ -72,30 +74,34 @@ function withSince(sent) {
   return { ...sent, ended, since: sinceOf({ ...sent, ended }) };
 }
 
-/** When typed words stand: `fresh`, after `new`; a decision no question asked, on words from before the plan, is `stated`: it locks its
- * key only once the person's yes comes after it (contracts/line locksKey). */
-function typedWhen({ heard, view, record }, words) {
-  if (words === undefined) return {};
-  const fresh = theirWords(heard, words, view.at) !== null;
-  return { fresh, ...(!fresh && record.t === 'decision' && !record.answers && { stated: true }) };
-}
-/** Whether an act only the person gives (set aside, put off) is theirs: at their terminal, or on their own words of this session, which
- * put off what they are said to (kit putsOff). */
-function saidOwn({ actor, record, heard }) {
+/** A decision no question asked, on words typed before the plan, is `stated`: it locks its key only once the person's yes comes after it
+ * (contracts/line locksKey). */
+const typedWhen = ({ heard, view, record }, words) => (words !== undefined && record.t === 'decision' && !record.answers
+  && theirWords(heard, words, view.at) === null ? { stated: true } : {});
+// what the words of an act must say beyond being theirs: a question put off, words that put off (kit putsOff); a source left out, more
+// than an agreement to whatever they were shown (kit onlyAgrees)
+const SAYS = { later: (sentences) => sentences.some(({ text }) => putsOff(text)),
+  skip: (sentences) => !sentences.every(({ text }) => onlyAgrees(text)) };
+/** Whether an act only the person gives (set aside, put off, a source left out) is theirs: at their terminal, or on their own words of this
+ * session (typed after `since`) that say it. */
+function saidOwn({ actor, record, heard }, since) {
   if (actor.who === 'terminal') return true;
-  const words = isAiName(record.by) ? null : theirWords(heard, saidOf(record));
-  return words !== null && (record.t !== 'later' || sentencesOf(words).some(({ text }) => putsOff(text)));
+  const words = isAiName(record.by) ? null : theirWords(heard, saidOf(record), since);
+  return words !== null && (!SAYS[record.t] || SAYS[record.t](sentencesOf(words)));
 }
-const OWN = { aside: 'aside-not-asked', later: 'later-not-said' }; // the records only the person gives, each with its refusal
+const OWN = { aside: 'aside-not-asked', later: 'later-not-said', skip: 'skip-not-said' }; // the records only the person gives, each with its refusal
 const isOwnAct = (record) => Object.hasOwn(OWN, record.t);
 /** A question put off (`later`) names a question this plan asks, whoever puts it off. -> [code, detail] | null */
 const laterUnasked = (view, record) => (record.t === 'later' && !view.questions.some((q) => q.q === record.answers)
   ? ['later-unasked', `${view.id}: ${record.answers}`] : null);
-/** An aside, or a question put off (isOwnAct), that no person gave: refused, never stored as the AI's. Its words are theirs, of a
- * message of this session. -> [code, detail] | null */
+/** A source left out (`skip`) was recorded as one that could not be used, whoever leaves it out. -> [code, detail] | null */
+const skipUnasked = (view, record) => (record.t === 'skip' && !unusedLook(view, record.source)
+  ? ['skip-unasked', `${view.id}: ${record.source}: ${shortOf('skip-unasked')}`] : null);
+/** An aside, a question put off or a source left out (isOwnAct) that no person gave: refused, never stored as the AI's. Its words are
+ * theirs, of a message of this session; a source's, typed after the record that it could not be used. -> [code, detail] | null */
 function ownRefused(view, record, { actor, heard }) {
   const code = OWN[record.t];
-  return saidOwn({ actor, record, heard }) ? null : [code, `${view.id}: ${notSaid(code, actor.why !== 'no-prompt-row')}`];
+  return saidOwn({ actor, record, heard }, record.t === 'skip' ? unusedLook(view, record.source).at : null) ? null : [code, `${view.id}: ${notSaid(code, actor.why !== 'no-prompt-row')}`];
 }
 /** A `compared` link is the person's answer to the lost item it names (core/lost): at their terminal their words as typed, else words
  * of a message they typed after the line it names was written, so the item was before them. -> [code, detail] | null */
@@ -127,36 +133,23 @@ function shownOr(rows, turns, { at, view, or }) {
   const unshown = ended ? rows.filter((row) => isAfter(row.at, ended) && !isAfter(row.at, at)) : [];
   return unshown.length ? { refused: [NOT_ASKED, `${view.id}: ${yesUnshown(unshown)}`] } : or;
 }
-/** Where a confirm's words stand: the newest message of theirs after its time (sinceOf) that holds them, and the whole sentences it
- * is stored with; never a yes from a keep itself. -> { at, said } | null */
-function yesTyped(confirm, view, heard) {
-  const found = foundIn(heard, confirm.said, sinceOf({ record: confirm, view, heard }));
-  return found && { at: found.at, said: wordCut(wholeAt(found), SAID_MAX) };
-}
 /** THE one judgement of a yes on the plan as the write leaves it (`rows`, `view`) -> { amended, said? } | { refused }: no person's yes is
  * refused, but the approval in the request itself (core/agreement; `opening`: what it may open); at their terminal it covers as typed; else
- * its words stand in a message of theirs (`stand`: of their answers' yes; else yesTyped), typed after the plan as it was then was shown. */
-function yesOf(confirm, { actor, heard, turns }, { rows, view, danger, risk, stand, opening = null }) {
+ * its words say a yes (kit saysYes) and stand in a message of theirs after the plan's `new` and its last decision of theirs (core/typed
+ * yesSince), typed once the plan as it then was shown. */
+function yesOf(confirm, { actor, heard, turns }, { rows, view, danger, risk, opening = null }) {
   const early = requestYes(confirm, { actor, heard, view, opening, danger, risk });
   if (early?.request) return early;
   const yes = yesCovers({ actor, rows, view, danger, risk });
   if (yes.refused) return { refused: [NOT_ASKED, `${view.id}: ${early ? `${early.beyond}: ` : ''}${yes.refused}`] };
   if (actor.who === 'terminal') return yes;
-  const typed = stand ?? yesTyped(confirm, view, heard);
+  const typed = foundIn(heard, confirm.said, view.at);
   if (!typed) return { refused: unsaid(NOT_THEIRS, heard) };
-  return shownOr(rows, turns, { at: typed.at, view, or: { ...yes, ...(typed.said !== undefined && { said: typed.said }) } });
+  if (!isAfter(typed.at, yesSince(view))) return { refused: [WITH_DECISION, `${view.id}: ${shortOf(WITH_DECISION)}`] };
+  const said = wholeAt(typed);
+  if (!saysYes(sentencesOf(said))) return { refused: [NO_YES, `${view.id}: ${shortOf(NO_YES)}`] };
+  return shownOr(rows, turns, { at: typed.at, view, or: { ...yes, said: wordCut(said, SAID_MAX) } });
 }
 
-/** The yes the person's answers give, where no yes covers the plan as it is: every blocking question has their answer, none keeps an old
- * decision (a keep is no yes), and `added` (this write's records after `new`) brought one in their own words, never relayed. -> { confirm:
- * written by the product in their words, stand: where they stand (their last message) }, judged as any yes (yesOf) | null */
-function answersYes(view, added, { person, heard }) {
-  const covered = view.confirm && view.confirm.after === scopeOf(view).length;
-  if (covered || !allAnswered(view) || answersKeep(view)) return null;
-  const brought = added.filter((r) => r.t === 'decision' && personSigned(r) && !r.saidBy
-    && view.questions.some((q) => q.blocking && q.q === r.answers));
-  const said = brought.length ? wordCut([...new Set(brought.map((r) => r.said).filter(Boolean))].join(' '), SAID_MAX) : null;
-  return said ? { confirm: { t: 'confirm', by: person, said }, stand: { at: heard?.at(-1)?.at } } : null;
-}
-
-module.exports = { heldAs, withSince, typedWhen, isOwnAct, laterUnasked, ownRefused, comparedUnsaid, saidKept, yesOf, answersYes, UNASKED };
+module.exports = { heldAs, withSince, typedWhen, isOwnAct, laterUnasked, skipUnasked, ownRefused, comparedUnsaid, saidKept, yesOf,
+  UNASKED };

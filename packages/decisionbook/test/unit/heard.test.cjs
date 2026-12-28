@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { lineRef } = require('../../contracts/line.cjs');
 const { keptSaid } = require('../../base/words.cjs');
 const { foldPlan } = require('../../core/fold.cjs');
-const { yesOf, comparedUnsaid, answersYes } = require('../../core/heard.cjs');
+const { yesOf, comparedUnsaid } = require('../../core/heard.cjs');
 
 const minuteAt = (minute) => `2026-11-02T06:${String(minute).padStart(2, '0')}:00.000Z`;
 const typed = (text, minute) => ({ t: 'prompt', at: minuteAt(minute), said: keptSaid(text) });
@@ -17,11 +17,10 @@ const typed = (text, minute) => ({ t: 'prompt', at: minuteAt(minute), said: kept
 const heardIn = (heard, turns = []) => ({ actor: { who: 'prompt', why: 'prompt-row', at: heard.at(-1).at }, person: 'Amy', heard,
   turns: turns.map((minute) => ({ t: 'turn', at: minuteAt(minute) })) });
 const PLAN = { t: 'plan', id: 'p1', title: 'Round the fee once', at: minuteAt(1) };
-const yesOn = (rows, evidence, said, stand) => yesOf({ t: 'confirm', said }, evidence,
-  { rows, view: foldPlan(rows), danger: [], risk: null, stand });
+const yesOn = (rows, evidence, said) => yesOf({ t: 'confirm', said }, evidence, { rows, view: foldPlan(rows), danger: [], risk: null });
 const yesSaid = (yes) => (yes.refused ? yes.refused[0] : [yes.said ?? null, yes.amended]);
 
-test('a yes stands on words typed after the plan was made, and after its newest keep unless it quotes the keep itself', () => {
+test('a yes stands on words typed after the plan was made, and after its last decision of theirs', () => {
   const before = [typed('Yes, go ahead.', 0)];
   const after = [...before, typed('Fine. Yes, round it once.', 3)];
   assert.deepEqual([yesSaid(yesOn([PLAN], heardIn(after), 'round it once')), yesSaid(yesOn([PLAN], heardIn(after), 'go ahead'))],
@@ -29,26 +28,43 @@ test('a yes stands on words typed after the plan was made, and after its newest 
   const keep = { t: 'decision', key: 'fee.cap', value: '5', why: 'kept', by: 'Amy', said: 'Yes, round it once.', keeps: ['p0/fee.cap'], at: minuteAt(4) };
   const later = [...after, typed('And yes, build it.', 5)];
   assert.deepEqual([yesSaid(yesOn([PLAN, keep], heardIn(later), 'Fine')), yesSaid(yesOn([PLAN, keep], heardIn(later), 'round it once')),
-    yesSaid(yesOn([PLAN, keep], heardIn(later), 'build it'))], ['said-not-theirs', ['Yes, round it once.', []], ['And yes, build it.', []]],
-  'words from before the keep are no yes after it, unless they are the keep\'s own message; words typed after it are');
+    yesSaid(yesOn([PLAN, keep], heardIn(later), 'build it'))], ['confirm-with-decision', 'confirm-with-decision', ['And yes, build it.', []]],
+  'no word of the keep\'s own message is the yes, nor any before it; words typed after it are');
   assert.deepEqual(yesSaid(yesOf({ t: 'confirm', said: 'anything' }, { actor: { who: 'terminal' }, heard: null, turns: [] },
     { rows: [PLAN], view: foldPlan([PLAN]), danger: [], risk: null })), [null, []], 'at their terminal a yes covers as typed');
 });
 
-test('a yes covers what was before the person when they typed it; the yes their answers give is judged at their last message', () => {
+test('a message that decides is no yes: an answer or a rule stated unasked, only a message after its record holds the yes', () => {
+  const ask = { t: 'question', q: 'Q1', text: 'Half up or half even?', decides: 'fee.rounding', at: minuteAt(2) };
+  const answer = (said, minute, over = {}) => ({ t: 'decision', key: 'fee.rounding', value: 'half up', why: 'they said', by: 'Amy', said, answers: 'Q1',
+    at: minuteAt(minute), ...over });
+  const heard = [typed('Looks right. Yes.', 3), typed('Half up. Go ahead with the plan.', 5), typed('Yes.', 8)];
+  const yes = (decision, said, upTo) => yesSaid(yesOn([PLAN, ask, decision], heardIn(heard.slice(0, upTo)), said));
+  assert.deepEqual([yes(answer('Half up.', 6), 'Go ahead with the plan', 2), yes(answer('Half up.', 6), 'Looks right', 2), yes(answer('Half up.', 6), 'Yes.', 3)],
+    ['confirm-with-decision', 'confirm-with-decision', ['Yes.', []]]);
+  const stated = answer('Half up.', 6, { answers: undefined });
+  assert.deepEqual([yes(stated, 'Go ahead with the plan', 2), yes(stated, 'Yes.', 3), yes({ ...stated, stated: true }, 'Go ahead with the plan', 2)],
+    ['confirm-with-decision', ['Yes.', []], ['Go ahead with the plan.', []]], 'with no question asked too; what the task message stated was in the plan they saw');
+  assert.deepEqual([yes(answer('Yes.', 4), 'Yes.', 3), yes(answer('Yes.', 9), 'Yes.', 3)], [['Yes.', []], 'confirm-with-decision'],
+    'one word typed twice is two messages, once the answer is on record before the second');
+  assert.deepEqual([yes(answer('Half up.', 6, { by: 'ai', said: undefined }), 'Go ahead with the plan', 2),
+    yes(answer('Lee said half up.', 6, { saidBy: 'Lee', source: 'https://example.com/issues/1' }), 'Go ahead with the plan', 2)],
+  [['Go ahead with the plan.', []], 'confirm-with-decision'], 'the AI\'s own answer is no decision of theirs; one read elsewhere is');
+});
+
+test('words of theirs that say no yes are none, whatever the AI took them for: a rule, a question, a wait', () => {
+  const said = (text) => yesSaid(yesOn([PLAN], heardIn([typed(text, 3)]), text));
+  for (const text of ['Half values go up, only the grand total is rounded.', 'Yarım değerler yukarı (half up) olsun, yalnız genel toplam yuvarlansın, ara değerler yuvarlanmasın.', '切り上げでお願いします。',
+    'What does it change?', 'Emma decides that.', 'Not yet.']) assert.equal(said(text), 'confirm-no-yes', text);
+  for (const text of ['Yes.', 'It is what I meant, go ahead.', 'Evet, başla.', 'Hepsi olur, devam et.', 'はい、進めてください。', 'Ja, mach weiter.']) assert.deepEqual(said(text), [text, []]);
+});
+
+test('a yes covers what was before the person when they typed it: a record written after the last turn was not shown', () => {
   const note = { t: 'note', text: 'a teammate wrote this between two turns', at: minuteAt(4) };
   const heard = [typed('Yes, round it once.', 5)];
   const [shown, unshown] = [heardIn(heard, [4]), heardIn(heard, [3])].map((evidence) => yesSaid(yesOn([PLAN, { ...note, at: minuteAt(3) }, note], evidence, 'round it once')));
-  assert.deepEqual([shown, unshown], [['Yes, round it once.', []], 'confirm-not-asked'], 'a record that reached the plan after the last turn was not shown');
-  const stand = { at: heard.at(-1).at };
-  assert.deepEqual([yesSaid(yesOn([PLAN, note], heardIn(heard, [3]), 'their answers', stand)), yesSaid(yesOn([PLAN, note], heardIn(heard, [4]), 'their answers', stand)),
-    yesSaid(yesOn([PLAN, note], heardIn(heard), 'their answers', stand))], ['confirm-not-asked', [null, []], [null, []]],
-  'the same check, with no words looked for: its words are their answers\'; no turn on record covers as before');
-  const asked = { t: 'question', q: 'q1', text: 'Half up or half even?', decides: 'fee.rounding', at: minuteAt(2) };
-  const answer = { t: 'decision', key: 'fee.rounding', value: 'half up', why: 'they said', by: 'Amy', said: 'Half up.', answers: 'q1', at: minuteAt(6) };
-  const view = foldPlan([PLAN, asked, answer]);
-  assert.deepEqual([answersYes(view, [answer], heardIn(heard)), answersYes(view, [{ ...answer, saidBy: 'Lee' }], heardIn(heard))],
-    [{ confirm: { t: 'confirm', by: 'Amy', said: 'Half up.' }, stand }, null], 'their own answer to every blocking question; a relayed one is no yes');
+  assert.deepEqual([shown, unshown, yesSaid(yesOn([PLAN, note], heardIn(heard), 'round it once'))],
+    [['Yes, round it once.', []], 'confirm-not-asked', ['Yes, round it once.', []]], 'no turn on record covers as before');
 });
 
 test('a compared link is the person\'s on words typed after the line it names was written, or as typed at their terminal', () => {

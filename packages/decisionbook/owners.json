@@ -3,9 +3,9 @@
     "name": "decisionbook"
   },
   "caps": {
-    "pipeline": 13698,
+    "pipeline": 14450,
     "debug": 67,
-    "tests": 16703
+    "tests": 17552
   },
   "traceAs": {
     "steps/trust.cjs": "inside the traced steps that keep or read a yes here: decisionbook.add, decisionbook.ready, decisionbook.gate, decisionbook.trust, decisionbook.session (run/verbs)",
@@ -94,6 +94,13 @@
     "steps/contractconfirm.cjs": "inside the traced step decisionbook.contract (run/contractverbs) for the confirm verb (n counts the rows it confirmed), and inside decisionbook.stop and decisionbook.close, where a binding not confirmed is said in the refusal's words",
     "steps/contracttests.helpers.cjs": "inside the traced step decisionbook.contract (run/contractverbs), through steps/contracttests and steps/contractowed: no row of its own",
     "steps/contractowed.cjs": "inside decisionbook.check (a bound command's kept run is its code check-green or check-red, n.tests counts the bindings it ran for), decisionbook.stop and decisionbook.close (an owed bound test is said as one in the refusal's words)",
-    "steps/contractcheck.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins read and verified, the cards, the terms in each state, the rows with no term and the lines that are no rows; the codes say how each reading ended"
+    "steps/contractcheck.cjs": "inside the traced step decisionbook.contract (run/contractverbs): n counts the pins read and verified, the cards, the terms in each state, the rows with no term and the lines that are no rows; the codes say how each reading ended",
+    "steps/sources.cjs": "inside the traced step decisionbook.sources (run/verbs), the one step of every verb over the sources",
+    "steps/bindings.cjs": "inside the traced step decisionbook.sources (run/verbs): a row in the person's home, no row of its own",
+    "steps/sourcescan.cjs": "inside the traced step decisionbook.sources (run/verbs), whose n counts the servers",
+    "steps/grounding.cjs": "inside decisionbook.prompt and decisionbook.pack (run/verbs, through steps/pack): no row of its own",
+    "steps/looks.cjs": "inside decisionbook.create and decisionbook.add (run/verbs, through steps/batch); the add's row counts the looks, the unused and the left out",
+    "steps/shellread.cjs": "inside the traced handlers decisionbook.shell, decisionbook.check and decisionbook.sources (run/verbs): a reading, no row of its own",
+    "steps/receipts.cjs": "inside the traced handler decisionbook.sources (run/verbs); its code says whether a receipt was kept"
   }
 }

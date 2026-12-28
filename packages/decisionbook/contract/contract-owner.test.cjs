@@ -12,7 +12,7 @@ const { typedSecret } = require('./confirming.cjs');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { HOST, TERMS, commitOf, providerOf, pinnedAt, relayedOf, pinnedWorld, contractCardOf } = require('./pinned.cjs');
-const { PERSON, handed } = require('./world.cjs');
+const { READING, PERSON, handed } = require('./world.cjs');
 
 const ORIGIN = 'https://git.platewise.invalid/platewise/platewise-core.git';
 const PEM = '.atlasbound/treaty/key.pem';
@@ -195,7 +195,7 @@ test('the list says cards and pins by level with how each card stands, and show 
     'consumers in other repositories are not visible from here', '']);
   io.fs.writeAtomic(PRICE, priceCard([TERMS.minor]));
   const id = (await verbs.create(io, { rest: [JSON.stringify({ title: 'Round once', why: 'totals are off', success: 'one rounding', kind: 'feature',
-    level: 'micro', records: [{ t: 'link', rel: 'plans', to: 'file:apps/pricing/round.js', why: 'the rounding' }] })] })).out.id;
+    level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:apps/pricing/round.js', why: 'the rounding' }] })] })).out.id;
   const planned = await verbs.contractShow(io, { flags: { plan: id } });
   assert.deepEqual([planned.out.readings, planned.out.cards.map((one) => [one.card.contract, one.state, one.pins.length])],
     [[], [['ct-price', 'changed', 1], ['quotes', 'draft', 0], ['tax-rates', 'expects', 0]]], 'a plan in a card\'s scope is shown the card, also where no pin applies');

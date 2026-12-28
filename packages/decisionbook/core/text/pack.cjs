@@ -4,9 +4,10 @@
 'use strict';
 // PURE. The plan pack's lines: the decisions that bind the area, each plan's under where it came from, the assumptions no person confirmed,
 // how the area is checked, its files, what was not found; then the level, what READY needs there, and the two calls to fill and send.
-const { text: { lines: { filled, counted, dayOf } } } = require('@atlasbound/kit');
+const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { pack: shown } } = require('../../contracts/codes.cjs');
-const { RUBRIC } = require('../../contracts/rubric.cjs');
+const { RUBRIC, UNCHANGING_KIND } = require('../../contracts/rubric.cjs');
+const { dayHere } = require('../../base/time.cjs');
 const { RAISERS } = require('../level.cjs');
 const { draftedCall, addCall, showCall, shapesLine, replaceLine } = require('./calls.cjs');
 const { whoseOf, agedOf, lineAs } = require('./records.cjs');
@@ -16,9 +17,9 @@ const RAISED_BY = `${RAISERS.slice(0, -1).join(', ')}${WORDS.orWord}${RAISERS.at
 /** A decision in the pack (records lineAs), its day said where its plan's line does not say it. */
 const PACK_DECISION = {
   head: (d) => shown.key(d.key),
-  line: (d) => `${shown.key(d.key)} = ${shown.value(d.value)} (${whoseOf(d)}${agedOf(d, dayOf(d.from.at))})`,
+  line: (d) => `${shown.key(d.key)} = ${shown.value(d.value)} (${whoseOf(d)}${agedOf(d, dayHere(d.from.at))})`,
 };
-const sourceLine = ({ id, at, picked }) => filled(WORDS.packSource, { id, day: dayOf(at), picked: shown.picked(picked),
+const sourceLine = ({ id, at, picked }) => filled(WORDS.packSource, { id, day: dayHere(at), picked: shown.picked(picked),
   call: showCall(id, 'decisions') });
 /** The decisions shown, each plan's under the line of its id, day, why the walk picked it and the call that shows it whole; where the rest
  * are when some were cut (`more`: the work's first file); how a person replaces one. */
@@ -54,7 +55,7 @@ function needsOf({ rows, level }) {
   return rows.map((id) => (countOf(id) > 1 ? `${id} ${countOf(id)}` : id)).join(', ');
 }
 
-/** The level line, the small form in one line when the layout was raised for a prompt naming no file, what to do (`first`: where another
+/** The level line, the small form in one line beside a higher layout where one may still be taken, what to do (`first`: where another
  * package sends the research before this pack), the shapes of the blanks, then the `new` and the person's `add` as fill-in JSON. */
 function levelLines(judged, first, session) {
   const { level, signals, fill, small } = judged;
@@ -66,7 +67,9 @@ function levelLines(judged, first, session) {
     signals: signals.length ? `: ${shown.signals(signals.join(', '))}` : '',
     needs,
   };
-  const smallLine = small ? [filled(WORDS.packSmall, { raisers: RAISED_BY, needs: smallNeeds })] : [];
+  // beside the files a prompt names, a small form means one thing: a price path, in a plan that changes no amount
+  const smallLine = small ? [filled(judged.named ? WORDS.packUnchanging : WORDS.packSmall,
+    { raisers: RAISED_BY, kind: UNCHANGING_KIND, needs: smallNeeds })] : [];
   // the success row's amend is the head's own fields in a new
   const head = Object.assign({ title: '', why: '' }, ...fill.ai.filter((r) => r.t === 'amend'), { level });
   delete head.t;

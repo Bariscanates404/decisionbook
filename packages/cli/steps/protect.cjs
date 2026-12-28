@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// setup's one question, once per repository; with no person at a terminal the AI only relays it (the product cannot prove who typed the
-// yes).
+// setup's question about what to protect, once per repository; with no person at a terminal the AI only relays it (the product cannot
+// prove who typed the yes).
 const { text: { lines: { counted, filled }, safe }, person: { personTypes } } = require('@atlasbound/kit');
 const { WORDS: { protect: W } } = require('../contracts/codes.cjs');
 const { saidFailure } = require('./failure.cjs');
@@ -21,15 +21,8 @@ function questionLines(io, lines, said) {
   return [...lines.map((line) => filled(line, { ...W, folders, typed })), said.leftOutLine].filter(Boolean);
 }
 
-/** The person's choice: an answer that is none of the three is asked again (three times at most); an empty one is no answer. */
-async function protectChoice(io, question) {
-  let typed = 'none of the three';
-  for (let tries = 3; tries > 0 && typed && !ANSWERS[typed]; tries -= 1) typed = String((await io.terminal.ask(question)) ?? '').trim();
-  return ANSWERS[typed];
-}
-
 async function heard(io, question, choices) {
-  const answer = await protectChoice(io, question);
+  const answer = await io.terminal.choose(question, ANSWERS);
   const globs = answer === 'chosen' ? await io.terminal.ask(filled(W.paths, { choices })) : '';
   if (!answer || (answer === 'chosen' && !globs)) return null;
   return { flags: { source: answer === 'source', none: answer === 'none' }, rest: globs ? [globs] : [], door: 'setup-terminal' };
@@ -41,13 +34,9 @@ async function setupQuestion(io) {
   if (said.answer || said.current) return { lines: [], door: 'answered' };
   const lines = questionLines(io, io.terminal.on ? W.forThePerson : W.forTheAi, said);
   if (!io.terminal.on) return { lines, door: 'ai' };
-  try {
-    const args = await heard(io, `${lines.join('\n')}\n${W.answer}`, choices);
-    if (!args) return { lines: [W.noAnswer], door: 'none' };
-    return { lines: [(await io.answer('protect', args)).text.trimEnd()], door: 'person' };
-  } finally {
-    io.terminal.close();
-  }
+  const args = await heard(io, `${lines.join('\n')}\n${W.answer}`, choices);
+  if (!args) return { lines: [W.noAnswer], door: 'none' };
+  return { lines: [(await io.answer('protect', args)).text.trimEnd()], door: 'person' };
 }
 
 async function askProtect(_input, io) {

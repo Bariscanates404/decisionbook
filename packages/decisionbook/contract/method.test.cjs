@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { BOUND, ROOT, bookWorld, readyOne, begin, added, readFor, recordsFor, editEvent, planRecords, writeConfig, ruling, MODES, committedAs,
+const { READING, BOUND, ROOT, bookWorld, readyOne, begin, added, readFor, recordsFor, editEvent, planRecords, writeConfig, ruling, MODES, committedAs,
   closeAnswer, handed } = require('./world.cjs');
 
 const methodFile = (value) => `${JSON.stringify({ schema: 'decisionbook-method/1', title: 'House', ...value })}\n`;
@@ -312,9 +312,9 @@ test('[I-38] the README\'s methods: the built-ins are the files the package ship
 
 test('[I-38] a plan\'s first answer says the model and effort its method plans on', async () => {
   const io = bookWorld({ files: { 'src/report/a.js': 'a\n' } });
-  const made = await verbs.create(io, { rest: [JSON.stringify({ title: 'Report export is slow', why: 'large exports time out', level: 'normal' })] });
+  const made = await verbs.create(io, { rest: [JSON.stringify({ title: 'Report export is slow', why: 'large exports time out', level: 'normal', records: [READING] })] });
   assert.match(made.text, /method standard: plan on sonnet \(\/model sonnet, \/effort high\); READY says what builds it/u);
-  const small = await verbs.create(io, { rest: [JSON.stringify({ title: 'Typo in the report', why: 'a wrong word', level: 'micro' })] });
+  const small = await verbs.create(io, { rest: [JSON.stringify({ title: 'Typo in the report', why: 'a wrong word', level: 'micro', records: [READING] })] });
   assert.doesNotMatch(small.text, /method \S+: plan on/u, 'a small fix runs no method: no model is named for it');
 });
 

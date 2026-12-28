@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/telemetry",
-  "version": "0.33.2",
+  "version": "0.33.3",
   "private": true,
   "description": "A daily usage report per module a person chooses: counts, ranges and closed words, every byte shown first. The only package that may use the network.",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.33.2"
+    "@atlasbound/kit": "0.33.3"
   },
   "atlasbound": {
     "verbs": [

@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, testWrite, readOf, asMode, ruling, textOf, lastN, recordsFor, planRecords, begin, added } = require('./world.cjs');
+const { READING, bookWorld, testWrite, readOf, asMode, ruling, textOf, lastN, recordsFor, planRecords, begin, added } = require('./world.cjs');
 const CAP = { kept: 20 }; // black box: the published cap (contracts/promise.json)
 // the store is in this repository's home folder, the one the public entry names (homeStores), never in the repository
 const STORE = `${decisionbook.homeStores({ root: '/fake' })[0]}/promises.jsonl`;
@@ -118,7 +118,7 @@ const LIVE = [ // the person's messages of the live 0.27.0 test, as typed, and w
   ['a test file\'s header', "Write the test:\nconst test = require('node:test'); const assert = require('node:assert');\nconst { shippingCost } = require('../src/shipping');", 3],
   ['a package and a scoped one', "Use this:\nimport React from 'react'\nimport { render } from '@testing-library/react'", 2],
 ];
-const PLAN = { title: 'Free shipping from 50', why: 'w', success: 's', kind: 'feature', level: 'micro' };
+const PLAN = { title: 'Free shipping from 50', why: 'w', success: 's', kind: 'feature', level: 'micro', records: [READING] };
 /** What the live test saw refused from then on, in that repository: a file's read and a new plan. */
 async function goesOn(io, what) {
   assert.equal((await handlers.recall(readOf('src/shipping.js', 's2'), io)).code, 'recall-none', `${what}: a later read`);
@@ -208,7 +208,7 @@ test('debug decisionbook says why no journal is read, as the root says it: off b
 test('new and add refuse a record holding a secret, naming the field and its place; the secret is in no reply and no trace row', async () => {
   const KEY = ['sk', 'ant', 'api03', 'Zq9vQ2mXr7Lw4Tn8Bd1Hc6Kp3Yf5Gj0Ns'].join('-');
   const io = bookWorld({ files: FILES });
-  const id = (await verbs.create(io, { rest: [JSON.stringify({ title: 'Export keys', why: 'w', success: 's', kind: 'feature', level: 'micro' })] })).out.id;
+  const id = (await verbs.create(io, { rest: [JSON.stringify({ title: 'Export keys', why: 'w', success: 's', kind: 'feature', level: 'micro', records: [READING] })] })).out.id;
   const before = io.fs.readText(`.decisionbook/${id}.jsonl`);
   const add = (records) => verbs.add(io, { rest: [id, JSON.stringify(records)] }).then(() => null, (err) => [err.code, err.message]);
   const planted = [

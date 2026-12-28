@@ -30,6 +30,8 @@ test('[I-29] a plan writing a new file where the repository shows two ways is no
   await added(io, id, { t: 'decision', key: KEY, value: 'default', why: 'the house way', whose: 'assumed', files: ['src/app/**'] });
   assert.deepEqual(codesOf(await verbs.ready(io, { rest: [id] })), ['ready-standard-undecided'], "an AI's guess decides nothing");
   await added(io, id, { t: 'decision', key: KEY, value: 'default', why: 'the house way', whose: 'person', files: ['src/app/**'] });
+  assert.deepEqual(codesOf(await verbs.ready(io, { rest: [id] })), ['ready-no-confirm'], 'decided after their yes: they say yes to the plan as it is now');
+  await added(io, id, { t: 'confirm', by: 'Amy', said: 'yes' });
   assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, true);
   assert.equal(lastN(io, 'decisionbook.ready').standards, 0);
 });
@@ -38,6 +40,7 @@ test('[I-29] a decided key of two ways is never asked again; a later plan planni
   const io = twoWaysWorld();
   const first = await readyOne(io, { plans: [NEW], title: 'First' });
   await added(io, first.id, { t: 'decision', key: KEY, value: 'either', why: 'both stay', whose: 'person', files: ['src/app/**'] });
+  await added(io, first.id, { t: 'confirm', by: 'Amy', said: 'yes' });
   const second = await readyOne(io, { plans: ['src/app/Other.js'], title: 'Second' });
   assert.deepEqual([second.res.out.ready, codesOf(second.res)], [true, []]);
   const { standards, standardsDecided } = lastN(io, 'decisionbook.add');

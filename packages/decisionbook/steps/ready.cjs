@@ -30,7 +30,7 @@ const { spentOf } = require('./usage.cjs');
 const { methodCodes } = require('../core/method.cjs');
 const { whenLines } = require('../core/review.cjs');
 
-const RESEARCH = RUBRIC.find((row) => row.id === 'research'); // its floor, and the note below it
+const RESEARCH = RUBRIC.find((row) => row.id === 'research');
 
 /** What planRubric reads of a plan as the files hold it (the `ready` verb; a write hands what it left, steps/held): the plan, and the
  * web with the standards `asked` of it. */
@@ -58,8 +58,8 @@ async function planRubric(io, id, read, asked = false) {
 /** The research a plan asks to be READY on (every other row holds), once per judgement: `ready.research` with the records that cite a
  * file read in its sessions, what the level asks, and the planned files here not read. */
 function researchJudged(io, view) {
-  const needs = RESEARCH.floor[view.level.level] ?? RESEARCH.note[view.level.level];
-  if (view.state !== 'draft' || needs === undefined || view.unmet.some((u) => u.id !== 'research')) return;
+  const needs = RESEARCH.floor[view.level.level];
+  if (view.state !== 'draft' || view.unmet.some((u) => u.id !== 'research')) return;
   const met = readResearch(view).length;
   io.trace.record({ run: io.run, step: STEP.research, ok: true, n: { met, asked: needs, notRead: unreadPlanned(view).length },
     codes: { [met >= needs ? 'research-met' : 'research-short']: 1 }, ref: { plan: view.id, session: io.session ?? null } });
@@ -96,10 +96,8 @@ async function becomeReady(io, { web, view, relied, n }) {
   const here = trust.confirmedHere(io, view);
   if (here) trust.keepReady(io, store.readPlan(io, view.id), 'ready-here');
   const promised = view.links.filter((l) => l.rel === PROMISE_LINK); // the READY reply repeats the plan's promise once
-  const read = readResearch(view).length;
-  const short = RESEARCH.note[view.level.level] > read ? { read, needs: RESEARCH.note[view.level.level] } : null;
   const out = { id: view.id, ready: true, code: 'plan-ready', level: view.level, unmet: [], parked: parked ? parked.id : null, here,
-    promised, researchNote: short, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied, method: view.method,
+    promised, undecided: !view.decisions.some(isTheirs), decided: decidedBy(web, view), relied, method: view.method,
     whens: whenLines(view), assumed: assumedLines(view), unseen: Boolean(view.confirm?.request) };
   return { out, code: 'plan-ready', n, codes: { [`model-plan-${planned.family}`]: 1, ...planSkillCode(io, view) } };
 }

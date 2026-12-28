@@ -17,7 +17,7 @@ const { seamsOf } = require('../core/seam.cjs');
 const { fileFor } = require('./here.helpers.cjs');
 const { hereRows, sessionAdd } = require('./here.cjs');
 const { issueOpenedBy } = require('../core/issuegate.cjs');
-const { shellRead } = require('./shell.helpers.cjs');
+const { shellRead, exited } = require('./shellread.cjs');
 const { proofTree, keepRun, movedSince } = require('./tree.cjs');
 const { contractsOwed, contractsBound, testRunKept } = require('./contractowed.cjs');
 const { trustSince } = require('./contracttrust.cjs');
@@ -25,11 +25,6 @@ const { sinceHead } = require('../core/close.cjs');
 const store = require('./store.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { findingOf, findingAgain } = require('./bug.cjs');
-
-// whether a shell command ended here: one started in the background, moved there before its end (the host's own time limit, the
-// person's key: the result then names its background task) or stopped by the person (interrupted) has no exit
-const exited = ({ tool_input: input, tool_response: result }) => !input?.run_in_background && !result?.backgroundTaskId
-  && result?.interrupted !== true;
 
 // the issue a finding's built body opened, kept: the turn's end waits for its check (steps/finding); any other command: null
 function issueKept(event, io) {

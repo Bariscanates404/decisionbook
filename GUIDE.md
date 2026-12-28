@@ -1,7 +1,8 @@
 # Guide: DecisionBook
 
 The README is the short version. This guide is the long one: [getting started](#getting-started),
-[teams and git](#teams-and-git), [contracts between modules](#contracts-between-modules), [privacy](#privacy),
+[where your team's rules live](#where-your-teams-rules-live), [teams and git](#teams-and-git),
+[contracts between modules](#contracts-between-modules), [privacy](#privacy),
 [settings](#settings), [troubleshooting](#troubleshooting), [FAQ](#faq), [why](#why),
 [what was run for each release](#what-was-run-for-each-release), and the [record format](#record-format).
 
@@ -17,8 +18,8 @@ decide is recorded under your name, which setup takes from `git config user.name
 `atlasbound whoami` shows it; only you change it, in your own terminal: `atlasbound whoami --name "<name>"`. A git name changed later
 changes no record. A plan that came from a teammate is named by the author of the commit that brought it.
 
-**What setup writes.** At the top of the repository or in any folder inside it, setup wires ten hooks, five slash commands
-(`/decisionbook`, `/decide`, `/handoff`, `/resume-handoff`, `/analytics`), five skills you can also load by typing a slash
+**What setup writes.** At the top of the repository or in any folder inside it, setup wires ten hooks, six slash commands
+(`/decisionbook`, `/decide`, `/sources`, `/handoff`, `/resume-handoff`, `/analytics`), five skills you can also load by typing a slash
 and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook-e2e`, `decisionbook-issue`,
 `decisionbook-contracts`) and four agents (review, bug hunt, its lens worker, screenshot capture) into this repository's local Claude Code
 settings. It adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)). A file of
@@ -42,12 +43,14 @@ protected, that every other file needs no plan, and is handed the plan pack for 
 message names only files that need no plan); an AI edit of a protected file without a READY plan is
 stopped. You can also start a plan yourself: `/decisionbook <task>`.
 The agent researches the code, sends its plan, and shows you its open questions in one message, each with the answer it
-proposes. Answer them in any words you like, then say yes to the plan. Once it is READY, the edits it names go through.
+proposes. Answer them in any words you like; it then shows you the plan with your answers in it, and your yes to that
+plan is a message of its own (an answer, or a rule you state, is not one). Once it is READY, the edits it names go through.
 You are not asked twice for a small fix you approve as you ask for it, in the first message of a session: one line, one
 sentence that says what to change, then your approval ("I approve it"). It opens one plan, of the source files you name
 and their own tests (where you name none: one source file and its test), with no question open, and the plan keeps your
 whole message as the yes. Always asked as before: a second sentence, a question, a quoted or struck-out text, "if",
-"when", "before", "only" or "show me" in the request, a second plan, and a file you did not name.
+"when", "before", "only" or "show me" in the request, a second plan, a file you did not name, and, unless the plan is a
+refactor, a file or folder named for what someone pays (`cart`, `price`, `tax`, `fee`, `discount` and the like).
 
 Which files it covers the product judges by the file's name and place, never by what is in it. It always asks for anything
 but code in a source folder (`src`, `lib`, `app` and their like) and the code's own test: a doc, a config or workflow
@@ -114,6 +117,58 @@ plan's gate, a contract's check, telemetry or Team sends you to a command only y
 
 There is no switch for one session. A switch your AI session could set in its own environment would switch the gate off,
 so turning anything off is your act at your own terminal.
+
+## Where your team's rules live
+
+A source is a place outside the code where your team's answers live: a space in Confluence or Notion, a project in Jira, Asana or
+Linear, a Figma file, a knowledge base, an internal site. You name them once, in Claude Code, with `/sources`. It is a conversation:
+
+1. it looks first at what is written down in the repository (its instruction files, its README, its documentation) and in its own memory of
+   the project, for the names and addresses of your team's tools;
+2. it runs `atlasbound sources scan`, which lists the MCP servers in the configuration files of Claude Code, Cursor, Gemini CLI, Codex and
+   Grok, a few command line tools, the git host and the documentation folders. Names only: no token, header or argument is shown, and
+   nothing is started. Your AI adds the connectors of your account it sees among its own tools;
+3. it shows you what it found and asks which of them to use, what answers live in each, and what else your team uses, with examples by
+   kind. It always asks whether there is a company knowledge base, since a search may not find one;
+4. it tries each one once and shows you what came back, so a wrong workspace or a login that ran out is found while you are there. For one
+   that is not connected yet it says the one next step;
+5. it keeps what you named: `.decisionbook/sources.json`, one card for each source. Commit it, so your team shares it.
+
+**Setup asks too.** At your own terminal, once files are protected and while nobody has answered, `setup` and `update` show what is
+connected on your computer, by name alone, and ask whether your team keeps rules outside the code. What they find never becomes a source by
+itself. "Yes" and "later" record nothing: your AI session asks you at its next start. "No" is kept in `.decisionbook/config.json` with your
+name, and nobody is asked again. `atlasbound sources none` says the same at any time, and so do your own words to your AI. The first source
+someone names ends it.
+
+**While nobody has answered**, research reads the code only, and that is said to you: your AI is told to say it at a session's start, with
+its questions, and again where it shows you the plan and asks for your yes. Nothing checks that it does. `atlasbound doctor` always says
+which it is: the sources by name, `none` and who said so, or `not answered yet`. None of the three is a problem to doctor.
+
+**A card** says what a source is called, where it is (the workspace and the space or project), what answers live there, how to search it
+and what in it to trust. It can name files (`src/payments/**`) or the start of your ids (`PAY-`): a plan that changes such a file, or a task
+or branch that names such an id, must look there. A card can also be for every plan of normal and critical work. Any other card is said in
+one line, and your AI looks there when the task touches it. No card may hold a password or a token; one that looks as if it does is
+refused.
+
+**One person names them, everyone else connects.** The file travels with git, so a colleague who pulls it has every source, and anyone can
+add one later with `/sources` or take one out with `atlasbound sources remove`. On each other computer only the connection is left: at a
+session's start the AI is told to say which sources that computer does not reach yet, with the one step for each.
+
+**Each computer reaches a source its own way**: an MCP server, a command, a folder of the repository, its address, or only your own
+browser (then your AI asks you to paste the passage). That stays on the computer and is never in the file. In a colleague's clone,
+`/sources` or `atlasbound sources bind <id> <via>` says how. `atlasbound sources list` and `atlasbound doctor` show each source and whether
+it is set up there.
+
+**When a source cannot be used**, your AI records that and tells you, with the questions. The plan is not READY until a later look
+answers, or until you say of that source that the work goes on without it. Your yes to the plan does not say that.
+
+**What it does not do.** DecisionBook calls none of these services, stores no login and refreshes no token: your AI session looks, with the
+tools you connected. A look that says it found something is refused until Claude Code reported that a tool of that server, that command or
+a fetch answered in the plan's sessions; the tool's name is kept, on your computer, and nothing it said. This shows that a call was made.
+It does not show that it was the right page, or that your AI understood it: the plan cites the page, so open it where it matters. What
+your AI writes down of a page goes into the plan, which you commit: it is told to copy no secret and no personal data.
+
+To take a source out: `atlasbound sources remove <id>` in your own terminal, or tell your AI in your own words.
 
 ## Development methods, the bug hunt and the browser proof
 
@@ -532,7 +587,7 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 | `.decisionbook/config.json` `protect` | the paths and globs an AI edit needs a READY plan for | `atlasbound protect`; `--none` is yours only |
 | `.decisionbook/config.json` `danger` | paths that make any plan naming them critical work | you, by hand; an AI edit there asks you first |
 | `.decisionbook/config.json` `risk` | this repository's own risk areas: the folder or file names that make work critical unless you waive it, in place of the built-in list (`[]`: none) | you, by hand; an AI edit that takes an area out asks you first |
-| `.decisionbook/config.json` `answer` | your answer to setup's protect question, with how and when it was given | `atlasbound protect` writes it |
+| `.decisionbook/config.json` `answer` | your answer to setup's protect question, with how it was given; under `sources`, that this repository has no outside source, with who said it and how | `atlasbound protect` and `atlasbound sources none` write it |
 | `.atlasbound/cli/config.json` `hookTraceDays` | how many days of hook trace files are kept (default 14, at least 1) | you, by hand |
 | `atlasbound modules`, `modules on` / `off <module>` | which modules are wired in this repository; turning one off keeps its data | `on` and `off` are yours only |
 | `atlasbound analytics on` / `off` | local analytics in this clone: on, each plan opened from then on is measured from its own records (time to first READY, grounding gaps, time to close) and `atlasbound analytics` shows it; the switch is `analytics` in `.atlasbound/cli/config.json`; nothing is sent | `on` is yours only, at your own terminal; `off` anyone's, your AI session too |
@@ -541,11 +596,13 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 
 **Levels.** A plan runs at one of three levels: `micro` (a small fix), `normal` or `critical`. The agent proposes the level
 and code only raises it, from what the plan touches: its planned paths and the shared consumers it names, never the words of
-its title or reason, so the same file gives the same level in every plan. One rule, by what the plan touches and never by
+its title or reason. One rule, by what the plan touches and never by
 its size: a path under `danger` or a database schema or migration path makes the work critical and is never waived; a risk
 area or 3 shared consumers make it critical unless you waive it; a small fix that plans more than 2 files, a glob or a
-shared or entry path runs as normal work (unless it writes only tests, fixtures or docs); anything else runs as proposed,
-so a one-file fix outside those paths stays a small fix. No level proposed is critical; a proposal is never lowered
+shared or entry path runs as normal work (unless it writes only tests, fixtures or docs), and so does one on a price path,
+one named for what someone pays (a folder or file named `cart`, `price`, `tax`, `fee`, `discount` and the like, whole: `PAID_NAMES` in
+`contracts/rubric.cjs`), unless its kind is `refactor`: a rename there stays a small fix, a rounding rule does not; anything
+else runs as proposed, so a one-file fix outside those paths stays a small fix. No level proposed is critical; a proposal is never lowered
 (`core/level.cjs`).
 
 A risk area is where a mistake costs money or lets the wrong person in. A planned path is in one when a folder of it, or
@@ -560,12 +617,14 @@ you first.
 The level line always says why: the signal and the path that holds it, or what keeps the level as proposed; an area your
 repository names is said as "named in this repository's `risk` list", and a built-in area your list leaves out is named
 on the line too. What READY needs at each level, from the rubric (`contracts/rubric.cjs`):
-- small fix (`micro`): the files it plans; every blocking question answered; nothing placed nowhere that a person decided; a
-  decision for each danger path; your yes.
-- normal: those, and a success signal with the kind of work, one check, a command that runs it, the standards asked where a
+- small fix (`micro`): 1 research record on a file read; the files it plans; every blocking question answered; nothing placed nowhere that a person decided; a
+  decision for each danger path; your yes, after your last answer.
+- normal: those, and 3 research records on files read, a success signal with the kind of work, one check, a command that runs it, the standards asked where a
   new file goes, 3 forks settled (or a stated reason none is left), a repro for a bug, a precedent for a user-interface file.
 - critical: those, and 5 research records on files read, the feature it changes, 2 checks, a task per check, actors, 3 edges,
   the impact on shared consumers, 5 forks, a risk and a rollback.
+- at every level, each [source](#where-your-teams-rules-live) the work must look in: a look that answered, or your own word to go on
+  without it.
 
 **Switches the product reads.** `DO_NOT_TRACK` set to any value but empty or `0`, `ATLASBOUND_TELEMETRY=0` and `CI` turn
 telemetry off for the process they are set in, whatever else says; no variable turns it on. `ATLASBOUND_NO_UPDATE_NOTICE`,
@@ -590,6 +649,8 @@ without the checks.
 | a decision refused as not yours | answer in a typed message: the words recorded as yours must be in a message you typed in that session; a choice picked in a question dialog is no typed message |
 | `config-invalid` | AtlasBound's own settings file (`.atlasbound/cli/config.json`) does not read; doctor names it, and every command but a hook, help, `doctor`, `debug doctor` and `debug trace` refuses until it is fixed |
 | `policy-unreadable` | `.decisionbook/config.json` does not read: until you repair its JSON every AI write asks you, and doctor names the file and ends `problem` (exit 1); reading the plans goes on |
+| `sources-unreadable` | `.decisionbook/sources.json` does not read, after a merge for example: no plan becomes READY until you repair its JSON; the refusal and doctor say what is wrong |
+| `source-not-looked` | your AI recorded a look no tool call stands behind: it looks now, or records that the source could not be used; where the source is reached another way here, `atlasbound sources bind <id> <via>` says how |
 | your first message stopped with "this repository uses DecisionBook ... not set up on this machine" | your team committed the team notice: install and run `atlasbound setup`, or send the message again to go on without it for this session |
 | an AI edit goes through with no plan, and doctor's `gate answering` row says `not wired` | this clone is not set up on this machine: run `atlasbound setup`, then restart Claude Code |
 | `on PATH ... is <version>, this install is <version>` in doctor | two installs on one machine (another Node's, another prefix's): install `atlasbound` again with the Node you use |
@@ -671,11 +732,12 @@ What was run on Windows is in the README's Windows section. On macOS:
 - 0.33.0: setup, a company's own Team server, a connected clone, and its turns shown on the Analytics page of a browser.
 - 0.33.1: a company's server and its connected clones, updated from 0.30.2.
 - 0.33.2: a clean install, setup with each of its answers, `doctor`, a plan to READY through the hooks, a teammate's clone, uninstall, an update from 0.33.1, and a company's server with a connected clone, a question and its answer.
+- 0.33.3, on macOS with real Claude Code sessions (one model, one effort level): requests that leave a rule open, with the file protected, not protected and with nothing protected; a plan to READY over three messages; a knowledge base behind an MCP server that answers, and one that refuses the login; and an update from 0.33.2. Not run on Linux or Windows.
 
 ## Record format
 
-A plan is one file, `.decisionbook/<id>.jsonl`: one JSON object per line, appended, never rewritten. The id is the date,
-the title's words in ASCII (a title with none, such as a Japanese one, gives the branch's) and four hex characters of the moment it was
+A plan is one file, `.decisionbook/<id>.jsonl`: one JSON object per line, appended, never rewritten. The id is the date
+where you are, the title's words in ASCII (a title with none, such as a Japanese one, gives the branch's) and four hex characters of the moment it was
 started (`2026-11-04-login-times-out-3f9a`; `-2` when taken); an id written by an earlier version stays as it is. Each line is stamped with `at`, the time it
 was stored. The first line is the `plan` record and carries `"schema": "decisionbook-record/1"`. Readers ignore unknown
 keys; a changed field takes a new major version, and a file of another schema is refused, not guessed at.
@@ -692,10 +754,11 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `amend` | `title?`, `why?`, `success?`, `goal?`, `kind?`, `level?`, `tags[]?` | a later change to the plan's own fields |
 | `research` | `tool`, `asked`, `answer`, `source?`, `settles?` | what was asked of the code and what it answered; `settles` (with `source` a `ref`) names the decision a code fact closed |
 | `research` (tool `run`) | `tool`, `command`, `observed`, `source?`, `settles?` | a command that was run and what it showed |
+| `research` (tool `source`) | `tool`, `source`, `state`, `asked?`, `answer?`, `ref?`, `observed?`, `settles?`, `said?` | a look in a source your team named: `source`, its card; `state`: found, empty, stale or conflict (with `asked`, `answer` and `ref`, the page or item), or login-needed, denied, unreachable or not-set-up (with `observed`, the error in short); `said`: the passage you pasted |
 | `pointer` | `tool`, `asked`, `answer`, `source?` | another tool's answer, kept beside the research, never counted as research |
 | `question` | `q`, `text`, `decides`, `whyNotCode`, `blocking?`, `proposal?`, `to?`, `source?`, `supersedes[]?` | a question for the person: the decision it unlocks, why the code cannot answer it, the proposed answer; `to` addresses someone else |
 | `decision` | `key`, `value`, `why`, `by`, `said?`, `saidBy?`, `answers?`, `effect[]`, `supersedes[]?`, `keeps[]?`, `scope?`, `proposed?`, `files[]?`, `source?`, `head?`, `revises?` | `value`: what the AI understood was decided; `revises`: written by the product alone on a change of the plan's own decision, the `at` of the line it replaced; `said`: the words it holds, as typed in the session or read at `source`; `by`: who recorded it, set by the product: the person's name as kept on their machine (`atlasbound whoami`), or `ai`; `saidBy`: the teammate whose answer it is, with `source`: where it was said ("said in session", or the address the product read it at); the AI sends `whose` and `said`, never `by` or `saidBy`; `effect`: what it changed in the plan, as `kind:value`, required when the decision answers a question (`decision-no-effect`) |
-| `assumption` | `text`, `why`, `q?` | what the AI took as given; never an answer, never a person's |
+| `assumption` | `text`, `why`, `changes`, `q?` | what the AI took as given; never an answer, never a person's; `changes`: `nothing-seen`, or `outcome` (someone would see, pay, lose or get something different: refused, it is a question, but where `q` names one you put off) |
 | `confirm` | `by`, `said`, `amended[]?`, `request?`, `open[]?` | the person's yes to the plan, in their own words; `request`: the time of the message, where the yes came with the request of a small fix; `open`: the questions that message put off |
 | `check` | `id`, `text`, `how?`, `command?` | how the work is checked; `how`: unit, component, e2e, manual |
 | `item` | `kind`, `text`, `covers[]?`, `file?` | one lens of the plan; `kind`: actor, feature, edge, impact, consumer, precedent, repro, risk, rollback, task, non-goal, no-fork |
@@ -706,6 +769,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `note` | `text`, `by?` | a free note |
 | `aside` | `by`, `said` | the person set this open plan aside, in their own words |
 | `later` | `answers`, `by`, `said`, `start?` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words (`start`: the time of the message, where it also said to begin): it decides nothing, the question stays open, and every reader says who put it off |
+| `skip` | `source`, `by`, `said` | the person said that this work goes on without a source that could not be used, in their own typed words |
 | `unlink` | `rel`, `to`, `why`, `by` | the person removed a link the product wrote: `built-on`, or the issue link (`for`) |
 | `ready` | `scope[]`, `level?`, `head?` | the plan became READY and froze: its planned paths |
 | `closed` | `own[]` (`sha`, `subject?`), `files[]`, `tests[]`, `other`, `unplanned?`, `rides[]?`, `head?`, `by?`, `subject?` | what shipped: the plan's commits, files and tests; `subject`: the closer's one line of what shipped, the commit's subject in place of the plan's title; `head`: HEAD when it closed; `rides`: only in a record an earlier release wrote, the files that went into one commit with it (close writes none now: it records committed work only), read with the commits that carry them; `by`: who closed it, set by the product |
@@ -736,5 +800,5 @@ matches a secret pattern. A gap is one of `existing-data`, `invalid-input`, `con
 | `built-on` | plan | `used-by` | written by the product only, when a record uses an earlier plan the session read |
 | `promise` | file | `promise-of` | written by the product only |
 
-**`.decisionbook/config.json`:** `protect` (globs), `danger` (globs), `risk` (names) and `answer` (`answer`, `door`, `at`), each
-optional.
+**`.decisionbook/config.json`:** `protect` (globs), `danger` (globs), `risk` (names) and `answer` (`answer`, `door`, `at`,
+and `sources`: `answer`, `by`, `door`, `said`), each optional.

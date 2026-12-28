@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { testing: { countSpawn } } = require('@atlasbound/kit');
-const { makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, standardPolicy } = require('./support.cjs');
+const { readInSession, makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, standardPolicy } = require('./support.cjs');
 
 const DAY_MS = 24 * 3600 * 1000;
 const PLANNED = 'src/report/export.rb';
@@ -38,12 +38,13 @@ const planVerbs = (world, repo) => (...args) => run(world.bin, ['decisionbook', 
 /** A micro plan of one file through the real bin, as the person at their terminal: opened, and READY in the same add as their yes. */
 function planReady(world, repo) {
   const db = planVerbs(world, repo);
+  const read = { t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${PLANNED}:1` };
   const made = db('new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'bug',
-    level: 'micro' }));
+    level: 'micro', records: [read] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];
-  const records = [{ t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${PLANNED}:1` },
-    { t: 'item', kind: 'feature', text: 'export' }, { t: 'link', rel: 'plans', to: `file:${PLANNED}`, why: 'the rounding' },
+  readInSession(world.bin, repo, id, [PLANNED]);
+  const records = [{ t: 'item', kind: 'feature', text: 'export' }, { t: 'link', rel: 'plans', to: `file:${PLANNED}`, why: 'the rounding' },
     { t: 'check', id: 'AC-1', text: 'totals match', command: 'rake test' }, { t: 'item', kind: 'task', text: 'round once', covers: ['AC-1'] },
     { t: 'decision', key: 'report.rounding', value: 'half-even', why: 'audit', whose: 'person' }, { t: 'confirm', by: 'developer', said: 'yes' }];
   const added = db('add', id, JSON.stringify(records));
@@ -69,8 +70,8 @@ test('a plan opened, made READY and closed leaves trace rows that name it, and t
   standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const id = planWalked(world, repo);
   const named = traceRows(repo).filter((row) => row.ref?.plan === id);
-  assert.deepEqual(named.map((row) => row.step), ['decisionbook.create', 'plan.flow', 'decisionbook.add', 'plan.flow', 'decisionbook.close'],
-    'its opening, READY and close each name it');
+  assert.deepEqual(named.map((row) => row.step), ['decisionbook.create', 'ready.research', 'plan.flow', 'decisionbook.add', 'plan.flow', 'decisionbook.close'],
+    'its opening, its research judged, READY and close each name it');
   assert.deepEqual(named.filter((row) => row.step === 'plan.flow').map((row) => Object.keys(row.codes)), [['flow-ready', 'method-standard'], ['flow-closed', 'method-standard']]);
   const next = run(world.bin, ['telemetry', 'next', '--json', '--target', repo],
     { env: { ...unset, NODE_OPTIONS: `${PASSWD} --require ${clockMoved(DAY_MS)}` } });

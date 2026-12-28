@@ -14,13 +14,16 @@ under Telemetry, to a service AtlasBound runs, and, at most once in 24 hours aft
 
 In the repository:
 
-- What `setup` wires: the hooks and the commands it allows in `.claude/settings.local.json`, the five slash commands in
+- What `setup` wires: the hooks and the commands it allows in `.claude/settings.local.json`, the six slash commands in
   `.claude/commands/` (kept out of git in this clone's own `.git/info/exclude`), and a block in `.gitignore` for
   `.claude/settings.local.json` and `.atlasbound/*`. In a clone nobody set up yet, also one team notice row in `.claude/settings.json`, a file a team
   commits: it holds no path of this machine and no text of yours, and it tells a teammate's session once that the repository
   uses DecisionBook.
 - `.decisionbook/`: the plans, decisions, assumptions and checks your AI session recorded, and its config. A decision, a
   confirmation and a plan set aside each hold your answer in your own words, by design. It is yours to commit.
+  Where your team named sources (`/sources`), `.decisionbook/sources.json` holds each one's name, where it is, what it holds, who named
+  it, and the sentence of theirs that named it; a plan holds what a look there asked and found, with the page or item it cites. Where
+  someone said that there is no such source, the config holds that with their name and, said in an AI session, their sentence. No login, token or address with a key belongs there: a card or a record that holds what looks like a secret is refused.
 - `.atlasbound/trace/`: what each step of the product did: step names, codes, counts, times, digests, paths inside the repository and
   short error texts with secrets scrubbed. The hooks' day files are kept for the last 14 days that have one, unless your config says
   otherwise; the file of a typed command is kept until you remove it.
@@ -37,7 +40,9 @@ In your home folder, under `~/.atlasbound/`, created for your user only on macOS
 such modes, so there it has the permissions it inherits from your user profile:
 
 - `decisionbook-here/<key>/` and `handoff-here/<key>/`, one key per repository (a digest of its path). DecisionBook keeps there the
-  statements of yours it took from your prompts, what each session read and was given, and which prompts of a session were yours, with
+  statements of yours it took from your prompts, what each session read and was given, how this computer reaches each source your team
+  named (a server's or a command's name, a folder, never a login), the names of the tools a session called that a look in a source can
+  rest on, with whether each answered and nothing of what was asked or returned, and which prompts of a session were yours, with
   their times and their sentences (so a record quoting you keeps the whole sentence, and can tell whose words it holds). A session's
   sentences are let go when the plan it worked on closes, and every session's after 30 days at most; `atlasbound uninstall` leaves
   this folder and says so, `atlasbound uninstall --purge` removes it. Handoff keeps there its notes per branch, the prompts it journals and the files each session edited. What you
@@ -87,8 +92,9 @@ In a clone connected to a DecisionBook Team server, the same reports and a delet
 
 Nothing is counted for a report before its notice has been shown to you, and no day before that one is ever reported. The notice is
 shown where you read it yourself: by `atlasbound setup` at your plain terminal, or by Claude Code at a session start, as a message of
-its own ("SessionStart says: AtlasBound telemetry is on during the beta ..."). When an AI session runs setup, it is handed a line to pass
-on to you; that line turns nothing on. A session that runs with no screen (a script) has nobody to read the message: set one of the
+its own ("SessionStart says: AtlasBound telemetry is on during the beta ..."). It is shown once for your user on a machine; a
+setup after that, in any repository, says in one line on which day it was shown. When an AI session runs setup before it was shown, it is
+handed a line to pass on to you; that line turns nothing on. A session that runs with no screen (a script) has nobody to read the message: set one of the
 switches below there. After the beta, or for a module added later, nothing is on until you turn it on: `atlasbound telemetry on
 [module]`, typed by you with the phrase it names; no environment variable, AI session or program that types for you can. Every field of
 a report:

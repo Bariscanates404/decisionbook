@@ -34,12 +34,13 @@ function statesOf(views) {
 
 /** Whether a plan of this state is open: a draft, READY, or READY and parked behind a newer one of its branch. */
 const isOpenState = (state) => ['draft', 'ready', 'parked'].includes(state);
+/** The branch's newest draft among those `holds` keeps, by when it was opened, never by its id. -> the view | undefined */
+const newestDraft = ({ views }, branch, holds = () => true) => views
+  .filter((v) => v.state === 'draft' && v.branch === branch && holds(v)).sort(byTime).at(-1);
 /** The branch's open plan, the work under way whichever session began it: its READY plan (frozen: every later session builds from
  * it), else its newest draft. The gate's denial, the session's start and recall name the same one, so no session plans the same work
  * twice. -> the view | undefined */
-function openPlan({ views }, branch) {
-  return views.find((v) => v.state === 'ready' && v.branch === branch) || views.findLast((v) => v.state === 'draft' && v.branch === branch);
-}
+const openPlan = (web, branch) => web.views.find((v) => v.state === 'ready' && v.branch === branch) || newestDraft(web, branch);
 /** The branch's plans a message of the person may still decide for: its drafts and its READY plan, in the store's order. */
 const openPlans = ({ views }, branch) => views.filter((v) => v.branch === branch && ['draft', 'ready'].includes(v.state));
 
@@ -139,4 +140,4 @@ function builtOnOf(web, view, records, read) {
   }));
 }
 
-module.exports = { webOf, isOpenState, openPlan, openPlans, linksOf, found, builtOnOf };
+module.exports = { webOf, isOpenState, newestDraft, openPlan, openPlans, linksOf, found, builtOnOf };

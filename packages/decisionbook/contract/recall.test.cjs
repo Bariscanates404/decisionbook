@@ -7,9 +7,9 @@
 // fake io; the walk is reached through the real handlers (UserPromptSubmit, PostToolUse) and the `related` verb, which call its one owner.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { verbs, handlers } = require('@atlasbound/decisionbook');
+const { verbs, handlers, codes: { WORDS } } = require('@atlasbound/decisionbook');
 const { errors: { fail } } = require('@atlasbound/kit');
-const { BOUND, bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
+const { READING, readyOnceRead, BOUND, bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
 
 /** One plan's file as a team commits it: its plan record, plans, links, decisions (by Amy) and, when READY or closed, its ready or closed record; `head`:
  * the
@@ -180,8 +180,10 @@ test('[I-21] nothing relevant is the prompt exactly; short common words match no
   async () => {
   const io = bookWorld({ files: webOf([EXPIRY, REMEMBER, EXPORT]) });
   const SHORT = 'please do it now, it is in the way of all we do';
-  assert.deepEqual(await handlers.prompt(prompt(SHORT), io), { code: 'prompt-passed' }, 'no seed: no block, no new text');
-  assert.deepEqual(await handlers.prompt(prompt('please look at the export'), io), { code: 'prompt-passed' }, 'one long word that holds is not enough');
+  // nothing is protected here: the one sentence of what is asked first, and no card
+  const alone = { code: 'prompt-passed', context: WORDS.askFirst };
+  assert.deepEqual(await handlers.prompt(prompt(SHORT), io), alone, 'no seed: no block');
+  assert.deepEqual(await handlers.prompt(prompt('please look at the export'), io), alone, 'one long word that holds is not enough');
   assert.deepEqual(await handlers.prompt(prompt('/decisionbook "the report export is slow again"'), io), { code: 'prompt-passed' }, 'a slash command never');
   const worded = 'the report export is slow again for big customers';
   assert.match(textOf(await handlers.prompt(prompt(worded), io)), /^- PLAN-20261005-report-export draft \(2026-10-05\): Report export is slow\n {2}why here: the words report, export, slow \(title, links, decisions\)$/m,
@@ -193,8 +195,8 @@ test('[I-21] nothing relevant is the prompt exactly; short common words match no
   assert.equal(nudged.code, 'prompt-nudge');
   // where protection needs a plan, the plan pack replaces the cards (contract/pack.test.cjs holds its lines); here no area: the level and the calls
   assert.deepEqual(nudged.say.map((s) => s.key), ['decisionbook.pack', 'decisionbook.whose']);
-  assert.match(textOf(nudged), /^DecisionBook: protected here: app\/\*\*; [^\n]+\nNo plan on this branch yet\.[^\n]+\nno record here: no earlier plan relates to this work\nthis task runs as normal work [^\n]+\nA small fix instead [^\n]+\nIf this changes a protected file: [^\n]+\nA value the person's message sets[^\n]+\nwhere a blank is not free text: [^\n]+\nwrite this JSON with your Write tool \(it makes the folder; no shell write\) to \.atlasbound\/drafts\/[0-9a-f]{12}\/new\.json:\n\{[^\n]+\nthen run: atlasbound decisionbook new --file \.atlasbound\/drafts\/[0-9a-f]{12}\/new\.json\nwrite this JSON with your Write tool \(it makes the folder; no shell write\) to \.atlasbound\/drafts\/[0-9a-f]{12}\/<id>\.json:\n\[[^\n]+\nthen run: atlasbound decisionbook add <id> --file \.atlasbound\/drafts\/[0-9a-f]{12}\/<id>\.json\nWhose words a decision holds: one rule[^]+$/,
-    'what is protected, no plan yet, no record here, the level line, the small form (the prompt names no file), the calls, then the rule of whose words');
+  assert.match(textOf(nudged), /^DecisionBook: protected here: app\/\*\*; [^\n]+\nNo plan on this branch yet\.[^\n]+\nSay one plain sentence [^\n]+\nno record here: no earlier plan relates to this work\nthis task runs as normal work [^\n]+\nA small fix instead [^\n]+\nIf this changes a protected file, in this order:\n(?:[^\n]+\n)+?A value the person's message sets[^\n]+\nwhere a blank is not free text: [^\n]+\nwrite this JSON with your Write tool \(it makes the folder; no shell write\) to \.atlasbound\/drafts\/[0-9a-f]{12}\/new\.json:\n\{[^\n]+\nthen run: atlasbound decisionbook new --file \.atlasbound\/drafts\/[0-9a-f]{12}\/new\.json\nwrite this JSON with your Write tool \(it makes the folder; no shell write\) to \.atlasbound\/drafts\/[0-9a-f]{12}\/<id>\.json:\n\[[^\n]+\nthen run: atlasbound decisionbook add <id> --file \.atlasbound\/drafts\/[0-9a-f]{12}\/<id>\.json\nWhose words a decision holds: one rule[^]+$/,
+    'what is protected, no plan yet, that the code alone was read, no record here, the level line, the small form (the prompt names no file), the calls, then the rule of whose words');
   const packed = await handlers.prompt(prompt(worded), io);
   assert.deepEqual(cardIds(textOf(packed)), [], 'no card where the pack is said');
   assert.match(textOf(packed), /^- report\.export\.rows = streamed \(Amy\)$/m, 'the words walk reached the report export: its decision is in the pack');
@@ -311,9 +313,10 @@ test('[I-21] with no READY plan on the branch, the draft the session start gives
 test('a task in words finds a plan by one long word and a form of another, and related names the branch\'s READY plan', async () => {
   const io = bookWorld({ files: { 'lessons/16.html': 'x\n' }, branch: 'team-mac' });
   const plan = { title: 'Jüpiter preset and hours', why: 'the calculator gets a Jüpiter düğmesi', success: 'it shows', kind: 'feature', level: 'micro',
-    records: [{ t: 'link', rel: 'plans', to: 'file:lessons/16.html', why: 'the buttons' },
+    records: [READING, { t: 'link', rel: 'plans', to: 'file:lessons/16.html', why: 'the buttons' },
       { t: 'decision', key: 'inputs', value: 'Jüpiter in', why: 'asked', whose: 'person' }, { t: 'confirm', by: 'Abe', said: 'yes' }] };
   const { id } = (await verbs.create(io, { rest: [JSON.stringify(plan)] })).out;
+  await readyOnceRead(io, id, ['src/report/export.js']);
   const related = (await verbs.related(io, { rest: ['lessons/16.html'] })).text;
   assert.ok(related.includes(id) && !related.includes('no record here'), related);
   io.state.branch = 'team-zey'; // a teammate's branch from it: no file named, no change of its own yet
@@ -324,10 +327,10 @@ test('a task in words finds a plan by one long word and a form of another, and r
 test('three absences apart: no plan at all, files no plan touched, a plan line that does not read (named by its line)', async () => {
   const io = bookWorld({ files: { 'src/x.js': 'x\n', 'styles/site.css': 'y\n' } });
   assert.equal((await verbs.related(io, { rest: ['src/x.js'] })).text.trim(), 'no record here: no earlier plan relates to this work');
-  const plan = { title: 'X rule', why: 'w', success: 's', kind: 'chore', level: 'micro', records: [{ t: 'link', rel: 'plans', to: 'file:src/x.js', why: 'w' }] };
+  const plan = { title: 'X rule', why: 'w', success: 's', kind: 'chore', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:src/x.js', why: 'w' }] };
   const { id } = (await verbs.create(io, { rest: [JSON.stringify(plan)] })).out;
   const untouched = (await verbs.related(io, { rest: ['styles/site.css'] })).text;
   assert.ok(untouched.startsWith('not researched: no plan touched styles/site.css') && !untouched.includes('no record here'), untouched);
   io.fs.append(`.decisionbook/${id}.jsonl`, '{broken\n');
-  assert.match((await verbs.related(io, { rest: ['src/x.js'] })).text, new RegExp(`a record could not be read: \\.decisionbook/${id}\\.jsonl:3 \\(record-invalid\\)`));
+  assert.match((await verbs.related(io, { rest: ['src/x.js'] })).text, new RegExp(`a record could not be read: \\.decisionbook/${id}\\.jsonl:4 \\(record-invalid\\)`));
 });

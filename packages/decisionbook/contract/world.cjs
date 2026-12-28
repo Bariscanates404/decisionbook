@@ -11,6 +11,7 @@ const ROOT = '/fake';
 const SELF = { node: '/n/node', bin: '/i/atlasbound.cjs' }; // the install a line that hands the person a command names
 /** A command only the person runs, as every text here hands it over: by its name and by that install's paths. */
 const handed = (command) => `atlasbound ${command} (if it is not found there: "/n/node" "/i/atlasbound.cjs" ${command})`;
+const OPENED = kit.time.localAt(Date.parse('2026-11-02T06:00:00.000Z')).day; // the day this world's plans open on, as an id says it: this machine's
 const LEVEL_KEPT = 'level: normal work (as proposed: no danger, schema or risk-area path, fewer than 3 shared consumers)'; // what keeps it there
 const PERSON = 'Amy';
 // the development method a READY record of normal work binds where the policy names none (the ladder's: standard, whose close asks no
@@ -73,12 +74,20 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
 
 const { verbs } = decisionbook;
 const wire = (value) => JSON.stringify(value);
-/** Start a plan (normal work, no risk word); -> its id. */
-const begin = async (io, over = {}) => (await verbs.create(io, { rest: [wire({ title: 'Report export is slow', why: 'large exports time out',
-  success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'normal', ...over })] })).out.id;
+/** Start a plan (normal work, no risk word) whose reading no session here did; -> its id. */
+const beginUnread = async (io, over = {}) => (await verbs.create(io, { rest: [wire({ title: 'Report export is slow', why: 'large exports time out',
+  success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'normal', ...over, records: [READING, ...(over.records ?? [])] })] })).out.id;
+/** Start one on what a session of its own (s0) read, the export's code; -> its id. */
+async function begin(io, over = {}) {
+  const id = await beginUnread(io, over);
+  await readFor(io, id, ['src/report/export.js'], 's0');
+  return id;
+}
 const added = (io, id, record) => verbs.add(io, { rest: [id, wire(record)] }); // an array of records is one batch
 /** A close of plan `id` -> null where it closed, else [its refusal's code, its message]. */
 const closeAnswer = (io, id) => verbs.close(io, { rest: [id] }).then(() => null, (err) => [err.code, err.message]);
+/** The refusal a call ended with, or null where it was done. */
+const refusalOf = (asked) => asked.then(() => null, (err) => err);
 const refusedWith = (io, id, record) => added(io, id, record).then(() => null, (err) => [err.code, err.message]); // null: written
 const logFile = (id) => `.decisionbook/${id}.jsonl`;
 const planRecords = (io, id) => io.fs.readText(logFile(id)).trim().split('\n').map((line) => JSON.parse(line)); // a plan's records as written
@@ -86,6 +95,8 @@ const writtenDecisions = (io, id) => planRecords(io, id).filter((r) => r.t === '
 /** One no-fork item per planned path among `records` (plans links): what a plan with fewer forks than its level states. */
 const noForks = (records) => records.filter((r) => r.t === 'link' && r.rel === 'plans').map((r) => ({ t: 'item', kind: 'no-fork',
   file: r.to.slice('file:'.length), text: 'Read whole: the task settles what this file does, nothing in it is open.' }));
+// the research record every `new` begins with: what the session read before it planned
+const READING = { t: 'research', tool: 'read', asked: 'how the export runs', answer: 'one query, then a row at a time', source: 'src/report/export.js:1' };
 const onDay = (day) => `2026-10-${String(day).padStart(2, '0')}T09:00:00.000Z`; // a hand-built history's record time, on a day of October
 const researchRows = (n) => Array.from({ length: n }, (_, i) => ({ t: 'research', tool: 'grep', asked: `export query ${i}`,
   answer: `src/report/export.js:${i + 1}`, source: `src/report/export.js:${i + 1}` }));
@@ -120,10 +131,14 @@ async function readFor(io, id, files, session = 's1') {
   await verbs.show(io, { rest: [id] });
   io.session = was;
 }
-/** A plan that passes its level's rubric (critical: its research cites a file the session read). */
+/** Plan `id`, whole but for its reading (made at a terminal, where no session reads): a session reads `files` for it, and it is judged again. */
+async function readyOnceRead(io, id, files, session = 's0') {
+  await readFor(io, id, files, session);
+  return verbs.ready(io, { rest: [id] });
+}
+/** A plan that passes its level's rubric. */
 async function readyOne(io, { plans = ['src/report/**'], title, level = 'normal' } = {}) {
   const id = await begin(io, { ...(title ? { title } : {}), level });
-  if (level === 'critical') await readFor(io, id, ['src/report/export.js']);
   let last = null; // the write that completes the plan makes it READY and says so; no ready call follows
   for (const record of recordsFor(level, plans, title ? `.${title.toLowerCase().replace(/\W+/g, '-')}` : '')) {
     if (record.t === 'confirm') await leavesOthers(io, id);
@@ -167,6 +182,8 @@ function textOf(out) {
   (out.say || []).forEach((s) => assert.ok(/^\S+$/.test(s.key ?? '') && typeof s.text === 'string', `a say item with no key or text: ${JSON.stringify(s).slice(0, 120)}`));
   return [out.context, ...(out.say || []).map((s) => s.text)].filter(Boolean).join('\n');
 }
+/** What a session's start says of the branch's plan: all of it but the line that no source is named yet. */
+const planTextOf = (out) => textOf({ ...out, say: (out.say || []).filter((s) => s.key !== 'decisionbook.unnamed') });
 /** the JSON a text hands with the call `atlasbound decisionbook <words>`, as a draft (in the acting session's drafts folder, or the folder
  * itself with no session): the line between the draft's head and the call. */
 function sentBy(text, words) {
@@ -181,6 +198,11 @@ function sentBy(text, words) {
 /** What is stored for words quoted from an item of an answer list: the item whole, after the sentence that opens the list. */
 const storedOf = (reply, said) => `${reply.split('\n')[0]} ${reply.split('\n').find((line) => line.includes(said)).replace(/^- /u, '')}`;
 const theirAnswer = (q, key, value, said) => ({ t: 'decision', key, value, why: 'the developer\'s answer', whose: 'person', said, answers: q, effect: ['check:AC-1'] });
+/** The person's yes to plan `id` in the acting session: a message of its own, then the confirm that quotes it. -> the write's answer */
+async function saysYes(io, id, said = 'Yes, go ahead with this plan.') {
+  await decisionbook.handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: io.session, prompt: said }, io);
+  return added(io, id, { t: 'confirm', by: '', said });
+}
 /** The state a write left: READY, or the codes of the rows the plan still lacks. */
 const stateOf = (res) => (res.out.state.ready ? 'READY' : res.out.state.unmet.map((u) => u.code).join(','));
 
@@ -259,5 +281,5 @@ const huntAnswer = ({ lenses = {}, findings = [], dropped = [], tree = 'untouche
   ...findings.map((row) => `FINDING: ${row}`), ...dropped.map((row) => `DROPPED: ${row}`), `TREE: ${tree}`,
   `VERDICT: ${verdict ?? (findings.some((row) => /^IMPORTANT .*\| reproduced$/u.test(row)) ? 'FIX' : 'PASS')}`].join('\n');
 
-module.exports = { issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, handed, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
-  asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, sentBy, noForks, storedOf };
+module.exports = { refusalOf, READING, saysYes, readyOnceRead, beginUnread, issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, handed, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
+  asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, planTextOf, sentBy, noForks, storedOf, OPENED };

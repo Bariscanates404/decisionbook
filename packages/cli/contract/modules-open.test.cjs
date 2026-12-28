@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, run, typedYes, tmp, git, fire, portRow, hookDecisionOf, hookContextOf, readSettings, protect, fileJson } = require('./support.cjs');
+const { readInSession, makeWorld, makeRepo, run, typedYes, tmp, git, fire, portRow, hookDecisionOf, hookContextOf, readSettings, protect, fileJson } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
 const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, { t: 'item', kind: 'feature', text: 'poll options' },
@@ -43,7 +43,7 @@ test('default: with no add-on package on disk a plain setup wires DecisionBook a
   const { repo, typed, on, wired } = matrixRepo();
   assert.deepEqual([on(), fileJson(repo, '.atlasbound/cli/installed.json').modules], [['handoff', 'decisionbook'], ['handoff', 'decisionbook']]);
   const first = wired();
-  assert.deepEqual(first.commands, ['analytics.md', 'decide.md', 'decisionbook.md', 'handoff.md', 'resume-handoff.md']);
+  assert.deepEqual(first.commands, ['analytics.md', 'decide.md', 'decisionbook.md', 'handoff.md', 'resume-handoff.md', 'sources.md']);
   assert.ok(first.allow.some((rule) => rule.includes('atlasbound handoff')) && first.allow.some((rule) => rule.includes('atlasbound decisionbook')), first.allow.join());
   const settings = fs.readFileSync(path.join(repo, '.claude/settings.local.json'), 'utf8');
   assert.equal(typed('update').code, 0);
@@ -65,7 +65,7 @@ test('modules off handoff: its rows, command and rules go, its home data stays; 
   assert.match(off.out, /removed command \.claude\/commands\/handoff\.md/);
   assert.deepEqual([on(), fileJson(repo, '.atlasbound/cli/installed.json').modules], [['decisionbook'], ['decisionbook']]);
   const now = wired();
-  assert.deepEqual([now.commands, now.allow.filter((rule) => rule.includes('atlasbound handoff'))], [['analytics.md', 'decide.md', 'decisionbook.md', 'resume-handoff.md'], []]);
+  assert.deepEqual([now.commands, now.allow.filter((rule) => rule.includes('atlasbound handoff'))], [['analytics.md', 'decide.md', 'decisionbook.md', 'resume-handoff.md', 'sources.md'], []]);
   assert.doesNotMatch(JSON.stringify(readSettings(repo).hooks), /handoff\./, 'no hook row reaches a handler of Handoff');
   assert.deepEqual(tree(path.join(home, '.atlasbound')).filter(([name]) => name.startsWith('handoff-here')),
     kept.filter(([name]) => name.startsWith('handoff-here')), 'its data in the home is kept as it was');
@@ -78,11 +78,14 @@ test('modules off handoff: its rows, command and rules go, its home data stays; 
     level: 'micro', records: [...PLAN, ask] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];
-  assert.equal(said('s1', 'UserPromptSubmit', { prompt: 'Four options at most. Yes, go ahead.' }).code, 0);
+  readInSession(OPEN.bin, repo, id, [FILE], { HOME: home });
+  assert.equal(said('s1', 'UserPromptSubmit', { prompt: 'Four options at most.' }).code, 0);
   const answer = { t: 'decision', key: 'poll.max', value: '4', why: 'their limit', whose: 'person', said: 'Four options at most.', answers: 'Q1',
     effect: [`file:${FILE}`] };
-  const added = ai('s1', 'decisionbook', 'add', id, JSON.stringify([answer, { t: 'confirm', by: 'the person', said: 'Yes, go ahead.' }]));
+  const added = ai('s1', 'decisionbook', 'add', id, JSON.stringify([answer]));
   assert.equal(added.code, 0, added.err);
+  assert.equal(said('s1', 'UserPromptSubmit', { prompt: 'Yes, go ahead.' }).code, 0);
+  assert.equal(ai('s1', 'decisionbook', 'add', id, JSON.stringify({ t: 'confirm', by: '', said: 'Yes, go ahead.' })).code, 0);
   assert.match(ai('s1', 'decisionbook', 'ready', id).out, new RegExp(`^${id} READY`, 'm'));
   assert.deepEqual(hookDecisionOf(said('s1', 'PreToolUse', edit(FILE))), {}, 'inside the READY plan the gate is silent');
   assert.equal(hookDecisionOf(said('s1', 'PreToolUse', edit('app/y.rb'))).permissionDecision, 'ask', 'outside it the person is asked');

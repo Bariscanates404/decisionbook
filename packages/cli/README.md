@@ -23,7 +23,7 @@ flowchart TD
   K[a hook row fires] --> O[one port process: every handler of that event, each isolated]
   O --> D[deny beats ask beats allow; a throw or a hang fails open with a visible line and a record; every wait ends 2 s inside the host's timeout]
   S[setup or update] --> W[the .gitignore block first, the files, the settings file last]
-  W --> F[protect question, telemetry hint, next steps; a caught failure is said once with its code]
+  W --> F[protect question, sources question, telemetry hint, next steps; a caught failure is said once with its code]
   U[uninstall] --> X[takes back only what installed.json holds and every free store; each kept store named with its package's reason]
   MF[setup --only a,b, --without a or --with a] --> MC{two flags, an unknown module, --with naming one not installed, none installed left on?}
   MC -->|yes| MR[module-refused naming the modules, nothing written, not even a trace]

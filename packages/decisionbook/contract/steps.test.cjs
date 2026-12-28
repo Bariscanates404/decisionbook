@@ -33,8 +33,8 @@ test('[I-22] add takes a JSON array: its records in one append and one traced st
   const res = await batch(io, id, five);
   assert.deepEqual([res.out.records, appends], [5, [5]], 'five records, one append');
   assert.match(res.text, new RegExp(`^${id}: 5 records recorded \\(research, question, link, item, note\\)`));
-  assert.deepEqual(io.fs.readText(logFile(id)).trim().split('\n').slice(1).map((line) => JSON.parse(line).t), ['research', 'question', 'link', 'item', 'note'],
-    'in order: the question counts the research before it in the same batch');
+  assert.deepEqual(io.fs.readText(logFile(id)).trim().split('\n').slice(2).map((line) => JSON.parse(line).t), ['research', 'question', 'link', 'item', 'note'],
+    'in order');
   const before = io.fs.readText(logFile(id));
   await assert.rejects(batch(io, id, [{ t: 'note', text: 'kept?' }, { t: 'link', rel: 'plans', to: 'file:src/report/csv.js', why: 'w' },
     { t: 'confirm', by: 'ai', said: 'looks good' },
@@ -88,7 +88,7 @@ test('[I-24] a run probe is research: what was run and what it observed, counted
   const io = world();
   const id = await begin(io, { level: 'critical' }); // the level whose form asks research: five records
   await readFor(io, id, ['lib/parse.js']); // research rests on the session's own reading
-  await batch(io, id, [1, 2, 3, 4].map((n) => ({ t: 'research', tool: 'grep', asked: `parse ${n}`, answer: `lib/parse.js:${n}`, source: `lib/parse.js:${n}` })));
+  await batch(io, id, [1, 2, 3].map((n) => ({ t: 'research', tool: 'grep', asked: `parse ${n}`, answer: `lib/parse.js:${n}`, source: `lib/parse.js:${n}` })));
   assert.ok((await unmetOf(io, id)).includes('ready-research'), 'four of five');
   await added(io, id, { t: 'research', tool: 'run', command: 'node -e "console.log(Number(process.argv[1]))" abc', observed: 'NaN' });
   assert.ok((await unmetOf(io, id)).includes('ready-research'), 'a probe that runs no file read in the plan\'s sessions does not count');
@@ -116,13 +116,13 @@ test('[I-25] show plan lists the steps in order under the files, and the READY i
     /\nplan: src\/report\/export\.js, src\/report\/csv\.js\n- step 1 src\/report\/export\.js:42: stream rows from the cursor \(verify AC-1\)\n- step 2 src\/report\/csv\.js:writeRow, after 1: write each row as it comes \(verify npm test -- csv\)\n/);
   assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, true);
   const l0 = (await verbs.resume(io)).out.text;
-  assert.match(l0, /\nfiles: src\/report\/export\.js, src\/report\/csv\.js\nsteps:\n- step 1 src\/report\/export\.js:42: stream rows [^\n]+\n- step 2 src\/report\/csv\.js:writeRow, after 1: [^\n]+\nfound by the research:\n(?:- [^\n]+\n){3}confirmed by [^\n]+\nsettled/);
+  assert.match(l0, /\nfiles: src\/report\/export\.js, src\/report\/csv\.js\nsteps:\n- step 1 src\/report\/export\.js:42: stream rows [^\n]+\n- step 2 src\/report\/csv\.js:writeRow, after 1: [^\n]+\nfound by the research:\n(?:- [^\n]+\n){4}confirmed by [^\n]+\nsettled/);
   const many = Array.from({ length: 30 }, (_, i) => step(i + 3, `src/report/export.js:${100 + i}`,
     { change: `move the ${i + 3}th column writer behind the stream, keeping the header row first` }));
   await batch(io, id, many);
   const bounded = (await verbs.resume(io)).out.text;
   assert.ok(Buffer.byteLength(bounded) <= 4096, `${Buffer.byteLength(bounded)} bytes`);
-  assert.match(bounded, /\nfound by the research:\n(?:- [^\n]+\n){3}confirmed by /, 'what the research found keeps its room beside the steps');
+  assert.match(bounded, /\nfound by the research:\n(?:- [^\n]+\n){4}confirmed by /, 'what the research found keeps its room beside the steps');
   assert.match(bounded, /- step 1 [^\n]+\n- step 2 [^\n]+\n- step 3 [^\n]+\n[^]*\+\d+ more: atlasbound decisionbook show \S+ plan\n/,
     'the steps in order, the rest counted with the command that shows them');
   assert.equal(bounded.split('\n').filter((line) => /^- report\.export\.rule\d = /.test(line)).length, 3, 'the settled decisions keep their room');

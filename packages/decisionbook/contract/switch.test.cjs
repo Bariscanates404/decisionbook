@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld: world, begin, added, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, textOf, logFile } = require('./world.cjs');
+const { READING, bookWorld: world, begin, added, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, textOf, planTextOf, logFile } = require('./world.cjs');
 
 const PKG = path.dirname(require.resolve('@atlasbound/decisionbook'));
 
@@ -20,7 +20,7 @@ test('[I-13] who, when and why on every answer; an AI assumption is its own reco
   for (const record of recordsFor('normal', ['src/report/**']).filter((r) => r.t !== 'confirm')) await added(io, id, record);
   await added(io, id, { t: 'question', q: 'Q9', text: 'keep the old column?', decides: 'report.export.column', whyNotCode: 'a customer rule', blocking: true });
   await added(io, id, { t: 'decision', key: 'report.export.column', value: 'keep', why: 'seems safe', whose: 'assumed', answers: 'Q9', effect: ['check:AC-2'] });
-  await added(io, id, { t: 'assumption', text: 'nobody reads the old column', why: 'no reader found by grep', q: 'Q9' });
+  await added(io, id, { t: 'assumption', text: 'nobody reads the old column', why: 'no reader found by grep', changes: 'nothing-seen', q: 'Q9' });
   assert.deepEqual(await unmetOf(io, id), ['ready-open-question', 'ready-no-confirm'], 'neither the AI\'s decision nor its assumption answers for a person');
   await added(io, id, { t: 'decision', key: 'report.export.column', value: 'drop', why: 'the BI team moved off it', whose: 'person', answers: 'Q9',
     effect: ['check:AC-2'] });
@@ -95,14 +95,39 @@ test('[I-16] at a prompt, /resume-handoff adds DecisionBook\'s shared part, and 
   assert.equal((await prompt('please make the export stream its rows instead of buffering')).code, 'prompt-passed', 'a READY plan needs no nudge');
 });
 
+test('[I-13] an assumption that changes an outcome, or does not say, is the person\'s to decide; an older one still reads', async () => {
+  const io = world({ files: { 'src/report/export.js': 'x\n' } });
+  const id = await begin(io);
+  const guess = { t: 'assumption', text: 'halves round up', why: 'the usual way' };
+  const refusal = (record) => added(io, id, record).then(() => null, (err) => err);
+  for (const record of [guess, { ...guess, changes: 'outcome' }, { ...guess, changes: 'maybe' }, { ...guess, changes: 'outcome', q: 'Q1' }]) {
+    const { code, message } = await refusal(record);
+    assert.deepEqual([code, message.includes('send it as a question to the person, with your proposal')], ['assumption-outcome', true], message);
+  }
+  assert.ok((await refusal(guess)).routes[0].includes('"changes":"outcome"'), 'the shape names the field it lacks');
+  assert.equal(await refusal({ ...guess, text: 'one helper holds the sum', changes: 'nothing-seen' }), null);
+  // it is said back with the yes the plan still lacks, so that one a person must decide becomes a question before that yes
+  const lacking = (await verbs.ready(io, { rest: [id] })).text;
+  assert.ok(lacking.includes('their yes would take these choices of yours with it, unasked: "one helper holds the sum"'), lacking);
+  // one that stands in for a question: only once the person put it off
+  await added(io, id, { t: 'question', q: 'Q1', text: 'How do halves round?', decides: 'report.halves', whyNotCode: 'a money rule', blocking: true });
+  assert.equal((await refusal({ ...guess, changes: 'outcome', q: 'Q1' })).code, 'assumption-outcome');
+  await added(io, id, { t: 'later', answers: 'Q1', said: 'we talk about it later' });
+  assert.equal(await refusal({ ...guess, changes: 'outcome', q: 'Q1' }), null);
+  io.fs.append(logFile(id), `${JSON.stringify({ ...guess, text: 'written before the field', at: '2026-11-02T06:30:00.000Z' })}\n`);
+  for (const text of [(await verbs.show(io, { rest: [id, 'assumptions'] })).text, (await verbs.resume(io, { rest: [] })).text]) assert.ok(!text.includes('could not be read'), text);
+  assert.ok((await verbs.show(io, { rest: [id, 'assumptions'] })).text.includes('written before the field'));
+});
+
 test('a task prompt names the protected paths and says any other file needs no plan; one naming only such hears no more', async () => {
   const io = world({ files: { 'README.md': '# Shop\n', 'docs/use.md': 'x\n', '.github/ci.yml': 'x\n', 'src/cart.js': 'x\n' } });
   const prompt = (text) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: text }, io);
   const ASKS = 'please change the title in';
-  const planAsked = (out) => ['decisionbook new', 'READY there needs', 'research first'].some((said) => textOf(out).includes(said));
-  assert.equal(textOf(await prompt(`${ASKS} README.md`)), '', 'nothing protected: no word of a plan or of a protected file');
+  const ASKED_FIRST = 'In any file, before you edit: a rule the code cannot answer and a person must decide (what a user, a customer or an operator sees, pays or loses), or reversing a rule the code, its comments or an issue name as someone\'s, is asked first, with what each option gives; edit nothing until they answer.';
+  const planAsked = (out) => ['decisionbook new', 'READY there needs', 'in this order:'].some((said) => textOf(out).includes(said));
+  assert.equal(textOf(await prompt(`${ASKS} README.md`)), ASKED_FIRST, 'nothing protected: no word of a plan or of a protected file');
   writeConfig(io, { protect: ['src/**', 'test/**'], danger: ['ops/**'] });
-  const SCOPE = 'DecisionBook: protected here: src/**, test/**, ops/**; an edit there needs a READY plan. Any other file needs no plan: edit it directly.';
+  const SCOPE = `DecisionBook: protected here: src/**, test/**, ops/**; an edit there needs a READY plan. Any other file needs no plan: edit it directly. ${ASKED_FIRST}`;
   for (const file of ['README.md', 'docs/use.md', '.github/ci.yml']) {
     const free = await prompt(`${ASKS} ${file}`);
     assert.deepEqual([free.code, textOf(free).split('\n')[0], planAsked(free)], ['prompt-passed', SCOPE, false], file);
@@ -114,16 +139,16 @@ test('a task prompt names the protected paths and says any other file needs no p
   assert.deepEqual([await ruled(), await ruled()], [true, false]);
   io.session = 's2';
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: `${ASKS} README.md` }, io);
-  const direct = await verbs.create(io, { rest: [JSON.stringify({ title: 'Cart', why: 'w', level: 'micro', records: [] })] });
+  const direct = await verbs.create(io, { rest: [JSON.stringify({ title: 'Cart', why: 'w', level: 'micro', records: [READING] })] });
   assert.ok(direct.text.includes(RULED), 'a new with no pack before it');
   io.fs.remove(logFile(direct.out.id));
   io.session = undefined;
   for (const text of [`${ASKS} src/cart.js`, `${ASKS} README.md and src/cart.js`, 'please round the total of a cart']) {
     const asked = await prompt(text);
     assert.deepEqual([asked.code, textOf(asked).split('\n')[0], planAsked(asked)], ['prompt-nudge', SCOPE, true], text);
-    assert.ok(textOf(asked).includes('\nIf this changes a protected file: research first'), 'the way to a plan is said for a protected file alone');
+    assert.ok(textOf(asked).includes('\nIf this changes a protected file, in this order:'), 'the way to a plan is said for a protected file alone');
   }
-  assert.equal(textOf(await handlers.session({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's1' }, io)),
+  assert.equal(planTextOf(await handlers.session({ hook_event_name: 'SessionStart', source: 'startup', session_id: 's1' }, io)),
     'No plan on this branch. Before an edit of a protected file: one `atlasbound decisionbook new`.', 'the start asks a plan of a protected file alone');
   await begin(io); // the draft of this session: its rest is asked, and still only of protected files
   const drafted = await prompt(`${ASKS} README.md`);
@@ -188,22 +213,23 @@ test('[I-17] protect: candidates are tracked files by kit\'s roles and a root en
   assert.deepEqual(JSON.parse(io.fs.readText('.decisionbook/config.json')).protect, [], 'a refusal writes nothing');
 });
 
-test('[I-18] the manifest declares its hooks and the four commands, and the texts research first',
+test('[I-18] the manifest declares its hooks and its commands, and the texts research first',
   async () => {
   const { atlasbound: manifest } = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8'));
   assert.deepEqual(manifest.hooks.map((h) => [h.event, h.handler]), [['SessionStart', 'session'], ['UserPromptSubmit', 'prompt'], ['PreToolUse', 'preEdit'],
     ['PostToolUse', 'postEdit'], ['PostToolUse', 'recall'],
     ['PreToolUse', 'preShell'], ['SessionStart', 'start'], ['Stop', 'stop'], ['PostModelSwitch', 'model'], ['PostToolUse', 'check'],
-    ['PostToolUseFailure', 'check'], ['PostToolUse', 'skill'], ['SubagentStart', 'reviewStart'], ['SubagentStop', 'reviewStop'], ['PostToolUse', 'browser']]);
+    ['PostToolUseFailure', 'check'], ['PostToolUse', 'skill'], ['SubagentStart', 'reviewStart'], ['SubagentStop', 'reviewStop'], ['PostToolUse', 'browser'],
+    ['PostToolUse', 'called'], ['PostToolUseFailure', 'called']]);
   assert.deepEqual(manifest.hooks.slice(5).map((h) => h.matcher), ['Bash|PowerShell', null, null, null, 'Bash|PowerShell', 'Bash|PowerShell', '^Skill$', '^decisionbook-(review|bug-hunt|bug-hunt-lens|screen-runner)$', '^decisionbook-(review|bug-hunt|bug-hunt-lens|screen-runner)$',
-    '^mcp__.*(playwright|chrome|browser).*$'],
-    'the shell tools only, so the port is not spawned on every tool call');
+    '^mcp__.*(playwright|chrome|browser).*$', '^(mcp__(?!atlasbound).*|WebFetch|Bash|PowerShell)$', '^(mcp__(?!atlasbound).*|WebFetch|Bash|PowerShell)$'],
+    'the shell tools and what a look in a source goes through, never our own servers, so the port is not spawned on every tool call');
   assert.ok(manifest.hooks.every((h) => typeof handlers[h.handler] === 'function'));
   [2, 3].forEach((i) => assert.deepEqual(manifest.hooks[i].matcher.split('|').sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Write']));
   assert.deepEqual(manifest.hooks[4].matcher.split('|').sort(), ['Edit', 'MultiEdit', 'NotebookEdit', 'Read', 'Write'],
     'a read is a first touch, the gate never sees one');
   assert.deepEqual(manifest.commands.map((c) => c.dest), ['.claude/commands/decisionbook.md', '.claude/commands/decide.md', '.claude/commands/resume-handoff.md',
-    '.claude/commands/resume-handoff.md', '.claude/commands/analytics.md', '.claude/agents/decisionbook-review.md',
+    '.claude/commands/resume-handoff.md', '.claude/commands/sources.md', '.claude/commands/analytics.md', '.claude/agents/decisionbook-review.md',
     '.claude/agents/decisionbook-bug-hunt.md', '.claude/agents/decisionbook-bug-hunt-lens.md', '.claude/skills/decisionbook-hunt/SKILL.md',
     '.claude/skills/decisionbook-browser-proof/SKILL.md', '.claude/skills/decisionbook-e2e/SKILL.md', // the hunt's lens worker and its two
     // skills: the hunt used, not only named; the e2e method's writing skill
@@ -214,10 +240,11 @@ test('[I-18] the manifest declares its hooks and the four commands, and the text
     [['commands/resume-handoff.md', 'handoff', undefined], ['commands/resume-handoff-alone.md', undefined, 'handoff']], '/resume-handoff: one file beside Handoff, one without it');
   const texts = manifest.commands.map((c) => fs.readFileSync(path.join(PKG, c.src), 'utf8'));
   const runs = texts.join('\n').match(/`[^`\n]*`/g).map((s) => s.slice(1, -1)).filter((s) => /^(atlasbound|node|npx|bash|sh) /.test(s));
-  assert.ok(runs.length > 8 && runs.every((cmd) => /^atlasbound (decisionbook|protect|analytics)\b/.test(cmd)), runs.join('\n'));
+  assert.ok(runs.length > 8 && runs.every((cmd) => /^atlasbound (decisionbook|protect|analytics|sources)\b/.test(cmd)), runs.join('\n'));
   const [plan] = texts;
+  assert.ok(plan.includes('**The yes is a message of its own.**') && plan.includes('"changes":"<nothing-seen | outcome>"'), plan);
   // the records the pack's two calls carry are shaped there once (`decisionbook plan`), never a second copy here
-  for (const word of [/Research first, zero questions/, /A question before any research is refused/, /"decides":/, /"whyNotCode":/, /`"effect"`/,
+  for (const word of [/Research first, zero questions/, /A `new` with no research is refused/, /"decides":/, /"whyNotCode":/, /`"effect"`/,
     /"settles":/, /`git log`/, /only points you at a file to open/, /small fix/, /normal work/, /critical work/, /atlasbound decisionbook plan <path\|words>/,
     /one per shell call/]) assert.match(plan, word);
   // the research steps by name, every question at once and none offered as a whole, the colleague, the freeze

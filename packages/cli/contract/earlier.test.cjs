@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git, standardPolicy } = require('./support.cjs');
+const { readInSession, makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git, standardPolicy } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
 const OTHER = 'app/y.rb';
@@ -33,8 +33,9 @@ test('through the real bin a plan made READY in one session covers its Edit and 
   const shell = { tool_name: 'Bash', tool_input: { command: `cat > ${FILE} <<'EOF'\nclass X\nEOF` } };
   assert.equal(said('s1', 'SessionStart', { source: 'startup' }).code, 0);
   const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
-    level: 'micro' })).out.split(' ')[0];
-  assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN)).code, 0);
+    level: 'micro', records: PLAN.slice(0, 1) })).out.split(' ')[0];
+  readInSession(world.bin, repo, id, [FILE], env);
+  assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN.slice(1))).code, 0);
   assert.match(ab('decisionbook', 'ready', id).out, new RegExp(`^${id} READY as small fix\\. Frozen: `, 'm'));
   assert.deepEqual(decided('s1', edit), {}, 'made READY in this session: the gate allows (silence)');
   // a later session starts from the READY plan: the frozen sentence and its files, and no call to make before it writes
@@ -68,8 +69,9 @@ test('each message while READY work is in the tree, or its close is not committe
   assert.equal(said('SessionStart', { source: 'startup' }).code, 0);
   standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
-    level: 'micro' })).out.split(' ')[0];
-  assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN)).code, 0);
+    level: 'micro', records: PLAN.slice(0, 1) })).out.split(' ')[0];
+  readInSession(world.bin, repo, id, [FILE], env);
+  assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN.slice(1))).code, 0);
   assert.match(ab('decisionbook', 'ready', id).out, / READY as small fix\. /);
   const edit = { tool_name: 'Edit', tool_input: { file_path: path.join(repo, FILE), old_string: 'X', new_string: 'Y' } };
   assert.deepEqual(hookDecisionOf(said('PreToolUse', edit)), {}, 'the session works under the plan');

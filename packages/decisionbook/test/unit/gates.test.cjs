@@ -15,6 +15,8 @@ const { isBugId, bugIdsIn, saysWhy } = require('../../contracts/bug.cjs');
 const { AT } = require('../../core/hunt.helpers.cjs');
 const { bugHunt, e2e: e2eRows } = require('../../contracts/method.json');
 const { planIdOf } = require('../../core/id.cjs');
+const { foldPlan } = require('../../core/fold.cjs');
+const { webOf, openPlan } = require('../../core/web.cjs');
 const { bugIdOf } = require('../../core/bug.cjs');
 const { untried, untriedSaid, heldAgain, ASKS } = require('../../core/unproven.cjs');
 const { unevidenced } = require('../../core/unevidenced.cjs');
@@ -329,6 +331,26 @@ test('an id already taken is numbered from two on, a plan\'s and a finding\'s al
     for (let i = 0; i < 3; i += 1) taken.push(idOf('Fee', now, (id) => taken.includes(id)));
     assert.deepEqual(taken.slice(1), [`${taken[0]}-2`, `${taken[0]}-3`]);
   }
+});
+
+test('a plan\'s id begins with the day where the person is, which the UTC day of its time is not', (t) => {
+  const machineZone = process.env.TZ;
+  t.after(() => {
+    if (machineZone === undefined) delete process.env.TZ;
+    else process.env.TZ = machineZone;
+  });
+  const dayIn = (zone, at) => {
+    process.env.TZ = zone;
+    return planIdOf('Fee', at, () => false).slice(0, '2026-12-28'.length);
+  };
+  assert.deepEqual([dayIn('Asia/Tokyo', '2026-12-27T14:59:59.999Z'), dayIn('Asia/Tokyo', '2026-12-27T15:00:00.000Z'), dayIn('America/Los_Angeles', '2026-12-28T03:00:00.000Z')],
+    ['2026-12-27', '2026-12-28', '2026-12-27']);
+});
+
+test('the open plan of a branch is the draft opened last, whatever day its id begins with', () => {
+  const draft = (id, at) => foldPlan([{ t: 'plan', id, title: id, branch: 'feat', at }]);
+  const web = webOf([draft('2026-12-27-opened-last', '2026-12-28T05:00:00.000Z'), draft('2026-12-28-opened-first', '2026-12-28T01:00:00.000Z')]);
+  assert.equal(openPlan(web, 'feat').id, '2026-12-27-opened-last');
 });
 
 test('a plan\'s id holds its title\'s words in ASCII; a title with none (Japanese) gives the branch\'s, and with no branch `plan`', () => {

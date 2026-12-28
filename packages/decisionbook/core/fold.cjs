@@ -25,6 +25,9 @@ const APPLY = {
     { tool: r.tool, asked: r.asked, answer: r.answer, source: r.source ?? null, settles: r.settles ?? null }),
   pointer: (v, r) => v.pointers.push({ tool: r.tool, asked: r.asked, answer: r.answer, source: r.source ?? null }),
   Probe: (v, r) => APPLY.research(v, { ...r, asked: r.command, answer: r.observed }), // a run asked the machine; what it saw is its answer
+  Look: (v, r) => v.looks.push({ source: r.source, state: r.state, asked: r.asked ?? null, answer: r.answer ?? null, ref: r.ref ?? null,
+    observed: r.observed ?? null, settles: r.settles ?? null, at: r.at ?? null }),
+  skip: (v, r) => v.skips.push({ source: r.source, by: r.by, said: r.said, at: r.at ?? null }), // the work goes on without that source
   Step: (v, r) => {
     v.steps = [...v.steps.filter((s) => s.order !== r.order),
       { order: r.order, file: r.file, change: r.change, verify: r.verify, after: r.after ?? null, at: r.at ?? null }]
@@ -104,9 +107,11 @@ function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
   const [head] = records;
   const view = { id: head.id, branch: head.branch ?? null, head: head.head ?? null, by: head.by ?? null, at: head.at ?? null, title: null,
     why: null, success: null, goal: null, kind: null,
-    level: null, tags: [], research: [], pointers: [], questions: [], decisions: [], assumptions: [], confirm: null,
+    level: null, tags: [], research: [], pointers: [], looks: [], skips: [], questions: [], decisions: [], assumptions: [], confirm: null,
     confirms: [], amended: [],
-    checks: [], items: [], receipts: { read: [], there: [], pins: [] }, // what was read here: a plan read alone has none (steps/store)
+    checks: [], items: [],
+    // what was read here, and the sources to look in: a plan read alone has none (steps/store)
+    receipts: { read: [], there: [], pins: [], asked: [], sources: { cards: [] } },
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
     resumes: [], shapes: [], reviews: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
   APPLY.amend(view, head); // the plan record sets the fields an amend may change later

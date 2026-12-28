@@ -7,7 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, recordsFor, editEvent, planRecords } = require('./world.cjs');
+const { bookWorld, writeConfig, wire, recordsFor, editEvent, planRecords, readOf } = require('./world.cjs');
 
 const head = { title: 'Stream the export', why: 'large exports time out', success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'micro' };
 const [EXPORT, CSV] = ['src/report/export.js', 'src/report/csv.js'];
@@ -18,6 +18,7 @@ test('a file planned after the yes is outside the gate, which says how the yes t
   writeConfig(io, { protect: ['src/**'] });
   await handlers.start({ hook_event_name: 'SessionStart', session_id: 's1', source: 'startup' }, io);
   io.session = 's1';
+  await handlers.recall(readOf(EXPORT), io);
   const says = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
   const adds = (id, records) => verbs.add(io, { rest: [id, wire(records)] });
   const gate = async (file) => {

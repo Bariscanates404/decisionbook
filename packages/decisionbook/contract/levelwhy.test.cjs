@@ -8,14 +8,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, starting, LEVEL_KEPT } = require('./world.cjs');
+const { READING, bookWorld, writeConfig, wire, starting, LEVEL_KEPT } = require('./world.cjs');
 
 const { verbs } = decisionbook;
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n', 'lib/pay/charge.js': 'c\n',
   'lib/billing/charge.js': 'b\n', 'src/billing/charge.js': 'b\n', 'src/pricing/quote.ts': 'q\n', 'src/utils/round.js': 'u\n' };
-const RAISERS = 'more than 2 files, a glob, a shared or entry path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
+const RAISERS = 'more than 2 files, a glob, a shared or entry path, a price path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
 const head = { title: 'Workers in the scheduler', why: 'runs compete', success: 'workers limit runs', kind: 'feature' };
-const plans = (...to) => to.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the workers' }));
+const plans = (...to) => [READING, ...to.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the workers' }))];
 const firstLine = async (io, level, records) => (await verbs.create(io, { rest: [wire({ ...head, level, records })] })).text.split('\n');
 
 test('a new judged above its proposed level says the reason first, in the gate\'s words, before the fill-in add', async () => {
@@ -47,6 +47,19 @@ test('the pack of a prompt naming no file is laid out as normal work and names w
   assert.ok((await levelFor('lib/sched/parse.js')).startsWith('this task runs as small fix (from its files, as the gate decides); '));
   assert.ok((await levelFor('lib/billing/charge.js')).startsWith('this task runs as critical work (from its files, as the gate decides: '
     + 'a risk area in a planned path (billing: lib/billing/charge.js)); '), 'a file the prompt names raises it, with the path that does');
+});
+
+test('in one file with a price in it, a rounding rule is laid out and run as normal work, a rename as a small fix', async () => {
+  const io = bookWorld({ files: FILES });
+  writeConfig(io, { protect: ['src/**'] });
+  const [level, small] = (await verbs.pack(io, { rest: ['src/pricing/quote.ts'] })).text.split('\n').filter((l) => l.startsWith('this task runs as') || l.startsWith('A small fix'));
+  assert.ok(level.startsWith('this task runs as normal work (from its files, as the gate decides: a price path (pricing: src/pricing/quote.ts, in a plan whose '
+    + '"kind" is not "refactor")); READY there needs: success, '), level);
+  assert.equal(small, 'A small fix instead ("level":"micro","kind":"refactor") where nothing anyone sees changes, as in a rename; it needs only: research, plan, confirm');
+  const unmetOf = async (title, kind) => (await verbs.create(io, { rest: [wire({ title, why: 'asked', kind, level: 'micro', records: plans('src/pricing/quote.ts') })] }))
+    .out.state.unmet.map((row) => row.code);
+  assert.deepEqual(await unmetOf('Rename quoteOf to orderQuote', 'refactor'), ['ready-research', 'ready-no-confirm']);
+  assert.ok((await unmetOf('Round the quote to two decimals', 'feature')).includes('ready-no-command'), 'a changed amount asks for a check that runs');
 });
 
 test('a level a soft signal raised says so in every full reply, with the person\'s way to lower it; a danger zone has none', async () => {

@@ -6,7 +6,7 @@
     ["package-unread", "a package could not answer a question about its stores; what it holds stays, and is named"],
     ["hint-unread", "telemetry could not give its hint line, so none is said"],
     ["server-empty-fine", "empty here, not a problem: the server stays wired and lists a tool once it holds a record"],
-    ["notice-unread", "DecisionBook could not say what is protected, so no line is said"],
+    ["notice-unread", "DecisionBook could not say what is protected or whether your team's sources are named: the record keeps why"],
     ["manifest-invalid", "a package manifest has the wrong shape"],
     ["args-invalid", "the arguments of this verb have the wrong shape"],
     ["verb-unknown", "no such verb"],
@@ -234,6 +234,22 @@
       "setHead": "atlasbound modules {verb} {name}: {root}",
       "onHere": "  on here: {on}; restart your AI session so it picks this up",
       "kept": "  kept {key}: {why}"
+    },
+    "sources": {
+      "question": [
+        "does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?",
+        "  until you name such a place, your AI session researches a plan in the code only: a rule that lives elsewhere is not looked for.",
+        "  {found}",
+        "  1  yes: your AI session asks you which at its next start (/sources)",
+        "  2  no: this repository has no outside source",
+        "  3  later: nothing is recorded, and your AI session goes on saying that it read the code only"
+      ],
+      "found": "found on this computer, by name alone: {names}",
+      "noneFound": "no connection to such a place was found on this computer (an AI account's own connectors are in no file, so they are not seen here)",
+      "notRead": "could not read {files}",
+      "answer": "answer 1, 2 or 3: ",
+      "yes": "outside sources: your AI session asks you which at its next start; in a session that is open, type /sources",
+      "failed": "outside sources: nothing was asked or recorded: {why}"
     },
     "protect": {
       "what": "  AtlasBound can protect your source files: before an AI edits a protected file, it first writes a short plan with DecisionBook (why, which files, how it is checked) and asks you to approve it. It cannot prove who typed the yes, and it is a check, not a sandbox: it sees an AI's write tools and what a shell command's text says it writes, never what a program does once it runs.",

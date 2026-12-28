@@ -40,7 +40,7 @@ test('[I-19] through the real bin a task prompt and a file\'s first read give th
   assert.equal(prompt.code, 0, prompt.err);
   const atPrompt = hookContextOf(prompt);
   assert.match(atPrompt,
-    new RegExp(/^- PLAN-20261001-session-expiry draft \(2026-10-01\): Session expiry\n {2}why here: app\/controllers\/login_controller\.rb → same folder a/.source +
+    new RegExp(/^In any file, before you edit: a rule [^\n]+\n- PLAN-20261001-session-expiry draft \(2026-10-01\): Session expiry\n {2}why here: app\/controllers\/login_controller\.rb → same folder a/.source +
       new RegExp(/pp\/controllers\/sessions_controller\.rb ← planned-in PLAN-20261001-session-expiry\n {2}decisions: auth\.session-ttl = 30/.source +
         / minutes \(by developer\)\n/.source).source));
   assert.match(atPrompt, /^- PLAN-20261003-remember-me draft \(2026-10-01\): Remember me\n {2}why here: .* → decides auth\.session-ttl → area auth → auth\.remember-me$/m);

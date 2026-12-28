@@ -10,6 +10,7 @@ const { planFile } = require('../../contracts/shapes.cjs');
 const { mentions } = require('../../base/words.cjs');
 const { shippedCounts, planPromiseLine, levelLine, lineAs, whoseOf } = require('./records.cjs');
 const { readyLines } = require('./ready.cjs');
+const { unusedLines } = require('./grounding.cjs');
 
 const RISEN = ['level-raised', 'level-micro-rejected'];
 
@@ -55,7 +56,8 @@ function writtenText(o) {
   const started = o.file ? [filled(WORDS.planStarted, { id: o.id, file: o.file })] : [];
   const pointers = (o.pointers || []).length
     ? [filled(WORDS.pointerKept, { tools: shown.pointers([...new Set(o.pointers)].join(', ')) })] : [];
-  const recorded = o.records ? [recordedLine(o), ...pointers, ...theirsLines(o), ...linkedLines(o), ...reuseLines(o)] : [];
+  const recorded = o.records ? [recordedLine(o), ...pointers, ...unusedLines(o.unused), ...theirsLines(o), ...linkedLines(o),
+    ...reuseLines(o)] : [];
   return [...risen, ...promises, ...started, ...recorded, ...endingLines(o, state)].join('\n');
 }
 

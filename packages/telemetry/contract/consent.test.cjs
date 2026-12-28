@@ -6,7 +6,7 @@
 // under both values of the default, the old record, the env names that cannot open it (I-13) and the records that read as off (I-14).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { errors: { fail } } = require('@atlasbound/kit');
+const { errors: { fail }, time: { localAt } } = require('@atlasbound/kit');
 const telemetry = require('@atlasbound/telemetry');
 const { internals, declaredDescriptors, telemetryWorld, addressFilled } = require('./world.cjs');
 
@@ -220,6 +220,27 @@ test('[I-4] unchosen on, an AI session: setup\'s words to pass on turn nothing o
     assert.deepEqual(await telemetry.notice(ai, {}), { line: null }, 'once');
     ai.clock.set('2026-11-19T10:00:00.000Z');
     assert.equal((await telemetry.hint(ai, {})).line, null, 'shown: nothing more to pass on');
+  });
+});
+
+test('[I-4] a setup while the default is on says when the notice was shown, to a person or an AI session; nobody else does', async () => {
+  await withWire({ unchosen: 'on', url: URL_SET }, async () => {
+    const start = telemetryWorld({ actor: { who: 'ai' } });
+    await telemetry.notice(start, {}); // the session start of another repository of this user showed it
+    const home = Object.fromEntries(start.home.store);
+    const { day } = localAt(Date.parse(AT));
+    const said = `AtlasBound telemetry is on here: its notice was shown on ${day}, once for your user on this machine, and is not shown again. `
+      + 'What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off';
+    const ask = async () => assert.fail('asked');
+    for (const [actor, args] of [[{ who: 'ai' }, {}], [{ who: 'terminal' }, { ask }]]) {
+      const io = telemetryWorld({ actor, home });
+      assert.deepEqual([(await telemetry.hint(io, { ...args, isSetup: true })).line, (await telemetry.hint(io, args)).line], [said, null], actor.who);
+      await telemetry.optOut(io, {});
+      assert.equal((await telemetry.hint(io, { ...args, isSetup: true })).line, null, 'off: nothing is on');
+    }
+    const chosen = telemetryWorld({ home: homeOf(v2({ modules: Object.fromEntries(Object.keys(PAIRS).map((ns) => [ns, entry(true, ns)])) })) });
+    await telemetry.notice(chosen, {});
+    assert.equal((await telemetry.hint(chosen, { ask, isSetup: true })).line, null, 'their own choice needs no word of the notice');
   });
 });
 

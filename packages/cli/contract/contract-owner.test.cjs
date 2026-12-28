@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, tmp, setupRepo, run, knownIn, git, writeFiles, typedYes } = require('./support.cjs');
+const { readInSession, makeWorld, tmp, setupRepo, run, knownIn, git, writeFiles, typedYes } = require('./support.cjs');
 const { cardText } = require('./contract-world.cjs');
 
 const TERMS = [{ id: 'tm-minor-units', kind: 'value', says: { unit: 'EUR', scale: 2, rounding: 'half-even' }, text: 'a price is an integer of minor units' }];
@@ -51,9 +51,10 @@ test('key, trust, publish and accept are a person\'s: an AI session is refused e
   assert.deepEqual([checked.code, JSON.parse(checked.out).readings.map((one) => one.state)], [0, ['verified']], 'what was published and accepted is read by anyone');
   assert.deepEqual([holding(repo, body), holding(home, body)], [[], [pem]], 'the private key is in its one file and nowhere else');
   // which term records count (PD95): one written after this clone read the term as it stands, or certified by the plan's READY record
-  const ab = (args, at = repo, HOME = home) => run(world.bin, ['decisionbook', ...args, '--target', at], { env: typedYes({ HOME }).env }); const rec = (...ids) => JSON.stringify(ids.map((id) => ({ t: 'assumption', text: `${id}: the quote keeps it`, why: 'the contract ct-price' })));
+  const ab = (args, at = repo, HOME = home) => run(world.bin, ['decisionbook', ...args, '--target', at], { env: typedYes({ HOME }).env }); const rec = (...ids) => JSON.stringify(ids.map((id) => ({ t: 'assumption', text: `${id}: the quote keeps it`, why: 'the contract ct-price', changes: 'nothing-seen' })));
   const unnamed = (id, at, HOME, j = JSON.parse(ab(['ready', id, '--json'], at, HOME).out)) => (j.ready ? 'READY' : j.unmet.map((row) => row.unnamed ?? row.code)); const READ = { t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: 'apps/booking/quote.js:1' };
-  const id = ab(['new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', level: 'micro', records: [READ, ...JSON.parse(rec('tm-minor-units'))] })]).out.split(' ')[0]; // a guess: no file planned, nothing read
+  const id = ab(['new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', level: 'micro', records: [READ, ...JSON.parse(rec('tm-minor-units'))] })]).out.split(' ')[0]; // a guess: no file planned, nothing of the contract read
+  readInSession(world.bin, repo, id, ['apps/booking/quote.js'], { HOME: home });
   ab(['add', id, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the rounding' }, { t: 'confirm', by: 'developer', said: 'yes' }])]);
   const release = (list, name = 'ct-price') => { writeFiles(home, { 'drafts/terms.json': cardText(list, name) }); const r = JSON.parse(contract(['publish', 'pricing', name, '--terms', terms, '--json']).out); const at = [['add', '-A'], ['commit', '-qm', 'a release'], ['rev-parse', 'HEAD']].map((args) => git(repo, ...args)).at(-1).trim(); return { r, at, accept: (pin, more = []) => contract(['accept', pin, ...more, '--local', at, '--path', FILE, '--digest', r.digest, '--revision', r.revision]).code }; }; const TAX = { id: 'tm-tax', kind: 'decision', says: { key: 'tax-in-own-field' }, text: 'an amount excludes tax' };
   const [a, a2] = [unnamed(id), ab(['add', id, rec('tm-minor-units')]).out.includes(`${id} READY as small fix`)]; const r2 = release([...TERMS, TAX]); const b = [r2.accept('booking.ct-price'), unnamed(id), ab(['add', id, rec('tm-tax')]).out.includes(`${id} READY as small fix`)];

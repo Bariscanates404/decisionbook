@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, sentBy } = require('./world.cjs');
+const { READING, bookWorld, writeConfig, sentBy, readFor } = require('./world.cjs');
 
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n' };
 const made = (io, value) => verbs.create(io, { rest: [JSON.stringify(value)] });
@@ -58,22 +58,23 @@ test('a valid new that is not READY keeps one plan, and the one add its reply na
   const started = async (level) => {
     const io = bookWorld({ files: FILES });
     writeConfig(io, { protect: ['lib/**'] });
-    const first = await made(io, { ...head, level, title: 'Default priority', records: [{ t: 'link', rel: 'plans', to: 'file:lib/sched/parse.js', why: 'the default' }] });
+    const first = await made(io, { ...head, level, title: 'Default priority', records: [...Array(level === 'micro' ? 1 : 3).fill({ ...READING, source: 'lib/sched/parse.js:1' }), { t: 'link', rel: 'plans', to: 'file:lib/sched/parse.js', why: 'the default' }] });
     assert.deepEqual(plansHere(io), [`${first.out.id}.jsonl`], 'one plan');
     const missing = sentBy(first.text, `add ${first.out.id}`); // the add as a draft and its call, the reply's last lines
     assert.ok(missing && first.text.endsWith(`--file .atlasbound/drafts/${first.out.id}.json\n`), first.text);
+    await readFor(io, first.out.id, ['lib/sched/parse.js']);
     const second = await verbs.add(io, { rest: [first.out.id, JSON.stringify(missing.map(fill))] });
     assert.deepEqual(plansHere(io), [`${first.out.id}.jsonl`], 'still one plan: no second new');
     return { first, missing: missing.map((r) => r.kind || r.t), second };
   };
   const small = await started('micro');
-  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 6, asked: 7 }, ['confirm']], 'the small form lacks the person\'s yes only');
+  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 6, asked: 8 }, ['confirm']], 'the small form lacks the person\'s yes only, and its reading a session\'s receipt');
   assert.equal(small.second.out.state.ready, true, small.second.text);
   const normal = await started('normal');
-  assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm']);
+  assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-research', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm']);
   assert.deepEqual(normal.missing, ['check', 'confirm'], 'the missing rows in rubric order, the person\'s yes last; the answers are asked, never a blank');
   assert.deepEqual(normal.second.out.state.unmet.map((u) => u.code), ['ready-answers'], 'the add filled every row it named');
-  assert.match(normal.second.text, /not READY as normal work: 13 of 14 rows met\n {2}still missing, as said before: ready-answers\n$/,
+  assert.match(normal.second.text, /not READY as normal work: 14 of 15 rows met\n {2}still missing, as said before: ready-answers\n$/,
     'a reply to an add says what changed, the row left by its code, and no fill-in again');
 });
 
@@ -84,6 +85,6 @@ test('a JSON word that is neither an object nor a list is refused by name with t
     await assert.rejects(verbs.add(io, { rest: ['2026-11-02-x', word] }), (err) => err.code === 'plan-args' && /^plan-args: add <id> <record>/.test(err.message), word);
   }
   await assert.rejects(made(io, [head]), (err) => err.code === 'record-invalid' && /the plan: /.test(err.message), 'a list is no plan: named, no crash');
-  await assert.rejects(made(io, { ...head, records: null }), { code: 'record-invalid' }, 'records that are no list');
+  await assert.rejects(made(io, { ...head, records: null }), (err) => err.code === 'research-first' && err.message.includes('record-invalid: '), 'records that are no list');
   assert.deepEqual(plansHere(io), []);
 });

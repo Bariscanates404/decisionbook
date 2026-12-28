@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const kit = require('@atlasbound/kit');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
-const { keptFinding, begin, added, closeAnswer, stepRows, huntAnswer, huntStops, planRecords, committedAs, unmetOf,
+const { keptFinding, beginUnread, added, closeAnswer, stepRows, huntAnswer, huntStops, planRecords, committedAs, unmetOf,
   editEvent, ruling, skillUse, issuedFinding, wire, runnerCaptured, RUN_SHOT } = require('./world.cjs');
 
 const { SPEC, e2eWorld, HOUSE, SEARCH, NON_GOAL, FEATURE, USERS, O1, O2, BLOCKED, YES, searched, e2ePlan, READY_E2E, E2E_CODES, checkRan, thrice, huntTranscript, ASSERT, KEPT, e2eAnswer, built } = require('./e2e-world.cjs');
@@ -58,7 +58,7 @@ test('[I-38] a search really run is a row of its own kind, from find and show fi
 
 test('[I-38] the feature\'s own plan is always searched for: one found is read before READY; none found, the search is shown', async () => {
   const io = e2eWorld();
-  const feature = await begin(io, { level: 'normal', title: 'Cart total' }); // the feature's own plan, here
+  const feature = await beginUnread(io, { level: 'normal', title: 'Cart total' }); // the feature's own plan, here
   const id = await e2ePlan(io, [...HOUSE, NON_GOAL, ...USERS, O1, { ...O2, ...BLOCKED }, YES,
     { t: 'decision', key: 'e2e.feature', value: `plan:${feature}`, why: 'the feature\'s own plan', whose: 'assumed' }]);
   const unread = (await verbs.ready(io, { rest: [id] })).out.unmet.find((u) => u.code === 'ready-e2e-feature');

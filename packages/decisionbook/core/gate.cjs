@@ -12,6 +12,7 @@ const { globCovers } = require('../base/glob.cjs');
 const { scopeOf, seenLinks, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
 const { yesTakenBack } = require('./ready.cjs');
+const { newestDraft } = require('./web.cjs');
 const { pinsUnread, pinsMoved, termsUnnamed } = require('./pins.cjs');
 const { gateReason, everyReason, draftWhy, outsideWhy, outgrownWhy, elsewhereWhy, otherTaskWhy, conflictWhy } = require('./text/gate.cjs');
 const { lostLine, unreadOurs } = require('./text/open.cjs');
@@ -46,12 +47,12 @@ function heldUnder({ web, branch, file, ours }) {
   const names = (v) => scopeOf(v).some((glob) => globCovers(glob, file));
   const ready = web.views.find((v) => v.state === 'ready' && v.branch === branch);
   if (ready && names(ready) && ours(ready)) return { ready };
-  const draft = web.views.filter((v) => v.state === 'draft' && v.branch === branch && names(v)).at(-1);
+  const draft = newestDraft(web, branch, names);
   return draft ? { draft } : { ready };
 }
 /** Why no plan covers a file: the branch's draft that names other files (so it is not planned twice). */
 function noneWhy({ web, branch }) {
-  const other = web.views.filter((v) => v.state === 'draft' && v.branch === branch).at(-1);
+  const other = newestDraft(web, branch);
   return other ? elsewhereWhy(other) : '';
 }
 // The rungs of the branch's plans, over the plan the write is judged under (`ready` or `draft`). `gone`: the READY plan's decision

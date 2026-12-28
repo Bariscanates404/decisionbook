@@ -11,11 +11,12 @@ const { absentLines } = require('../core/text/recall.cjs');
 const { openLines, planUnread } = require('../core/text/open.cjs');
 const { packOf } = require('../core/pack.cjs');
 const { untouchedOf } = require('../core/recall.cjs');
-const { openPlans } = require('../core/web.cjs');
+const { openPlan } = require('../core/web.cjs');
 const { workFiles, namedFiles, areaOf } = require('./area.cjs');
 const { sessionRead, sessionAdd, ruleOwed } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { researchWhere } = require('./host.cjs');
+const { groundingFor, gapFor } = require('./grounding.cjs');
 const { markTeammates } = require('./teammate.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
@@ -33,7 +34,7 @@ async function areaFor(io, { text, session, door }) {
   const viewOf = (card) => ({ ...web.views.find((v) => v.id === card.id), built: card.built ? card.built.files : [], picked: card.picked });
   const views = cards.slice(0, RELATED_CARDS).map(viewOf);
   await markTeammates(io, views.flatMap((v) => v.decisions)); // the pack says whose each decision is
-  const plan = openPlans(web, branch)[0]?.id ?? null;
+  const plan = openPlan(web, branch)?.id ?? null;
   return { files, named: namedFiles(io, text), n, views,
     pinned: pinnedLines(pinStanding(pinsHere(io), files, receiptsHere(io).of(plan)), plan), // the pins on these files; nothing is read
     open: openLines({ ...await openItems(io, web), ...(door === 'card' && { unread: [] }) }), // a prompt's: the start named them
@@ -41,7 +42,8 @@ async function areaFor(io, { text, session, door }) {
 }
 
 /** The pack; a record that later uses one of its plans is linked to it as read through `door`. A coded failure of the walk packs no
- * earlier plan, counted in n (recallUnread), and says the plans could not be read, with its code. -> { pack, n } */
+ * earlier plan, counted in n (recallUnread), and says the plans could not be read, with its code. -> { pack, grounding: what the sources
+ * the team named say to this work (null: none), gap: that nobody named one (null: answered), n } */
 async function packFor(io, { text, session, door }) {
   // never "no record here": none was read
   const unread = ({ code }) => ({ files: [], named: [], views: [], pinned: [], n: { recallUnread: 1 },
@@ -49,17 +51,19 @@ async function packFor(io, { text, session, door }) {
   const area = await awaitedOrRefused(() => areaFor(io, { text, session, door }), unread);
   const first = await researchWhere(io, text);
   const { views, files: seeds, named, absent, open } = area;
-  const packed = packOf({ views, seeds, named, policy: store.readPolicy(io), first, absent, open, session });
+  const policy = store.readPolicy(io);
+  const packed = packOf({ views, seeds, named, policy, first, absent, open, session });
   const pack = { ...packed, text: [packed.text, ...area.pinned].join('\n') };
   sessionRead(io, session, pack.ids, door);
   if (pack.refs.length) sessionAdd(io, session, { t: ROW.packed, refs: pack.refs }); // a file card of this session does not say them again
-  return { pack, n: { ...area.n, packed: 1, packChars: pack.text.length } };
+  const grounding = await groundingFor(io, { text, files: named, level: packed.level });
+  return { pack, grounding, gap: gapFor(io, policy.config), n: { ...area.n, packed: 1, packChars: pack.text.length } };
 }
 
 // `decisionbook plan <path|words>`: read-only; none named, what the branch changed
 async function planPack({ rest }, io) {
-  const { pack, n } = await packFor(io, { text: rest.join(' '), session: io.session ?? null, door: 'related' });
-  return { out: { text: [pack.text, ...ruleOwed(io)].join('\n'), ids: pack.ids }, code: 'plan-shown', n };
+  const { pack, grounding, gap, n } = await packFor(io, { text: rest.join(' '), session: io.session ?? null, door: 'related' });
+  return { out: { text: [pack.text, ...[grounding, gap].filter(Boolean), ...ruleOwed(io)].join('\n'), ids: pack.ids }, code: 'plan-shown', n };
 }
 
 module.exports = { packFor, planPack };

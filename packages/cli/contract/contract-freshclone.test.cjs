@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, tmp, setupRepo, protect, run, knownIn, typedYes, git } = require('./support.cjs');
+const { readInSession, makeWorld, tmp, setupRepo, protect, run, knownIn, typedYes, git } = require('./support.cjs');
 const { FILE, HERE, contractFile, pinOf } = require('./contract-world.cjs');
 
 const TRUST = ['.treaty', 'trust.json'].join('/'); // spelled in two parts: an older session hook refuses the whole path in a write
@@ -31,7 +31,9 @@ test('a fresh clone: a plan beside the pin reaches READY; one on it waits and na
   const env = { HOME: knownIn(repo, tmp('fresh-home-')) };
   const ab = (...args) => run(world.bin, ['decisionbook', ...args, '--target', repo], { env: typedYes(env).env }); // the person, at their terminal
   const made = (title, file) => ab('new', JSON.stringify({ title, why: 'totals are off by a cent', level: 'micro', records: quotePlan(file) }));
-  const beside = made('Round the other quote', OTHER);
+  const id = made('Round the other quote', OTHER).out.split(' ')[0];
+  readInSession(world.bin, repo, id, [OTHER], env);
+  const beside = ab('ready', id);
   assert.match(beside.out, /^\S+ READY as small fix\. Frozen: /m, `${beside.out}${beside.err}`);
   const on = made('Round the booking quote', PINNED);
   assert.ok(on.out.includes('NOT READ (contract-not-local)') && on.out.includes(`git fetch origin ${COMMIT}`), on.out);

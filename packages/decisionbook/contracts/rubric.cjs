@@ -3,8 +3,9 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // DecisionBook's readiness rubric, open, as data: READY is a yes/no list per level, never a number. `floor` per level is the count a row
-// needs; absent, the row does not apply there. The form is light: a small fix needs its files and the person's yes; normal work adds how
-// success is seen, its checks and the questions asked; only critical work fills the whole form. core/rubric.cjs holds each row's tests.
+// needs; absent, the row does not apply there. The form is light: a small fix needs what was read, its files and the person's yes; normal
+// work adds how success is seen, its checks and the questions asked; only critical work fills the whole form. core/rubric.cjs holds each
+// row's tests.
 const { enums: { itemKind } } = require('./record.json');
 const { globsOverlap } = require('../base/glob.cjs');
 
@@ -17,7 +18,8 @@ const critical = (n = 1) => ({ critical: n });
 
 const RUBRIC = Object.freeze([
   { id: 'success', code: 'ready-no-success', floor: full(1) }, // a success signal and a kind
-  { id: 'research', code: 'ready-research', floor: critical(5), note: { normal: 3 } }, // note: one note at READY, no refusal
+  { id: 'research', code: 'ready-research', floor: { micro: 1, normal: 3, critical: 5 } }, // no level goes without what was read
+  { id: 'sources', code: 'ready-source', floor: {} }, // each source its work must look in, asked only where there is one (core/looks raisesOf)
   { id: 'feature', code: 'ready-no-feature', floor: critical() }, // the primary feature it changes
   { id: 'plan', code: 'ready-no-plan', floor: all() }, // files or globs listed, none too broad
   { id: 'checks', code: 'ready-checks', floor: full(1, 2) }, // testable acceptance criteria
@@ -59,6 +61,12 @@ const isDangerPath = (danger, file) => danger.some((zone) => globsOverlap(zone, 
 const RISK_AREAS = ['auth', 'authn', 'authz', 'authentication', 'authorization', 'login', 'password', 'passwords', 'permission',
   'permissions', 'billing', 'payment', 'payments', 'payout', 'payouts', 'refund', 'refunds', 'invoice', 'invoices', 'subscription',
   'subscriptions', 'checkout', 'kyc'];
+// A price path, where a wrong number is one someone pays: named so, whole, as a risk area is. A small fix there runs as normal work, with a
+// check, unless its plan is of UNCHANGING_KIND, the one `kind` that changes nothing anyone sees (a rename)
+const PAID_NAMES = ['cart', 'carts', 'basket', 'baskets', 'price', 'prices', 'pricing', 'tax', 'taxes', 'vat', 'fee', 'fees', 'tariff',
+  'tariffs', 'surcharge', 'surcharges', 'discount', 'discounts', 'coupon', 'coupons', 'voucher', 'vouchers', 'total', 'totals', 'subtotal',
+  'subtotals', 'currency', 'money'];
+const UNCHANGING_KIND = 'refactor';
 const MICRO_PATHS = [/(^|\/)(common|shared)(-[^/]+)?\//, /(^|\/)(bin|cmd|entrypoints?)\//, /(^|\/)(e2e|playwright|cypress)\//];
 const UI_PATHS = [/(^|\/)([^/]*-)?(frontend|css)\//, /(^|\/)(ui|web|views?|pages|screens|styles?)\//,
   /\.(css|scss|sass|less|jsx|tsx|vue|html|cljs)$/];
@@ -86,8 +94,7 @@ const GROWN_FLOOR = 6; // a yes covers max(GROWN_FACTOR x files held at the pers
 const FORKS = Object.freeze({ EFFECTS: ['file', 'check', ...itemKind.filter((kind) => !['step', 'gap', 'no-fork'].includes(kind))],
   RESTATE: 0.6, TASK: ['title', 'why', 'success', 'goal'], NONE: 'no-fork', NONE_WORDS: 3 });
 // Research is the AI's own reading of this repository (core/ready). A tool's answer is a pointer, never research: an MCP server's tool
-// (`mcp__<server>__<tool>`, or a tool named after this product), a web or documentation tool. Normal work under the research row's `note`
-// read records gets one note at READY, never a refusal; a small fix nothing.
+// (`mcp__<server>__<tool>`, or a tool named after this product), a web or documentation tool.
 const POINTER_TOOLS = [/^mcp__/i, /atlasbound/i, /^web[_-]?(fetch|search)$/i, /context7/i];
 const isPointerTool = (tool) => POINTER_TOOLS.some((re) => re.test(String(tool ?? '')));
 // The gaps of any change, fixed and in order: the guide for what to ask the person and what to research (the words are in
@@ -95,5 +102,5 @@ const isPointerTool = (tool) => POINTER_TOOLS.some((re) => re.test(String(tool ?
 const GAPS = Object.freeze(['existing-data', 'invalid-input', 'config-docs', 'compat-rollout', 'failure-visibility', 'scope-surfaces',
   'tests-proof']);
 
-module.exports = { LEVELS, E2E_ROW_IDS, higher, RUBRIC, levelRows, isDangerPath, HARD_PATHS, RISK_AREAS, MICRO_PATHS, UI_PATHS,
-  QUIET_ROLES, SEEN_FIRST, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, FORKS, GAPS, isPointerTool };
+module.exports = { LEVELS, E2E_ROW_IDS, higher, RUBRIC, levelRows, isDangerPath, HARD_PATHS, RISK_AREAS, PAID_NAMES, UNCHANGING_KIND,
+  MICRO_PATHS, UI_PATHS, QUIET_ROLES, SEEN_FIRST, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR, FORKS, GAPS, isPointerTool };

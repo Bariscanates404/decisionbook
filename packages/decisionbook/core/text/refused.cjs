@@ -7,8 +7,6 @@
 const { text: { lines: { filled, shortSha }, safe: { copyable } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { refused: shown } } = require('../../contracts/codes.cjs');
 
-/** A question asked before any research is on record. */
-const researchFirst = (id) => filled(WORDS.researchFirst, { id });
 /** A question that restates a field of the task: which field, and its text. */
 const restatesTask = (q, field, text) => filled(WORDS.restates, { q: q.q, field, value: shown.text(text) });
 /** A question that asks leave to edit a file the plan already names: which, and why that is no fork. */
@@ -92,6 +90,6 @@ function closeHeld(view, held, head) {
 
 const noSuchLine = (source) => filled(WORDS.noSuchLine, { source }); // a record cites a line its file does not have
 
-module.exports = { researchFirst, restatesTask, asksPermission, settledDecision, refusedRefs, unknownRefs, keptOtherValue,
+module.exports = { restatesTask, asksPermission, settledDecision, refusedRefs, unknownRefs, keptOtherValue,
   recordPlace, noSuchLine, batchRefusal, whoseListing, whoseNote, notSaid, yesOutgrown, yesUnseen, yesUnshown, closeElsewhere, closeHeld,
   teammates };

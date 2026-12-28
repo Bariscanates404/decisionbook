@@ -14,7 +14,8 @@ const { makeWorld, makeRepo, setupRepo, run, tmp, git, writeFiles, protect, fire
 
 const DRAFTS = '.atlasbound/drafts';
 const TEXT = 'the run\'s "done" event isn\'t logged {"x": 1}';
-const PLAN = { title: 'Done events', why: TEXT, success: 'the event is logged', kind: 'bug', level: 'micro' };
+const PLAN = { title: 'Done events', why: TEXT, success: 'the event is logged', kind: 'bug', level: 'micro',
+  records: [{ t: 'research', tool: 'read', asked: 'the events', answer: 'one line', source: 'app/x.rb:1' }] };
 
 /** One wired repository for the file: the real handoff beside DecisionBook. */
 const wired = oncePerFile(() => {

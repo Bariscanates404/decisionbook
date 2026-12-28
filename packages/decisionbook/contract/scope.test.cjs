@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { ROOT, bookWorld, begin, added, editEvent, writeConfig, ruling, planRecords } = require('./world.cjs');
+const { READING, ROOT, bookWorld, begin, added, editEvent, writeConfig, ruling, planRecords } = require('./world.cjs');
 
 // a small fix READY with no more than it needs: its files, one reading, the person's yes
 async function smallFix(io, plans, title = 'Fix add') {
@@ -79,7 +79,7 @@ test('[I-8] a later session plans a file the open READY plan does not cover: the
   io.home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256('s2').slice(0, 16)}.json`), `${JSON.stringify(later)}\n`);
   io.session = 's2';
   const create = (plans) => verbs.create(io, { rest: [JSON.stringify({ title: 'Math mul', why: 'mul is missing', kind: 'feature', level: 'micro',
-    records: plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the math code' })) })] });
+    records: [READING, ...plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the math code' }))] })] });
   await assert.rejects(create(['src/util.js']), { code: 'plan-open' }, 'the same files are the open plan\'s work');
   assert.equal((await create(['src/core/math.js'])).out.code, 'plan-created');
 });

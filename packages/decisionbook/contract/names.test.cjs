@@ -8,10 +8,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { verbs } = decisionbook;
-const { bookWorld, begin, added, readyOne, logFile } = require('./world.cjs');
+const { OPENED, bookWorld, begin, added, readyOne, logFile } = require('./world.cjs');
 
 // a plan id: its day, its title's words, then four letters of the moment it was started
-const idOf = (words) => new RegExp(`^2026-11-02-${words}-[0-9a-f]{4}$`);
+const idOf = (words) => new RegExp(`^${OPENED}-${words}-[0-9a-f]{4}$`);
 
 test('[I-9] a title\'s letters are written in ASCII in its plan id, and find matches a word with or without its marks', async () => {
   const io = bookWorld();
@@ -68,11 +68,11 @@ test('[I-9] a yes no receipt here backs, hand-added to the file, shows as unveri
 test('[I-9] a torn line in a plan file is named by show and by doctor with its file and line, never skipped in silence', async () => {
   const io = bookWorld();
   const id = await begin(io, { title: 'Fix util' });
-  assert.equal((await decisionbook.doctor(io)).says, '1 plan here', 'one plan, counted as one');
+  assert.equal((await decisionbook.doctor(io)).says.split('; ')[0], '1 plan here', 'one plan, counted as one');
   io.fs.append(logFile(id), '{"t":"note","text":');
   const shown = (await verbs.show(io, { rest: [id] })).text;
-  assert.ok(shown.includes(`${logFile(id)}:2 (record-invalid)`) && shown.includes('takes line 2 out'), shown);
+  assert.ok(shown.includes(`${logFile(id)}:3 (record-invalid)`) && shown.includes('takes line 3 out'), shown);
   const doctor = await decisionbook.doctor(io);
   assert.equal(doctor.ok, false);
-  assert.ok(doctor.says.includes(`${logFile(id)}:2 (record-invalid)`) && doctor.says.includes('takes line 2 out'), 'the same sentence');
+  assert.ok(doctor.says.includes(`${logFile(id)}:3 (record-invalid)`) && doctor.says.includes('takes line 3 out'), 'the same sentence');
 });

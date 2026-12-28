@@ -18,10 +18,11 @@ const RESUME = { t: 'resume', why: 'the same task, its last step is open' };
 const editAs = (session) => ({ hook_event_name: 'PreToolUse', session_id: session, tool_name: 'Edit', tool_input: { file_path: '/fake/app/x.rb' } });
 
 /** A READY plan of an earlier session and a later session `session`, started, whose verbs run as that session. */
-async function laterSession(session, over = {}) {
-  const io = bookWorld({ files: { 'app/x.rb': 'class X\n' }, ...over });
+async function laterSession(session, { home } = {}) {
+  const io = bookWorld({ files: { 'app/x.rb': 'class X\n' } });
   writeConfig(io, { protect: ['app/**'] });
   const { id } = await readyOne(io, { plans: ['app/x.rb'] });
+  if (home === null) io.home = null; // made READY where a home keeps what was read, then met with none
   await handlers.start(starting(session), io);
   io.session = session;
   const prompt = (text) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }, io);

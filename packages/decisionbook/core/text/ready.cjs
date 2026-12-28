@@ -9,6 +9,7 @@ const { readyMethodLines, planStartLines } = require('./method.cjs');
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { ready: shown } } = require('../../contracts/codes.cjs');
 const { planPromiseLine, lineAs } = require('./records.cjs');
+const { owedLines } = require('./grounding.cjs');
 const { readingLines, pinnedLines, respectLines } = require('./contract.cjs');
 const { says: { ready: { standards: STANDARDS_SHOWN } } } = require('../../contracts/bounds.json');
 
@@ -42,22 +43,22 @@ function forksLine(row, level) {
   return `${filled(WORDS.forksCounted, { counted, level: WORDS.levels[level], needs: row.needs })}${waits}${unread}`;
 }
 
-/** Why the person's yes is asked in words: danger paths joined after it, or an answer of theirs keeps a decision. */
-const yesLines = ({ yesFor = [], keptAnswer }) => [
-  ...(yesFor.length ? [filled(WORDS.yesAgain, { files: shown.yesFor(yesFor.join(', ')) })] : []),
-  ...(keptAnswer ? [WORDS.yesAfterKeep] : [])];
+const yesAgainLines = (files = []) => (files.length ? [filled(WORDS.yesAgain, { files: shown.yesFor(files.join(', ')) })] : []);
+// the AI's own choices a first yes would take with it, said back once so that one a person must decide becomes a question before the yes
+const yesTakesLines = (texts = []) => (texts.length
+  ? [filled(WORDS.yesAssumed, { texts: texts.map((text) => `"${shown.value(text)}"`).join('; ') })] : []);
 /** One rubric row a plan does not hold, then what the row counted: the forks, the standards to ask the person, the danger paths
  * that joined after the yes. `known`: the row was said before this write, so its sentence is not said again. */
 function unmetLines(row, level, known) {
   const forks = row.forks ? [forksLine(row, level)] : [];
   const standards = row.standards ? standardsLines(row.standards) : [];
-  const yes = yesLines(row);
   // the planned files not read yet, every one, as one plain list
   const read = row.notRead
     ? [filled(WORDS.researchRead, { read: row.read, needs: row.needs, files: row.notRead.join(', ') || WORDS.nothing })] : [];
   const guide = !known && row.forks ? [WORDS.askGuide] : []; // what to ask about: the gap list, a guide, never records
   const contracts = [...(row.missing ?? []).flatMap((one) => readingLines(one)), ...(row.unnamed ?? [])]; // pins unread, terms unnamed
-  return [known ? `${row.code}:` : `${row.code}: ${row.text}`, ...guide, ...forks, ...read, ...standards, ...yes, ...replacedLines(row),
+  return [known ? `${row.code}:` : `${row.code}: ${row.text}`, ...guide, ...forks, ...read, ...owedLines(row.owed), ...standards, ...yesAgainLines(row.yesFor), ...yesTakesLines(row.assumed),
+    ...replacedLines(row),
     ...contracts].map((line) => `  ${line}`);
 }
 
@@ -83,10 +84,9 @@ function missingLines(o) {
     ...(still.length ? [`  ${WORDS.stillUnmet} ${still.join(', ')}`] : [])];
 }
 
-/** What a plan is told once, when it is made READY: normal work grounded in little reading, and a plan with no decision of the person
- * (a value their message set is a decision to record); one whose yes came with the request is told to the person. */
-const madeNotes = (o) => [...(o.researchNote ? [filled(WORDS.researchNote, o.researchNote)] : []),
-  ...(o.undecided ? [WORDS.statedNote] : []), ...(o.unseen ? [WORDS.requestYes.ready] : [])];
+/** What a plan is told once, when it is made READY: that it holds no decision of the person (a value their message set is a decision to
+ * record); one whose yes came with the request is told to the person. */
+const madeNotes = (o) => [...(o.undecided ? [WORDS.statedNote] : []), ...(o.unseen ? [WORDS.requestYes.ready] : [])];
 
 /** Who decided what, as a plan made READY says it for the person: a teammate's words, their own, what was assumed; then each question the
  * work goes on an assumption for (`open`: core/text/records assumedLines). */

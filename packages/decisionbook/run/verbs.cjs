@@ -20,6 +20,8 @@ const { why } = require('../steps/why.cjs');
 const { pr } = require('../steps/pr.cjs');
 const stop = require('../steps/stop.cjs');
 const { protect } = require('../steps/protect.cjs');
+const { listSources, addSources, removeSource, bindSource, noSources } = require('../steps/sources.cjs');
+const { scanSources } = require('../steps/sourcescan.cjs');
 const { CONTRACT_VERBS } = require('./contractverbs.cjs');
 const { bookConfig, readWeb } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
@@ -32,9 +34,11 @@ const { inboxText } = require('../core/text/inbox.cjs');
 const { whyText } = require('../core/text/why.cjs');
 const { prText } = require('../core/text/pr.cjs');
 const { protectLine, protectText } = require('../core/text/protect.cjs');
+const { sourcesListText, sourcesAddedText, sourcesRemovedText, sourcesScanText, sourcesNoneText } = require('../core/text/sources.cjs');
 const { methodList, methodAdd, methodCheck } = require('../steps/ladder.cjs');
 const { modelSwitched } = require('../steps/model.cjs');
 const { commandEnded, browserUsed } = require('../steps/check.cjs');
+const { toolCalled } = require('../steps/receipts.cjs');
 const { reviewShow } = require('../steps/review.cjs');
 const { agentStarts, agentEnds } = require('../steps/hunt.cjs');
 const { reviewShowText } = require('../core/text/review.cjs');
@@ -55,6 +59,7 @@ const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLine
 const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) }, code: 'protect-shown' });
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
 
+const SOURCES = 'decisionbook.sources'; // the one step of every verb over the sources a team names
 const BUG = 'decisionbook.bug'; // the one step of every finding verb: a finding, its evidence, its issue, the page, the HUD switch
 // verb: [its step, what does it, the text of its answer (handed how it says a person's command, kit
 // person typedFor), the exit code an answer leaves when it is not 0]
@@ -73,6 +78,12 @@ const VERBS = {
   why: ['decisionbook.why', why, whyText],
   pr: ['decisionbook.pr', pr, prText],
   protect: ['decisionbook.protect', protect, protectText],
+  sourcesScan: [SOURCES, scanSources, sourcesScanText],
+  sourcesList: [SOURCES, listSources, sourcesListText],
+  sourcesAdd: [SOURCES, addSources, sourcesAddedText],
+  sourcesRemove: [SOURCES, removeSource, sourcesRemovedText],
+  sourcesNone: [SOURCES, noSources, sourcesNoneText],
+  sourcesBind: [SOURCES, bindSource, sourcesListText],
   notice: ['decisionbook.notice', notice, (o) => o.line],
   method: ['decisionbook.method', methodList, methodText],
   methodAdd: ['decisionbook.method', methodAdd, methodText],
@@ -105,6 +116,7 @@ const HANDLERS = {
   check: ['decisionbook.check', commandEnded],
   browser: ['decisionbook.check', browserUsed],
   skill: ['decisionbook.skill', skillUsed],
+  called: [SOURCES, toolCalled],
   reviewStart: ['decisionbook.review', agentStarts],
   reviewStop: ['decisionbook.review', agentEnds],
 };

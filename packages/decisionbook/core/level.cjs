@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. The level ratchet (ADR I-11): the AI proposes, code decides from what the plan touches alone, never its words: one file, one level.
-// Hard path: critical, never waived; soft signal (risk area, shared consumers) unless waived; a micro past MICRO_FILES, a glob or a shared
-// path runs as normal unless it writes only QUIET_ROLES; none proposed: critical. The policy's `risk` areas replace the built-in list.
+// PURE. The level ratchet (ADR I-11): the AI proposes, code decides from what the plan touches, never its words. Hard path: critical, never
+// waived; soft signal (risk area, shared consumers) unless waived; a micro past MICRO_FILES, on a glob, a shared path or a price path (but
+// in a plan of UNCHANGING_KIND) is normal unless it writes only QUIET_ROLES; none proposed: critical. A policy's `risk` areas are its own.
 const { repo: { fileRole }, person: { isAiName }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { higher, HARD_PATHS, RISK_AREAS, MICRO_PATHS, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR, GROWN_FLOOR,
-  QUIET_ROLES } = require('../contracts/rubric.cjs');
+const { higher, HARD_PATHS, RISK_AREAS, PAID_NAMES, UNCHANGING_KIND, MICRO_PATHS, FANOUT_MIN, MICRO_FILES, GROWN_FACTOR,
+  GROWN_FLOOR, QUIET_ROLES } = require('../contracts/rubric.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { globsOverlap, globCovers, isGlob } = require('../base/glob.cjs');
 const { ofKind } = require('../contracts/line.cjs');
@@ -17,7 +17,7 @@ const OUTCOMES = [[(s) => s.below && (s.hard || (s.soft && !s.waived)), 'level-r
   [(s) => s.rejected, 'level-micro-rejected']];
 // the gate's words for each raising signal, and for a level that runs as proposed
 const [WHAT, KEPT] = [WORDS.levelWhy, WORDS.levelKept].map((words) => Object.fromEntries(Object.entries(words)
-  .map(([name, text]) => [name, filled(text, { max: MICRO_FILES, fanout: FANOUT_MIN })])));
+  .map(([name, text]) => [name, filled(text, { max: MICRO_FILES, fanout: FANOUT_MIN, kind: UNCHANGING_KIND })])));
 /** What can raise a plan above a small fix, in the gate's words and order (the pack names them beside the small form). */
 const RAISERS = Object.values(WHAT);
 const COUNTS = ['files', 'fanout']; // a signal that holds a count is one signal however high
@@ -33,18 +33,20 @@ function signalsOf(view, danger, risk) {
   // a test, fixture or doc counts for nothing among its like, and it names what it covers, no risk area; a glob: its path's role
   const loud = files.filter((f) => !QUIET_ROLES.includes(fileRole(f).role));
   const counted = loud.length ? files : [];
-  // the risk areas among the loud files, `<area>: <path>` each: the ones in force (`risk`, the policy's own, else the built-in list), and
-  // the built-in ones the policy's list leaves out
-  const [area, left] = [risk ?? RISK_AREAS, risk ? RISK_AREAS.filter((name) => !risk.includes(name)) : []].map((areas) => loud
-    .flatMap((file) => namesOfPath(file).filter((name) => areas.includes(name)).slice(0, 1).map((name) => `${name}: ${file}`)));
+  // the loud files named so, `<name>: <path>` each: the risk areas in force (`risk`, the policy's own, else the built-in list), those it
+  // leaves out, and the price paths
+  const [area, left, paid] = [risk ?? RISK_AREAS, risk ? RISK_AREAS.filter((name) => !risk.includes(name)) : [],
+    view.kind === UNCHANGING_KIND ? [] : PAID_NAMES].map((names) => loud
+    .flatMap((file) => namesOfPath(file).filter((name) => names.includes(name)).slice(0, 1).map((name) => `${name}: ${file}`)));
   const held = { danger: zone, hard: files.filter((f) => !zone.includes(f) && HARD_PATHS.some((re) => re.test(f))),
     area: risk ? area.map((named) => `${named}, ${WORDS.riskOwn}`) : area,
     fanout: consumers >= FANOUT_MIN ? [consumers] : [], files: counted.length > MICRO_FILES ? [counted.length] : [],
-    glob: counted.filter(isGlob), micro: files.filter((f) => MICRO_PATHS.some((re) => re.test(f))) };
+    glob: counted.filter(isGlob), micro: files.filter((f) => MICRO_PATHS.some((re) => re.test(f))),
+    paid: paid.map((named) => `${named}, ${filled(WORDS.paidKind, { kind: UNCHANGING_KIND })}`) };
   const said = (kinds) => kinds.flatMap((kind) => held[kind].map((h) => `${WHAT[kind]} (${h})`));
   const hard = said(NEVER_WAIVED);
   const soft = said(['area', 'fanout']);
-  const big = said(['files', 'glob', 'micro']);
+  const big = said(['files', 'glob', 'micro', 'paid']);
   const names = Object.keys(held)
     .flatMap((kind) => held[kind].map((h) => [COUNTS.includes(kind) ? kind : `${kind} ${h}`, `${WHAT[kind]} (${h})`]));
   return { hard, soft, small: !big.length && !soft.length && !hard.length, big, names, left };
