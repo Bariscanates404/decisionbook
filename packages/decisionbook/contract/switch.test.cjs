@@ -100,11 +100,12 @@ test('[I-13] an assumption that changes an outcome, or does not say, is the pers
   const id = await begin(io);
   const guess = { t: 'assumption', text: 'halves round up', why: 'the usual way' };
   const refusal = (record) => added(io, id, record).then(() => null, (err) => err);
-  for (const record of [guess, { ...guess, changes: 'outcome' }, { ...guess, changes: 'maybe' }, { ...guess, changes: 'outcome', q: 'Q1' }]) {
+  for (const record of [guess, { ...guess, changes: 'outcome' }, { ...guess, changes: 'outcome', q: 'Q1' }]) {
     const { code, message } = await refusal(record);
     assert.deepEqual([code, message.includes('send it as a question to the person, with your proposal')], ['assumption-outcome', true], message);
   }
-  assert.ok((await refusal(guess)).routes[0].includes('"changes":"outcome"'), 'the shape names the field it lacks');
+  assert.equal((await refusal({ ...guess, changes: 'maybe' })).message, 'record-invalid: nothing written: assumption.changes is not one of outcome, nothing-seen', 'its form first');
+  assert.ok((await refusal(guess)).message.includes('does not say whether it does ("changes")'), 'the refusal names the field it lacks');
   assert.equal(await refusal({ ...guess, text: 'one helper holds the sum', changes: 'nothing-seen' }), null);
   // it is said back with the yes the plan still lacks, so that one a person must decide becomes a question before that yes
   const lacking = (await verbs.ready(io, { rest: [id] })).text;
@@ -139,7 +140,7 @@ test('a task prompt names the protected paths and says any other file needs no p
   assert.deepEqual([await ruled(), await ruled()], [true, false]);
   io.session = 's2';
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: `${ASKS} README.md` }, io);
-  const direct = await verbs.create(io, { rest: [JSON.stringify({ title: 'Cart', why: 'w', level: 'micro', records: [READING] })] });
+  const direct = await verbs.create(io, { rest: [JSON.stringify({ title: 'Cart', why: 'w', kind: 'refactor', level: 'micro', records: [READING] })] });
   assert.ok(direct.text.includes(RULED), 'a new with no pack before it');
   io.fs.remove(logFile(direct.out.id));
   io.session = undefined;
@@ -189,7 +190,7 @@ test('[I-17] protect: candidates are tracked files by kit\'s roles and a root en
   assert.match(source.text, /protected paths: main\.go, src\/\*\*, test\/\*\*/);
   const config = JSON.parse(io.fs.readText('.decisionbook/config.json'));
   assert.deepEqual([config.protect, config.answer], [['main.go', 'src/**', 'test/**'], { answer: 'source', door: 'protect-command' }]);
-  await verbs.protect(io, { rest: ['docs/**,main.go'], door: 'setup-terminal' });
+  await verbs.protect(io, { rest: ['docs/**,main.go'], door: 'setup-terminal', asksSources: true });
   assert.deepEqual(JSON.parse(io.fs.readText('.decisionbook/config.json')).protect, ['main.go', 'src/**', 'test/**', 'docs/**']);
   await assert.rejects(verbs.protect(io, { flags: { none: true } }), { code: 'protect-person' },
     'no terminal, no person to ask: taking protection away is refused');
@@ -257,6 +258,6 @@ test('[I-18] the manifest declares its hooks and its commands, and the texts res
 
 test('the /decisionbook command\'s last step closes after the person\'s commit, and the record is a commit of its own', () => {
   const last = fs.readFileSync(path.join(PKG, 'commands', 'decisionbook.md'), 'utf8').split('\n').filter((l) => /^\d+\. /.test(l)).at(-1);
-  assert.match(last, /^9\. When the work is done and the person has committed it, on its branch .*`atlasbound decisionbook close <id>` .*for the plan record alone/);
+  assert.match(last, /^9\. When the work is done and the person has committed it, on the branch it is committed on .*`atlasbound decisionbook close <id>` .*for the plan record alone/);
   assert.doesNotMatch(last, /before its commit|--amend/);
 });

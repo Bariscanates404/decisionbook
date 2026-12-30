@@ -62,7 +62,8 @@ sign:      keyPair() ──> { publicKey: raw 32 bytes in base64url, privateKey:
 ## Expected behaviour
 
 - Absent is `null`, never `''`, `[]` or `0` pretending to be measured; a failure is a coded error (`errors.fail`), never swallowed.
-- A write is atomic and never goes through a symbolic or hard link; a removal creates nothing. A repository's own product store, and all of `createFs(root, { private: true })`
+- A write is atomic and never goes through a symbolic or hard link; a removal creates nothing. What a write killed before its rename left
+  (`<file>.tmp.<pid>.<n>`, over an hour old) goes with the next write of that file, and in the product's store with the next one in the folder. A repository's own product store, and all of `createFs(root, { private: true })`
   (a person's home), have folders 0700 and files 0600, each folder of the key and the file tightened at every write where wider; a disk that refuses the change stops no write of the repository's store, and every write of a home (tested through the real bin, cli `[I-53]`).
 - A child process gets only the env keys it is given, a PATH outside the repository, and dies with its whole process group.
 - git reads are closed against the repository's own config; a path is always literal.
@@ -77,14 +78,17 @@ sign:      keyPair() ──> { publicKey: raw 32 bytes in base64url, privateKey:
   (`contracts/person.json`). The composition root makes one actor per process (`io.actor`) and writes the trace row of each answer.
   A person types into a shell: a terminal where no process from this one up to the terminal's session leader is a shell a person
   types into (it was opened for the command alone, or for a command string or a script; `proc.ancestry` says who leads) is the AI,
-  `no-typing-shell`. A person's answer also names the programs above their terminal and the one that can type for them there
+  `no-typing-shell`. The leader is looked for on this process's own terminal, up to the root: a container's first shell is pid 1, or the
+  child of a small init that leads the session. `noPersonWhy(actor)` says in words why nobody is seen, `OWN_TERMINAL` where a person's
+  bare command counts. A person's answer also names the programs above their terminal and the one that can type for them there
   (`wrapped`, of the list `wrappers`: a terminal multiplexer, a tool that opens a pseudo-terminal, a script runner): the cli refuses
   an act that takes a protection away there. Named limit: nothing on a machine proves a person; the answer holds for an AI that works
   in the open, and a terminal window, or a typing shell on a pseudo-terminal, that another program opened and typed into reads as the
-  person's.
+  person's; a shell the list `shells` does not name is seen only as a login shell.
 - `text.shell.verbNamed(command, names, rows)` reads a shell command's TEXT for a product's verb, bare or through any wrapper (quotes and
-  backslashes taken out, cut into words): the cli's shell gate of the verbs only a person runs. Named limit: a command whose text never
-  holds the name or the verb (built or decoded when it runs).
+  backslashes taken out, cut into words): the cli's shell gate of the verbs only a person runs. A line that is only data by the closed
+  list of `text/shell.json` `data` (readers, printers, a plain commit, every word written out) names none. Named limit: a command whose
+  text never holds the name or the verb (built or decoded when it runs), and a git hook or setting an earlier line left.
 - `fs.placeAt(hostPath, known)` is the one place of a file a gate judges: a second name (a hard link) of one of the known keys is that
   key, else the key the disk writes; DecisionBook's plan gate reads it.
 - `core/` of every package stays pure because every effect here is a port the composition root injects.

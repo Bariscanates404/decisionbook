@@ -10,15 +10,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readInSession, makeWorld, makeRepo, knownIn, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, makeRepo, knownIn, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf } = require('./support.cjs');
 
 const FILE = 'src/util.js';
 const ANSWER = 'Gördüm, kod 300 TL diyor; 150 TL için yeni bir plan açalım.';
 const shippingAsk = (decides, text, supersedes = []) => ({ t: 'question', q: 'Q1', text, decides, whyNotCode: 'a product decision', blocking: true,
   proposal: 'yes', supersedes });
-const shippingPlan = (title, file, records) => JSON.stringify({ title, why: 'the team asked', success: 'the rule holds', kind: 'feature', level: 'micro',
+const shippingPlan = (title, file, records) => JSON.stringify({ title, why: 'the team asked', success: 'the rule holds', kind: 'refactor', level: 'micro',
   records: [{ t: 'link', rel: 'plans', to: `file:${file}`, why: 'here' }, { t: 'research', tool: 'read', asked: 'the limit', answer: 'read',
-    source: `${file}:1` }, ...records, { t: 'confirm', by: 'the person', said: 'yes' }] });
+    source: `${file}:1` }, AFFECTS, ...records, { t: 'confirm', by: 'the person', said: 'yes' }] });
 const shippingAnswer = (key, value, said, file, more) => ({ t: 'decision', key, value, why: 'their answer', whose: 'person', said, answers: 'Q1',
   effect: [`file:${file}`], ...more });
 

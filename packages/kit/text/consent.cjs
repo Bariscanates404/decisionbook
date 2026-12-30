@@ -126,11 +126,22 @@ function shapeRead(message) {
   const agreeing = units.slice(from).map(({ text }) => text);
   return agreeing.every(onlyAgrees) ? { before: units.slice(0, from).map(({ text }) => text), agreeing } : null;
 }
+/** Why a message that ends in an approval of the person's own holds no agreement: `marked`, more `sentences` than the one that asks, or a
+ * `request` that reads as no plain change; null: it ends in none, a named speaker's or a list's, or in nothing else. */
+function missedIn(message) {
+  const units = sentencesOf(message);
+  const before = units.findLastIndex(({ text }) => !onlyAgrees(text)) + 1;
+  const isApproved = units.slice(before).some(({ text }) => clausesOf(text).some((clause) => APPROVES.includes(clause)));
+  if (!before || !isApproved || units.some(({ head, lead }) => head || lead)) return null;
+  const why = before > 1 ? 'sentences' : 'request';
+  return { missed: isMarked(message) ? 'marked' : why };
+}
 /** What `message` agrees to -> { kind: `approves` (what it asks for) | `starts` (work beside the question it puts off), said: the words it
- * agrees in, asks: whether it holds the sentence that asks } | null: nothing, or the product cannot tell. */
+ * agrees in, asks: whether it holds the sentence that asks } | { missed: why its approval does not count } | null: nothing. */
 function agreementOf(message) {
-  const parts = shapeRead(String(message ?? '').trim());
-  if (!parts) return null;
+  const text = String(message ?? '').trim();
+  const parts = shapeRead(text);
+  if (!parts) return missedIn(text);
   const off = parts.before.filter(putsOff);
   const asking = parts.before.filter((sentence) => !off.includes(sentence));
   const clauses = parts.agreeing.flatMap(clausesOf);
@@ -138,7 +149,7 @@ function agreementOf(message) {
   const isPlain = off.every((sentence) => leavesQuestion(sentence) && !AGREES.some(({ waits }) => holdsAny(waits, lowered(sentence))))
     && asking.every((sentence) => isPlainRequest(sentence, clauses));
   return agrees && isPlain && asking.length <= 1
-    ? { kind: off.length ? 'starts' : 'approves', said: parts.agreeing.join(' '), asks: asking.length === 1 } : null;
+    ? { kind: off.length ? 'starts' : 'approves', said: parts.agreeing.join(' '), asks: asking.length === 1 } : missedIn(text);
 }
 
 module.exports = { agreementOf, saysYes, onlyAgrees, putsOff, answersNothing };

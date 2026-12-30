@@ -11,7 +11,7 @@ const path = require('node:path');
 const { makeWorld, makeRepo, run, cleanEnv } = require('./support.cjs');
 
 const TTY = { NODE_OPTIONS: `${cleanEnv().NODE_OPTIONS} --require ${path.join(__dirname, 'tty-preload.cjs')}` };
-const QUESTION = 'does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?\n';
+const QUESTION = '  does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?\n';
 const OPEN = 'no grounding source named yet: in your AI session, /sources finds what is connected here';
 const setupAnswer = (repo) => JSON.parse(fs.readFileSync(path.join(repo, '.decisionbook', 'config.json'), 'utf8')).answer;
 const isNamed = (repo) => fs.existsSync(path.join(repo, '.decisionbook', 'sources.json'));
@@ -60,4 +60,19 @@ test('a person who protects nothing is not asked where the rules live', () => {
   const repo = makeRepo({ 'src/a.js': 'x\n' });
   const res = typedAt(makeWorld(), repo, 'setup', '3\n2\n');
   assert.deepEqual([res.code, res.err.includes(QUESTION), setupAnswer(repo)], [0, false, { answer: 'none', door: 'setup-terminal' }], res.err);
+});
+
+test('the command doctor proposes where there is no such place: kept with who typed it at a terminal, else refused with why', () => {
+  const world = makeWorld();
+  const repo = makeRepo({ 'src/a.js': 'x\n' });
+  run(world.bin, ['setup', '--target', repo]);
+  run(world.bin, ['protect', 'src', '--target', repo]);
+  const WHERE = 'atlasbound sources none in a terminal of your own (a shell you type into, that no AI tool started)';
+  assert.ok(run(world.bin, ['doctor', '--target', repo]).out.includes(`sources: not answered yet: research reads the code only. In your AI session: /sources. Where your team has none, say that to your AI, or type ${WHERE}`));
+  const typed = (env) => run(world.bin, ['sources', 'none', '--target', repo], { env: { ...TTY, ...env } });
+  const alone = typed({ TTY_PRELOAD_LEADS: '1', TTY_PRELOAD_SHELL: 'interpreter pty.py' });
+  assert.deepEqual([alone.code, setupAnswer(repo).sources], [1, undefined]);
+  assert.ok(alone.err.startsWith('atlasbound: source-not-said: a person says which sources there are, and nothing shows that one typed this: no shell that a person types into was found on this terminal ('), alone.err);
+  assert.equal(typed({}).code, 0);
+  assert.deepEqual(setupAnswer(repo).sources, { answer: 'none', by: 'Ada', door: 'sources-command' });
 });

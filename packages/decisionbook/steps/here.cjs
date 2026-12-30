@@ -10,7 +10,8 @@ const { keptSaid } = require('../base/words.cjs');
 const { isTime, isAfter } = require('../base/time.cjs');
 const { files: { promises: KEPT }, rows: { session: ROW }, lockWaitMs: LOCK_WAIT_MS } = require('../contracts/home.json');
 const { issuesIn, hasAddress, startIssue } = require('../core/issue.cjs');
-const { bookHomeKey, homeNames, fileFor, isSessionName, ENDINGS, homeLines, homeRow, homeLine, VERSION } = require('./here.helpers.cjs');
+const { bookHomeKey, homeNames, fileFor, isSessionName, ENDINGS, homeLines, homeRow, homeLine, VERSION } = require('./homerows.cjs');
+const { promptsIn, promptsBehind } = require('../core/prompts.cjs');
 
 // THE one reader of the home rows: each line a row of this version (contracts/home.json), any other line not read here and named by
 // homeUnknown; a crash may tear the last line; a kept value is one line, so it is the first row
@@ -37,8 +38,6 @@ const sessionNames = (io) => homeNames(io).filter(isSessionName);
 const everyRow = (io) => sessionNames(io).flatMap((name) => hereRows(io, name));
 const sessionRows = (io, session) => (session ? hereRows(io, fileFor.session(session)) : []);
 const sessionAdd = (io, session, row) => session && hereAdd(io, fileFor.session(session), row);
-/** The person's prompt rows among a session's `rows`, oldest first; one whose sentences were let go (steps/closing) says none. */
-const promptsIn = (rows) => rows.filter((row) => row.t === ROW.prompt).map((row) => ({ ...row, said: row.said ?? [] }));
 const sessionReads = (io, session) => sessionRows(io, session).filter((row) => row.t === ROW.read).map(({ id, door }) => ({ id, door }));
 
 function sessionRead(io, session, ids, door) {
@@ -47,11 +46,15 @@ function sessionRead(io, session, ids, door) {
     .forEach((id) => sessionAdd(io, session, { t: ROW.read, id, door }));
 }
 
+/** Whether nothing of kind `t` was kept in this session yet; a row of it is kept with that. No session or no home: each is a first. */
+function firstTime(io, session, t) {
+  if (sessionRows(io, session).some((row) => row.t === t)) return false;
+  sessionAdd(io, session, { t });
+  return true;
+}
 /** The receipt of a search over the plans really run in this session (`find`, `show file:`): a row of its own kind, once a session;
  * an e2e intake reads it (readsByPlan). It names no plan: a search is no reading of one. */
-function sessionSearched(io, session) {
-  if (!sessionRows(io, session).some((row) => row.t === ROW.searched)) sessionAdd(io, session, { t: ROW.searched });
-}
+const sessionSearched = (io, session) => firstTime(io, session, ROW.searched);
 
 // A read receipt: a file of this repository this session read (a Read, or a shell command that names it), with the tool it came
 // through; once per session and file, one `research.read` row each. A write is no read; a tool's answer leaves none.
@@ -63,15 +66,9 @@ function keepReads(io, session, files, via) {
     io.trace.record({ run: io.run, step: STEP.read, ok: true, n: {}, codes: { [code]: 1 }, ref: { file, via, session } });
   });
 }
-// the words of the messages a plan was made from: in the session that opened it, the person's since the plan made before it there; a plan
-// no session here opened is asked for by this session's, since its last plan
-function askedWords(sessions, id) {
-  const isMade = (row) => row.t === ROW.phase && row.phase === 'created';
-  const made = (rows) => rows.findIndex((row) => isMade(row) && row.id === id);
-  const opened = sessions.map(([, rows]) => rows).find((rows) => made(rows) >= 0);
-  const rows = opened ? opened.slice(0, made(opened)) : sessions.find(([here]) => here)?.[1] ?? [];
-  return promptsIn(rows.slice(rows.findLastIndex(isMade) + 1)).flatMap((row) => row.said.map(([text]) => text));
-}
+// the words a plan was asked for with: a plan no session here opened is asked for by this session's, since its last plan
+const askedWords = (sessions, id) => (sessions.map(([, rows]) => promptsBehind(rows, id)).find(Boolean)
+  ?? promptsBehind(sessions.find(([here]) => here)?.[1] ?? [])).flatMap((row) => row.said.map(([text]) => text));
 /** What was read in each plan's sessions (a session whose rows name the plan, and this one), per plan id: the files, the plans a
  * `show` gave in full, whether a search (`find`, `show file:`) really ran there, the tools and commands that answered there (steps/looks)
  * and the words that asked for it; no home: none. -> (id) => { read, shown, searched, called, asked } */
@@ -127,7 +124,7 @@ async function keepPrompt(io, session, { as, text }) {
 /** The issue this session's work starts from: the task message's, else the first message since its last plan naming one as the work,
  * else the first naming any (a mere mention is no task), else HEAD's branch's; null where none or several. -> { issue, from } | null */
 function startedFrom(io, branch, rows = sessionRows(io, io.session)) {
-  const since = promptsIn(rows.slice(rows.findLastIndex((row) => row.t === ROW.phase && row.phase === 'created') + 1));
+  const since = promptsBehind(rows);
   return startIssue(since.find((row) => row.task)?.task ?? since.find((row) => row.issues)?.issues ?? [], branch);
 }
 /** The person's prompts this session's rows hold, oldest first: the only messages a record made as theirs may quote (core/heard); another
@@ -153,7 +150,7 @@ const keptAt = (io) => (io.home ? `~/${bookHomeKey(io, KEPT)}` : null);
 const keptStart = (io, session) => (session ? hereValue(io, fileFor.start(session)) : null);
 const startedAt = (io, session) => [(keptStart(io, session) || {}).at].find(isTime) || null;
 
-module.exports = { everyRow, homeUnknown, hereRows, hereHas, hereAdd, hereRewrite, hereReplace, hereRemove, hereValue, hereKeep,
-  sessionRows, sessionAdd, sessionReads, sessionRead, sessionSearched, keepReads, readsByPlan, saidByPack, ruleOwed, ruleGiven,
-  contextEnds, keepPrompt, startedFrom, promptsIn, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows, keepRows,
-  keptAt, keptStart, startedAt, sessionNames };
+module.exports = { everyRow, homeUnknown, hereRows, hereHas, hereAdd, hereRewrite, hereRemove, hereValue, hereKeep,
+  sessionRows, sessionAdd, sessionReads, sessionRead, firstTime, sessionSearched, keepReads, readsByPlan, saidByPack, ruleOwed, ruleGiven,
+  contextEnds, keepPrompt, startedFrom, promptsOf, actorOf, personOf, promptedSince, begunOf, worksOn, keptRows,
+  keepRows, keptAt, keptStart, startedAt, sessionNames };

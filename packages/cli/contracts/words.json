@@ -6,8 +6,10 @@
     ["package-unread", "a package could not answer a question about its stores; what it holds stays, and is named"],
     ["hint-unread", "telemetry could not give its hint line, so none is said"],
     ["server-empty-fine", "empty here, not a problem: the server stays wired and lists a tool once it holds a record"],
-    ["notice-unread", "DecisionBook could not say what is protected or whether your team's sources are named: the record keeps why"],
+    ["notice-unread", "DecisionBook could not say what is protected: the record keeps why"],
+    ["sources-unread", "DecisionBook could not say or keep whether your team's sources are named: the record keeps why"],
     ["manifest-invalid", "a package manifest has the wrong shape"],
+    ["add-on-conflict", "an add-on here stands in another's way, or does not read, so it is left out"],
     ["args-invalid", "the arguments of this verb have the wrong shape"],
     ["verb-unknown", "no such verb"],
     ["flag-needs-value", "this flag takes a value and none was given"],
@@ -84,7 +86,6 @@
     ["pin-removed", "the version pin of this repository was removed"]
   ],
   "words": {
-    "manifestInvalid": "  manifest-invalid {name}",
     "toDo": "to do:",
     "leftovers": {
       "version": "0.25",
@@ -165,13 +166,16 @@
       "otherFiles": "other files under {store}",
       "purge": "atlasbound uninstall --purge also deletes, for good: {named}",
       "purgeNothing": "nothing more than a plain uninstall takes",
-      "plain": "removes: {goes}\nkeeps:   {stays}",
+      "removes": "removes: {goes}",
+      "keeps": "keeps:   {stays}",
+      "programStays": "program: stays on this computer: only this repository's setup is taken out; to remove the program too, afterwards: npm uninstall -g {names}",
       "goesFiles": "{n} command, agent and skill files",
       "goesLines": "our lines in {files}",
       "goesNothing": "nothing: no file and no line of ours is here",
       "keepsBook": "{key} (your plans)",
       "keepsHeld": "{n} command, agent and skill files (git holds them: the team's)",
       "keepsLines": "our lines in {files} (git holds these files as they are: the team's)",
+      "keepsShared": "our lines in {key} ({dirs} shares that file and is still set up)",
       "keepsYours": "{files} (you changed them: yours now)",
       "keepsTeam": "{files} (the team's)",
       "keepsHome": "~/{key} ({holds})",
@@ -180,7 +184,9 @@
       "removed": "  removed {key}",
       "tookLines": "  took our lines out of {key}: the rest of it stays",
       "team": "  kept {key}: the team's file, setup did not write it",
-      "program": "to remove the program too: npm uninstall -g atlasbound",
+      "keptLink": "  kept {stays}",
+      "keptShared": "  kept our lines in {key}: {dirs} shares that file and is still set up; they go once it is taken off there too",
+      "program": "to remove the program too: npm uninstall -g {names}",
       "joined": "  set up by your team already (its .gitignore block came with git): this wires this machine only, and what came with git stays as it came",
       "noticePut": "  team notice: one hook row in {file} tells a teammate whose machine is not set up to install atlasbound, once per session and never in a headless run; commit {file} with .gitignore so they are told; delete that row and commit to switch it off",
       "noticeOlder": "  team notice: the row in {file} was written by another version; only that row was rewritten, the rest of the file is as it was",
@@ -237,7 +243,7 @@
     },
     "sources": {
       "question": [
-        "does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?",
+        "  does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?",
         "  until you name such a place, your AI session researches a plan in the code only: a rule that lives elsewhere is not looked for.",
         "  {found}",
         "  1  yes: your AI session asks you which at its next start (/sources)",
@@ -247,9 +253,24 @@
       "found": "found on this computer, by name alone: {names}",
       "noneFound": "no connection to such a place was found on this computer (an AI account's own connectors are in no file, so they are not seen here)",
       "notRead": "could not read {files}",
-      "answer": "answer 1, 2 or 3: ",
+      "ended": {
+        "yes": "chosen: yes. In your AI session, /sources asks you which places",
+        "no": "chosen: no outside source. It is recorded as your word",
+        "later": "chosen: later. Nothing is recorded",
+        "none": "no answer, so nothing is recorded"
+      },
       "yes": "outside sources: your AI session asks you which at its next start; in a session that is open, type /sources",
       "failed": "outside sources: nothing was asked or recorded: {why}"
+    },
+    "questions": {
+      "titles": { "name": "your name", "protect": "what to protect", "sources": "where your team's rules live" },
+      "step": "Step {n} of {of}: {title}",
+      "answer": "{title} (type 1, 2 or 3): ",
+      "leftOut": "Step {n} of {of}, {title}, is left out: nothing is protected, so no plan is researched",
+      "unasked": [
+        "setup asked no question ({titles}): {why}",
+        "  to answer yourself, type atlasbound {verb} in {ownTerminal}; atlasbound debug who says who a terminal is taken for, and why"
+      ]
     },
     "protect": {
       "what": "  AtlasBound can protect your source files: before an AI edits a protected file, it first writes a short plan with DecisionBook (why, which files, how it is checked) and asks you to approve it. It cannot prove who typed the yes, and it is a check, not a sandbox: it sees an AI's write tools and what a shell command's text says it writes, never what a program does once it runs.",
@@ -258,9 +279,10 @@
       "sizeOf": "{files} source and test files of {total}",
       "automatic": "     an AI needs a plan you approve before every edit in these folders",
       "forTheAi": ["protect your source files? (for the AI: ask the person; do not answer this yourself)", "{what}", "  automatic: {folders}  ->  atlasbound protect --source", "{automatic}", "  choose: the paths the person names  ->  atlasbound protect \"<path or glob>[,...]\"", "  not now: nothing is protected, an AI edits with no plan  ->  the person types in their own terminal: {typed}", "{later}"],
-      "forThePerson": ["protect your source files?", "{what}", "  1  automatic: {folders}", "{automatic}", "  2  choose them yourself, for example only src/**", "  3  not now: nothing is protected, an AI edits with no plan", "{later}"],
-      "answer": "answer 1, 2 or 3: ",
-      "paths": "{choices}the paths to protect, comma separated: ",
+      "forThePerson": ["  protect your source files?", "{what}", "  1  automatic: {folders}", "{automatic}", "  2  choose them yourself, for example only src/**", "  3  not now: nothing is protected, an AI edits with no plan", "{later}"],
+      "paths": "paths to protect, comma separated (for example src/**,app.js): ",
+      "ended": { "some": "chosen: {paths}. An AI needs a plan you approve to edit them", "none": "chosen: nothing is protected",
+        "unanswered": "no answer, so nothing is protected yet", "refused": "nothing is protected: {why}" },
       "noAnswer": "protect: no answer, so nothing is protected yet; setup asks again next time"
     },
     "drafts": {
@@ -281,6 +303,7 @@
       "unsigned": "{said}; the list is not signed"
     },
     "probes": {
+      "telemetryLeft": "--json is an answer for a program, so nothing is asked about telemetry in it: run atlasbound setup without --json, or atlasbound telemetry status to see the choice",
       "floor": "{node}, floor {floor}",
       "noFloor": "{node}: no floor found",
       "exit": "exit {code}: {line}",
@@ -420,6 +443,9 @@
     },
     "sealed": {
       "apart": "This line names {file} and also runs `{command}`, which I cannot tell only reads. Run the two parts as separate commands. Nothing was changed.",
+      "lost": "This line goes to a folder that is not there, or that its text does not tell for sure, so I cannot tell where it writes after that. Name the files by their paths from here. Nothing was changed. {rule}",
+      "unnamed": "This line runs a program its text does not name, so I cannot tell what it writes. Type the program's own name. Nothing was changed. {rule}",
+      "late": "I could not read this line in time, so I cannot tell what it writes. Nothing was changed. {rule}",
       "over": "This line names {file}, and another part of it may change that file too. Run the parts as separate commands. Nothing was changed.",
       "part": "The part I cannot tell only reads is `{command}`. Nothing was changed. {rule}",
       "code": "I cannot tell what the text handed to `{command}` does to it. To read a record, use `atlasbound decisionbook show`. Nothing was changed. {rule}",
@@ -443,19 +469,24 @@
     "whoami": {
       "kept": "  you are {name} here (kept on this machine since {day}, from {from}): what you decide is recorded under this name; only you change it, in your own terminal: {typed}",
       "keptUnasked": "  you are {name} here (kept on this machine since {day}, as {from} named you; no one was asked): what you decide is recorded under this name; if it is not you, in your own terminal: {typed}",
+      "keptUnanswered": "  you are {name} here (kept on this machine since {day}, as {from} named you; no answer came): what you decide is recorded under this name; if it is not you, in your own terminal: {typed}",
       "none": "  no name is kept for you here ({why}), so no decision of yours can be recorded: in your own terminal, {typed}",
       "gitNone": "git names no one in this clone",
       "notKept": "setup has not kept one on this machine",
       "noRepo": "  no repository here: a name is kept per repository, and what you decide there is recorded under it; atlasbound whoami in one says it",
-      "ask": "Your decisions here are recorded under your name. git names you \"{suggested}\": press Enter to keep it, or type the name to record\n> ",
-      "askNone": "Your decisions here are recorded under your name, and git gives none that can be used: type the name to record\n> ",
+      "why": "  Your decisions here are recorded under your name. {suggestion}",
+      "ask": { "suggestion": "git names you \"{suggested}\".", "prompt": "your name (press Enter to keep \"{suggested}\", or type another): " },
+      "askNone": { "suggestion": "git gives none that can be used.", "prompt": "your name: " },
+      "ended": "chosen: {name}",
+      "endedUnanswered": "no answer: \"{name}\" is kept, as git names you",
+      "endedNone": "no name is kept: {why}",
       "gitDiffers": "git names {git} in this clone now; the kept name stands until you change it"
     },
     "who": {
       "aiShell": "a shell command of an AI session",
       "lastRuns": "  the last runs of them here, newest first: when, what, how it ended, who the product took the sender for",
       "noRuns": "  no run of them is in the trace here",
-      "itself": "the process itself: {seat}",
+      "itself": "the process itself: {seat}, {why}",
       "wrapped": "{wrapped} at this terminal: an act that takes a protection away is refused here",
       "named": "the person working here, as kept on this machine (atlasbound whoami): every record of theirs carries this name",
       "unnamed": "no name is kept here, so no record of the person's is written; they type in their own terminal: {typed}",

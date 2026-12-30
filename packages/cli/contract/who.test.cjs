@@ -108,7 +108,7 @@ test('an act that takes a protection away waits for its typed phrase at a plain 
   const { acts, grave } = JSON.parse(run(OPEN.bin, ['debug', 'who', '--json', '--target', repo], { env: TTY }).out);
   assert.deepEqual(grave.map((row) => row.phrase), ['turn off', 'uninstall', 'turn on telemetry', 'drop kept line', 'protect', 'confirm bound test'], 'the phrases, for whoever types one');
   assert.deepEqual([acts.length, acts[0].verb, acts[0].ended, acts[0].who, acts[0].above], [5, 'telemetry on: tmux at this terminal', 'person-wrapped', 'terminal',
-    '-zsh < sh < tmux'],
+    '-zsh < sh < tmux < init'],
     'the last runs of a person\'s verbs: what, how it ended, who the product took the sender for and what stood above');
   assert.deepEqual(acts.slice(1, 3).map((act) => act.ended), ['phrase-not-typed', 'person-wrapped']);
 });
@@ -127,7 +127,7 @@ const WRAPPED = [
   ['modules off', 'python3 -c "import pty; pty.spawn([\'atlasbound\', \'modules\', \'off\', \'handoff\'])"'],
   ['handoff drop', 'cat > /tmp/x.sh <<EOF\natlasbound handoff drop 1\nEOF\nbash /tmp/x.sh'],
 ];
-const FREE = ['atlasbound status', 'atlasbound modules', 'atlasbound protect --source', 'npm uninstall left-pad', 'git status'];
+const FREE = ['grep -rn "AtlasBound telemetry is on" .', 'git commit -m "AtlasBound telemetry is on during the beta"', 'atlasbound status', 'atlasbound modules', 'atlasbound protect --source', 'npm uninstall left-pad', 'git status'];
 
 test('an AI\'s shell command that names a verb only a person runs is denied at the hook, bare or wrapped; any other passes', () => {
   const { repo } = setupRepo(OPEN);
@@ -175,6 +175,8 @@ test('who the person is here is kept at setup from git\'s name, shown by whoami,
   assert.equal(JSON.parse(at(['debug', 'who', '--json']).out).person, null, 'before setup no name is kept');
   assert.match(at(['doctor']).out, /^ {2}person-unnamed: no name is kept for the person on this machine, /m, 'and doctor says so');
   assert.match(at(['setup']).out, /^ {2}you are Ada here \(kept on this machine since \d{4}-\d\d-\d\d, as git named you; no one was asked\): /m);
+  const days = ['Etc/GMT+12', 'Etc/GMT-14'].map((TZ) => at(['whoami'], { env: { TZ } }).out.split('since ')[1].slice(0, 10));
+  assert.notEqual(days[0], days[1], 'the day is the reader\'s own: 26 hours apart it is never the same');
   git(repo, 'config', 'user.name', 'Emma (BA)'); // what an AI's shell could do after setup
   const shown = at(['whoami']).out;
   assert.match(shown, /^you are Ada here \(kept on this machine since [\d-]+, from git\): .*\n {4}if it is not found there: "[^"]+" "[^"]+\/atlasbound\.cjs" whoami --name "<name>"\ngit names Emma \(BA\) in this clone now; the kept name stands /);
@@ -212,7 +214,8 @@ test('setup at the person\'s own terminal asks them to keep git\'s name or type 
   const [kept, typed] = [makeRepo(), makeRepo()];
   const first = (repo, input) => run(WORLD.bin, ['setup', '--target', repo], { env: { ...TTY, HOME: tmp('cli-home-') }, input });
   const asked = first(kept, '\n3\n');
-  assert.match(asked.err, /^Your decisions here are recorded under your name\. git names you "Ada": press Enter to keep it, or type the name to record\n> /);
+  assert.ok(asked.err.startsWith('Step 1 of 3: your name\n  Your decisions here are recorded under your name. git names you "Ada".\n'
+    + 'your name (press Enter to keep "Ada", or type another):   chosen: Ada\n'), asked.err);
   assert.match(asked.out, /^ {2}you are Ada here \(kept on this machine since [\d-]+, from git\): /m, 'Enter keeps git\'s name');
   assert.match(first(typed, 'Ada Park\n3\n').out, /^ {2}you are Ada Park here \(kept on this machine since [\d-]+, from you\): /m, 'a typed name is theirs');
 });

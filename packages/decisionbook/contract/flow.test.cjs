@@ -7,18 +7,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { bookWorld, writeConfig, wire, planRecords, recordsFor, editEvent, ruling, lastN, theirAnswer, stateOf, storedOf, readOf, saysYes } = require('./world.cjs');
+const { AFFECTS, bookWorld, writeConfig, wire, planRecords, recordsFor, editEvent, ruling, lastN, theirAnswer, stateOf, storedOf, readOf, saysYes } = require('./world.cjs');
 
 const ISSUE = 'Add a way to mark an option as deprecated: when the program is run with a deprecated option, the library writes a warning';
 const FILES = { 'lib/option.js': 'a\nb\n', 'lib/command.js': 'c\nd\n', 'Readme.md': 'r\n' };
 const HEAD = { title: 'Option.deprecated(message) warns on use', why: 'retire an option without breaking scripts',
-  success: 'using a deprecated option writes a warning through writeErr', kind: 'feature', level: 'micro' };
+  success: 'using a deprecated option writes a warning through writeErr', kind: 'refactor', level: 'micro' };
 const BODY = [{ t: 'research', tool: 'read', asked: 'where are option values handled?', answer: 'Command.addOption', source: 'lib/command.js:1' },
   { t: 'item', kind: 'feature', text: 'Option.deprecated(message?) warns when the option is used' },
   { t: 'link', rel: 'plans', to: 'file:lib/option.js', why: 'the deprecated() method' },
   { t: 'link', rel: 'plans', to: 'file:lib/command.js', why: 'the warning' },
   { t: 'check', id: 'AC-1', text: 'the new tests pass', command: 'node --test tests/options.deprecated.test.js' },
-  { t: 'item', kind: 'task', text: 'implement deprecated()', covers: ['AC-1'] }];
+  { t: 'item', kind: 'task', text: 'implement deprecated()', covers: ['AC-1'] }, AFFECTS];
 const planQuestion = (q, text, decides, blocking) => ({ t: 'question', q, text, decides, whyNotCode: 'a product choice the code does not settle', blocking });
 
 /** A started AI session on a protected world; `say` is a person's prompt in it, `add` answers what the write left. */

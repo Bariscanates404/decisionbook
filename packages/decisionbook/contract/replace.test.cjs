@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { readyOnceRead, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, starting, theirAnswer, stateOf } = require('./world.cjs');
+const { AFFECTS, readyOnceRead, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, starting, theirAnswer, stateOf } = require('./world.cjs');
 
 const LESSON = 'lessons/orbit-transfer.html';
 const replaceAsks = (q, decides, text, proposal) => ({ t: 'question', q, text, decides, whyNotCode: 'only the person changes it', proposal, blocking: true });
@@ -44,9 +44,9 @@ const asNumbered = (said) => said.map((sentence, i) => `${i + 1}. ${sentence}`).
 async function replaceWorld(words, { naming = true, asks = words.asks, value = words.old } = {}) {
   const io = bookWorld({ files: { [LESSON]: 'a\nb\n' }, branch: 'master' });
   writeConfig(io, { protect: ['lessons/**'] });
-  const head = { why: 'the lesson needs it', success: 'the calculator shows it', kind: 'feature', level: 'micro' };
+  const head = { why: 'the lesson needs it', success: 'the calculator shows it', kind: 'refactor', level: 'micro' };
   const draft = [{ t: 'research', tool: 'read', asked: 'the presets', answer: 'a PRE list', source: `${LESSON}:1` }, { t: 'item', kind: 'precedent', text: 'the PRE list' },
-    { t: 'link', rel: 'plans', to: `file:${LESSON}`, why: 'the calculator' }, { t: 'check', id: 'AC-1', text: 'it shows', command: 'node --check x' }];
+    { t: 'link', rel: 'plans', to: `file:${LESSON}`, why: 'the calculator' }, { t: 'check', id: 'AC-1', text: 'it shows', command: 'node --check x' }, AFFECTS];
   const old = (await verbs.create(io, { rest: [wire({ ...head, title: 'Hohmann calculator', records: [...draft,
     { t: 'decision', key: 'inputs', value, why: 'scope', whose: 'person', said: words.old }, { t: 'confirm', by: 'Eve', said: 'yes' }] })] })).out.id;
   await readyOnceRead(io, old, [LESSON]);
@@ -84,7 +84,7 @@ test('[I-3] the person\'s answer that names a teammate\'s decision in supersedes
     const card = (await verbs.related(w.io, { rest: [LESSON] })).text;
     assert.ok(card.includes(` replaced by ${w.id}/inputs (Amy, 2026-11-02: "${words.said[0]}")`), card);
     w.io.state.branch = 'master'; // the teammate's next session on their READY plan reads their decision as replaced, never as settled
-    assert.ok((await verbs.resume(w.io, { rest: [] })).text.includes(`", replaced by ${w.id}/inputs (Amy, 2026-11-02: "${words.said[0]}")`));
+    assert.ok((await verbs.resume(w.io, { rest: [] })).text.includes(`, replaced by ${w.id}/inputs (Amy, 2026-11-02: "${words.said[0]}")`));
   }
 });
 

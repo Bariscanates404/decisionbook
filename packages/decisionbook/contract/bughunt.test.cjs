@@ -11,6 +11,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
+const { LAYOUT } = require('@atlasbound/treaty');
+const { TERMS, providerOf, pinnedAt } = require('./pinned.cjs');
 const { keptFinding, bookWorld, readyOne, editEvent, writeConfig, ruling, closeAnswer, stepRows, huntStops, planRecords, starting,
   committedAs, skillUse } = require('./world.cjs');
 const { SPEC, e2eWorld, e2ePlan, READY_E2E, thrice, huntTranscript, ASSERT, KEPT, e2eAnswer, built } = require('./e2e-world.cjs');
@@ -128,6 +130,21 @@ test('[I-42] the seams are computed from the work\'s changed lines; each makes i
   const whole = sound({ lenses: { 'blast-radius': 0, consistency: 0, 'causal-contract': 0, 'cross-process': 0, 'data-flow': 0 } });
   assert.equal((await huntStops(io, whole)).code, 'review-pass');
   assert.ok(stepRows(io, 'decisionbook.review').at(-1).codes['seam-stored']);
+});
+
+test('[I-42] the hunt\'s pack and the seams name each contract term the plan rests on by its id, never by the pin\'s address', async () => {
+  const pricing = providerOf();
+  const first = pricing.revise([TERMS.minor, TERMS.writer]);
+  const pin = pinnedAt(pricing, first, { here: true, paths: ['e2e/**'] });
+  const io = e2eWorld(undefined, { [LAYOUT.trust]: JSON.stringify(pricing.trust), [`${LAYOUT.pins}/booking.ct-price.json`]: JSON.stringify(pin) });
+  io.git.fileAt = async () => ({ bytes: first.bytes });
+  const names = ['tm-minor-units', 'tm-writer'].map((term) => ({ t: 'assumption', text: `${term}: the spec asserts it as it is`, why: 'the contract ct-price', changes: 'nothing-seen' }));
+  const id = await e2ePlan(io, [...READY_E2E, ...names]);
+  const terms = ['booking.ct-price#tm-minor-units', 'booking.ct-price#tm-writer'];
+  const { seams } = (await verbs.seams(io, { rest: [id] })).out;
+  assert.deepEqual(seams.find((one) => one.seam === 'contract').hits, terms);
+  const pack = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...hunter }, io)).context.split('\n');
+  assert.deepEqual(pack.filter((line) => line.startsWith('contract term the plan rests on')), terms.map((term) => `contract term the plan rests on: ${term}`));
 });
 
 test('[I-42] a removed line that begins with two dashes stays a line of its file: its seam names the file the work changed', async () => {

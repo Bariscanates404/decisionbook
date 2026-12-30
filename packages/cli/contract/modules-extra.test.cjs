@@ -58,12 +58,12 @@ test('a row that takes a name the open data holds, or does not read, is left out
   writeFake(world.dir, 'thief', { manifest: { module: { ...TOY_ROW, name: 'thief', packages: ['thief', 'decisionbook'] } } });
   writeFake(world.dir, 'torn', { manifest: { module: { name: 'torn', packages: 'torn' } } });
   const repo = makeRepo();
-  assert.equal(run(world.bin, ['setup', '--target', repo]).code, 1, 'wired, and one manifest did not read: as for an open package');
+  assert.equal(run(world.bin, ['setup', '--target', repo]).code, 1, 'wired, and an add-on was left out: said in the exit code, as a package that does not read is');
   assert.doesNotMatch(run(world.bin, ['modules', '--target', repo]).out, /thief|torn/);
   const doctor = run(world.bin, ['doctor', '--target', repo]);
   assert.equal(doctor.code, 1);
-  assert.match(doctor.out, /^ {2}manifest-invalid @atlasbound\/thief: module$/m);
-  assert.match(doctor.out, /^ {2}manifest-invalid @atlasbound\/torn: module$/m);
+  assert.match(doctor.out, /^ {2}add-on-conflict @atlasbound\/thief: module$/m);
+  assert.match(doctor.out, /^ {2}add-on-conflict @atlasbound\/torn: module$/m);
   assert.match(doctor.out, /^ {2}module decisionbook: on$/m, 'the open module it reached for is untouched');
   // cut short: one beside the cli, one inside an add-on's own folder of packages, and one in a folder npm left half done, which is no package
   const scope = path.join(world.dir, 'node_modules', '@atlasbound');
@@ -71,8 +71,8 @@ test('a row that takes a name the open data holds, or does not read, is left out
   const cut = ['torn', path.join('holder', 'lib', '@atlasbound', 'inner'), '.torn-AbCdEfGh'].map((dir) => path.join(scope, dir, 'package.json'));
   writeFiles(scope, { 'holder/package.json': JSON.stringify({ name: '@atlasbound/holder', atlasbound: { lib: 'lib' } }) });
   cut.forEach((file) => writeFiles(path.dirname(file), { 'package.json': CUT }));
-  const said = run(world.bin, ['doctor', '--target', repo]).out.split('\n').filter((line) => line.startsWith('  manifest-invalid /'));
-  assert.deepEqual(said, cut.slice(0, 2).map((file) => `  manifest-invalid ${file} does not read (install that package again)`));
+  const said = run(world.bin, ['doctor', '--target', repo]).out.split('\n').filter((line) => line.startsWith('  add-on-conflict /'));
+  assert.deepEqual(said, cut.slice(0, 2).map((file) => `  add-on-conflict ${file} does not read (install that package again)`));
 });
 
 test('an add-on whose package.json is cut short is said at a hook and by update, and is on again once the package is whole', () => {

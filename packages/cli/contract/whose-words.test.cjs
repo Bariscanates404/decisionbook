@@ -33,7 +33,7 @@ test('a teammate\'s words in the task message or beside a draft plan are told th
   assert.match(first, RULE, 'the rule, with the task message that carries a teammate\'s words');
   assert.match(first, /"whose":"<person \| a teammate's name \| assumed>"/, 'and its decision record asks whose the words are');
   const made = ai(['decisionbook', 'new'], JSON.stringify({ title: 'CSV export', why: 'people need the rows offline', success: 'a CSV downloads',
-    kind: 'feature', level: 'micro', records: [...DRAFT,
+    kind: 'refactor', level: 'micro', records: [...DRAFT,
       { t: 'decision', key: 'export.cap', value: '500 rows', why: 'the BA set the size', whose: 'Emma (BA)', said: 'cap it at 500 rows' }] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];
@@ -60,7 +60,7 @@ test('words copied from an issue are read through gh only on the host the clone\
   const env = { HOME: knownIn(repo, tmp('whose-home-'), 'Mark'), CLAUDE_CODE_SESSION_ID: 's1', PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     GH_ENTERPRISE_TOKEN: 'a-token', GITHUB_ENTERPRISE_TOKEN: 'b-token', GH_HOST: 'elsewhere.invalid' };
   const ai = (args, input) => run(world.bin, [...args, '--target', repo], { input, env, ai: true });
-  const made = ai(['decisionbook', 'new'], JSON.stringify({ title: 'CSV export', why: 'people need the rows offline', level: 'micro', records: DRAFT }));
+  const made = ai(['decisionbook', 'new'], JSON.stringify({ title: 'CSV export', why: 'people need the rows offline', kind: 'refactor', level: 'micro', records: DRAFT }));
   assert.equal(made.code, 0, made.err);
   const copied = (host, key = 'export.cap') => ai(['decisionbook', 'add', made.out.split(' ')[0]], JSON.stringify({ t: 'decision', key, value: '999 rows',
     why: 'Lee said so in the issue', whose: 'Lee', said: 'cap it at 999 rows.', source: `https://${host}/shop/web/issues/1` }));

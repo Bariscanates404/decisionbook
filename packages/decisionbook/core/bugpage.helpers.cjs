@@ -6,7 +6,7 @@
 const ESCAPED = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 /** A text as HTML shows it, in an element or in an attribute: & < > " ' escaped; none is an empty text. */
-const pageEsc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ESCAPED[char]);
+const pageEsc = (value) => [...String(value ?? '')].map((char) => ESCAPED[char] ?? char).join('');
 /** The link to `file` in the record's folder `dir` (relative, '/'-separated): each part percent-encoded, then safe for an attribute. */
 const pageHref = (dir, file) => pageEsc([...String(dir).split('/'), String(file)].filter(Boolean).map(encodeURIComponent).join('/'));
 /** A size in bytes as a person reads it: whole KB under a megabyte, else MB with one decimal. */

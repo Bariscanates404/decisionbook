@@ -3,8 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // THE argv port: the only process.argv reader and the only place a verb's exit code is set; a refusal is `atlasbound: <code>: <detail>`
-// on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with the usage line for a command typed
-// wrong.
+// on stderr (with --json also `{"error": {code, message, next}}` on stdout), exit 1, or exit 2 with its usage for one typed wrong.
 const { traced, errors: { fail, isFail }, paths, person, colour: { painted }, text: { secrets, lines: { filled } } } = require('@atlasbound/kit');
 const { HELP_FLAGS, VERSION_FLAGS, DEBUG_SAYS, argvRead, entryAt, mayAttempt } = require('../contracts/verbs.cjs');
 const { shortOf, WORDS: { adapters: W } } = require('../contracts/codes.cjs');
@@ -13,7 +12,8 @@ const { overview, everyCommand, groupHelp, wrap } = require('../core/help.cjs');
 const { compose, catalog, productVersion, installUpdateNotice, stopChildren, killChildrenNow, stopBound } = require('./compose.cjs');
 const { hookPort, stdinText } = require('./hook.cjs');
 const { verbRow, valueRefused, unknownVerb, withUsage, oddTopFlag, refusalSaid } = require('../core/refusal.cjs');
-const { setup, uninstall } = require('../steps/setup.cjs');
+const { setup } = require('../steps/setup.cjs');
+const { uninstall } = require('../steps/uninstall.cjs');
 const { doctor, status, debugDoctor } = require('../steps/doctor.cjs');
 const { debugRuns } = require('../debug/trace.cjs');
 const { debugShell } = require('../debug/shell.cjs');
@@ -23,6 +23,7 @@ const { pin } = require('../steps/pin.cjs');
 const { debugInject } = require('./inject.cjs');
 const { leftovers, leftoversRemove } = require('../steps/leftovers.cjs');
 const { analyticsStatus, analyticsSet, analyticsSummary } = require('../steps/analytics.cjs');
+const { placeTold } = require('../steps/place.cjs');
 const { draftGiven, dropDraft, draftKept } = require('../steps/drafts.cjs');
 const { modulesChosen, choiceByPerson, modules, modulesSet, offLine } = require('../steps/modules.cjs');
 const { isPersons, onlyThePerson, phraseOf, typedBy, secretOf, typedOrRefused } = require('../steps/person.cjs');
@@ -206,6 +207,7 @@ async function verbRun(argv, parsed, row) {
   const stdin = args.rest.slice(parsed.words.length - row.words.length); // the JSON word standard input held, when it did
   const verb = verbOf(io, row, chosen, { ask, secret: secretOf(io, row, argv), inChars: [...argv, ...stdin].join(' ').length, draft });
   const ref = { verb: row.words.join(' '), modules: chosen.on, ...(io.session ? { session: io.session } : {}) };
+  await placeTold(io);
   const res = await traced(io, verb[0], verb[1])(chosen, { run: io.run, ref }).catch((err) => {
     throw draftKept(err, draft);
   });
@@ -228,17 +230,15 @@ const coloured = (text, tones) => (tones && composed?.colour
   ? text.split('\n').map((line, i) => painted(line, tones[i] ?? null, true)).join('\n') : text);
 const saidRefusal = (err) => refusalSaid(err, (code) => Boolean(composed && composed.trace.knows(code)));
 
-/** The update notice (adapters/compose) on stderr, after the answer; what kept it from asking or reading is a trace row, never the
- * verb's. */
+/** The update notice (adapters/compose) on stderr, after the answer; what kept it from asking or reading is a trace row. */
 const updateLineSaid = () => noticeAfter && installUpdateNotice(composed).then(({ line, code }) => {
   if (line) process.stderr.write(`${line}\n`);
   if (code) composed.trace.event(composed.run, 'cli.verb', { code, msg: 'update notice' });
 }, (err) => composed.trace.event(composed.run, 'cli.verb', { code: isFail(err) ? err.code : 'unexpected-error',
   msg: `update notice: ${err.name}` }));
 
-/** Flush, then leave, so a hung handler's timer or handle cannot hold the process open; once a signal came (`owner`: before this call), the
- * interrupt's own call owns the exit. Telemetry's attempt and the update notice run between the two: they change neither answer nor code
- * (a failure: one row). */
+/** Flush, then leave, so a hung handler's timer or handle holds no process open; once a signal came (`owner`: before this call), the
+ * interrupt's own call owns the exit. Telemetry's attempt and the update notice run between: neither changes answer or code. */
 const leave = (text, code, owner = interrupted) => process.stdout.write(text, () => Promise.resolve(afterAnswer?.())
   .catch((err) => composed.trace.event(composed.run, 'cli.verb', { code: 'unexpected-error', msg: `telemetry due: ${err.name}` }))
   .then(updateLineSaid)

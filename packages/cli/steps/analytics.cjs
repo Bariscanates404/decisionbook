@@ -8,8 +8,8 @@
 // this machine.
 const { text: { lines: { filled } }, person: { personTypes } } = require('@atlasbound/kit');
 const { WORDS: { analytics: W } } = require('../contracts/codes.cjs');
-const { CONFIG, CONFIG_FILE } = require('../contracts/shapes.cjs');
-const validate = require('../contracts/validate.cjs');
+const { CONFIG_FILE } = require('../contracts/shapes.cjs');
+const { configWith } = require('../contracts/config.cjs');
 
 const TIMED_KINDS = [['ready-seconds', 'ready'], ['closed-seconds', 'closed']]; // the measures in seconds, each with the words of its row
 const UNITS = [['d', 86400], ['h', 3600], ['min', 60], ['s', 1]];
@@ -17,13 +17,6 @@ const UNITS = [['d', 86400], ['h', 3600], ['min', 60], ['s', 1]];
 /** The switch as this clone's config holds it: on only with the time a person turned it on. */
 const switchIn = (config) => (config.analytics?.on === true && Number.isFinite(Date.parse(config.analytics.since))
   ? { on: true, since: config.analytics.since } : { on: false, since: null });
-
-/** This clone's config file with `analytics` set, every other key as the person left it. */
-function configWith(io, analytics) {
-  const text = io.fs.readText(CONFIG_FILE);
-  const kept = text === null ? {} : validate.json(text, 'config-invalid');
-  return `${JSON.stringify({ schema: CONFIG.schema, ...kept, analytics }, null, 2)}\n`;
-}
 
 /** The middle of `values` (of two middle ones their mean, rounded) and how many they are; null where there is none. */
 function medianOf(values) {
@@ -79,7 +72,7 @@ function analyticsSet(args, io) {
   const asked = args.words[1] === 'on';
   const was = analyticsStatus(args, io).out;
   const analytics = asked ? { on: true, since: was.since ?? io.clock.now() } : { on: false };
-  if (was.on !== asked) io.fs.writeAtomic(CONFIG_FILE, configWith(io, analytics));
+  if (was.on !== asked) io.fs.writeAtomic(CONFIG_FILE, configWith(io.fs.readText(CONFIG_FILE), { analytics }));
   const now = analyticsStatus(args, { ...io, config: { ...io.config, analytics } });
   return was.on === asked ? { ...now, text: `${filled(W.already, { state: args.words[1] })}\n${now.text}` } : now;
 }

@@ -21,6 +21,7 @@ const START = new RegExp(CODE.start, 'y');
 const CALL = /(?<![\w$.])(?<name>[A-Za-z_$][\w$]*)\s*\(/g;
 const CAP = 64;
 const LONGEST = 200000; // the values one name, path or write may hold, more is unplaced; the longest code text read, more is unread
+const CALLBACKS = ['=>', 'function', 'lambda', 'proc', '->']; // what opens a body with no name of its own, which runs when it is called
 const isParam = (part) => typeof part !== 'string';
 const builtFrom = (fn) => (value) => Boolean(value && value.some((part) => isParam(part) && part.fn === fn));
 const allMatches = (sources, text) => sources.flatMap((source) => [...text.matchAll(new RegExp(source, 'g'))]);
@@ -64,6 +65,7 @@ function blockNames(given) { // `given`: the code's own arguments (text/shell-ar
   const varsOf = (fn, params) => (params.length ? new Map(params.flatMap((p, i) => (p ? [[p.name, [[{ fn, i }]]]] : []))) : null);
   const open = ({ fn = null, params = [], open: block }) => frames.push({ vars: varsOf(fn, params), fn, stop: Boolean(block.stop) });
   return {
+    inside: () => [frames.some(({ fn }) => fn), frames.length > 1], // in a function's body, in any block
     get, put, add, argument: (text) => argumentTerm(text, given),
     move: (e) => { // a block opens; a block ends, with the statement blocks in it; a statement ends, with its statement blocks
       if (e.open) open(e);
@@ -95,8 +97,23 @@ function replaces(code, e, values, walk) {
   return walk.start.sure && !values.includes(null) && START.test(code) && START.lastIndex === e.at;
 }
 
+// the values of a write's path; a function's body runs when it is called, so a name of the code around it (no parameter of its own) that is
+// given another value behind the write may hold that one: no one can place it
+function runsLater(code, e, scope, walk) {
+  const inStatement = code.slice(walk.start.after, e.at);
+  const [isNamed, isNested] = scope.inside();
+  return isNamed || CALLBACKS.some((sign) => (isNested ? code : inStatement).includes(sign));
+}
+function valuesAt(code, e, scope, walk) {
+  const isOwn = (name) => scope.get(name)?.some((value) => value?.some(isParam));
+  const names = [...e.write.matchAll(TERMS)].map(([term]) => term).filter((term) => !isOwn(term));
+  const isGivenLater = (event) => event.at > e.at && event.names?.some((name) => names.includes(name));
+  const values = valueOf(e.write, scope);
+  return walk.events.some(isGivenLater) && runsLater(code, e, scope, walk) ? [...values, null] : values;
+}
+
 function bindEvent(code, e, scope, walk) {
-  if (e.write !== undefined) walk.writes.push({ at: e.at, values: e.write === null ? [null] : valueOf(e.write, scope) });
+  if (e.write !== undefined) walk.writes.push({ at: e.at, values: e.write === null ? [null] : valuesAt(code, e, scope, walk) });
   else if (e.at < walk.head) return;
   else if (e.call) walk.calls.push({ at: e.at, fn: e.call, args: argsOf(code, e.args, scope) });
   else {
@@ -108,7 +125,7 @@ function bindEvent(code, e, scope, walk) {
 function bindInOrder(code, past, words) {
   const events = eventsOf(code);
   const scope = blockNames(argumentsOf(words));
-  const walk = { writes: [], calls: [], start: { after: 0, sure: true }, head: 0 };
+  const walk = { events: events || [], writes: [], calls: [], start: { after: 0, sure: true }, head: 0 };
   for (const e of events || []) {
     if (past()) return { ...walk, unread: true };
     if (e.after !== undefined) walk.start = e;

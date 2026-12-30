@@ -7,9 +7,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pinStanding, pinsUnread, pinsMoved, termsNamed, termsUnnamed, receiptsAfter, relayOwed } = require('../../core/pins.cjs');
-const { heldCauses, gateVerdict } = require('../../core/gate.cjs');
+const { lateChoices } = require('../../core/choices.cjs');
+const { gateVerdict } = require('../../core/gate.cjs');
+const { heldCauses, readyAgain } = require('../../core/rubric.cjs');
 const heldBy = (v) => heldCauses(v).map((cause) => cause.code);
-const { readyAgain } = require('../../core/ready.cjs');
 const { readingsText, pinnedLines } = require('../../core/text/contract.cjs');
 const { listText, contractShownText } = require('../../core/text/contractlevels.cjs');
 const { draftText } = require('../../core/text/contractcard.cjs');
@@ -22,7 +23,7 @@ const PINS = [rowPin('booking.ct-price', ['apps/booking/**'], 'k-booking'), rowP
 const OK = { code: 'contract-verified', why: null, via: 'git', terms: { 'tm-tax': { revisions: [], since: '2026-11-02T06:00:00.000Z' } } }; // read here first
 const knownAs = (known) => known.map(({ key, reading }) => [key, reading.pin, reading.state, reading.code]);
 /** A READY view as the row and the gate read it: the pins that apply with their readings, and what its READY record names. */
-const viewOf = (pins, relied = pins.filter((one) => one.reading.state === 'verified').map(({ key }) => ({ key }))) => ({ state: 'ready', decisions: [],
+const viewOf = (pins, relied = pins.filter((one) => one.reading.state === 'verified').map(({ key }) => ({ key }))) => ({ state: 'ready', decisions: [], links: [],
   confirm: { at: '2026-11-02T06:00:00.001Z' }, level: { level: 'micro' }, ready: { at: '2026-11-02T06:00:00.002Z', level: 'micro', relied }, questions: [], assumptions: [], items: [], steps: [], gaps: [],
   receipts: { read: [], there: [], pins } });
 
@@ -52,7 +53,18 @@ test('a READY plan is held by a pin that is not verified here, and stored again 
   assert.deepEqual([heldBy(viewOf([])), heldBy(viewOf([verified])), heldBy(viewOf([unread])), ...['tm-tax-rate: kept', 'tm-tax: kept'].map((text) => heldBy({ ...viewOf([{ ...verified, terms: ['tm-tax'] }]), assumptions: [{ text, at: '2026-11-02T06:00:00.001Z' }] }))], [[], [], ['plan-contract-unread'], ['ready-contract-term-unnamed'], []], 'a term is named by its id as a whole word');
   assert.deepEqual([pinsUnread(viewOf([verified, unread])).map((reading) => reading.pin), heldBy(viewOf([verified], [{ key: 'k-old' }])), heldBy(viewOf([], [{ key: 'k-booking' }]))],
     [['booking.ct-price'], ['plan-contract-unread'], ['plan-contract-unread']], 'held too where its READY read other pins: one moved, or one applies no more');
-  assert.deepEqual([readyAgain(viewOf([verified])), readyAgain(viewOf([verified], [])), readyAgain(viewOf([verified], [{ key: 'k-old' }])), readyAgain(viewOf([], [{ key: 'k-booking' }])), readyAgain(viewOf([]))], [false, true, true, true, false]);
+  assert.deepEqual([readyAgain(viewOf([verified])), readyAgain(viewOf([verified], [])), readyAgain(viewOf([verified], [{ key: 'k-old' }])), readyAgain(viewOf([], [{ key: 'k-booking' }])), readyAgain(viewOf([])), readyAgain(viewOf([unread], [{ key: 'k-booking' }]))], [false, true, true, true, false, false],
+    'one its READY read, not verified here: `ready` reads it again and records nothing anew');
+});
+
+test('a record of how the work keeps a contract\'s term, written after the yes, is never taken for a choice of the AI\'s', () => {
+  const [booking, admin] = pinStanding(PINS, ['apps/**'], { 'k-booking': OK, 'k-admin': OK }).map((one, i) => ({ ...one, terms: ['tm-tax'],
+    reading: { ...one.reading, revision: `r${i}` } })); // two versions that share a term's id: neither is named by the bare one
+  const view = viewOf([booking, admin]);
+  const wrote = (text) => ({ ...view, assumptions: [{ text, why: 'the contract', at: '2026-11-02T06:00:01.000Z' }] });
+  const late = (text) => lateChoices(wrote(text), view.confirm.at).map((one) => one.text);
+  assert.equal(termsUnnamed(wrote('tm-tax: kept')).length, 2, 'the contracts row still asks both');
+  assert.deepEqual([late('tm-tax: kept'), late('booking.ct-price#tm-tax: kept'), late('half goes up')], [[], [], ['half goes up']]);
 });
 
 test('the gate names every cause that holds a READY plan: the first is its code, each other follows with what it names', () => {

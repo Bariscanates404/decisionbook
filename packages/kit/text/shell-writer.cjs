@@ -9,8 +9,8 @@
 // file: what the shell expands from nowhere, a text another program runs, a write over the guarded root or the home. Where that cannot be
 // told it is held. A Windows shell's line is one part. Named limit: what a free part does typed alone (code that holds the path).
 const { commandTokens, namedWords, assigned, movesFolder } = require('./shell-words.cjs');
+const { cdTarget } = require('./shell-cd.cjs');
 const { calledAs, commandReads, commandLooks, commandPrints } = require('./shell-readers.cjs');
-const { wordShows } = require('./shell-proofs.cjs');
 const { computes, sumsText, holdsName } = require('./shell-values.cjs');
 const { valuesOf } = require('./shell-given.cjs');
 const { toNothing } = require('./shell-line.cjs');
@@ -116,17 +116,9 @@ function writerBeside({ text, commands, read }, where, looks) {
 }
 
 const cdsOf = ({ read }) => read.commands.filter(({ name }) => movesFolder(name, 'sh'));
-const CD_OPTIONS = ['--', '-P', '-L'];
-/** The folder a cd's words name for sure, as written, or null: home, the last folder, a stack's entry (`+1`), a word that expands (a glob
- * is one: `.[c]laude`), zsh's cd of two words. */
-function cdTarget(words) {
-  const [to, more] = words.filter((w) => !CD_OPTIONS.includes(w.word));
-  const named = to !== undefined && more === undefined && to.literal && wordShows(to);
-  return named && !['-', '+'].includes(to.word[0]) ? to.word : null;
-}
 /** Where a part's cds, behind a wrapper too, lead: `lost` (a place no text shows), or `moved` (not the folder the line starts in). */
 function cdsLead(part, { cwd }) {
-  const folders = cdsOf(part).map(({ name, words }) => (name === 'popd' ? null : cdTarget(words)));
+  const folders = cdsOf(part).map(({ name, words }) => cdTarget(name, words, 'sh'));
   return { lost: folders.includes(null), moved: folders.some((dir) => dir !== null && resolveFrom(cwd, dir) !== resolveFrom(cwd, '.')) };
 }
 const changesShell = (part) => part.read.sets.length > 0 || cdsOf(part).length > 0;

@@ -5,13 +5,12 @@
 // THE trace writer: one NDJSON line per step in the package's vocabulary; the record is scrubbed once, then its message cut, and the
 // checked bytes are written; every bound table is remembered (`knows`).
 const { createValidate } = require('../contracts/validate.cjs');
-const { SHAPES, REFUSE, TRACE_DIR, tracePath, dailyPath } = require('../contracts/trace.cjs');
+const { SHAPES, REFUSE, TRACE_DIR, tracePath, dailyPath, isDayFile } = require('../contracts/trace.cjs');
 const { scrub } = require('../text/secrets.cjs');
 const { clip } = require('../text/safe.cjs');
 const { fail, isFail, MSG_CAP } = require('../base/errors.cjs');
 
 const EMPTY = { in: null, out: null, n: {}, codes: {}, ref: null, err: null };
-const isDayFile = (name) => /^hooks-\d{4}-\d{2}-\d{2}[.]ndjson$/.test(name);
 // Per value, never over the line: JSON escaping could hide a shape, and a match across a key and its value would break the line.
 function scrubbed(value) {
   if (typeof value === 'string') return scrub(value);

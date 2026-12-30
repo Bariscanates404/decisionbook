@@ -140,7 +140,7 @@ function redirection(s) {
 
 function winOperator(s, op) {
   s.i += op.length;
-  s.tokens.push({ op: s.spec.blocks.includes(op) ? '\n' : op }); // a block's statements are read as any other
+  s.tokens.push(s.spec.blocks.includes(op) ? { op: '\n', isBlock: true } : { op }); // a block's statements are read as any other
 }
 
 function lexStep(s) {
@@ -167,11 +167,6 @@ const optionOf = (word) => (/^(?:--?|\/)([A-Za-z]+)$/.exec(word) || [])[1]?.toLo
 const isOption = (list, opt) => Boolean(opt) && (list.includes(opt) || (opt.length >= 2 && list[0].startsWith(opt)));
 const PS = WIN.powershell;
 const shellLang = (name) => (Object.hasOwn(WIN.shells, name) ? WIN.shells[name] : null);
-
-/** Whether the words after a Windows shell's name hand it a text or a script, so no person types into it: a word that hands one, or any
- * word that is no option (an option's value included: could not tell). */
-const handsText = (lang, words) => words.some((word) => (lang === 'cmd' ? RUN.test(word) || !word.startsWith('/')
-  : !optionOf(word) || [PS.command, PS.encoded, PS.file].some((list) => isOption(list, optionOf(word)))));
 
 function psText(args, inputs) {
   const opts = args.map((w) => (w.literal ? optionOf(w.word) : null));
@@ -286,4 +281,4 @@ function rowKind(c, head) {
   return { kind: 'cmd', row: WIN.cmd.commands[c.name], args: c.args.filter((w) => !CMD_SWITCH.test(w.word)) };
 }
 
-module.exports = { lexWin, rowKind, cmdletWrites, shellLang, handsText, asFolder, HERE };
+module.exports = { lexWin, rowKind, cmdletWrites, shellLang, optionOf, isOption, asFolder, HERE };

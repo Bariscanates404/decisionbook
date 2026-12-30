@@ -9,6 +9,7 @@
 // cover this very command and these files, is no confirmation; a later change of a covered file is a change of the contract, theirs
 // to confirm again. Digests are of the text with its line ends made `\n`, so a Windows checkout reads the same.
 const { manifests: MANIFESTS, upward: UPWARD, cannotFail: CANNOT_FAIL } = require('../contracts/runners.json');
+const { boundOwnerKey } = require('../contracts/contracttests.cjs');
 const { runnerLine } = require('./contractconfirm.helpers.cjs');
 
 const CONFIRM = Object.freeze({ unconfirmed: 'unconfirmed', keyAdded: 'key-added', testChanged: 'test-changed',
@@ -27,9 +28,9 @@ function boundFilesOf(row) {
 }
 /** Every file a binding's run is known to read: its test file, the files it names, and those its confirmation covers. */
 const filesRead = (row) => [...new Set([row.file, ...(row.uses ?? []), ...(row.confirmed?.files ?? []).map((one) => one.path)])];
-/** What a confirmation signs: whose term (`owner`, core/contracttests boundOwnerKey), the term, the exact command, the contract file and
- * each covered file with its digest, the files in path order. */
-const confirmBody = ({ owner, term, command }, { contract, files }) => ({ owner, term, command, contract,
+/** What the confirmation of binding `row` signs: whose term, the term, the exact command, the contract file and each covered file with its
+ * digest, the files in path order. */
+const confirmBody = (row, { contract, files }) => ({ owner: boundOwnerKey(row), term: row.term, command: row.command, contract,
   files: [...files].sort((one, other) => (one.path < other.path ? -1 : Number(one.path > other.path))) });
 
 /** How the person's confirmation of binding `row` stands -> null: confirmed; else unconfirmed, key-added, contract-changed,

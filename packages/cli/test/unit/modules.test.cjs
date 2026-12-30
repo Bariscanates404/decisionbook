@@ -6,6 +6,9 @@
 // own, and a module an add-on brings (here: the toy row `extra`, wired only when named) is one more row before them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { io: kitIo } = require('@atlasbound/kit');
+const { createFinder } = require('../../adapters/packages.cjs');
 const { MODULES } = require('../../contracts/verbs.cjs');
 const core = require('../../core/modules.cjs');
 
@@ -79,4 +82,13 @@ test('what moves between two wired sets: each hook as event package.handler, eac
 test('a row only an off module answers says one line naming that module; no off module reached, nothing', () => {
   assert.deepEqual(core.offItem(ROWS, [{ pkg: 'handoff' }], 'it does nothing'), { key: 'module-off', text: 'atlasbound: module-off handoff: it does nothing' });
   assert.equal(core.offItem(ROWS, [], 'x'), null);
+});
+
+test('an add-on in the way is a conflict of the catalogue, never a problem of the packages declared here', () => {
+  const beside = path.join(path.dirname(require.resolve('../../adapters/packages.cjs')), 'node_modules'); // where node looks for an add-on first
+  const torn = `${beside}/@atlasbound/torn`;
+  const fsAt = (dir) => (dir === beside ? { list: () => ['torn'] } : dir === torn ? { readText: () => '{"name":' } : kitIo.createFs(dir));
+  const finder = createFinder(fsAt);
+  const { problems } = finder.packages({ chosen: () => null, trace: { event: () => {} }, run: 'r1' }).declared();
+  assert.deepEqual([problems, finder.catalog.conflicts], [[], [`${torn}/package.json does not read (install that package again)`]]);
 });

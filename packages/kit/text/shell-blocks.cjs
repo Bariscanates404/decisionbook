@@ -8,6 +8,8 @@ const { code: CODE } = require('./shell.json');
 
 const TOKENS = new RegExp(`(?<literal>${CODE.text}|${CODE.literal})|(?<note>${CODE.comment})|(?<brace>[{}])|(?<bracket>[()[\\]])|;|\\n(?<lead>[ \\t]*)`, 'g');
 const NOTE = new RegExp(CODE.comment, 'y');
+/** Whether code holds a backtick outside its strings and comments: a command, in a language where it opens no string. */
+const runsTick = (text) => [...text.matchAll(TOKENS)].some(({ groups }) => groups.literal?.startsWith('`'));
 const SPACES = /\s*/y;
 const START = new RegExp(CODE.start, 'y');
 const whole = (key) => new RegExp(`^(?:${CODE.plain[key]})$`);
@@ -165,4 +167,4 @@ function codeBlocks(code, heads) {
   return [...blocks, ...own];
 }
 
-module.exports = { codeBlocks };
+module.exports = { codeBlocks, runsTick };

@@ -10,7 +10,7 @@ const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, handed, PERSON, wire, planRecords, writtenDecisions, starting, theirAnswer, begin, refusedWith, added, textOf } = require('./world.cjs');
 
 const FILE = 'src/billing/fee.js';
-const HEAD = { title: 'Delivery fee', why: 'the fee is hard-coded', success: 'the fee reads from one place', kind: 'feature', level: 'micro' };
+const HEAD = { title: 'Delivery fee', why: 'the fee is hard-coded', success: 'the fee reads from one place', kind: 'refactor', level: 'micro' };
 const DRAFT = [{ t: 'research', tool: 'read', asked: 'the fee', answer: 'a constant', source: `${FILE}:1` },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the fee' }, { t: 'check', id: 'AC-1', text: 'the fee holds', command: 'npm test' }];
 const ASK = { t: 'question', q: 'Q1', text: 'What is the fee?', decides: 'fee.amount', whyNotCode: 'a business rule', proposal: '100', blocking: true };

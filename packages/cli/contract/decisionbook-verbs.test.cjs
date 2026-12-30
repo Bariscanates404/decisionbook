@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { readInSession, makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp, standardPolicy } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, makeRepo, knownIn, git, run, runAll, typedYes, cleanEnv, tmp, standardPolicy } = require('./support.cjs');
 
 test('the short word db stands for the first word decisionbook, and a word the table does not hold is no verb', () => {
   const world = makeWorld();
@@ -26,18 +26,17 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
   const ab = (...args) => run(world.bin, [...args, '--target', repo], { env: typedYes().env }); // a person typing the verbs at their terminal
   standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
   const read = { t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: 'src/report/export.rb:1' };
-  const made = ab('decisionbook', 'new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'bug',
-    level: 'micro', records: [read] }));
+  const made = ab('decisionbook', 'new', JSON.stringify({ title: 'Export', why: 'off by a cent', success: 'it holds', kind: 'refactor', level: 'micro', records: [read] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];
   readInSession(world.bin, repo, id, ['src/report/export.rb']);
-  for (const record of [{ t: 'item', kind: 'feature', text: 'export' },
+  for (const record of [AFFECTS, { t: 'item', kind: 'feature', text: 'export' },
     { t: 'link', rel: 'plans', to: 'file:src/report/export.rb', why: 'the rounding' }, { t: 'check', id: 'AC-1', text: 'totals match', command: 'rake test' },
-    { t: 'item', kind: 'task', text: 'round once', covers: ['AC-1'] }, { t: 'decision', key: 'report.rounding', value: 'half-even', why: 'audit',
-      whose: 'person' }]) {
+    { t: 'item', kind: 'task', text: 'round once', covers: ['AC-1'] },
+    { t: 'decision', key: 'report.rounding', value: 'half-even', why: 'audit', whose: 'person' }]) {
     assert.equal(ab('decisionbook', 'add', id, JSON.stringify(record)).code, 0);
   }
-  assert.match(ab('decisionbook', 'ready', id).out, /not READY as small fix: 7 of 8 rows met\n {2}ready-no-confirm: the one rule of the yes/,
+  assert.match(ab('decisionbook', 'ready', id).out, /not READY as small fix: 9 of 10 rows met\n {2}ready-no-confirm: the one rule of the yes/,
     'the person\'s yes comes before READY');
   for (const record of [{ t: 'confirm', by: 'developer', said: 'yes' }]) {
     assert.equal(ab('decisionbook', 'add', id, JSON.stringify(record)).code, 0);
@@ -52,21 +51,12 @@ test('[I-5] the decisionbook group reaches the package: new, add, ready after th
   assert.match(ab('decisionbook', 'resume').out, /report\.rounding = half-even/);
   fs.writeFileSync(path.join(repo, 'src/report/export.rb'), 'y\n');
   git(repo, 'commit', '-qam', 'round half-even');
-  // a copy at the tip; git cannot tell whose the commit is, so the bin says it and what the person can do, a line each
+  // a copy at the tip: git cannot tell whose the commit is, so the close says it and credits none
   git(repo, 'branch', 'backup');
-  const b = git(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  // a route that moves the branch brings it back; a shape nothing can close is a lesson
-  const back = `then close, then git checkout -B ${b} <the tip you left>`;
-  const routes = [`rebased, or synced onto backup after backup merged ${b}, no commit since? git checkout -B ${b} <its tip before that, in git reflog ` +
-    `${b}>, ${back}`,
-    `its name reused after backup merged ${b}? git checkout -B ${b} <that merge: on backup's line, merging ${b}>^2, ${back}`,
-      `a copy of ${b}? delete it, then close`,
-    `cut from ${b}, or merged into backup? nothing can be closed (next time: close before you cut or merge it)`,
-    'synced before the work, or committed after a sync? nothing can be closed (next time: close before you sync; sync, then make it READY)'];
-  const held = ab('decisionbook', 'close', id);
-  assert.deepEqual([held.code, held.out, held.err], [1, '',
-    `atlasbound: plan-close-merged: ${id}: backup holds HEAD too: own commits unknown, nothing recorded\n${routes.map((r) => `  ${r}\n`).join('')}`]);
-  git(repo, 'branch', '-D', 'backup');
+  const beside = ab('decisionbook', 'close', id);
+  assert.deepEqual([beside.code, beside.err], [0, '']);
+  assert.ok(beside.out.includes(`(another branch holds them too, or a merge brought them): ${git(repo, 'rev-parse', 'HEAD').slice(0, 12)} round half-even`), beside.out);
+  git(repo, 'branch', '-D', 'backup'); // no commit holds that close yet, so the next one takes its place
   const closed = JSON.parse(ab('decisionbook', 'close', id, '--json').out);
   assert.deepEqual([closed.own.map((c) => c.sha), closed.files, closed.rides, closed.into], [[git(repo, 'rev-parse', 'HEAD').trim()],
     ['src/report/export.rb'], undefined, undefined], 'the work was committed first: the record names that commit as the plan\'s own and rewrites none');
@@ -89,12 +79,12 @@ const plan = [...settles, { t: 'research', tool: 'run', command: PROBE, observed
     verify: 'AC-1' },
   { t: 'item', kind: 'step', order: 2, file: 'src/poll/limit.rb:1', change: 'cap at 20, floor at 2', verify: 'AC-2', after: 1 },
   { t: 'item', kind: 'step', order: 3, file: 'spec/poll/limit_spec.rb', change: 'unset, abc, 1, 50', verify: 'rspec spec/poll/limit_spec.rb', after: 2 },
-  { t: 'check', id: 'AC-1', text: 'the env sets it', how: 'unit', command: 'rspec spec/poll/limit_spec.rb' }, { t: 'check', id: 'AC-2', text: 'bounded 2..20',
-    how: 'unit' },
-  { t: 'item', kind: 'task', text: 'read the limit', covers: ['AC-1', 'AC-2'] }, { t: 'item', kind: 'edge', text: 'abc gives 4' }, { t: 'item', kind: 'edge',
-    text: '50 gives 20' },
+  { t: 'check', id: 'AC-1', text: 'the env sets it', how: 'unit', command: 'rspec spec/poll/limit_spec.rb' },
+  { t: 'check', id: 'AC-2', text: 'bounded 2..20', how: 'unit' },
+  { t: 'item', kind: 'task', text: 'read the limit', covers: ['AC-1', 'AC-2'] }, { t: 'item', kind: 'edge', text: 'abc gives 4' },
+  { t: 'item', kind: 'edge', text: '50 gives 20' },
   { t: 'item', kind: 'impact', text: 'the API reports the same limit' }, { t: 'note', text: 'one call' }, { t: 'assumption', text: 'a restart reads it',
-    why: 'a constant', changes: 'nothing-seen' },
+    why: 'a constant at src/poll/limit.rb:1', changes: 'nothing-seen' },
   { t: 'confirm', by: 'developer', said: 'yes' }];
 const gap = (id, status, over) => ({ t: 'item', kind: 'gap', gap: id, status, ...over });
 const SWEEP = [{ t: 'question', q: 'Q1',
@@ -140,7 +130,7 @@ test('[I-5] through the real bin, normal work is READY with no gap item named; a
   const ab = (...args) => run(world.bin, [...args, '--target', repo], { env: typedYes().env }); // a person typing the verbs at their terminal
   const made = ab('decisionbook', 'new', POLL_TASK);
   const id = made.out.split(' ')[0];
-  assert.match(made.out, new RegExp(`^${id} not READY as normal work: 9 of 15 rows met$`, 'm'));
+  assert.match(made.out, new RegExp(`^${id} not READY as normal work: 10 of 17 rows met$`, 'm'));
   assert.doesNotMatch(made.out, /ready-gaps|ready-steps|gaps not closed/, 'no row of the form asks for a gap or a step');
   readInSession(world.bin, repo, id, [POLL_READ]);
   assert.equal(ab('decisionbook', 'add', id, JSON.stringify(plan)).code, 0);
@@ -163,7 +153,7 @@ test('new and add take their JSON from standard input when the JSON word is not 
   const world = makeWorld();
   const repo = makeRepo({ 'src/report/export.rb': 'x\n' });
   const TEXT = 'the run\'s "done" event isn\'t logged';
-  const call = `"${process.execPath}" "${world.bin}" decisionbook new --target "${repo}" <<'JSON'\n${JSON.stringify({ title: 'Done events', why: TEXT, level: 'micro',
+  const call = `"${process.execPath}" "${world.bin}" decisionbook new --target "${repo}" <<'JSON'\n${JSON.stringify({ title: 'Done events', why: TEXT, kind: 'refactor', level: 'micro',
     records: [{ t: 'research', tool: 'read', asked: 'the events', answer: 'one line', source: 'src/report/export.rb:1' }] })}\nJSON`;
   const made = spawnSync('/bin/sh', ['-c', call], { encoding: 'utf8', env: cleanEnv() });
   assert.equal(made.status, 0, made.stderr);
@@ -186,10 +176,10 @@ test('a question a person settled is refused until it names that decision; the p
   const ai = (args, input) => run(world.bin, [...args, '--target', repo], { input, env: { HOME: home, CLAUDE_CODE_SESSION_ID: 'a1' } });
   const hooked = (event, more) => run(world.bin, ['hook', event], { cwd: repo, env: { HOME: home, CLAUDE_PROJECT_DIR: repo }, input: JSON.stringify({ session_id: 'a1', cwd: repo, hook_event_name: event, ...more }) });
   const [prompted, turnEnds] = [(text) => hooked('UserPromptSubmit', { prompt: text }), () => hooked('Stop', { stop_hook_active: false })];
-  const records = [{ t: 'research', tool: 'read', asked: 'what is thrown', answer: 'a plain Error', source: 'lib/errors.js:1' },
+  const records = [{ t: 'research', tool: 'read', asked: 'what is thrown', answer: 'a plain Error', source: 'lib/errors.js:1' }, AFFECTS,
     { t: 'item', kind: 'feature', text: 'the error type' }, { t: 'link', rel: 'plans', to: 'file:lib/errors.js', why: 'the errors' },
     { t: 'check', id: 'AC-1', text: 'the type is thrown', command: 'node --test' }, { t: 'item', kind: 'task', text: 'throw it', covers: ['AC-1'] }];
-  const head = { why: 'callers need to tell errors apart', success: 'the type is thrown', kind: 'feature', level: 'micro' };
+  const head = { why: 'callers need to tell errors apart', success: 'the type is thrown', kind: 'refactor', level: 'micro' };
   // an earlier task: a person decided the error type on this file, at their terminal
   const first = person('decisionbook', 'new', JSON.stringify({ ...head, title: 'Error type', records: [...records,
     { t: 'decision', key: 'errortype', value: 'a plain Error with a code', why: 'small', whose: 'person', files: ['lib/errors.js'] },
@@ -201,14 +191,14 @@ test('a question a person settled is refused until it names that decision; the p
   const asked = { t: 'question', q: 'Q1', text: 'should a class replace the plain Error here?', decides: 'errortype', whyNotCode: 'a team rule' };
   const refused = ai(['decisionbook', 'new'], JSON.stringify({ ...head, title: 'Error class', records: [...records, asked] }));
   assert.equal(refused.code, 1);
-  assert.ok(refused.err.startsWith(`atlasbound: question-settled: nothing written: record 6 of 6: Q1: ${old}/errortype = a plain Error with a code (by Ada)`)
+  assert.ok(refused.err.startsWith(`atlasbound: question-settled: nothing written: record 7 of 7: Q1: ${old}/errortype = a plain Error with a code (by Ada)`)
     && refused.err.endsWith(`Their answer then says which: "supersedes":["${old}/errortype"] on their decision replaces it, "keeps":["${old}/errortype"] keeps it\n`),
   refused.err);
   // ONE further call: the same new, its question naming the decision as the refusal says
   const naming = { ...asked, supersedes: JSON.parse(/"supersedes":(\[.*?\])/.exec(refused.err)[1]) };
   const made = ai(['decisionbook', 'new'], JSON.stringify({ ...head, title: 'Error class', records: [...records, naming] }));
   assert.equal(made.code, 0, made.err); const id = made.out.split(' ')[0];
-  assert.match(made.out, new RegExp(`^${id} not READY as small fix: 5 of 8 rows met$`, 'm'));
+  assert.match(made.out, new RegExp(`^${id} not READY as small fix: 7 of 10 rows met$`, 'm'));
   assert.deepEqual(made.out.split('\n').filter((line) => /^ {2}ready-/.test(line)).map((line) => line.trim().split(':')[0]),
     ['ready-research', 'ready-open-question', 'ready-no-confirm'], 'the plan waits for a reading of the file and for the person');
   readInSession(world.bin, repo, id, ['lib/errors.js'], { HOME: home });
@@ -218,7 +208,7 @@ test('a question a person settled is refused until it names that decision; the p
     effect: ['check:AC-1'], supersedes: naming.supersedes };
   const early = ai(['decisionbook', 'add', id], JSON.stringify([theirs])); // before any message of theirs: refused, nothing written
   assert.match(early.err, /^atlasbound: said-not-theirs: nothing written: /, early.out); assert.match(ai(['decisionbook', 'show', 'decision:errortype']).out, /= a plain Error with a code \(small; by Ada\) active/);
-  turnEnds(); ai(['decisionbook', 'add', id], JSON.stringify([{ t: 'assumption', text: 'callers switch on the class name', why: 'an implementation choice', changes: 'nothing-seen' }])); // the turn ended; this reached the plan after
+  turnEnds(); ai(['decisionbook', 'add', id], JSON.stringify([{ t: 'assumption', text: 'callers switch on the class name', why: 'lib/errors.js:1 throws it', changes: 'nothing-seen' }])); // the turn ended; this reached the plan after
   assert.equal(prompted(ANSWER).code, 0);
   const done = ai(['decisionbook', 'add', id], JSON.stringify([theirs]));
   assert.match(done.out, new RegExp(`^recorded, by Ada: errortype: "${ANSWER}", replaces ${old}/errortype$`, 'm'), done.out);
@@ -237,7 +227,7 @@ test('many `new` at once, each its own process: each keeps its own plan file and
   const repo = makeRepo({ 'src/report/export.rb': 'x\n' });
   const found = (asked) => ({ t: 'research', tool: 'grep', asked, answer: 'one call', source: 'src/report/export.rb:1' });
   const news = Array.from({ length: 8 }, (_, i) => ({ args: ['decisionbook', 'new', JSON.stringify({ title: 'Same title', why: `w${i}`,
-    success: 'totals match', kind: 'bug', level: 'micro', records: [found(`q${i}`)] }), '--target', repo] }));
+    success: 'totals match', kind: 'refactor', level: 'micro', records: [found(`q${i}`)] }), '--target', repo] }));
   const made = await runAll(world.bin, news, { pool: news.length });
   assert.deepEqual(made.map((res) => res.code), news.map(() => 0), made.map((res) => res.err).join(''));
   const ids = made.map((res) => res.out.split(' ')[0]);

@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
+const { WORDS } = decisionbook.codes;
 const { bookWorld: world, begin, added, logFile, planRecords, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, writeConfig, tracedSteps, wire,
   textOf, OPENED } = require('./world.cjs');
 
@@ -64,7 +65,7 @@ test('[I-2] READY is a yes or no list of the rubric\'s rows at the level code de
   for (const record of recordsFor('normal', ['src/report/export.js'], '.critical')) await added(io, critical, record);
   await leavesOthers(io, critical); // the small fix's decisions on the same file
   assert.deepEqual(await unmetOf(io, critical), ['ready-research', 'ready-edges', 'ready-answers', 'ready-no-risk', 'ready-no-rollback']);
-  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 17 of 22 rows met\n {2}ready-research: research is your own reading/);
+  assert.match((await verbs.ready(io, { rest: [critical] })).text, /not READY as critical work: 18 of 23 rows met\n {2}ready-research: research is your own reading/);
   for (const t of ['ready', 'closed', 'plan']) await assert.rejects(added(io, small, { t, head: 'h9', scope: [] }), { code: 'record-verb-only' });
 });
 
@@ -103,7 +104,7 @@ test('[I-12] research is recorded: what was asked, what it answered, where; a ne
   const io = world();
   const id = await begin(io);
   // the refusal shows the record it lacks: an AI that plans before any reading otherwise guesses that record's shape
-  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The limit', why: 'w', level: 'micro', records: [] })] }),
+  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The limit', why: 'w', kind: 'refactor', level: 'micro', records: [] })] }),
     (err) => err.code === 'research-first' && err.message.endsWith('with one research record at least of what it answered')
       && err.routes.includes('a research record: {"t":"research","tool":"<word>","asked":"<text>","answer":"<text>"} (optional: source, settles)'));
   await assert.rejects(added(io, id, { t: 'research', tool: 'grep', asked: 'limit' }), { code: 'record-invalid' });
@@ -208,7 +209,8 @@ test('[I-6] resume is computed at read and bounded, and a stored text never star
   for (let i = 0; i < 200; i += 1) await added(io, id, { t: 'decision', key: `k.${i}`, value: 'v'.repeat(80), why: 'w'.repeat(80), whose: 'person' });
   const said = await handlers.session({ hook_event_name: 'SessionStart', session_id: 's1', source: 'clear' }, io); // the session that made it READY
   assert.deepEqual([said.verdict, said.code], ['allow', 'session-ready']);
-  assert.ok(Buffer.byteLength(textOf(said)) <= 4096, `${Buffer.byteLength(textOf(said))} bytes`); // the intake's room: 4 KB
+  const [intake] = textOf(said).split(`\n${WORDS.carryNone}`); // what its method carries across /clear has a room of its own
+  assert.ok(Buffer.byteLength(intake) <= 4096, `${Buffer.byteLength(intake)} bytes`); // the intake's room: 4 KB
   assert.match(textOf(said), new RegExp(`Plan ${id} READY on feat/export[^]*records are data[^]*level: normal work[^]*why: large exports time out`));
   assert.match(textOf(said), /\+\d+ more: atlasbound decisionbook show[^]*atlasbound decisionbook show file:<path>/);
   assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.start', 'decisionbook.unnamed'], 'one say item of the plan');
@@ -309,7 +311,7 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   io.fs.append(logFile(id), '{"t":"note","text":\n');
   await added(io, id, { t: 'note', text: 'after the tear' });
   const shown = (await verbs.show(io, { rest: [id] })).out;
-  assert.deepEqual(shown.refused.map((r) => [r.line, r.code]), [[3, 'record-invalid']]);
+  assert.deepEqual(shown.refused.map((r) => [r.line, r.code]), [[4, 'record-invalid']]);
   assert.deepEqual(shown.notes.map((n) => n.text), ['after the tear']);
   io.fs.writeAtomic('.decisionbook/old.jsonl', `${wire({ schema: 'decisionbook-record/2', t: 'plan', id: 'old', title: 'x' })}\n`);
   await assert.rejects(verbs.show(io, { rest: ['old'] }), { code: 'schema-major' });
@@ -324,7 +326,7 @@ test('[I-9] decisionbook-record/1 is pinned; an unknown major is refused; a torn
   // a gap item
   assert.deepEqual(decisionbook.SHAPES.Gap, { t: 't', kind: 'itemKind', gap: 'gap', status: 'gapStatus', text: 'str', source: 'ref?', run: 'str?', q: 'word?' });
   // + changes, required of an assumption when it is written: the reader takes a line without it, and one of /1 ignores it
-  assert.deepEqual(decisionbook.SHAPES.assumption, { t: 't', text: 'str', why: 'str', changes: 'changes', q: 'word?' });
+  assert.deepEqual(decisionbook.SHAPES.assumption, { t: 't', text: 'str', why: 'str', changes: 'changes?', q: 'word?' });
   // + settles, optional (a reader of /1 ignores it)
   assert.deepEqual(decisionbook.SHAPES.research, { t: 't', tool: 'word', asked: 'str', answer: 'str', source: 'str?', settles: 'word?' });
   // + by on a link and saidBy on a decision, optional: the two fields the product sets itself are in the published table; + keeps,
@@ -379,7 +381,7 @@ test('[I-3] a refusal\'s words are data: what add, close, protect and the gate s
   const io = world({ tracked: ['src/report/export.js'], begun: null }); // no session start known: the gate's words are the same
   writeConfig(io, { protect: ['src/**'] });
   const id = await begin(io);
-  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The rule', why: 'w', level: 'micro', records: [] })] }), { message: `research-first: ${WORDS.noneWritten}: ${WORDS.thePlan}: ${decisionbook.codes.shortOf('research-first')}` });
+  await assert.rejects(verbs.create(io, { rest: [wire({ title: 'The rule', why: 'w', kind: 'refactor', level: 'micro', records: [] })] }), { message: `research-first: ${WORDS.noneWritten}: ${WORDS.thePlan}: ${decisionbook.codes.shortOf('research-first')}` });
   const said = await handlers.preEdit(editEvent('src/report/export.js'), io);
   assert.ok(said.reason.startsWith(`${WORDS.gatePrefix} plan-none: src/report/export.js: `), said.reason); // a draft naming no file holds none
   assert.ok(said.reason.includes(fill(WORDS.draftElsewhere, { id })), 'and the branch\'s draft is named');

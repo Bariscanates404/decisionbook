@@ -4,17 +4,16 @@
 'use strict';
 // PURE. One record on one line, as every text of this package writes it; each value goes through kit's clip, so a
 // committed value forges no line.
-const { person: { isAiName }, text: { lines: { filled, counted } } } = require('@atlasbound/kit');
-const { WORDS, shortOf, SHOWN: { records: shown } } = require('../../contracts/codes.cjs');
-const { isAnswered, isReplaced, putOff, assumedFor } = require('../../contracts/line.cjs');
+const { person: { isAiName }, receive: { askNow }, text: { lines: { filled, counted } } } = require('@atlasbound/kit');
+const { WORDS, shortOf, SHOWN: { records: shown }, shortCommit } = require('../../contracts/codes.cjs');
+const { ASKED, UNANSWERED, questionState, questionsIn, isReplaced, hasWords } = require('../../contracts/line.cjs');
 const { planFile } = require('../../contracts/shapes.cjs');
-const { dayHere } = require('../../base/time.cjs');
+const { dayHere, momentHere } = require('../../base/time.cjs');
 const { isWaivable, keptWhy } = require('../level.cjs');
 
 // who signed a record, as a text says it: the name it carries; a line a teammate committed by git's name of them (steps/teammate's mark)
 const deciderOf = (by, author = null) => (isAiName(by) ? WORDS.theAi : shown.by(author ?? by));
 // whose words a human's decision carries: the one who answered, where the record relays or copies an answer, else the one who signed it
-const hasWords = (d) => Boolean(d.said) && (Boolean(d.saidBy) || !isAiName(d.by));
 const speakerOf = (d) => (d.saidBy ? shown.by(d.saidBy) : deciderOf(d.by, d.author));
 /** Whose a decision is, as every text says it: who decided (of someone else's answer, that one, then who relayed it or the AI), then
  * where the words are and the prompt the person allowed for them, when the record says. */
@@ -24,6 +23,10 @@ function whoseOf(d) {
   return [who, d.source && shown.source(d.source), d.confirmed && shown.text(d.confirmed)] // confirmed: as core/whose wrote it, filled
     .filter(Boolean).join(', ');
 }
+/** What was decided, in a reader's own clips: a person's as their words, beside them the value an AI wrote of those, marked as its reading;
+ * one with no words, its value. */
+const decidedAs = (d, { said, value }) => (!hasWords(d) ? value(String(d.value))
+  : `"${said(d.said)}"${d.said === d.value ? '' : filled(WORDS.readAs, { value: value(String(d.value)) })}`);
 // a decision's age as every item handed says it: its day (not where its plan's line says `planDay`), who kept it since and when
 const agedOf = (d, planDay = null) => `${d.at && dayHere(d.at) !== planDay ? `, ${dayHere(d.at)}` : ''}${d.kept
   ? filled(WORDS.keptBy, { who: deciderOf(d.kept.by, d.kept.author), day: dayHere(d.kept.at) }) : ''}`;
@@ -72,7 +75,7 @@ const DECISION_SHOWN = {
   },
 };
 
-/** A settled decision as a new session reads it: a person's with their sentence (the value too where it differs), the AI's as no one's. */
+/** A settled decision as a new session reads it: a person's as their sentence, the AI's as no one's. */
 const DECISION_SETTLED = {
   head: (d) => shown.key(d.key),
   line: (d) => {
@@ -80,8 +83,7 @@ const DECISION_SETTLED = {
     const conflict = `${replaced}${d.meets.length ? filled(WORDS.alsoIn, { refs: shown.meets(d.meets.join(', ')) }) : ''}`;
     if (!hasWords(d)) return filled(WORDS.settledAssumed, { key: shown.key(d.key), value: shown.valueAlone(d.value), why: shown.why(d.why),
       who: whoseOf(d), aged: agedOf(d), conflict });
-    const value = d.value === d.said ? '' : ` = ${shown.value(d.value)}`; // their own words are the value
-    return `${shown.key(d.key)}${value}; ${whoseOf(d)}${agedOf(d)}: "${shown.said(d.said)}"${conflict}`;
+    return `${shown.key(d.key)} = ${decidedAs(d, shown)}; ${whoseOf(d)}${agedOf(d)}${conflict}`;
   },
 };
 
@@ -116,26 +118,46 @@ function linkLine(l) {
   return `- ${shown.from(l.from)} ${shown.rel(l.rel)} ${shown.to(l.to)}${why}`;
 }
 
-/** What a reader adds to a question the person put off (`later`: contracts/line putOff): who, in which words, and what the work goes on
- * with meanwhile (`assumed`: contracts/line assumedFor), the AI's. */
+/** What a reader adds to a question the person put off (contracts/line questionState): who put it off, in which words (`later`), and what
+ * the work goes on with meanwhile (`assumed`), the AI's. */
 const putOffSaid = (later, assumed = null) => (later ? filled(WORDS.putOff, { by: deciderOf(later.by), said: shown.quote(later.said),
   assumed: assumed ? filled(WORDS.putOffAssumed, { text: shown.text(assumed.text) }) : '' }) : '');
-/** The questions whose work goes on an assumption, as a plan made READY says them. */
-const assumedLines = (view) => view.questions.filter((q) => assumedFor(view, q)).map((q) => filled(WORDS.assumedNow,
-  { text: shown.text(assumedFor(view, q).text), q: shown.q(q.q), question: shown.question(q.text) }));
-const openQuestionText = (view, q) => `${shown.q(q.q)}: ${shown.question(q.text)}${putOffSaid(putOff(view, q), assumedFor(view, q))}`;
-const openQuestionLines = (view) => view.questions.filter((q) => !q.to && !isAnswered(view, q)).map((q) => `- ${openQuestionText(view, q)}`);
+/** The questions whose work goes on an assumption, to be told to the person before their yes and by a plan made READY. -> [line] | [] */
+function assumedLines(view) {
+  const lines = questionsIn(view, [ASKED.assumed]).map((q) => [q, questionState(view, q)])
+    .map(([q, { later, assumed }]) => filled(WORDS.assumedNow, { q: shown.q(q.q), question: shown.question(q.text),
+      text: shown.text(assumed.text), said: shown.quote(later.said) }));
+  return lines.length ? [WORDS.assumedTell, ...lines] : [];
+}
+const openQuestionText = (view, q, { later, assumed } = questionState(view, q)) => `${shown.q(q.q)}: ${shown.question(q.text)}${
+  putOffSaid(later, assumed)}`;
+const openQuestionLines = (view) => questionsIn(view, UNANSWERED).filter((q) => !q.to).map((q) => `- ${openQuestionText(view, q)}`);
 
-const unsentSaid = (why) => (why ? filled(WORDS.parkedUnsent, { why: shown.unsent(why) }) : ''); // Team could not send it: nobody has it
+/** Where a question stands on Team (steps/teammate parkedWaiting): nobody has it, and why; or who has it since when, or who answered it. */
+function onTeamSaid({ unsent, sent }) {
+  if (unsent) return filled(WORDS.parkedUnsent, { why: shown.unsent(unsent) });
+  return sent ? filled(WORDS.parkedSent[sent.state], { to: shown.parkedWith(sent.to.join(', ')), since: momentHere(sent.at),
+    by: shown.by(sent.by ?? '') }) : '';
+}
 /** A question that waits with someone on the team (steps/teammate parkedWaiting), as every reader says it: whom it waits for (marked
  * where that is the person working here), the teammate who asked it where another clone did, its words and where that one is named. */
 const parkedText = (r) => `${shown.q(r.q)}${filled(WORDS.forIt, { it: shown.parkedWith(r.to) })}${r.mine ? WORDS.parkedHere : ''}${r.author
-  ? filled(WORDS.parkedAsked, { by: shown.by(r.author) }) : ''}${unsentSaid(r.unsent)}: ${shown.parked(r.text)}${r.source
+  ? filled(WORDS.parkedAsked, { by: shown.by(r.author) }) : ''}${onTeamSaid(r)}${putOffSaid(r.later)}: ${shown.parked(r.text)}${r.source
   ? filled(WORDS.parkedFrom, { source: shown.source(r.source) }) : ''}`;
 /** Those questions, each with its plan, said at every session start of every clone that holds the plan: first the ones nobody has, then the
  * ones that wait, each under its heading. */
 const parkedLines = (rows) => [[WORDS.unsentAll, rows.filter((r) => r.unsent)], [WORDS.parkedWith, rows.filter((r) => !r.unsent)]]
   .flatMap(([heading, list]) => (list.length ? [heading, ...list.map((r) => `- ${r.id} ${parkedText(r)}`)] : []));
+/** Of the questions recorded now: that Team sends those of `goes` by itself, and why it cannot send each of `unsent`. -> [line] */
+const teamSendsLines = ({ goes, unsent }) => [...(goes.length ? [filled(WORDS.teamSends, { what: goes.map((q) => shown.q(q)).join(', ') })] : []),
+  ...unsent.map(({ q, why }) => filled(WORDS.teamCannot, { q: shown.q(q), why: shown.unsent(why) }))];
+/** Said once behind every list of `rows`: that Team sends those not sent yet by itself (`goes`), and of those a colleague has (`sent`) the
+ * one call that asks for an answer now. -> [line] */
+function teamLines(rows) {
+  const plans = [...new Set(rows.filter((r) => r.sent).map((r) => r.id))];
+  return [...(rows.some((r) => r.goes) ? [filled(WORDS.teamSends, { what: WORDS.teamDue })] : []),
+    ...(plans.length ? [askNow(plans.length > 1 ? WORDS.teamPlan : plans[0])] : [])];
+}
 
 /** The records that changed the plan after the person saw it: a count and their kinds, or nothing. */
 function amendedText(kinds) {
@@ -153,6 +175,9 @@ function confirmLines(confirm, amended = []) {
         { at: confirm.request, q: shown.q(confirm.open.join(', ')) }) : '' })];
 }
 
+/** Who else a plan affects, as it says (core/rubric affectsOf), in the one line (`words`) a reader hands on; none said: no line. */
+const affectsLines = (words, affects = []) => (affects.length
+  ? [filled(words, { affects: affects.map((text) => shown.said(text)).join('; ') })] : []);
 function assumptionLine(a) {
   const question = a.q ? filled(WORDS.forIt, { it: shown.q(a.q) }) : '';
   return `- ${shown.text(a.text)} (${shown.why(a.why)})${question}`;
@@ -161,6 +186,11 @@ function assumptionLine(a) {
 /** What a close recorded as the plan's own, as `close` and `show` count it. */
 const shippedCounts = (c) => filled(WORDS.shippedCounts, Object.fromEntries(Object.entries(WORDS.shippedUnits)
   .map(([field, unit]) => [field, counted(c[field].length, unit)])));
+
+/** The commits a close could not tell whose they are, as `close` and `show` say them; none: ''. */
+const unsureCommits = ({ unsure = [] }) => (unsure.length
+  ? filled(WORDS.closeUnsure, { commits: unsure.map((c) => `${shortCommit(c.sha)} ${shown.text(c.subject ?? '')}`.trimEnd())
+    .join(', ') }) : '');
 
 /** A plan's promise link, as the write, READY and show say it. */
 const planPromiseLine = (link) => filled(WORDS.promisePlan, { line: link.why, from: link.source });
@@ -176,6 +206,8 @@ function levelLine(level) {
   return filled(WORDS.levelIs, { level: WORDS.levels[level.level], why: `${proposed}${left}`, waive });
 }
 
-module.exports = { deciderOf, whoseOf, hasWords, agedOf, replacedBy, rivalText, lineAs, DECISION_SHOWN, DECISION_SETTLED, findingLines,
-  lookLine, stepLine, gapLine, linkLine, openQuestionText, openQuestionLines, assumedLines, putOffSaid, unsentSaid,
-  parkedText, parkedLines, amendedText, confirmLines, assumptionLine, shippedCounts, planPromiseLine, levelLine };
+module.exports = { deciderOf, whoseOf, decidedAs, agedOf, replacedBy, rivalText, lineAs, DECISION_SHOWN, DECISION_SETTLED, findingLines,
+  lookLine, stepLine, gapLine, linkLine, openQuestionText, openQuestionLines, assumedLines, putOffSaid, onTeamSaid,
+  parkedText, parkedLines, teamSendsLines, teamLines, amendedText, confirmLines, affectsLines, assumptionLine, shippedCounts, unsureCommits,
+  planPromiseLine,
+  levelLine };

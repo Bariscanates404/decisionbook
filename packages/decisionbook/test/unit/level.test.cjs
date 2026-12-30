@@ -3,25 +3,26 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // The level a planned path gives, as a table: a risk area is a folder or a file named for money or for who gets in, whole; a word
-// inside a name, a test or a doc is none. A repository's own `risk` list stands in place of the built-in one, and the level says so. A price
-// path, read the same way, is no small fix but in a refactor.
+// inside a name, a test or a doc is none. A repository's own `risk` list stands in place of the built-in one, and the level says so. A small
+// fix is one of the kind that changes nothing anyone sees, whatever its path is named.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { planLevel } = require('../../core/level.cjs');
 const { foldPlan } = require('../../core/fold.cjs');
+const { webOf } = require('../../core/web.cjs');
 
-const levelOf = (file, proposed, risk = null, kind = null) => planLevel(foldPlan([{ id: 'p', level: proposed, kind },
+const levelOf = (file, proposed, risk = null, kind = 'refactor') => planLevel(foldPlan([{ id: 'p', level: proposed, kind },
   { t: 'link', rel: 'plans', to: `file:${file}` }]), [], risk);
 
-// [a planned path, the level of normal work on it, the level of a small fix on it]
+// [a planned path, the level of normal work on it, the level of a rename on it]
 const PATHS = [
-  ['src/pricing/quote.ts', 'normal', 'normal'], ['src/pricing/README.md', 'normal', 'micro'], ['test/pricing/quote.test.ts', 'normal', 'micro'],
+  ['src/pricing/quote.ts', 'normal', 'micro'], ['src/pricing/README.md', 'normal', 'micro'], ['test/pricing/quote.test.ts', 'normal', 'micro'],
   ['src/orders/price-label.ts', 'normal', 'micro'], ['src/ui/SessionList.tsx', 'normal', 'micro'], ['src/session/store.ts', 'normal', 'micro'],
   ['docs/pricing.md', 'normal', 'micro'], ['.github/workflows/ci.yml', 'normal', 'micro'], ['src/precision/x.ts', 'normal', 'micro'],
-  ['src/services/authors.ts', 'normal', 'micro'], ['src/prices.ts', 'normal', 'normal'], ['src/Pricing.ts', 'normal', 'normal'],
+  ['src/services/authors.ts', 'normal', 'micro'], ['src/prices.ts', 'normal', 'micro'], ['src/Pricing.ts', 'normal', 'micro'],
   ['src/dicing/x.ts', 'normal', 'micro'], ['src/author/x.ts', 'normal', 'micro'], ['src/cicd/x.ts', 'normal', 'micro'],
   ['src/pipeline/x.ts', 'normal', 'micro'], ['src/orders/priceLabel.ts', 'normal', 'micro'], ['src/orders/price_label.ts', 'normal', 'micro'],
-  ['src/orders/pricelabel.ts', 'normal', 'micro'], ['src/PRICING/x.ts', 'normal', 'normal'], ['src/orders/authToken.ts', 'normal', 'micro'],
+  ['src/orders/pricelabel.ts', 'normal', 'micro'], ['src/PRICING/x.ts', 'normal', 'micro'], ['src/orders/authToken.ts', 'normal', 'micro'],
   ['src/ci.ts', 'normal', 'micro'], ['src/lib/session.test.ts', 'normal', 'micro'], ['src/pricing/quote.spec.ts', 'normal', 'micro'],
   ['src/pricing/__fixtures__/q.json', 'normal', 'micro'], ['src/webhooks/README.md', 'normal', 'micro'], ['src/deploy.config.ts', 'normal', 'micro'],
   ['src/orders/XMLPrice.ts', 'normal', 'micro'], ['src/orders/price2.ts', 'normal', 'micro'], ['scripts/ci/run.sh', 'normal', 'micro'],
@@ -31,31 +32,59 @@ const PATHS = [
   ['src/auth/token.ts', 'critical', 'critical'], ['src/auth.ts', 'critical', 'critical'], ['src/Auth/Guard.ts', 'critical', 'critical'],
   ['lib/billing/charge.js', 'critical', 'critical'], ['app/payments/refund.rb', 'critical', 'critical'], ['src/checkout/**', 'critical', 'critical'],
   ['app/models/invoice.rb', 'critical', 'critical'], ['services/login/handler.go', 'critical', 'critical'], ['src/permissions.config.ts', 'critical', 'critical'],
-  // a word inside a name, a test, a doc: none
+  // another word inside a name, a test, a doc: none
   ['src/authors/list.ts', 'normal', 'micro'], ['src/orders/billingAddress.ts', 'normal', 'micro'], ['app/models/LoginSession.rb', 'normal', 'micro'],
   ['src/auth-ui/Button.tsx', 'normal', 'micro'], ['test/auth/login.test.js', 'normal', 'micro'], ['docs/billing.md', 'normal', 'micro'],
-  ['src/payment_methods.ts', 'normal', 'micro'],
-  // a price path: no small fix, no risk area
-  ['src/cart.js', 'normal', 'normal'], ['lib/tax.py', 'normal', 'normal'], ['app/discounts/rule.rb', 'normal', 'normal'], ['test/cart.test.js', 'normal', 'micro'],
+  // payments, refunds, invoices and authorisation: as a word inside a name too, never a part of one
+  ['src/payment_methods.ts', 'critical', 'critical'], ['src/settlement/payout-record.ts', 'critical', 'critical'], ['src/reservations/payment-handlers.ts', 'critical', 'critical'],
+  ['src/x/replayRefunds.ts', 'critical', 'critical'], ['lib/invoice_pdf.rb', 'critical', 'critical'], ['app/authorise-user.py', 'critical', 'critical'],
+  ['src/repayment.ts', 'normal', 'micro'], ['src/invoiced.ts', 'normal', 'micro'], ['test/payment-flow.test.ts', 'normal', 'micro'],
+  // a price path is no risk area
+  ['src/cart.js', 'normal', 'micro'], ['lib/tax.py', 'normal', 'micro'], ['app/discounts/rule.rb', 'normal', 'micro'], ['test/cart.test.js', 'normal', 'micro'],
   ['docs/tax.md', 'normal', 'micro'], ['src/taxonomy.ts', 'normal', 'micro'], ['src/feed.ts', 'normal', 'micro'],
   // a schema or a migration is critical whatever the list says
   ['db/schema.rb', 'critical', 'critical'], ['src/migrations/001_add.sql', 'critical', 'critical'],
 ];
 
-test('one path gives one level: a risk area is a folder or file named so, whole; nothing else in a name raises it', () => {
+test('one path gives one level: a risk area is a folder or file named so, or holding a word of paid work or authorisation', () => {
   for (const [file, normal, micro] of PATHS) {
     assert.deepEqual([levelOf(file, 'normal').level, levelOf(file, 'micro').level], [normal, micro], file);
   }
 });
 
-test('on a price path a refactor stays a small fix; every other kind, or none stated, runs as normal work and says the way out', () => {
-  for (const kind of [null, 'feature', 'bug', 'chore']) {
-    const { level, code, signals } = levelOf('src/cart.js', 'micro', null, kind);
-    assert.deepEqual([level, code, signals], ['normal', 'level-micro-rejected', ['a price path (cart: src/cart.js, in a plan whose "kind" is not "refactor")']], kind);
+test('a change of any kind but a refactor, or of none stated, is no small fix on any source file, however it is named', () => {
+  const REASON = 'a change someone may see, pay for or lose by (its "kind" is not "refactor")';
+  for (const file of ['src/cart.js', 'src/sepet.js', 'src/kargo.js', 'lib/x.py', 'config/limits.yml']) {
+    for (const kind of [null, 'feature', 'bug', 'chore']) {
+      const { level, code, signals } = levelOf(file, 'micro', null, kind);
+      assert.deepEqual([level, code, signals], ['normal', 'level-micro-rejected', [REASON]], `${file} ${kind}`);
+    }
+    const rename = levelOf(file, 'micro');
+    assert.deepEqual([rename.level, rename.code, rename.signals], ['micro', null, []], file);
   }
-  const rename = levelOf('src/cart.js', 'micro', null, 'refactor');
-  assert.deepEqual([rename.level, rename.code, rename.signals], ['micro', null, []]);
-  assert.equal(levelOf('src/billing/fee.js', 'micro', null, 'refactor').level, 'critical', 'a risk area asks no kind');
+  assert.equal(levelOf('docs/tax.md', 'micro', null, 'feature').level, 'micro', 'a doc or a test alone');
+  assert.equal(levelOf('src/billing/fee.js', 'micro').level, 'critical', 'a risk area asks no kind');
+});
+
+test('two source files with every test and doc that goes with them are a small fix; a third source file is not', () => {
+  const planOf = (...files) => planLevel(foldPlan([{ id: 'p', level: 'micro', kind: 'refactor' },
+    ...files.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}` }))]), [], null);
+  const two = ['src/cart.js', 'src/list.js', 'test/cart.test.js', 'test/list.test.js', 'README.md', 'docs/cart.md'];
+  assert.equal(planOf(...two).level, 'micro');
+  assert.deepEqual(planOf(...two, 'src/row.js').signals, ['more than 2 source files (3)']);
+});
+
+test('a plan made READY before stays as it was judged; a source file that joined it since is judged', () => {
+  const frozen = (...files) => planLevel(foldPlan([{ id: 'p', level: 'micro', kind: 'bug' }, ...files.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}` })),
+    { t: 'ready', level: 'micro', scope: ['src/list.js'] }]), [], null).level;
+  assert.deepEqual([frozen('src/list.js'), frozen('src/list.js', 'test/list.test.js'), frozen('src/list.js', 'src/row.js')], ['micro', 'micro', 'normal']);
+});
+
+test('a second yes keeps a plan at the level its READY judged: a feature raised to normal stays normal, a small fix small', () => {
+  const again = (ready) => webOf([foldPlan([{ id: 'p', level: 'micro', kind: 'feature' }, { t: 'link', rel: 'plans', to: 'file:src/cart/total.ts' },
+    { t: 'confirm', by: 'Amy', said: 'yes', at: '2026-11-02T07:00:00.000Z' }, { t: 'ready', level: ready, scope: ['src/cart/total.ts'], at: '2026-11-02T07:01:00.000Z' },
+    { t: 'confirm', by: 'Amy', said: 'yes, go on', at: '2026-11-02T07:02:00.000Z' }])]).views[0].level.level;
+  assert.deepEqual([again('normal'), again('micro')], ['normal', 'micro']);
 });
 
 test('a repository\'s own risk list stands in place of the built-in one, and the level says what it decided', () => {

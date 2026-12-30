@@ -5,25 +5,25 @@
 // THE one reader and writer of `.decisionbook/`: one file per plan, appended to (only a close no commit holds yet is taken out again),
 // and the config; an unreadable plan is named, never stops the others. What one write holds before its commit is steps/held's.
 const { errors: { fail }, text: { lines: { filled } } } = require('@atlasbound/kit');
-const { SCHEMA, DIR, CONFIG, SHAPES, planFile, planIdAt, storedLine, bound } = require('../contracts/shapes.cjs');
+const { SCHEMA, DIR, CONFIG, planFile, planIdAt, storedLine, bound } = require('../contracts/shapes.cjs');
+const { isClosedFiled } = require('../contracts/planstate.cjs');
+const { policyHeld } = require('../contracts/policy.cjs');
 const { FILE: SOURCES_FILE } = require('../contracts/sources.cjs');
 const { orRefused } = require('../base/refusal.cjs');
-const { WORDS, SHOWN: { store: shown } } = require('../contracts/codes.cjs');
+const { WORDS } = require('../contracts/codes.cjs');
 const { foldPlan, scopeOf, seenView } = require('../core/fold.cjs');
 const { webOf } = require('../core/web.cjs');
 const { planUnread } = require('../core/text/open.cjs');
 const { guardCount } = require('../core/policy.cjs');
 const { cardsIn, sourcesText, withVia } = require('../core/sources.cjs');
-const { bareWord, isGlob } = require('../base/glob.cjs');
-const { FORKS, LEVELS } = require('../contracts/rubric.cjs');
+const { isGlob } = require('../base/glob.cjs');
+const { FORKS, areasInForce } = require('../contracts/rubric.cjs');
 const { stepPath } = require('../contracts/line.cjs');
 const { pinStanding } = require('../core/pins.cjs');
 const { readsByPlan } = require('./here.cjs');
 const { boundHere } = require('./bindings.cjs');
 const { pinsHere, receiptsHere } = require('./relied.cjs');
 const { methodsHere } = require('./method.cjs');
-const METHOD = require('../contracts/method.json');
-const FINDINGS = require('../contracts/bug.json');
 
 const MARKER = /^(<{7}|={7}|>{7}|\|{7})( |$)/u; // a line git writes around the sides of a merge it could not finish (diff3's base too)
 const NEWER = 'schema-major';
@@ -94,19 +94,23 @@ function receiptsBy(io) {
   const there = (v) => [...new Set(named(v))].filter((file) => io.fs.exists(file) && io.fs.list(file) === null);
   const methods = methodsHere(io);
   const sources = readSources(io);
-  return (views) => Object.fromEntries(views.filter((v) => v.stage !== 'closed').map((v) => [v.id, { ...readOf(v.id), there: there(v),
-    pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)), methods, sources }]));
+  return (views) => Object.fromEntries(views.filter((v) => !isClosedFiled(v) || v.waits).map((v) => [v.id, { ...readOf(v.id),
+    there: there(v), pins: pinStanding(pins, scopeOf(seenView(v)), reliedOf(v.id)), methods, sources }]));
 }
 
 /** The web over the plans read (`plans`: { views, refused }); a policy that does not read is named in `refused` and marks no folder
  * danger, so a torn policy never stops a view. */
 const webOver = (plans, policy, receipts, asked) => ({ ...webOf(plans.views, policy.config ?? {}, asked, receipts),
   refused: [...(policy.unreadable ? [{ id: CONFIG, code: 'policy-unreadable' }] : []), ...plans.refused] });
-/** Every plan here as the files hold it (`config`: the policy where the caller read it). */
-function readWeb(io, { config = null, asked } = {}) {
+/** A plan on the branch it is the work of now (`branches`: steps/branchof placesNow). */
+const onItsBranch = (view, branches) => (Object.hasOwn(branches, view.id) ? { ...view, branch: branches[view.id] } : view);
+/** Every plan here as the files hold it (`config`: the policy where the caller read it, `plans`: these files folded). `branches`:
+ * onItsBranch's; `waiting`: the closed plans that wait for the commit of
+ * their record (steps/closing), read whole as an open one is: its method, its pins, what was read for it. */
+function readWeb(io, { config = null, asked, waiting = [], branches = {}, plans = plansOf(io) } = {}) {
   const policy = config ? { config } : readPolicy(io);
-  const plans = plansOf(io);
-  return webOver(plans, policy, receiptsBy(io)(plans.views), asked);
+  const views = plans.views.map((v) => onItsBranch(v, branches)).map((v) => (waiting.includes(v.id) ? { ...v, waits: true } : v));
+  return webOver({ refused: plans.refused, views }, policy, receiptsBy(io)(views), asked);
 }
 
 /** What of plans read ({ views, refused }) does not read -> [{ id, code, why, line? }]: a file whole, or lines of one. */
@@ -121,55 +125,25 @@ async function unreadHere(io, plans) {
   const kept = (await io.git.tracked(unread.map((one) => planFile(one.id)))).filter((key) => !changed.includes(key)); // none: no call
   return unread.map((one) => ({ ...one, ours: one.code !== NEWER && !kept.includes(planFile(one.id)) }));
 }
-const WORDS_READ = Object.keys(SHAPES.Config);
-
-// the first word the policy holds that it does not read, where it stands: its top, its method section, a method path rule
-const strayWord = (said) => [[said, 'Config', ''], [said.method, 'MethodPolicy', 'method.'],
-  ...(said.method?.paths ?? []).map((one) => [one, 'MethodPath', 'method.paths.'])]
-  .map(([value, shape, at]) => [Object.keys(value ?? {}).find((word) => !Object.hasOwn(SHAPES[shape], word)), at]).find(([word]) => word);
-
-// each word of the policy that is one of a list (its HUD, contracts/bug.json hud; the model of the built-in methods, contracts/method
-// models; each level its method section names a method for): any other is refused by its name
-function listedWordsRead({ hud, method }) {
-  [['hud', hud, FINDINGS.hud], ['method.model', method?.model, METHOD.models],
-    ...Object.keys(method?.levels ?? {}).map((level) => ['method.levels', level, LEVELS])].forEach(([name, word, list]) => {
-    if (word === undefined || list.includes(word)) return;
-    throw fail('policy-word-unknown', filled(WORDS.policyWords, { stray: shown.stray(`${name} ${word}`), words: list.join(', ') }));
-  });
-}
-
-// the policy's method section, beyond its shape: what an earlier version's may still hold is refused by its name with what to write
-// now, never read as something else (the bug-hunt switch, a method id that is gone)
-function goneRefused(section) {
-  const { bugHunt, default: fallback, paths, levels, allow } = section ?? {};
-  if (bugHunt !== undefined) throw fail('policy-word-unknown', WORDS.policyBugHuntGone);
-  const named = [fallback, ...(paths ?? []).map((one) => one.method), ...Object.values(levels ?? {}), ...(allow ?? [])];
-  const id = named.find((one) => METHOD.gone.includes(one));
-  if (id) throw fail('method-renamed', filled(WORDS.methodGone, { id }));
-}
-
 /** The policy as its file says it; one that does not read is refused naming the file, where it breaks and the way out. */
-const bookConfig = (io) => orRefused(() => configSaid(io), ({ code, detail, broken }) => {
+const bookConfig = (io) => orRefused(() => policyHeld(textAt(io, CONFIG)), ({ code, detail, broken }) => {
   const at = detail.startsWith(CONFIG) ? '' : `${CONFIG}${broken?.line ? ` line ${broken.line}` : ''}: `;
   throw fail(code, filled(WORDS.policyRepair, { why: `${at}${detail}` }));
 });
-function configSaid(io) {
-  const text = textAt(io, CONFIG);
-  const said = bound.shape('Config', text === null ? {} : bound.json(text, 'policy-unreadable'));
-  goneRefused(said.method);
-  const [stray, at] = strayWord(said) ?? [];
-  if (stray) throw fail('policy-word-unknown', filled(WORDS.policyWords, { stray: shown.stray(`${at}${stray}`), words: WORDS_READ.join(', ') }));
-  listedWordsRead(said);
-  const risk = said.risk ? said.risk.map((area) => area.trim().toLowerCase()).filter(Boolean) : null; // none named: the built-in list
-  return { protect: (said.protect || []).map(bareWord), danger: (said.danger || []).map(bareWord), risk, answer: said.answer || null,
-    method: said.method ?? null, hud: said.hud ?? null };
-}
-
 // an unreadable policy is never read as none, so a hostile, broken or misspelt file never switches the gate off; its code and why are told
 const readPolicy = (io) => orRefused(() => ({ config: bookConfig(io), text: textAt(io, CONFIG) }), (err) => ({ unreadable: err.message }));
 
 const writeConfig = (io, config) => io.fs.writeAtomic(CONFIG,
   `${JSON.stringify(Object.fromEntries(Object.entries(config).filter(([, v]) => v !== null)))}\n`);
+/** The `areas` a person named risky joined to the repository's own `risk` list, beside what it held (none named: the built-in ones). ->
+ * those that joined; none where the policy does not read. */
+function writeRiskAreas(io, areas) {
+  const config = areas.length ? readPolicy(io).config : null;
+  const { names, listed } = areasInForce(config?.risk);
+  const added = config ? areas.filter((area) => !names.includes(area)) : [];
+  if (added.length) writeConfig(io, { ...config, risk: [...listed, ...added] });
+  return added;
+}
 /** The cards of the sources the team named here (none: no file); a file that does not read is refused by its name, never read as none. */
 const teamSources = (io) => orRefused(() => cardsIn(textAt(io, SOURCES_FILE)), ({ code, detail }) => {
   throw fail(code, `${SOURCES_FILE}: ${detail}`);
@@ -195,12 +169,7 @@ const writeSources = (io, cards) => (cards.length ? io.fs.writeAtomic(SOURCES_FI
 const keepsPlan = (io) => io.fs.list(DIR) !== null;
 const taken = (io) => (id) => io.fs.exists(planFile(id));
 
-/** The READY plan of the branch HEAD is on, as the web reads it; none: undefined. */
-async function branchReady(io) {
-  const branch = await io.git.branch();
-  return readWeb(io).views.find((v) => v.state === 'ready' && v.branch === branch);
-}
-
-module.exports = { branchReady, textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
-  receiptsBy, webOver, readWeb, unreadPlans, unreadHere, bookConfig, readPolicy, writeConfig, teamSources, readSources, sourcesKnown,
+module.exports = { textAt, blameHeld, put, dropLine, lineEnd, commit, rowsIn, planRows, readPlan, planIds, plansRead, plansOf,
+  receiptsBy, webOver, onItsBranch,
+  readWeb, unreadPlans, unreadHere, bookConfig, readPolicy, writeConfig, writeRiskAreas, teamSources, readSources, sourcesKnown,
   writeNoSource, writeSources, keepsPlan, taken };

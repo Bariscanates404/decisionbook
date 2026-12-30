@@ -20,7 +20,7 @@ function modesUnder(dir) {
     return entry.isDirectory() ? [[at, 'dir', mode], ...modesUnder(at)] : [[at, 'file', mode]];
   });
 }
-const PLAN = { title: 'Faster a', why: 'a is slow', success: 'a runs in 1 s', kind: 'chore', level: 'micro',
+const PLAN = { title: 'Faster a', why: 'a is slow', success: 'a runs in 1 s', kind: 'refactor', level: 'micro',
   records: [{ t: 'research', tool: 'read', asked: 'a', answer: 'one line', source: 'src/a.js:1' }] };
 
 test('[I-53] every folder the product made in the home is private to the user; a wider store is tightened at the next write', () => {

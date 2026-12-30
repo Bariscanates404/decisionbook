@@ -71,8 +71,8 @@ test('[I-9] a torn line in a plan file is named by show and by doctor with its f
   assert.equal((await decisionbook.doctor(io)).says.split('; ')[0], '1 plan here', 'one plan, counted as one');
   io.fs.append(logFile(id), '{"t":"note","text":');
   const shown = (await verbs.show(io, { rest: [id] })).text;
-  assert.ok(shown.includes(`${logFile(id)}:3 (record-invalid)`) && shown.includes('takes line 3 out'), shown);
+  assert.ok(shown.includes(`${logFile(id)}:4 (record-invalid)`) && shown.includes('takes line 4 out'), shown);
   const doctor = await decisionbook.doctor(io);
   assert.equal(doctor.ok, false);
-  assert.ok(doctor.says.includes(`${logFile(id)}:3 (record-invalid)`) && doctor.says.includes('takes line 3 out'), 'the same sentence');
+  assert.ok(doctor.says.includes(`${logFile(id)}:4 (record-invalid)`) && doctor.says.includes('takes line 4 out'), 'the same sentence');
 });

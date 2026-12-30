@@ -66,4 +66,12 @@ const offItem = (rows, reached, short) => {
 const conflictItem = (conflicts) => (conflicts.length
   ? { key: 'add-on-conflict', text: filled(WORDS.hooks.noVerdict, { by: conflicts.join(', ') }) } : null);
 
-module.exports = { byWord, isOn, installedOf, onHere, choose, toggled, changeOf, offItem, conflictItem };
+/** What is not wired here as a person may think, by its two facts: a package whose manifest does not read (`problems`), an add-on in
+ * another's way or that does not read (`conflicts`) -> the line and the count by code of each. */
+function leftOut(problems, conflicts) {
+  const found = [['manifest-invalid', problems], ['add-on-conflict', conflicts]].filter(([, names]) => names.length);
+  return { codes: Object.fromEntries(found.map(([code, names]) => [code, names.length])),
+    lines: found.flatMap(([code, names]) => names.map((name) => `  ${code} ${name}`)) };
+}
+
+module.exports = { leftOut, byWord, isOn, installedOf, onHere, choose, toggled, changeOf, offItem, conflictItem };

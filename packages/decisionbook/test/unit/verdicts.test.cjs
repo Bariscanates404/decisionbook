@@ -13,12 +13,11 @@ const { verdictBy, personsOnly, gravestOf, ladder, firstHeld } = require('../../
 const VERBS = {
   write: {
     deny: ['plan-none', 'record-invalid', 'plan-draft-here', 'plan-lost', 'plan-other-task', 'plan-unmerged', 'plan-conflict', 'plan-yes-taken',
-      'ready-contract-term-unnamed', 'plan-contract-unread', 'plan-method-moved', 'method-model-below', 'method-skill-unloaded', 'bughunt-skill-unloaded', 'plan-not-critical', 'plan-outgrown', 'shell-host-env',
+      'ready-open-question', 'ready-contract-term-unnamed', 'plan-contract-unread', 'plan-method-moved', 'method-model-below', 'method-skill-unloaded', 'bughunt-skill-unloaded', 'plan-not-critical', 'plan-outgrown', 'shell-host-env',
       'method-sealed', 'issue-skill-unloaded', 'issue-unrecorded', // an issue for a bug: the skill first, a built body
       'contract-finding-code'],
     person: ['policy-unreadable', 'policy-narrowed', 'guarded-person', 'plan-not-here', 'plan-outside', 'promise-unkept', 'plan-out-of-scope',
       'shell-unplaced'],
-    ask: ['whose-unproven'],
     allow: ['gate-off', 'gate-not-protected', 'gate-not-write-tool', 'gate-in-scope', 'shell-no-write', 'shell-allowed'],
   },
   stop: { deny: ['stop-unrecorded', 'stop-unrelayed', 'stop-unproven', 'stop-review-fix', 'stop-review-person', 'stop-unclosed',

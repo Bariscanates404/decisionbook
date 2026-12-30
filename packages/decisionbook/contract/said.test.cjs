@@ -8,14 +8,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { paths: { hereKey } } = require('@atlasbound/kit');
-const { bookWorld, PERSON, writeConfig, wire, planRecords, logFile, starting, theirAnswer, stateOf, editEvent, ruling, sentBy, saysYes, readOf, readyOnceRead } = require('./world.cjs');
+const { AFFECTS, bookWorld, PERSON, writeConfig, wire, planRecords, logFile, starting, theirAnswer, stateOf, editEvent, ruling, sentBy, saysYes, readOf, readyOnceRead } = require('./world.cjs');
 const { REPLIES, oneWordChanged } = require('./replies.cjs');
 
 const LESSON = 'lessons/orbit.html';
-const HEAD = { why: 'the lesson needs it', success: 'the calculator shows it', kind: 'feature', level: 'micro' };
+const HEAD = { why: 'the lesson needs it', success: 'the calculator shows it', kind: 'refactor', level: 'micro' };
 const DRAFT = [{ t: 'research', tool: 'read', asked: 'the presets', answer: 'a PRE list', source: `${LESSON}:1` },
   { t: 'item', kind: 'precedent', text: 'the PRE list' }, { t: 'link', rel: 'plans', to: `file:${LESSON}`, why: 'the calculator' },
-  { t: 'check', id: 'AC-1', text: 'it shows', command: 'node --check x' }];
+  { t: 'check', id: 'AC-1', text: 'it shows', command: 'node --check x' }, AFFECTS];
 const jupiterAsk = (q, decides, text, proposal, more = {}) => ({ t: 'question', q, text, decides, whyNotCode: 'a product choice', blocking: true, proposal, ...more });
 const OLD = 'Sadece Dünya, Venüs ve Mars.';
 const NEW = 'Dünya, Venüs, Mars ve Jüpiter.';
@@ -342,7 +342,7 @@ test('a kept answer is no standing decision of its own: the area\'s cards list t
   await w.add([{ t: 'confirm', by: 'Amy', said: 'Tamam, böyle devam.' }]);
   w.io.state.branch = 'next-work'; // a later branch's cards: both plans of the lesson
   const card = (await verbs.related(w.io, { rest: [LESSON] })).text;
-  assert.equal(card.split(`inputs = ${OLD}`).length - 1, 1, card);
+  assert.equal(card.split(`inputs = "${OLD}"`).length - 1, 1, card);
 });
 
 test('an answer in Japanese is the person\'s as typed, a colleague\'s is theirs, and words nobody typed are refused', async () => {

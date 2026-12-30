@@ -9,11 +9,9 @@ const { host: { mcpTool }, said: { isAbout }, text: { lines: { filled } } } = re
 const { ANSWERED, viaRead } = require('../contracts/sources.cjs');
 const { WORDS: { sources: W }, shortOf } = require('../contracts/codes.cjs');
 const { saidOf } = require('../contracts/line.cjs');
-const { LEVELS } = require('../contracts/rubric.cjs');
 const { theirWords } = require('./typed.cjs');
 const { scopeOf } = require('./fold.cjs');
 const { groundingOf } = require('./grounding.cjs');
-const { raiseOf } = require('./method.cjs');
 
 const TOOL_CHARACTERS = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'];
 /** A server's name as the host writes it in its tools' names: any other character is a `_`. */
@@ -51,9 +49,5 @@ function sourcesStanding(view) {
   const isSettled = (card) => view.looks.some((look) => look.source === card.id && ANSWERED.includes(look.state)) || isLeftOut(view, card);
   return { duties, owed: duties.filter((card) => !isSettled(card)).map((card) => ({ card, look: unusedLook(view, card.id) })) };
 }
-/** What a plan is asked beyond its level's rows: its method's, and the sources' where its work must look in one or their file does not
- * read: a plan with neither is asked nothing more. */
-const raisesOf = (view) => ({ ...raiseOf(view), ...((view.receipts.sources.unreadable || sourcesStanding(view).duties.length)
-  && { sources: Object.fromEntries(LEVELS.map((level) => [level, 1])) }) });
 
-module.exports = { lookUnmade, unusedLook, sourcesStanding, raisesOf };
+module.exports = { lookUnmade, unusedLook, sourcesStanding };

@@ -5,16 +5,31 @@
 // PURE. THE one answer to whose a record is (`by` set here, never from the sender's fields; where its quoted words stand is core/heard's
 // one check): which records the person signs and how each is taken before its words are judged (the AI's own, the person's act at their
 // terminal), and the lines a person's decision must place (replaced, kept, a conflict's, another's named).
-const { person: { saidAfter, isAiName }, said: { isAbout } } = require('@atlasbound/kit');
-const { saidOf, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeeping, asList, refsNamed, namedInConflict, otherOf,
-   } = require('../contracts/line.cjs');
-const { shortOf } = require('../contracts/codes.cjs');
+const { person: { saidAfter, isAiName }, said: { isAbout }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { saidOf, decisionRef, isKeep, isTheirs, locksKey, personsOwn, sameSlot, isLive, isKeeping, asList, refsNamed, namedInConflict,
+  otherOf } = require('../contracts/line.cjs');
+const { isDraftFiled } = require('../contracts/planstate.cjs');
+const { shortOf, WORDS } = require('../contracts/codes.cjs');
 const { unstanding } = require('./ready.cjs');
 const { heldAs, withSince, typedWhen, UNASKED } = require('./heard.cjs');
 const { theirWords } = require('./typed.cjs');
-const { claimed, AI } = require('./whose.helpers.cjs');
 const { refusedRefs, unknownRefs, keptOtherValue } = require('./text/refused.cjs');
 const { blanket } = require('./text/whose.cjs');
+
+const AI = 'ai'; // the AI's `by`, and why a record is not the person's: an AI's own
+/** A decision as its sender states whose words it holds: `whose` (the person, a teammate by name, `assumed`: the AI's own) is the one way
+ * in, never a `by` or `saidBy` it wrote; an answer takes from its question what it leaves out (key, a why naming it, the proposal as its
+ * value). `yes`, the person's words that credit a teammate (core/heard typedAs), is judged beside it and never stored.
+ * -> { sent: the record as judged (`by`: the AI's or claimed as the person's; `saidBy`: the teammate), yes } | null: no `whose` */
+function claimed({ whose, yes, ...sent }, person, view) {
+  if (typeof whose !== 'string' || !whose.trim()) return null;
+  const asked = view.questions.find((q) => q.q === sent.answers);
+  const word = whose.trim().toLowerCase();
+  const other = !WORDS.whose.person.includes(word) && otherOf({ saidBy: whose }, person) ? whose.trim() : undefined;
+  const taken = asked && { key: asked.decides, why: filled(WORDS.answerWhy, asked) };
+  return { yes, sent: { ...taken, ...(asked?.proposal && { value: asked.proposal }), ...sent,
+    by: WORDS.whose.assumed.includes(word) ? AI : '', saidBy: WORDS.whose.assumed.includes(word) ? undefined : other } };
+}
 
 const BLANKET = 'replace-blanket'; // someone else's standing decision replaced on words that do not name it
 const NO_WHOSE = 'decision-whose'; // a decision that does not say whose words it holds
@@ -29,7 +44,7 @@ function unnamedRefused(value, person, types) {
 }
 /** A record as sent, taken as the product signs it by who acts (`person`: who works here, by name) before its words are judged: one
  * that is the person's alone with their name (no one named here: as claimed, and refused for the name, unnamedRefused); a decided one by
- * decidedRecord; any other as it is. -> { value, refused? } | { sent, named } */
+ * decidedRecord; any other as it is. -> { value, refused? } | { sent, named, yes? } */
 function takenRecord(raw, person, view) {
   const { t, by } = Object(raw);
   const named = person ?? by;
@@ -40,27 +55,20 @@ function takenRecord(raw, person, view) {
  * refused, judged as claimed (the person's) so no refusal names an empty `by`: it says no `whose`, or it is an answer that leaves its
  * value to a question that proposed nothing. */
 function decidedRecord(raw, named, view) {
-  const sent = raw.t === 'decision' ? claimed(raw, named, view) : raw;
-  if (sent === null) return { value: { ...raw, by: named ?? '' }, refused: [NO_WHOSE, shortOf(NO_WHOSE)] };
-  if (typeof sent.by !== 'string') return { value: raw };
+  const { sent, yes } = raw.t === 'decision' ? claimed(raw, named, view) ?? {} : { sent: raw };
+  if (!sent) return { value: { ...raw, by: named ?? '' }, refused: [NO_WHOSE, shortOf(NO_WHOSE)] };
   const lacks = sent.value === undefined && view.questions.some((q) => q.q === sent.answers);
-  return lacks ? { value: { ...sent, by: named ?? '' }, refused: [NO_VALUE, `${sent.answers}: ${shortOf(NO_VALUE)}`] } : { sent, named };
+  return lacks ? { value: { ...sent, by: named ?? '' }, refused: [NO_VALUE, `${sent.answers}: ${shortOf(NO_VALUE)}`] } : { sent, named, yes };
 }
 /** Whether a taken record is judged against the web's decisions (the lines it must place): a decision, or one that keeps any. */
 const namesLines = (sent) => sent.t === 'decision' || asList(sent.keeps).length > 0;
 /** A taken record with whose it is, as stored (whoseRecord over `ask`: the write's evidence, the plan's view, the web's decisions where
- * it names lines, what the product read at its source), or why it is refused. -> { value, refused? } */
-function signedRecord({ sent, named }, ask) {
-  const { refused, ...signed } = whoseRecord({ ...ask, record: sent, person: named });
-  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused };
+ * it names lines, what the product read at its source), or why it is refused (`asks`: the words the person is asked about first).
+ * -> { value, refused?, asks? } */
+function signedRecord({ sent, named, yes }, ask) {
+  const { refused, asks, ...signed } = whoseRecord({ ...ask, record: sent, person: named, yes });
+  return { value: { ...sent, by: named, saidBy: undefined, stated: undefined, ...signed }, refused, asks };
 }
-/** The teammate words of a record call's draft (`records`) that no format names, quoted as whole sentences: what the host's prompt
- * puts to the person; one they allowed before (`allowed`) is asked no more. -> [{ who, said }] */
-const whoseAsked = (records, { person, heard, allowed }) => records
-  .map((raw) => raw?.t === 'decision' && claimed(raw, person, { questions: [] })).filter(Boolean)
-  .map((record) => heldAs({ record, heard, person, ended: [], allowed })).filter((held) => held.asks && !held.saidBy)
-  .map((held) => ({ who: held.asks, said: held.said }));
-
 /** A person's answer: each ref in its `supersedes` or `keeps` read as a question's (core/ready), and each its question names placed. */
 function refsUnplaced(view, decisions, record) {
   const placed = refsNamed(record);
@@ -71,7 +79,7 @@ function refsUnplaced(view, decisions, record) {
 
 /** Whose a decision, a waiver or an unlink is -> { by, said?, saidBy?, source?, stated? } | { refused }: the AI's own is the AI's
  * and, as an answer read at its source, changes no person's decision; the person's at their terminal as typed, an unlink after their prompt
- * since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, allowed, person, read } */
+ * since `new`, else as its words stand (heldAs; typedWhen). `sent`: { actor, record, view, decisions, heard, asked, person, read } */
 function whoseRecord(sent) {
   const ask = withSince(sent);
   const typing = ask.actor.who === 'terminal';
@@ -80,7 +88,7 @@ function whoseRecord(sent) {
   const { read, ...other } = held; // read at its source: no typed words behind it, so it gives no yes
   if (other.by === AI || read) return othersOwn(other, ask);
   const refused = ask.record.t === 'decision' && decisionRefused(ask, typing, words);
-  return refused ? { refused } : { ...other, asks: undefined, ...typedWhen(ask, words) }; // asks: the host's prompt's, never stored
+  return refused ? { refused } : { ...other, ...typedWhen(ask, words) };
 }
 /** A person's decision that does not place the lines it must; in a session also each ref of its question, and no blanket answer over
  * someone else's line. -> [code, detail] | null */
@@ -118,13 +126,13 @@ function othersOwn(other, { record, decisions, view }) {
   const theirs = decisions.filter(locksKey).map((d) => d.ref);
   const replaces = asList(record.supersedes).filter((ref) => theirs.includes(ref));
   if (replaces.length) return { refused: refusedRefs('supersede-theirs', [...new Set(replaces)]) };
-  if (asList(record.keeps).length) return { refused: refusedRefs('keep-theirs', record.keeps) };
+  if (asList(record.keeps).length) return { refused: refusedRefs('keep-theirs', asList(record.keeps)) };
   const over = record.t === 'decision' && !record.proposed && view.decisions.some((d) => sameSlot(d, record) && locksKey(d));
-  return over ? { refused: refusedRefs('decision-theirs', [`${view.id}/${record.key}`]) } : other;
+  return over ? { refused: refusedRefs('decision-theirs', [decisionRef({ plan: view.id, key: record.key })]) } : other;
 }
 
 /** A READY plan's own value said again under its key, naming no line: a keep that would take the line's place, and a merge reads none. */
-const ownValueAgain = (view, record, decisions, own) => view.stage !== 'draft' && !refsNamed(record).length
+const ownValueAgain = (view, record, decisions, own) => !isDraftFiled(view) && !refsNamed(record).length
   && decisions.some((d) => d.ref === own && isLive(d) && personsOwn(d) && d.value === record.value);
 /** Only a merge makes a conflict, never the write (ADR I-3): a person's decision of a key this plan holds a person's line of (another
  * value) names its own `<plan>/<key>`, and each line of another plan here it `meets` (core/validity: its key and scope, files that meet)
@@ -132,7 +140,7 @@ const ownValueAgain = (view, record, decisions, own) => view.stage !== 'draft' &
  * naming them all (the person saw the conflict first). -> [code, detail: every ref it must name] | null */
 function unplacedLines(view, decisions, record, { inSession, meets }) {
   const named = asList(record.supersedes);
-  const own = `${view.id}/${record.key}`;
+  const own = decisionRef({ plan: view.id, key: record.key });
   if (asList(record.keeps).includes(own) || ownValueAgain(view, record, decisions, own)) return refusedRefs('keep-own-key', [own]);
   const ofSlot = (d) => !isKeep(record) && sameSlot(d, record) && isLive(d) && personsOwn(d);
   const differs = (d) => d.value !== record.value; // the same words with another value differ too
@@ -153,4 +161,4 @@ function unplacedLines(view, decisions, record, { inSession, meets }) {
   return inSession && involved.some((d) => d.conflict) && needed.some((ref) => !shown.includes(ref)) ? refusedRefs(UNASKED, needed) : null;
 }
 
-module.exports = { unnamedRefused, takenRecord, namesLines, signedRecord, whoseAsked, NO_VALUE, AI };
+module.exports = { unnamedRefused, takenRecord, namesLines, signedRecord, NO_VALUE, AI };

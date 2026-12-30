@@ -10,10 +10,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { hash: { sha256 } } = require('@atlasbound/kit');
-const { makeWorld, makeRepo, tmp, setupRepo, fire, portRow, hookDecisionOf, protect, run, knownIn } = require('./support.cjs');
+const { AFFECTS, makeWorld, makeRepo, tmp, setupRepo, fire, portRow, hookDecisionOf, protect, run, knownIn } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
-const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, { t: 'item', kind: 'feature', text: 'poll options' },
+const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, AFFECTS, { t: 'item', kind: 'feature', text: 'poll options' },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the limit' }, { t: 'check', id: 'AC-1', text: 'the limit is read', command: 'rake test' },
   { t: 'item', kind: 'task', text: 'read the limit', covers: ['AC-1'] }, { t: 'confirm', by: 'developer', said: 'yes' }];
 
@@ -38,7 +38,7 @@ for (const hookVia of ['link', 'real']) {
     const { repo, home, ab, said, edit } = spelled(hookVia);
     assert.equal(said('s1', 'SessionStart', { source: 'startup' }).code, 0);
     // the plan the person says yes to holds its file; a file added after the yes to a plan of none would more than double it
-    const id = ab('s1', 'decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
+    const id = ab('s1', 'decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'refactor',
       level: 'micro', records: PLAN.slice(0, -1) })).out.split(' ')[0];
     assert.equal(said('s1', 'PostToolUse', { tool_name: 'Read', tool_input: { file_path: path.join(repo, FILE) }, tool_response: { type: 'text' } }).code, 0);
     const yes = () => ab('s1', 'decisionbook', 'add', id, JSON.stringify(PLAN.slice(-1))); // the yes needs the person's prompt row

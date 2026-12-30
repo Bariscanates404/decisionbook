@@ -6,15 +6,16 @@
 // file the frozen plan took in; the same for a shell command's writes and for the stop check.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { gate: shown } } = require('../../contracts/codes.cjs');
-const { isWaiting, putOff, conflictsIn } = require('../../contracts/line.cjs');
-const { rivalText, putOffSaid } = require('./records.cjs');
+const { WAITED_FOR, questionState, questionsIn, conflictsIn } = require('../../contracts/line.cjs');
+const { rivalText, putOffSaid, assumedLines } = require('./records.cjs');
 const { instead } = require('./gate.helpers.cjs');
 
-/** `why`: what holds in this case; `noOne`: the host asks nobody here (gate.helpers `instead`); `types`: codes
- * shortOf. */
-function gateReason({ code, file, why = '', noOne = false, types }) {
-  const inCase = why ? ` (${why})` : '';
-  return `${WORDS.gatePrefix} ${code}: ${file}: ${shortOf(code, types)}${inCase}${instead(noOne, types)}`;
+/** A cause as every refusal says it: its code's sentence, or `said`, its own words here, and what of it holds in this case. */
+const causeText = ({ code, why, said }, types) => `${said ?? shortOf(code, types)}${why ? ` (${why})` : ''}`;
+/** `why`: what holds in this case; `noOne`: the host asks nobody here (gate.helpers `instead`; `plan`: the plan judged); `types`: codes
+ * shortOf; `said`: the words of this case where the code's own name a way that is not open in it. */
+function gateReason({ code, file, plan, why = '', noOne = false, types, said }) {
+  return `${WORDS.gatePrefix} ${code}: ${file}: ${causeText({ code, why, said }, types)}${instead(code, { noOne, file, plan, types })}`;
 }
 
 /** How an open plan is left for other work: only on the person's answer, recorded on it as theirs (one record, in the sentence). */
@@ -24,31 +25,43 @@ const asideWay = (id) => filled(WORDS.asideWay, { id, record: JSON.stringify({ t
 const outsideWhy = (plan, level, named) => [filled(named ? WORDS.outsideUnseen : WORDS.outsidePlan, { id: plan.id }),
   ...(level !== plan.ready.level ? [filled(WORDS.outsideGrows, { level: WORDS.levels[level] })] : [])].join('; ');
 
-const PERSONS = ['questions', 'danger', 'standards', 'confirm']; // the rubric rows only a person's words fill
-/** The branch's draft, the same at a session's start and at a denied edit: its id, the rows it lacks, which of them the AI fills now
- * with no one asked, the ONE thing needed of the person as a plain question (each blocking question with no answer of theirs and,
- * where forks are short, each fork asked and not answered; else their yes), and the one call that shows it all as an add to fill. */
+const SHOWN_OR_ASKED = 'gaps'; // the row of the AI's choices: a line it read fills it, or the person's answer
+/** The choices of the AI in a draft that nothing it saw is named for, and what it does with each before any yes; none: ''. */
+function gapsWhy({ unmet }) {
+  const row = unmet.find(({ id }) => id === SHOWN_OR_ASKED);
+  return row ? filled(WORDS.draftGaps, { choices: row.gaps.map((text) => `"${shown.text(text)}"`).join('; ') }) : '';
+}
+/** The branch's draft, the same at a session's start and at a denied edit: its id, the rows it lacks, which of them the AI fills now with
+ * no one asked, each choice of its own it shows a line for or asks before any yes, the ONE thing needed of the person as a plain question
+ * (each blocking question with no answer of theirs and, where forks are short, each fork asked and not answered; else, with no such choice
+ * left, their yes), and the one call that shows it all as an add to fill. */
 function draftWhy(draft) {
   const rows = draft.unmet.map((row) => row.id);
   if (!rows.length) return filled(WORDS.draftWhole, { id: draft.id });
-  const mine = rows.filter((row) => !PERSONS.includes(row));
-  const asked = draft.questions.filter((q) => isWaiting(draft, q) && (q.blocking || (rows.includes('answers') && q.decides)));
-  const open = asked.map((q) => `${shown.q(q.q)}: ${shown.text(q.text)}${putOffSaid(putOff(draft, q))}`);
-  const yes = rows.includes('confirm') ? WORDS.draftYes : '';
+  const mine = draft.unmet.filter((row) => !row.theirs && row.id !== SHOWN_OR_ASKED).map((row) => row.id);
+  // one parked with someone else (`to`) is theirs to answer, never the person's to be asked
+  const asked = questionsIn(draft, WAITED_FOR).filter((q) => !q.to && (q.blocking || (rows.includes('answers') && q.decides)));
+  const open = asked.map((q) => `${shown.q(q.q)}: ${shown.text(q.text)}${putOffSaid(questionState(draft, q).later)}`);
+  const gaps = gapsWhy(draft);
+  const yes = rows.includes('confirm') && !gaps ? [WORDS.draftYes, ...assumedLines(draft).map((line) => `${line} `)].join('') : '';
   const ask = open.length ? filled(WORDS.draftAsk, { questions: open.join('; ') }) : yes;
-  return filled(WORDS.draftHere, { id: draft.id, rows: rows.join(', '), ask,
+  return filled(WORDS.draftHere, { id: draft.id, rows: rows.join(', '), ask: `${gaps}${ask}`,
     mine: mine.length ? filled(WORDS.draftMine, { rows: mine.join(', ') }) : '' });
 }
 
-/** Why the branch's READY plan covers no edit of a session of another task: the plan, and how the session goes on with it instead. */
-const otherTaskWhy = (plan) => filled(WORDS.otherTask, { id: plan.id, record: JSON.stringify({ t: 'resume', why: WORDS.otherTaskWhy }) });
+/** What a session of another task is told of the branch's READY plan, with its task and at a denied edit alike: the plan stands, and what
+ * is done with each thing the person's message may ask for. */
+const otherTaskWhy = (plan) => filled(WORDS.otherTask, { id: plan.id, title: shown.title(plan.title),
+  record: JSON.stringify({ t: 'resume', why: WORDS.otherTaskWhy }), aside: JSON.stringify({ t: 'aside', by: '', said: WORDS.asideSaid }) });
 /** Why a plan whose person's decisions hold a conflict covers no edit: each conflict, its lines, who and their words. */
 const conflictWhy = (plan) => conflictsIn(plan.decisions).map(rivalText).join(' ');
 /** Why the branch's draft holds no edit of a file it does not name. */
 const elsewhereWhy = (draft) => filled(WORDS.draftElsewhere, { id: draft.id });
 
-/** Why a READY plan that grew past its level covers no edit: the level it is now, and what that level still lacks. */
-const outgrownWhy = (plan) => `${filled(WORDS.outgrown, { level: WORDS.levels[plan.level.level] })}; ${draftWhy(plan)}`;
+/** Why (`why`) a READY plan waits for its next `ready`, then the rows it lacks for it, where it lacks any. */
+const lackingWhy = (plan, why) => (plan.unmet.length ? `${why}; ${draftWhy(plan)}` : why);
+/** Why a READY plan whose level rose covers no edit: the level it is now, what made it so, and what that level still lacks. */
+const outgrownWhy = (plan) => `${filled(WORDS.outgrown, { level: WORDS.levels[plan.level.level], why: shown.text(plan.level.signals.join(', ')) })}; ${draftWhy(plan)}`;
 
 /** Why a policy write is the person's: the globs it takes out. */
 const takesOutWhy = (globs) => shown.takesOut(filled(WORDS.takesOut, { globs: globs.join(', ') }));
@@ -59,12 +72,12 @@ const cameFromWhy = (author) => (author ? `${WORDS.cameWith} ${shown.author(auth
  * where the code's do not fit (git's merge family). */
 function unplacedReason(what, said = shortOf('shell-unplaced'), noOne = false, types = undefined) {
   const about = what ? `${what}: ` : '';
-  return `${WORDS.gatePrefix} shell-unplaced: ${about}${said}${instead(noOne, types)}`;
+  return `${WORDS.gatePrefix} shell-unplaced: ${about}${said}${instead('shell-unplaced', { noOne, types })}`;
 }
-/** A shell read's ask (`noOne`: gate.helpers `instead`): too long to read, a command's own words for files it never names
- * (`shellUnnamed`), or a write not placed. */
-function unplacedOf(read, unread, noOne = false, types = undefined) {
-  if (unread) return unplacedReason(WORDS.shellUnread, undefined, noOne, types);
+/** A shell read's ask (`noOne`: gate.helpers `instead`): too long to read (`unread`), behind a cd to no folder that is there (`lost`), a
+ * command's own words for files it never names (`shellUnnamed`), or a write not placed. */
+function unplacedOf(read, { unread, lost }, noOne = false, types = undefined) {
+  if (unread || lost) return unplacedReason(unread ? WORDS.shellUnread : WORDS.shellLost, undefined, noOne, types);
   const own = read.why.find((w) => w.code === 'shell-writes-unnamed' && Object.hasOwn(WORDS.shellUnnamed, w.word));
   return own ? unplacedReason(own.word, WORDS.shellUnnamed[own.word], noOne, types) : unplacedReason('', undefined, noOne, types);
 }
@@ -78,8 +91,8 @@ const everyReason = (reasons) => reasons.join(' ; ');
 /** The Stop check's block: its code, the files (or the plan) it names, the code's sentence. */
 const stopReason = (code, named) => `${WORDS.stopPrefix} ${code}: ${shown.files(named.join(', '))}: ${shortOf(code)}`;
 
-/** The titles of the causes that hold a READY plan (core/gate heldCauses), in their order: what a session's start and the inbox say. */
+/** The titles of the causes that hold a READY plan (core/rubric heldCauses), in their order: what a session's start and the inbox say. */
 const heldTitles = (codes) => codes.map((code) => WORDS.held[code].title).join('; ');
 
-module.exports = { gateReason, heldTitles, conflictWhy, otherTaskWhy, outsideWhy, outgrownWhy, elsewhereWhy,
+module.exports = { causeText, gateReason, heldTitles, conflictWhy, otherTaskWhy, outsideWhy, outgrownWhy, lackingWhy, elsewhereWhy,
   draftWhy, asideWay, takesOutWhy, cameFromWhy, unplacedReason, unplacedOf, shellReason, everyReason, stopReason };

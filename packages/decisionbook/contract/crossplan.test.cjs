@@ -283,7 +283,7 @@ test('a plan lost only where its line stood in a conflict with another plan\'s a
   assert.deepEqual(await lost(io, [p1, p2]), [false, false], 'a plain replacement of two decisions is no lost conflict');
 });
 
-test('every reader of a lost plan says its one open item, the inbox counts it, and a session start keeps its byte limit', async () => {
+test('every reader of a lost plan says its one open item, the inbox counts it, and a session start says it beside its plan', async () => {
   const { io, a, b } = await keptAndReplaced('metin', 'y');
   io.state.commits = [{ sha: 'c1', subject: 'remove the update line', body: '', files: [FILE], after: 'h0' }];
   io.state.branch = 'y';
@@ -299,15 +299,11 @@ test('every reader of a lost plan says its one open item, the inbox counts it, a
   const inbox = await verbs.inbox(io, {});
   assert.match(inbox.text.split('\n')[0], /^Waiting for you on y: .*, open items 1$/, inbox.text);
   assert.deepEqual(inbox.out.here.filter((row) => row.waits === 'lost').map((row) => row.id), [b], 'a row of its own, as data too');
-  const read = Array.from({ length: 12 }, (_, i) => ({ t: 'research', tool: 'read', asked: `part ${i} of the page`, source: `${FILE}:1`,
-    answer: `part ${i} holds ${'a line of the footer and what stands around it, '.repeat(3)}` }));
-  const c = await pagePlan(io, 'Footer colour', [...read, { ...updateAsk(), text: 'Grey or navy in the bottom strip?', decides: 'footer' },
+  const c = await pagePlan(io, 'Footer colour', [{ ...updateAsk(), text: 'Grey or navy in the bottom strip?', decides: 'footer' },
     personSaid('Grey', 'Grey.', [], 'footer'), { t: 'item', kind: 'non-goal', text: 'the update line stays as it is', covers: [`${a}/metin`] }]);
-  const start = (await verbs.resume(io, { room: 2130 })).text; // the plan's head lines and the item are never cut: a room that holds them
+  const start = (await verbs.resume(io, {})).text; // in a short room: test/unit/startroom
   assert.ok(start.startsWith(`Plan ${c} READY on y`) && !start.includes('covers no new edit'), `the open plan is not told it lost:\n${start}`);
-  assert.ok(start.split('\n').includes(item) && Buffer.byteLength(start) <= 2130, `${Buffer.byteLength(start)} bytes:\n${start}`);
-  const tight = (await verbs.resume(io, { room: 700 })).text.trimEnd().split('\n'); // an item over half the room is pointed at, never appended
-  assert.deepEqual([tight.includes(item), tight.at(-1)], [false, '+1 more: atlasbound decisionbook inbox --json'], tight.join('\n'));
+  assert.ok(start.split('\n').includes(item), start);
 });
 
 test('a READY plan carrying the open item blocks no new plan of its files, and setting it aside keeps the item', async () => {

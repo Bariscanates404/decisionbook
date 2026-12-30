@@ -8,7 +8,7 @@ const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { inbox: shown }, branchWord } = require('../../contracts/codes.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
-const { lineAs, parkedText, putOffSaid } = require('./records.cjs');
+const { lineAs, parkedText, putOffSaid, teamLines } = require('./records.cjs');
 const { heldTitles } = require('./gate.cjs');
 const { says: { inbox: { bytes: INBOX_BYTES } } } = require('../../contracts/bounds.json');
 
@@ -43,7 +43,7 @@ function inboxText({ branch, here, pulled, refused = [] }) {
   const said = shown.branch(branchWord(branch));
   const [head, ...list] = parts.flatMap(([words, rows]) => [filled(words, { branch: said, ...waitCounts(rows) }),
     ...rows.map(inboxLine)]);
-  return boundedLines({ head: [...policy, head], list, tail: [], max: INBOX_BYTES, more: jsonCall('inbox') }).join('\n');
+  return boundedLines({ head: [...policy, head], list, tail: teamLines([...here, ...pulled]), max: INBOX_BYTES, more: jsonCall('inbox') }).join('\n');
 }
 
 module.exports = { inboxText };

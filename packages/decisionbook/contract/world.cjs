@@ -25,6 +25,8 @@ const BOUND = { method: 'standard', methodDigest: '1a2836dd23c0f1c03f790e7be66fa
 const importsFrom = (graph) => async () => (graph ? (file) => ({ file, imports: (graph[file] || []).map((to) => ({ to, line: 1 })),
   importers: Object.keys(graph).filter((from) => graph[from].includes(file)).map((from) => ({ from, line: 1 })) }) : null);
 
+/** A plan file's first record; null where it does not read. */
+const openedAs = (text) => { try { return JSON.parse(text.split('\n')[0]); } catch { return null; } };
 const GUARD = { dir: '.atlasbound/labels', what: 'label', why: 'a label decides what a write may change', lowering: ['lock', 'takes', 'joins'], holds: 'lock' };
 /** bookWorld({ files, branch, head, commits }) -> the io the composition root hands the package. `commits` answer git's commits read. `guarded`: the
  * folder a package declares the person's (GUARD: a toy guarded folder), null where none does; `guardedWay`, how a person makes a file there (null: none);
@@ -42,9 +44,17 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
   let tick = 0; // each record a millisecond later, so the order of records across files is real
   const clock = { ...kit.testing.fixedClock(), now: () => `2026-11-02T06:00:00.${String((tick += 1) % 1000).padStart(3, '0')}Z` };
   const tracer = kit.io.createTrace({ fs, clock });
-  const state = { branch, head, commits, tracked, changed };
+  const state = { branch, head, commits, tracked, changed, lines: {} };
+  // every branch a plan here was opened on is there and holds that plan's work, unless a test says what it holds (`state.lines`, by its name;
+  // []: it stands where the plan began)
+  const plansHere = () => (fs.list('.decisionbook') ?? []).filter((name) => name.endsWith('.jsonl')).map((name) => `.decisionbook/${name}`)
+    .map((file) => ({ file, opened: openedAs(fs.readText(file)) })).filter(({ opened }) => opened);
+  const openedOn = () => [...new Set(plansHere().map(({ opened }) => opened.branch).filter(Boolean))];
+  const lineOf = (tip) => state.lines[tip] ?? plansHere().filter(({ opened }) => opened.branch === tip)
+    .map(({ file, opened }) => ({ sha: `work-${opened.id}`, subject: opened.id, body: '', files: ['lib/work.rb', file] }));
   const git = { branch: async () => state.branch, head: async () => state.head, origin: async () => origin,
-    commits: async (base) => state.commits.filter((c) => !base || c.after === base), shared: async () => [], // no other branch
+    commits: async (base, { tips } = {}) => (tips ? tips.flatMap(lineOf) : state.commits.filter((c) => !base || c.after === base)),
+    branches: async () => openedOn().map((name) => ({ sha: name, ref: `refs/heads/${name}` })), holding: async () => [], shared: async () => [],
     under: async () => true, filesOf: async (sha) => state.commits.find((c) => c.sha === sha)?.files ?? [],
     changedSince: async (base) => [...new Set([...state.commits.filter((c) => !base || c.after === base).flatMap((c) => c.files ?? []), ...(state.merged ?? [])])], // git diff base HEAD: `state.merged`, what a merge brought in
     changedLines: async () => state.diff ?? '', fileAt: async () => ({ missing: 'file' }), // a test's `git diff -U0` (none: no line); no commit holds a file
@@ -74,9 +84,10 @@ function bookWorld({ files = {}, branch = 'feat/export', head = 'h0', commits = 
 
 const { verbs } = decisionbook;
 const wire = (value) => JSON.stringify(value);
-/** Start a plan (normal work, no risk word) whose reading no session here did; -> its id. */
+/** Start a plan (normal work, no risk word; a small fix is one of the kind that changes nothing anyone sees) whose reading no session here
+ * did; -> its id. */
 const beginUnread = async (io, over = {}) => (await verbs.create(io, { rest: [wire({ title: 'Report export is slow', why: 'large exports time out',
-  success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'normal', ...over, records: [READING, ...(over.records ?? [])] })] })).out.id;
+  success: 'a 10,000 row export finishes in 5 s', kind: over.level === 'micro' ? 'refactor' : 'feature', level: 'normal', ...over, records: [READING, AFFECTS, ...(over.records ?? [])] })] })).out.id;
 /** Start one on what a session of its own (s0) read, the export's code; -> its id. */
 async function begin(io, over = {}) {
   const id = await beginUnread(io, over);
@@ -97,7 +108,10 @@ const noForks = (records) => records.filter((r) => r.t === 'link' && r.rel === '
   file: r.to.slice('file:'.length), text: 'Read whole: the task settles what this file does, nothing in it is open.' }));
 // the research record every `new` begins with: what the session read before it planned
 const READING = { t: 'research', tool: 'read', asked: 'how the export runs', answer: 'one query, then a row at a time', source: 'src/report/export.js:1' };
+// the one line every plan holds: who else it affects, or that none was seen and where that was looked
+const AFFECTS = { t: 'item', kind: 'impact', text: 'none seen: read its callers here and the documents that name it' };
 const onDay = (day) => `2026-10-${String(day).padStart(2, '0')}T09:00:00.000Z`; // a hand-built history's record time, on a day of October
+const onSecond = (second) => `2026-11-02T05:00:${String(second).padStart(2, '0')}.000Z`; // the same, an hour before this world begins
 const researchRows = (n) => Array.from({ length: n }, (_, i) => ({ t: 'research', tool: 'grep', asked: `export query ${i}`,
   answer: `src/report/export.js:${i + 1}`, source: `src/report/export.js:${i + 1}` }));
 // each a fork, a person's decision with its effect on the plan; `tag` keeps one plan's forks apart from another's (the same key is settled)
@@ -281,5 +295,5 @@ const huntAnswer = ({ lenses = {}, findings = [], dropped = [], tree = 'untouche
   ...findings.map((row) => `FINDING: ${row}`), ...dropped.map((row) => `DROPPED: ${row}`), `TREE: ${tree}`,
   `VERDICT: ${verdict ?? (findings.some((row) => /^IMPORTANT .*\| reproduced$/u.test(row)) ? 'FIX' : 'PASS')}`].join('\n');
 
-module.exports = { refusalOf, READING, saysYes, readyOnceRead, beginUnread, issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, handed, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
+module.exports = { refusalOf, READING, AFFECTS, saysYes, readyOnceRead, beginUnread, issuedFinding, keptFinding, huntStops, huntAnswer, SCREEN_RUNNER, screenAnswer, runnerStops, runnerRan, runnerBegins, screenRun, RUN_SHOT, runnerCaptured, turnStops, committedAs, skillUse, closeAnswer, ROOT, handed, PERSON, BOUND, LEVEL_KEPT, waitsForAnswer, readFor, theirAnswer, stateOf, bookWorld, begin, added, refusedWith, logFile, planRecords, writtenDecisions, onDay, onSecond, GAP_IDS, recordsFor, readyOne, leavesOthers, unmetOf, editEvent, testWrite, readOf,
   asMode, starting, writeConfig, tracedSteps, lastN, stepRows, ruling, MODES, LABELS, wire, textOf, planTextOf, sentBy, noForks, storedOf, OPENED };

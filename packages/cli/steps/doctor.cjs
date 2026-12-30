@@ -7,11 +7,11 @@ const { traced, debug: { render: { columns } }, errors: { isFail }, text: { line
   person: { personTypes, personLine } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA, CONFIG_FILE } = require('../contracts/shapes.cjs');
 const validate = require('../contracts/validate.cjs');
-const { shortOf, WORDS: { doctor: W, modules: { away: AWAY }, states: SAID, manifestInvalid: MANIFEST_INVALID, toDo: TO_DO } } = require('../contracts/codes.cjs');
+const { shortOf, WORDS: { doctor: W, modules: { away: AWAY }, states: SAID, toDo: TO_DO } } = require('../contracts/codes.cjs');
 const { capabilitiesOf } = require('../core/capabilities.cjs');
-const { serversOf } = require('../core/host.cjs');
 const { probed, adviceOf, settingsReadable, hintOf } = require('./probes.cjs');
-const { noticeOf } = require('./protect.cjs');
+const { protectedLine } = require('./protect.cjs');
+const { recordRefusal } = require('./clone.cjs');
 const { NAMES, nameUnread } = require('../core/whoami.cjs');
 const { moduleRows, moduleStateOf, moduleLine } = require('./modules.cjs');
 const GONE_SHOWN = 4;
@@ -34,9 +34,6 @@ const packageRow = (io, name, reaching) => Promise.resolve().then(async () => {
   return err.code === 'package-broken' ? row(name, 'broken', 'problem', err.message) : row(name, 'installed', 'problem', isFail(err) ? err.message : err.code || err.name);
 });
 
-/** A drift entry is a package's when it names what that package declared; the rest is the host's (the ignore block, the allow rules). */
-const namesOf = (m) => [...(m.commands || []).map((c) => c.dest), ...serversOf([m]).map((server) => server.name), ...(m.hooks || []).map((h) => ` hook ${h.event}`)];
-
 /** A package's entry, or why there is none (its own row says how it broke); any other throw is a fault, never a state. */
 const loadedEntry = (io) => (name) => {
   try {
@@ -57,41 +54,41 @@ async function viewOf(io, { probing = true, reaching = false } = {}) {
     || io.catalog.modules.modules.some((m) => m.packages.includes(name) && m.packages.some(io.packages.has)));
   const rows = await Promise.all(listed.map((name) => packageRow(io, name, reaching)));
   const plan = io.host.plan(manifests, io.packages);
-  const missing = io.host.drift(plan);
-  const owned = new Set(manifests.flatMap(namesOf));
-  const host = missing.filter((d) => ![...owned].some((n) => d.name.endsWith(n)));
+  const drift = io.host.drift(plan);
+  const [missing, host] = [drift, drift.filter(({ pkgs }) => !pkgs.length)].map((some) => some.map(({ what, name }) => ({ what, name })));
   const packages = rows.map((r) => {
-    const names = namesOf(manifests.find((m) => m.name === r.name) || {});
-    return { ...r, wired: names.length ? !missing.some((d) => names.some((n) => d.name.endsWith(n))) : null };
+    const { commands = [], hooks = [], mcp } = manifests.find((m) => m.name === r.name) ?? {}; // with none of them there is nothing to wire
+    return { ...r, wired: commands.length || hooks.length || mcp ? !drift.some(({ pkgs }) => pkgs.includes(r.name)) : null };
   });
   const probes = probing ? (await traced(io, 'probes', probed)({ plan, manifests }, { run: io.run })).out : [];
   const advice = probing ? [...settingsReadable(io, plan), ...await adviceOf(io)] : [];
   const modules = moduleRows(io);
   const { verbs, provides } = io.catalog;
   const capabilities = capabilitiesOf({ verbs, provides, manifests, entryOf: loadedEntry(io) });
-  // an install record git holds is another machine's: every wiring verb refuses it (steps/setup cloneOf), so doctor says it too; where
+  // an install record git holds is another machine's: every wiring verb refuses it (steps/clone cloneOf), so doctor says it too; where
   // git cannot be asked, its own probe line says that
-  const recordTracked = await io.git.tracked([io.host.stateFile]).then((keys) => keys.includes(io.host.stateFile), (err) => {
+  const record = await io.git.tracked([io.host.stateFile]).then((keys) => recordRefusal(io, keys), (err) => {
     if (!isFail(err)) throw err;
-    return false;
+    return null;
   });
   const person = await io.identity(); // the person's records carry the name kept here (steps/whoami): none kept, none is written
   const problems = problemsOf(io, { packages, modules, away: io.host.away(), manifests: manifestProblems, missing, probes,
-    configRefused: io.configRefused, recordTracked, record: io.host.stateFile, person });
+    configRefused: io.configRefused, record, person });
   return { schema: DEBUG_SCHEMA, verb: 'doctor', root: io.root, ok: problems.length === 0, modules, packages, problems, missing, capabilities,
-    host: { wired: host.length === 0, missing: host }, probes, advice, protectedPaths: await noticeOf(io) };
+    host: { wired: host.length === 0, missing: host }, probes, advice, protectedPaths: await protectedLine(io) };
 }
 
 const whoSaid = (io, person) => (person.unread ? nameUnread(person, personTypes(io, NAMES)) : personLine(io, W.noPerson, NAMES));
 /** The ONE list `ok` is judged from: whatever doctor saw go wrong, each with where and what it says. */
-const problemsOf = (io, { packages, modules, away, manifests, missing, probes, configRefused, recordTracked, record, person }) => [
+const problemsOf = (io, { packages, modules, away, manifests, missing, probes, configRefused, record, person }) => [
   ...(configRefused ? [{ from: 'config', name: CONFIG_FILE, says: configRefused.message }] : []),
-  ...(recordTracked ? [{ from: 'record', name: record, says: `state-tracked: ${record}: ${shortOf('state-tracked')}` }] : []),
+  ...(record ? [{ from: 'record', name: io.host.stateFile, says: `${record.message}: ${shortOf(record.code)}` }] : []),
   ...(person.name ? [] : [{ from: 'person', name: 'person', says: whoSaid(io, person) }]),
   ...away.map((name) => ({ from: 'away', name, says: personLine(io, AWAY, 'uninstall', { name }) })),
   ...(modules.some((m) => m.state === 'on') ? [] : [{ from: 'modules', name: 'modules', says: W.noModule }]),
   ...packages.filter((p) => p.health === 'problem').map((p) => ({ from: 'package', name: p.name, says: p.says || p.state })),
   ...manifests.map((m) => ({ from: 'manifest', name: m, says: 'manifest-invalid' })),
+  ...io.catalog.conflicts.map((m) => ({ from: 'add-on', name: m, says: 'add-on-conflict' })),
   ...missing.map((d) => ({ from: 'wiring', name: d.name, says: filled(W.notWired, { what: d.what }) })),
   ...probes.filter((p) => p.state === 'failed').map((p) => ({ from: 'probe', name: p.name, says: p.says }))];
 
@@ -113,13 +110,13 @@ function doctorSays(view, plainName) {
   const closing = filled(W.closing, { verdict: view.ok ? 'ok' : 'problem',
     unmeasured: unmeasured.length ? filled(W.unmeasured, { names: unmeasured.map((p) => plainName(p.name)).join(', ') }) : '' });
   const config = view.problems.filter((p) => ['config', 'record', 'person', 'away'].includes(p.from)).map((p) => filled(W[p.from], { says: p.says }));
-  const manifests = view.problems.filter((p) => p.from === 'manifest').map((p) => filled(MANIFEST_INVALID, { name: p.name }));
+  const left = view.problems.filter((p) => ['manifest', 'add-on'].includes(p.from)).map((p) => `  ${p.says} ${p.name}`);
   const gaps = view.capabilities.filter((c) => c.state === 'capability-missing').map((c) => filled(W.gap, c));
   const answering = view.capabilities.filter((c) => c.state === 'answers').length;
   const promised = [[filled(W.promised, { answering, n: view.capabilities.length }), gaps.length ? 'problem' : 'ok'], ...gaps.map(toned('problem'))];
   // drift is mended by update: it keeps the modules and writes this version's rows (another version's rows differ)
   const rows = [[filled(W.head, { root: view.root }), null], ...config.map(toned('problem')), ...view.modules.map(moduleLine).map(toned(null)),
-    ...packageRows, ...[...notWired, ...manifests, ...(view.problems.some((p) => p.from === 'modules') ? [W.noModuleRow] : []),
+    ...packageRows, ...[...notWired, ...left, ...(view.problems.some((p) => p.from === 'modules') ? [W.noModuleRow] : []),
       ...(view.missing.length ? [W.wireAgain] : [])].map(toned('problem')),
     ...[...(view.protectedPaths ? [view.protectedPaths] : [])].map(toned(null)), ...promised, [W.machine, null],
     ...view.probes.map((p) => [`  ${p.name.padEnd(16)}${SAID[p.state] || p.state}  ${p.says}`, TONES[p.state]]),

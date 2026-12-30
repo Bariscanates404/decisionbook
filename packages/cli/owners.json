@@ -3,9 +3,9 @@
     "name": "cli"
   },
   "caps": {
-    "pipeline": 4630,
+    "pipeline": 4908,
     "debug": 321,
-    "tests": 14613,
+    "tests": 15034,
     "spawns": 3760
   },
   "slow": [
@@ -28,6 +28,11 @@
     "steps/drafts.cjs": "Inside the cli.verb record: a refused draft is the verb's coded refusal (draft-refused), a draft read or removed is the verb's own input.",
     "steps/host.cjs": "Inside its caller's record (the seal's hook.out, the leftovers verb's own): it reads the host's data and the disk, and writes nothing.",
     "steps/analytics.cjs": "The analytics verbs are the cli's `analytics` record (argv's table); DecisionBook's measures answer inside it and write no record of their own.",
-    "steps/sources.cjs": "Inside the setup record (setup and update): its lines are setup's rows, the answers are DecisionBook's own records, a failure one coded event under setup."
+    "steps/questions.cjs": "Inside the setup record (setup and update): it orders the questions of steps/whoami, protect and sources, each traced as said there.",
+    "steps/sources.cjs": "Inside the setup record (setup and update): its lines are setup's rows, the answers are DecisionBook's own records, a failure one coded event under setup.",
+    "steps/clone.cjs": "Inside its caller's record (setup, uninstall, modules, doctor's probes): what git says of this clone, asked and answered; a refusal is the verb's own coded one.",
+    "steps/uninstall.cjs": "Its one record (uninstall) is written before the first removal, for the last act takes the trace store too.",
+    "steps/keptperson.cjs": "Inside its caller's record (setup's, whoami's): a file read or written whole, a refused name the verb's own coded refusal.",
+    "steps/place.cjs": "no record of its own: what it leaves is telemetry's place record"
   }
 }

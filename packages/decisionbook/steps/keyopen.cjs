@@ -10,10 +10,10 @@
 // again. `secret`: the cli's hidden question (none: no one at a terminal to ask, refused).
 const { errors: { fail }, person: { personLine }, keylock, sign, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { passphrase: MIN_PASSPHRASE } = require('../contracts/bounds.json');
 const { isPlainName } = require('../contracts/signing.cjs');
-const { KEY, keySaid } = require('./owner.helpers.cjs');
+const { KEY, keySaid } = require('./devicekey.cjs');
 
-const MIN_PASSPHRASE = 12; // characters, as typed: the key file's cost per guess is fixed, so the passphrase's length is the strength
 const ASIDE = `~/${KEY.before}`; // where an old key with no passphrase waits for the person to delete it
 
 /** A new key's passphrase: typed twice the same, MIN_PASSPHRASE characters or more. */

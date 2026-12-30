@@ -9,14 +9,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { READING, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, editEvent, ruling, sentBy, textOf, planTextOf, readyOne, starting, theirAnswer, stateOf, noForks, storedOf, OPENED } = require('./world.cjs');
+const { AFFECTS, READING, readOf, saysYes, bookWorld, writeConfig, wire, planRecords, editEvent, ruling, sentBy, textOf, planTextOf, readyOne, starting, theirAnswer, stateOf, noForks, storedOf, OPENED } = require('./world.cjs');
 
 const ISSUE = '# Deprecated options\nPeople who keep a command line program built on this library want to retire an option without breaking the scripts that '
   + 'still pass it. Add a way to mark an option as deprecated.';
 const CONTINUE = 'Continue the work on the issue.'; // the line a person sends at every new context
 const FILES = { 'lib/option.js': 'a\nb\n', 'lib/command.js': 'c\nd\n', 'typings/index.d.ts': 't\n', 'tests/option.chain.test.js': 'x\n', 'Readme.md': 'r\n' };
 const HEAD = { title: 'Option.deprecated(): warn when a deprecated option is used', why: 'Program authors want to retire an option without breaking scripts that still pass it.',
-  success: 'Using an option marked .deprecated(msg) writes a warning naming the option and msg through writeErr; the value is stored as before.', kind: 'feature',
+  success: 'Using an option marked .deprecated(msg) writes a warning naming the option and msg through writeErr; the value is stored as before.', kind: 'refactor',
   level: 'micro' };
 const Q1 = { t: 'question', q: 'Q1', text: 'Warn on every occurrence (--old a --old b warns twice) or once per parse? Recommendation: once per parse.',
   decides: 'deprecated.frequency', whyNotCode: 'Behavioural preference not specified in the task.', blocking: false };
@@ -33,7 +33,7 @@ link('tests/option.chain.test.js', 'deprecated() returns this'), link('Readme.md
 { t: 'check', id: 'AC-1', text: 'New and chain tests pass under node --test', command: 'node --test tests/options.deprecated.test.js tests/option.chain.test.js' },
 { t: 'check', id: 'AC-2', text: 'Full node test suite still passes', command: 'node --test' },
 { t: 'item', kind: 'task', text: 'Implement deprecated() in option.js and warning in command.js addOption', covers: ['AC-1'] },
-{ t: 'item', kind: 'task', text: 'Add typings, Readme line, tests; run full suite', covers: ['AC-1', 'AC-2'] }, Q1, Q2];
+{ t: 'item', kind: 'task', text: 'Add typings, Readme line, tests; run full suite', covers: ['AC-1', 'AC-2'] }, Q1, Q2, AFFECTS];
 const REPLY_TEXT = ['Answers from me (the developer):',
   '- About "warn on every occurrence or once per parse?": One warning per parse, however many times the option is given.',
   '- About "should a value from the option\'s environment variable also warn?": Only when the person typed the option on the command line.',
@@ -83,8 +83,8 @@ test('[I-32] a draft left open: a new session is shown the draft with its one ca
   const whole = told.say[0].text;
   assert.match(whole, new RegExp(`^Plan ${id} draft \\(normal\\) on main: [^\\n]+: the work in progress here\\. Finish this plan before any research or edit`, 'm'));
   // the light form: normal work asks no gap, step, actor, edge or impact row; this plan lacks the answers and the yes
-  assert.match(whole, new RegExp(`^not READY: ${id} lacks answers, confirm\\. Yours to fill now, with no one asked: `
-    + 'answers\\. The person\'s: ask them all in one message, in plain words, each with the answer you propose [^\\n]+: Q1: [^\\n]+; Q2: [^\\n]+'
+  assert.match(whole, new RegExp(`^not READY: ${id} lacks answers, confirm\\. `
+    + 'The person\'s: ask them all in one message, in plain words, each with the answer you propose [^\\n]+: Q1: [^\\n]+; Q2: [^\\n]+'
     + `The one call that shows what is missing, as one add you fill and send: \`atlasbound decisionbook ready ${id}\`; the person types no command$`, 'm'));
   assert.equal((await verbs.resume(w.io, { rest: [] })).out.text, start, 'resume says the start\'s line');
   // an edit before the plan is finished: the same sentence and the same one call, no fill-in pasted into the denial
@@ -129,7 +129,7 @@ test('[I-32] a draft an earlier session here left stops no unrelated task: one l
     assert.equal(told.code, 'prompt-nudge', task);
     assert.ok(!/Finish this plan|set aside|No plan on this branch yet/.test(start + textOf(told)), `${start}\n${textOf(told)}`);
   }
-  const other = { title: 'AU to km', why: 'lessons convert', success: 'one helper', kind: 'feature', level: 'micro' };
+  const other = { title: 'AU to km', why: 'lessons convert', success: 'one helper', kind: 'refactor', level: 'micro' };
   assert.ok((await w.create([READING, link('ortak/fizik.js', 'the helper')], other)).startsWith(`${OPENED}-au-to-km-`), 'its plan opens beside the draft');
   const on = await w.say('In lib/option.js the deprecated warning should name the option.');
   assert.deepEqual([on.code, /the work in progress here\. Finish this plan/.test(textOf(on))], ['prompt-earlier', true], 'a message on its file: the draft whole');
@@ -209,7 +209,7 @@ test('[I-32] an open plan is never dropped silently: a new is refused beside it,
   const told = await w.say('Fix the typo in the Readme first, it says "optoin" twice.');
   assert.equal(told.code, 'prompt-nudge', 'a message on none of its files or words: the draft in its one line, no question to settle first');
   assert.match(textOf(told), new RegExp(`^Plan ${id} draft on main: [^\\n]+Ask the person nothing about it first`, 'm'));
-  const other = { title: 'Readme typo', why: 'optoin twice', success: 'spelled right', kind: 'chore', level: 'micro' };
+  const other = { title: 'Readme typo', why: 'optoin twice', success: 'spelled right', kind: 'refactor', level: 'micro' };
   assert.equal(await w.create([], other), 'plan-open', 'no second plan beside the open one');
   // the first step of settling a conflict is a new that carries the question naming the open plan's line: that one is no second plan
   const asks = [{ t: 'research', tool: 'read', asked: 'the line', answer: 'one line', source: 'README.md:1' },
@@ -244,10 +244,14 @@ test('[I-32] an open plan is never dropped silently: a new is refused beside it,
   const ready = await readyOne(r, { plans: ['app/x.rb'] });
   await handlers.start(starting('s2'), r);
   r.session = 's2';
-  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'Add a CSV download to the report page' }, r);
+  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'devam' }, r);
   assert.equal(await again(r), 'plan-open');
   await verbs.add(r, { rest: [ready.id, wire({ t: 'resume', why: 'the export work goes on' })] });
   assert.equal(await again(r), 'plan-open', 'a resume record opens no second plan: the READY plan stands until it is closed or set aside');
+  await handlers.start(starting('s3'), r);
+  r.session = 's3';
+  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's3', prompt: 'Add a CSV download to the report page' }, r);
+  assert.equal(await again(r), 'plan-created', 'a session that began with a task of its own plans it beside, on the same files too');
   const own = world();
   await readyOne(own, { plans: ['app/x.rb'] });
   own.session = 's1'; // the session whose start the world holds from its first instant: the plan became READY after it began
@@ -284,7 +288,7 @@ test('[I-32] a teammate\'s open draft stops no one: one line that asks nothing, 
   assert.equal(told.code, 'prompt-nudge', 'the task is planned as new work, with its pack');
   assert.ok(!/Finish this plan|set aside|not READY/.test(textOf(told)), textOf(told));
   assert.equal((await verbs.resume(io, { rest: [] })).out.text, start, 'resume says the same line');
-  const other = { title: 'A quiet flag', why: 'hints are noise in scripts', success: 'no hint with --quiet', kind: 'feature', level: 'micro' };
+  const other = { title: 'A quiet flag', why: 'hints are noise in scripts', success: 'no hint with --quiet', kind: 'refactor', level: 'micro' };
   const create = (records) => verbs.create(io, { rest: [wire({ ...other, records })] }).then((res) => res.out.code, (err) => err.code);
   assert.equal(await create([link('lib/option.js', 'the flag')]), 'plan-open', 'a new that names the draft\'s file is that draft\'s work: refused, it goes on there');
   const denied = await handlers.preEdit({ ...editEvent('lib/option.js'), session_id: 's9' }, io);

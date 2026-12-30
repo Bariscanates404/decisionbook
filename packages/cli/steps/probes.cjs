@@ -3,8 +3,8 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // doctor's check of this machine and this wiring: one probe per row, each measured, failed or not measured, never green on silence.
-const { paths, trace: { TRACE_DIR }, child: { SELF_ENV }, text: { lines: { filled } },
-  person: { personTypes, runs } } = require('@atlasbound/kit');
+const { paths, trace: { TRACE_DIR, isDayFile }, child: { SELF_ENV }, text: { lines: { filled } },
+  person: { personTypes, runs, noPersonWhy } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { STORE } = require('../contracts/shapes.cjs');
 const { PRODUCT } = require('../contracts/verbs.cjs');
@@ -17,6 +17,7 @@ const { platformOf } = require('../core/windows.cjs');
 const { REMOVES, leftoversOf } = require('./leftovers.cjs');
 const { leftoverSaid, alsoSaid, nextSaid, leftoversLine } = require('../core/leftovers.cjs');
 const { pinProbe } = require('./pin.cjs');
+const { asCommitted } = require('./clone.cjs');
 
 const SELF_CHECK = { [SELF_ENV]: '1' };
 const SESSION = 'atlasbound-doctor-probe';
@@ -93,7 +94,7 @@ async function onPathProbe(io) {
 
 function hooksProbe({ fs }, { plan }) {
   if (!portCommands(plan.settings).length) return unmeasured(W.noHookRow);
-  for (const day of (fs.list(TRACE_DIR) || []).filter((name) => name.startsWith('hooks-')).reverse()) {
+  for (const day of (fs.list(TRACE_DIR) || []).filter(isDayFile).reverse()) {
     const fired = (fs.readText(`${TRACE_DIR}/${day}`) || '').split('\n').map((line) => validate.jsonOrNull(line)) // a line that reads
       .filter((row) => row && row.step === HOOK_IN && row.ref?.session !== SESSION); // and is no question of doctor's own
     if (fired.length) return measured(filled(W.fired, { at: fired.at(-1).at }));
@@ -200,8 +201,7 @@ async function noticeProbe(io) {
   const was = io.host.notice();
   if (was === 'unread') return failed(filled(W.noticeBroken, { file }));
   if (was !== 'current') return measured(filled(was === 'older' ? W.noticeOld : W.noticeNone, { file }));
-  const [tracked, status] = await Promise.all([io.git.tracked([file]), io.git.statusZ()]);
-  const committed = tracked.length > 0 && !status.some((row) => row.key === file);
+  const [committed] = await asCommitted(io, [file]);
   return measured(filled(W.noticeOn, { file, committed: committed ? W.noticeCommitted : W.noticeLoose }));
 }
 
@@ -253,4 +253,15 @@ const hintOf = (io, flags, isSetup = false) => Promise.resolve().then(async () =
   return null;
 });
 
-module.exports = { probed, adviceOf, settingsReadable, hintOf, ignoredProbe };
+/** Telemetry's question where setup does not put it, for the JSON answer: [{ question, why }], none where nothing waits (its answer
+ * `choiceWaits`). `why`: there is no person at a terminal, or the answer is for a program (--json). */
+const hintLeft = (io, flags) => Promise.resolve().then(async () => {
+  if (io.terminal.on && !flags.json) return [];
+  const why = io.terminal.on ? W.telemetryLeft : noPersonWhy(io.actor());
+  return await io.answer('choiceWaits', {}) ? [{ question: 'telemetry', why }] : [];
+}).catch((err) => {
+  saidFailure(io, 'probes', 'hint-unread', err);
+  return [];
+});
+
+module.exports = { probed, adviceOf, settingsReadable, hintOf, hintLeft, ignoredProbe };

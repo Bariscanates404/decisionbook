@@ -7,6 +7,7 @@
 // the session's work no close records (once per tree). Its row says where that message was read and what it owed (`from`).
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { isBuiltFiled } = require('../contracts/planstate.cjs');
 const { globCovers } = require('../base/glob.cjs');
 const { verdictBy, ladder, firstHeld } = require('../contracts/verdicts.cjs');
 const { scopeOf } = require('./fold.cjs');
@@ -25,8 +26,11 @@ const ENDS = ladder('stop', [
   { code: 'stop-unrelayed', holds: () => true },
 ]);
 
-function stopVerdict({ kept, changed, moved, theirs, views, branch, again, relay: { owed: unrelayed, from } }) {
-  const globs = views.filter((v) => v.branch === branch && (v.stage === 'ready' || v.stage === 'closed')).flatMap(recordedBy);
+/** `shas`: the commits since the session began: a plan closed on one of them records its files wherever that was (its branch
+ * merged since). */
+function stopVerdict({ kept, changed, moved, theirs, views, branch, shas, again, relay: { owed: unrelayed, from } }) {
+  const isHere = (v) => v.branch === branch || Boolean(v.closed?.own.some(({ sha }) => shas.includes(sha)));
+  const globs = views.filter((v) => isHere(v) && isBuiltFiled(v)).flatMap(recordedBy);
   const unrecorded = moved.filter((file) => !globs.some((glob) => globCovers(glob, file)));
   const owed = unrecorded.length ? [] : unrelayed;
   const counted = { kept: kept ? 1 : 0, changed: changed.length, moved: moved.length, unrecorded: unrecorded.length };

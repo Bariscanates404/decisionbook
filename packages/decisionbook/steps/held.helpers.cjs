@@ -22,12 +22,13 @@ function webWith(io, write, own, asked) {
   write.around ??= aroundRead(io, write);
   const { policy, listed, others, receiptsOf, receipts } = write.around;
   const ids = own && write.fresh && !listed.includes(write.id) ? [...listed, write.id] : listed;
-  const plans = store.plansRead(ids, (id) => {
+  const { views, refused } = store.plansRead(ids, (id) => {
     if (own && id === write.id) return own();
     const { view, refusal } = others.get(id);
     if (refusal) throw refusal;
     return view;
   });
+  const plans = { views: views.map((view) => store.onItsBranch(view, write.branches)), refused };
   const mine = own ? plans.views.filter((view) => view.id === write.id) : [];
   return store.webOver(plans, policy, { ...receipts, ...receiptsOf(mine) }, asked);
 }

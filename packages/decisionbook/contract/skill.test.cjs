@@ -40,4 +40,11 @@ test('[I-43] a required skill found nowhere holds READY; a plugin\'s is taken by
   const said = (await readyOne(plugin, { plans: ['src/report/**'] })).res.text;
   assert.match(said, /skill for build: acme:tdd-flow \(a plugin's: not looked for\)\n/u);
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/export.js'), plugin)), ['allow', 'gate-in-scope']);
+  // a review step's skill is named by the step's place in the method's list
+  const step = (name, required) => ({ step: 'decisions-diff', by: 'agent', model: 'opus', skill: { name, required } });
+  const reviewed = (required) => skilledWorld({ '.decisionbook/methods/acme.json': JSON.stringify({ ...JSON.parse(SKILLED({ name: 'acme:tdd-flow', required: false })),
+    review: [step('acme:first', false), step('acme-second', required)] }) });
+  assert.ok((await readyOne(reviewed(false), { plans: ['src/report/**'] })).res.text.includes('skill for review 1: acme:first (a plugin\'s: not looked for)\nskill for review 2: acme-second ('));
+  const [row] = (await readyOne(reviewed(true), { plans: ['src/report/**'] })).res.out.unmet;
+  assert.deepEqual([row.code, row.text.endsWith(': review 2: acme-second')], ['method-skill-missing', true], row.text);
 });

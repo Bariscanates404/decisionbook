@@ -5,8 +5,9 @@
 // How two texts are compared: as their words, never as the characters that happen to stand in them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sameWords, namesId, mentions, sameName, wordCut, asciiFolded, promptWords, wordCount } = require('../../base/words.cjs');
-const { asksLeave, isTaskPrompt } = require('../../contracts/shapes.cjs');
+const { sameWords, namesId, mentions, numbersIn, sameName, wordCut, asciiFolded, promptWords, wordCount } = require('../../base/words.cjs');
+const { isTaskPrompt } = require('../../core/prompts.cjs');
+const { asksLeave } = require('../../core/text/refused.cjs');
 const { namedFiles } = require('../../steps/area.cjs');
 
 const misread = (table, read) => table.filter(([a, b, want]) => read(a, b) !== want).map(([a, b]) => `${a} | ${b}`);
@@ -46,4 +47,9 @@ test('a script without spaces is read by its words: an id beside it, a name with
   const io = { root: '/r', fs: { exists: (key) => ['src/a.js', 'src/料金.js'].includes(key), list: () => null } };
   assert.deepEqual(namedFiles(io, 'src/a.js、「src/料金.js」を直す'), ['src/a.js', 'src/料金.js']);
   assert.deepEqual(misread([['エクスポートに上限を付けて', null, true], ['はい、お願いします。', null, false], ['それでOKです', null, false]], isTaskPrompt), []);
+});
+
+test('the numbers a text sets are read as written, never the digits of a name, a place or a path', () => {
+  const texts = ['set it to 0 on cancel', '10.08 (was 10.07)', '税率8%を使う', 'up to $5, 30s', '/v1/cancel for Q4 and AC-1', 'src/a.js:12 at 10:30', 'x2 #3 step-4', 'no number'];
+  assert.deepEqual(texts.map(numbersIn), [['0'], ['10.08', '10.07'], ['8'], ['5', '30'], [], ['10'], [], []]);
 });

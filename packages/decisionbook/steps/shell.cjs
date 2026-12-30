@@ -6,12 +6,9 @@
 // the handler's deadline (io.deadline, the hook port's), is the person's: asked, refused where no one is asked. A folder written is
 // every file under it; a glob is the folder before its first wildcard. An issue for a bug waits for the issue skill and opens only from
 // a finding's built body (core/issuegate). Not a sandbox: Stop sees git.
-const { text: { shell: { setBy, readBy, backIn } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS, draftsOf },
-  person: { asksPerson } } = require('@atlasbound/kit');
-const { CONFIG, METHODS_DIR, bound } = require('../contracts/shapes.cjs');
+const { text: { shell: { setBy, readBy, backIn } }, paths: { resolveFrom, nameOf, folderAfter }, host: { SHELL_TOOLS } } = require('@atlasbound/kit');
+const { CONFIG, METHODS_DIR } = require('../contracts/shapes.cjs');
 const { verdictBy, gravestOf } = require('../contracts/verdicts.cjs');
-const { whoseAsked } = require('../core/whose.cjs');
-const { whoseListing, whoseNote } = require('../core/text/refused.cjs');
 const { unplacedReason, unplacedOf, shellReason, gateReason } = require('../core/text/gate.cjs');
 const { guardOf } = require('./host.cjs');
 const { anyOverlap, folderOf, isGlob } = require('../base/glob.cjs');
@@ -21,8 +18,6 @@ const { findingForbids } = require('./contractfinding.cjs');
 const { unplacedOut } = require('./shell.helpers.cjs');
 const { shellRead } = require('./shellread.cjs');
 const { guardedPolicy } = require('./changed.cjs');
-const { personOf, sessionRows, promptsIn } = require('./here.cjs');
-const { standsDenied, allowedIn } = require('./heard.cjs');
 const { rawIssue } = require('../core/issuegate.cjs');
 const { issuesCreatedBy } = require('../core/issuecommand.cjs');
 const { skillsLoaded } = require('./skill.cjs');
@@ -66,7 +61,7 @@ function landingOf(io, session, dir, { path: written, from = [], maybe }) {
   const host = resolveFrom(dir, spelled);
   const key = rootedKey(io, host);
   if (!isFolder(io, key, spelled)) return maybe && !fileThere(io, key) ? null : { hosts: [host] };
-  return from.length ? { more: from.map((source) => ({ path: nameOf(source), cd: [host] })) } : folderAt(io, session, { key, host });
+  return from.length ? { more: from.map((source) => ({ path: nameOf(source), dir: host })) } : folderAt(io, session, { key, host });
 }
 
 function folderOut(io, { folder, hosts }, said, mode) {
@@ -91,14 +86,18 @@ async function judgedAt(io, event, place, seen) {
 
 // a copy's landing may be a folder not there yet: it is judged, and never joins the plan as a file
 const isDry = (keeps, place, { copied }) => !keeps.writes || Boolean(place.folder || copied);
+// the folder a write is placed from, or null: no one can tell (its cds lead to no folder that is there, or the time is up); a copied
+// file's is the folder it lands in, there or not yet
+const folderOfWrite = (io, event, { dir, cd, guarded }, past) => (past() ? null
+  : dir ?? folderAfter(cd, event.cwd || io.root, { past, isFolder: io.fs.isFolder, guarded }));
 async function judgedAll(io, event, read, { past, keeps }) {
-  const got = { judged: [], told: {}, folders: 0, unread: read.unread };
+  const got = { judged: [], told: {}, folders: 0, unread: read.unread, lost: read.lost };
   const targets = [...read.writes];
   const seen = new Set();
   for (let i = 0; i < targets.length && !got.unread; i += 1) {
-    const dir = past() ? null : folderAfter(targets[i].cd, event.cwd || io.root, past);
-    got.unread = dir === null;
-    const place = got.unread ? null : landingOf(io, event.session_id, dir, targets[i]);
+    const dir = folderOfWrite(io, event, targets[i], past);
+    if (dir === null) got[past() ? 'unread' : 'lost'] = true;
+    const place = dir === null ? null : landingOf(io, event.session_id, dir, targets[i]);
     if (place && place.more) targets.push(...place.more.map((one) => ({ ...one, copied: true })));
     else if (place) {
       const { outs, n } = await judgedAt(io, event, { ...place, dry: isDry(keeps, place, targets[i]) }, seen);
@@ -133,7 +132,7 @@ function filesNamed(io, read, cwd, past) {
   const files = [];
   for (const { word, cd } of read) {
     if (past()) break;
-    const dir = folderAfter(cd, cwd, past);
+    const dir = folderAfter(cd, cwd, { past, isFolder: io.fs.isFolder });
     const key = dir === null ? null : fileAt(io, dir, word);
     if (key) files.push(key);
   }
@@ -155,40 +154,20 @@ async function shellJudged(event, io, keeps) {
   keeps.reads(io, event.session_id, filesNamed(io, readBy(command, { lang }), cwd, past), event.tool_name);
   // the host's variables say which session and project a verb acts for: a command that sets one would act as another
   const posed = setBy(read, io.hostEnv ?? []).join(', ');
-  if (!posed) return laddered(event, io, read, { past, keeps, shown: await whoseShown(io, event, cwd, keeps) });
+  if (!posed) return laddered(event, io, read, { past, keeps });
   const out = verdictBy('write', 'shell-host-env', { reason: gateReason({ code: 'shell-host-env', file: posed }) });
   return { out, code: out.code, n: { writes: read.writes.length } };
 }
 
-async function laddered(event, io, read, { past, keeps, shown }) {
-  const { judged, told, folders, unread } = await judgedAll(io, event, read, { past, keeps });
-  const asking = (read.unplaced || unread) && guardedPolicy(io).off !== 'gate-off';
-  const unplaced = asking ? [unplacedOut(io, event.permission_mode, {}, (noOne, types) => unplacedOf(read, unread, noOne, types))] : [];
-  const asks = [...unplaced, ...(shown ? [shown] : [])];
-  const out = gravest([...judged, ...asks]);
+async function laddered(event, io, read, { past, keeps }) {
+  const got = await judgedAll(io, event, read, { past, keeps });
+  const { judged, told, folders, unread, lost } = got;
+  const asking = (read.unplaced || unread || lost) && guardedPolicy(io).off !== 'gate-off';
+  const unplaced = asking ? [unplacedOut(io, event.permission_mode, {}, (noOne, types) => unplacedOf(read, got, noOne, types))] : [];
+  const out = gravest([...judged, ...unplaced]);
   const n = { writes: read.writes.length, judged: judged.length, unplaced: Number(read.unplaced), ...(folders ? { folders } : {}),
-    ...(unread ? { unread: 1 } : {}) };
+    ...(unread ? { unread: 1 } : {}), ...(lost ? { lost: 1 } : {}) };
   return { out, code: out.code, n: { ...n, ...told }, codes: causeCounts(out) }; // every cause of a held plan, as the Edit gate's
-}
-
-// each record call of the command (commands/decisionbook): its draft's records, where a person is asked
-const ADD = /(?:^|[;&|])\s*atlasbound\s+decisionbook\s+(?:add\s+\S+|new)\s+--file\s+(\S+)/gu;
-function sentDraft(io, event, cwd) {
-  const given = asksPerson(event.permission_mode) ? [...String(event.tool_input?.command).matchAll(ADD)].map(([, file]) => file) : [];
-  return given.map((file) => io.fs.keyAt(resolveFrom(cwd, file))).filter((key) => key?.startsWith(draftsOf(event.session_id)))
-    .map((key) => bound.jsonOrNull(io.fs.readText(key, { noLink: true }) ?? 'null') ?? [])
-    .flatMap((sent) => sent.records ?? sent); // a new's plan holds its records
-}
-/** Its teammate words no format names, quoted as whole sentences (core/whose), put to the person as the host's prompt; on Allow this
- * call's verb credits them. A list they denied is not put again until they write once more. */
-async function whoseShown(io, event, cwd, keeps) {
-  const person = await personOf(io);
-  const rows = sessionRows(io, event.session_id);
-  const items = whoseAsked(sentDraft(io, event, cwd), { person, heard: promptsIn(rows), allowed: allowedIn(rows) });
-  const listing = items.length && whoseListing(items);
-  if (!listing || standsDenied(rows, listing)) return null;
-  keeps.shown(io, event.session_id, { items, listing });
-  return verdictBy('write', 'whose-unproven', { reason: listing, context: whoseNote(items) }); // the AI reads it on a Deny too
 }
 
 module.exports = { shellJudged };

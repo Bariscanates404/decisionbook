@@ -6,15 +6,16 @@
 // Imports kit, and treaty for the contract verbs.
 const { SHAPES, DIR } = require('./contracts/shapes.cjs');
 const { vocabulary, verbs, handlers, gateRead, shellGateRead } = require('./run/verbs.cjs');
-const { decisionbook, bookDoctor: doctor, plansHere } = require('./debug/decisionbook.cjs');
+const { decisionbook, bookDoctor: doctor } = require('./debug/decisionbook.cjs');
+const { plansHere } = require('./steps/plans.cjs');
 const { promptsOf } = require('./steps/here.cjs');
 const { readWeb, planRows, plansOf } = require('./steps/store.cjs');
 const { pinsHere } = require('./steps/relied.cjs');
 const { relayedKept, relayedRead, relayedOffered } = require('./steps/relayed.cjs');
 const { planMeasures } = require('./core/measure.cjs');
-const { bookHomeKey } = require('./steps/here.helpers.cjs');
+const { bookHomeKey } = require('./steps/homerows.cjs');
 const { anyOverlap, overlapCells } = require('./base/glob.cjs');
-const { isOpenState } = require('./core/web.cjs');
+const { isOpenState } = require('./contracts/planstate.cjs');
 const { decisionPlace } = require('./core/fold.cjs');
 const codes = require('./contracts/codes.cjs');
 
@@ -26,7 +27,7 @@ module.exports = { SHAPES, codes, vocabulary, verbs, handlers, gateRead, shellGa
   // the answers package.json `atlasbound.provides` names that are not an entry function as it stands: this branch's plans (id, state,
   // level, what is unmet) as `debug decisionbook` counts them, for Handoff's note; the session's prompt rows, for `debug who`; the
   // measures of every plan here opened since `since`, from the plan files alone, for `atlasbound analytics`
-  answers: { plans: (io) => plansHere(io), prompts: promptsOf,
+  answers: { plans: plansHere, prompts: promptsOf,
     measures: (io, { since }) => plansOf(io).views.flatMap((view) => planMeasures(view, since)) },
   // for a reader of other trees, which writes nothing: the plans' folder, each plan as the verbs fold it, a plan's records, pins by name;
   // `overlap`: whether two plans' files or globs meet, and `overlapCells`, what that costs; `isOpenState`: whether a plan's state is an

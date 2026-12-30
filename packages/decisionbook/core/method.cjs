@@ -11,11 +11,14 @@ const { hash: { sha256 }, canonical: { canonical }, text: { secrets } } = requir
 const METHOD = require('../contracts/method.json');
 const { method: BOUND } = require('../contracts/bounds.json');
 const { LEVELS, E2E_ROW_IDS } = require('../contracts/rubric.cjs');
-const { globCovers } = require('../base/glob.cjs');
-const { WORDS } = require('../contracts/codes.cjs');
+const { globCovers, anyOverlap } = require('../base/glob.cjs');
+const { personsDecisions } = require('../contracts/line.cjs');
+const { scopeOf } = require('./fold.cjs');
+const { namesOfPath } = require('./patharea.cjs');
+const { WORDS, SHOWN: { refused: shown } } = require('../contracts/codes.cjs');
 const { isMapLike, notOneOf, oneLine, rankOf, belowFloor, raiseFloor, methodBlocks, fieldsProblems,
-  methodPicked, withModel, goneProblem } = require('./method.helpers.cjs');
-const { skipOf, stepsRun } = require('./review.helpers.cjs');
+  goneProblem } = require('./method.helpers.cjs');
+const { skipOf, stepsRun } = require('./reviewsteps.cjs');
 
 const ID = new RegExp(METHOD.id, 'u');
 const BUILT_IN = 'built-in';
@@ -70,13 +73,13 @@ function buildProblems({ build }) {
 
 function headProblems(value) {
   const schema = value.schema === METHOD.schema ? [] : [['method-invalid', typeof value.schema === 'string'
-    ? `schema ${JSON.stringify(value.schema).slice(0, 80)}: a version this one cannot read` : `no schema line: the file must hold "schema": "${METHOD.schema}"`]];
+    ? `schema ${JSON.stringify(shown.text(value.schema))}: a version this one cannot read` : `no schema line: the file must hold "schema": "${METHOD.schema}"`]];
   // a text of the head: refused as a secret by its field, else as no line within its bound
   const texts = [['title', BOUND.title], ['about', BOUND.about]].filter(([field]) => field === 'title' || value[field] !== undefined)
     .filter(([field, max]) => !oneLine(value[field], max)).map(([field, max]) => (secrets.find(String(value[field])).length
       ? ['record-secret', field] : ['method-invalid', `${field} is one line of at most ${max} characters`]));
   return [...schema, ...(ID.test(String(value.id ?? '')) ? [] : [['method-invalid', `id must match ${METHOD.id}`]]), ...texts,
-    ...(value.extends === undefined || ID.test(String(value.extends)) ? [] : [['method-extends-unknown', String(value.extends).slice(0, 80)]])];
+    ...(value.extends === undefined || ID.test(String(value.extends)) ? [] : [['method-extends-unknown', shown.text(String(value.extends))]])];
 }
 
 /** Every reason `value` is no decisionbook-method/1 file, in one pass: [[code, what], ...]; none: []. */
@@ -108,15 +111,16 @@ function wholeProblem(method) {
 const hunted = (step) => (step.step !== HUNT ? step
   : { ...step, skill: { name: step.skill?.name ?? METHOD.bugHunt.skill, required: true } });
 
-/** The methods of the files read (`files`: [{ file, source: built-in | repository, value }]; a file that did not read as JSON has no
- * value): each refused with its code and what it names, or resolved over the method it extends with the digest of what it does.
- * A repository's file may not take a built-in's id, two files of one id are both refused, and a method extends a built-in (taken
- * resolved) or one of its own source that extends none of it. -> { methods: { [id]: { id, source, file, method, digest } }, refused } */
+/** The methods of the files read (`files`: [{ file, source: built-in | repository, value }]; one that did not read has no value, and
+ * `unread` says why where it is no torn JSON): each refused with its code and what it names, or resolved over the method it extends with
+ * the digest of what it does. A repository's file may not take a built-in's id, two files of one id are both refused, and a method
+ * extends a built-in (taken resolved) or one of its own source that extends none of it.
+ * -> { methods: { [id]: { id, source, file, method, digest } }, refused } */
 function methodCatalog(files) {
   const refused = [];
   const out = (file) => (problem) => refused.push({ file: file.file, code: problem[0], what: problem[1] });
   const sound = files.filter((file) => {
-    const problems = file.value === undefined ? [['method-invalid', 'not JSON']] : methodProblems(file.value);
+    const problems = file.value === undefined ? [['method-invalid', file.unread ?? 'not JSON']] : methodProblems(file.value);
     problems.forEach(out(file));
     return !problems.length;
   });
@@ -130,8 +134,7 @@ function methodCatalog(files) {
     const problem = file.value.extends === undefined ? null : extendsProblem(file, byId);
     const base = file.value.extends === undefined ? {} : !problem && resolve(byId.get(file.value.extends));
     if (problem || Array.isArray(base)) return problem ?? ['method-extends-unknown', `${file.value.extends}: ${base[1]}`];
-    const method = { ...methodBlocks(base), ...file.value };
-    delete method.extends;
+    const method = Object.fromEntries(Object.entries({ ...methodBlocks(base), ...file.value }).filter(([key]) => key !== 'extends'));
     return wholeProblem(method) ?? { ...method, review: method.review.map(hunted) };
   };
   const methods = {};
@@ -143,14 +146,16 @@ function methodCatalog(files) {
   return { methods, refused };
 }
 
+/** A phase as it is said: `plan`, `build`, or `review <place>` of the step at `place`. */
+const phaseSaid = ({ phase, place }) => (place ? `${phase} ${place}` : phase);
 // a required skill of a method that is found nowhere it can be looked for: `<phase>: <name>`, else none
-const skillMissing = (skills) => skills.filter((one) => one.required && one.found === 'missing').map((one) => `${one.phase}: ${one.name}`)
+const skillMissing = (skills) => skills.filter((one) => one.required && one.found === 'missing').map((one) => `${phaseSaid(one)}: ${one.name}`)
   .join(', ');
 
-// the skills of a method a plan runs that its phases need: plan, build, and each review step the plan runs (core/review.helpers skipOf),
+// the skills of a method a plan runs that its phases need: plan, build, and each review step the plan runs (core/reviewsteps skipOf),
 // each where the reader found it
 const neededSkills = (method, view, found = {}) => methodSkills(method)
-  .filter((one) => !one.phase.startsWith('review ') || !skipOf(view, method.review[Number(one.phase.split(' ')[1]) - 1]))
+  .filter(({ place }) => !place || !skipOf(view, method.review[place - 1]))
   .map((one) => ({ ...one, found: found[one.name] ?? 'missing' }));
 
 // why the method `id` picked cannot run: an id of an earlier version, locked, not here, not allowed, or a skill it needs found nowhere
@@ -160,6 +165,22 @@ function refusalOfMethod({ id, pick, entry, skills }, { allow = null, lock = fal
     [allow && !allow.includes(id), 'method-not-allowed', `${id}: ${(allow ?? []).join(', ')}`],
     [missing, 'method-skill-missing', missing]].find(([holds]) => holds)?.slice(1);
 }
+
+/** The method a level picks where no plan's own words or path rule do, in one order: the policy's `levels`, its `default`, the ladder
+ * (contracts/method `ladder`: a small fix picks none). -> [id | null, by: levels | default | ladder] */
+const levelPicked = ({ default: fallback, levels }, level) => [[levels?.[level], 'levels'], [fallback, 'default']].find(([one]) => one)
+  ?? [METHOD.ladder[level], 'ladder'];
+/** Who picks a plan's method, in one order: the person's own live decision keyed contracts/method `pick`, the first of the policy's
+ * `paths` rules whose glob meets a planned path, then what its level picks (levelPicked). -> { id, by, pick, rule } */
+function methodPicked(policy, view) {
+  const [pick] = personsDecisions(view, METHOD.pick);
+  const rule = (policy.paths ?? []).find((one) => anyOverlap([one.glob], scopeOf(view)));
+  const [id, by] = [[pick?.value, 'pick'], [rule?.method, 'path']].find(([one]) => one) ?? levelPicked(policy, view.level.level);
+  return { id, by, pick, rule };
+}
+/** `method` with the family `model` on every model field it holds: its plan, its build, each agent's review step. The build floor stays. */
+const withModel = (method, model) => ({ ...method, plan: { ...method.plan, model }, build: { ...method.build, model },
+  review: method.review.map((step) => (step.model === undefined ? step : { ...step, model })) });
 
 /** A method of the catalog as it runs here, and where its models come from: a built-in on the family the policy's method.model names
  * (policy), else as it ships (default); a repository's own keeps the fields it writes (file). -> the entry, its method so, and models */
@@ -202,9 +223,11 @@ const familyOf = (model) => METHOD.families.find((family) => new RegExp(`(^|[^a-
 const modelBelow = (v, model) => Boolean(v.method?.method) && rankOf(model.family) >= 0
   && rankOf(model.family) < rankOf(v.method.method.build.floor);
 
-/** The skills a method names, by the phase that uses each: plan, build, review <n>. -> [{ phase, name, required }] */
-const methodSkills = (method) => [['plan', method.plan], ['build', method.build], ...method.review.map((step, i) => [`review ${i + 1}`, step])]
-  .filter(([, block]) => block.skill).map(([phase, block]) => ({ phase, name: block.skill.name, required: block.skill.required === true }));
+/** The skills a method names, by the phase that uses each: plan, build, or a review step by its place in the method's list (from 1).
+ * -> [{ phase: plan | build | review, place?, name, required }] */
+const methodSkills = (method) => [{ phase: 'plan', block: method.plan }, { phase: 'build', block: method.build },
+  ...method.review.map((block, i) => ({ phase: 'review', place: i + 1, block }))].filter(({ block }) => block.skill)
+  .map(({ block: { skill }, ...at }) => ({ ...at, name: skill.name, required: skill.required === true }));
 
 /** Whether a plan's method builds with a required skill this session has not loaded (`loaded`: its names). */
 const skillUnloaded = (v, loaded) => Boolean(v.method?.method?.build.skill?.required) && !loaded.includes(v.method.method.build.skill.name);
@@ -220,7 +243,7 @@ function testsFirstFor(v, file) {
   const tests = v.method?.method?.tests;
   if (tests?.mode !== 'written') return false;
   if (!tests.scope || tests.scope === 'all') return true;
-  const words = file.toLowerCase().split('/').map((part, i, all) => (i === all.length - 1 ? part.split('.')[0] : part));
+  const words = namesOfPath(file.toLowerCase());
   const { risk = [], paths = [] } = tests.scope;
   return risk.some((area) => words.includes(area.toLowerCase())) || paths.some((glob) => globCovers(glob, file));
 }
@@ -247,5 +270,5 @@ function methodCodes(v) {
     .map((word) => [word, 1])) };
 }
 
-module.exports = { methodCodes, testsFirstFor, skillUnloaded, huntSkillOf, huntSkillUnloaded, methodSkills, methodCatalog, methodOf,
-  methodModelled, methodMoved, raiseOf, carryOf, familyOf, modelBelow, BUILT_IN };
+module.exports = { methodCodes, testsFirstFor, skillUnloaded, huntSkillOf, huntSkillUnloaded, methodSkills, phaseSaid, methodCatalog,
+  levelPicked, methodOf, methodModelled, methodMoved, raiseOf, carryOf, familyOf, modelBelow, BUILT_IN };

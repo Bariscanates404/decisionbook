@@ -177,5 +177,5 @@ function variablesSet(command, lang) {
   return [...names, ...sumsOf(command).flatMap((sum) => variableNames(sum).filter(isChanged(sum)).map(({ name }) => name))];
 }
 
-module.exports = { COUNTS, inName, computes, sumsText, variablesSet, holdsName, printsSum, withoutCommands, isMany, closeOf, pastModes,
-  namedTo };
+module.exports = { COUNTS, inName, nameEnd, computes, sumsText, variablesSet, holdsName, printsSum, withoutCommands, isMany, closeOf,
+  pastModes, namedTo };

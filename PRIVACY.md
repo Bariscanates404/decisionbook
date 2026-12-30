@@ -44,13 +44,14 @@ such modes, so there it has the permissions it inherits from your user profile:
   named (a server's or a command's name, a folder, never a login), the names of the tools a session called that a look in a source can
   rest on, with whether each answered and nothing of what was asked or returned, and which prompts of a session were yours, with
   their times and their sentences (so a record quoting you keeps the whole sentence, and can tell whose words it holds). A session's
-  sentences are let go when the plan it worked on closes, and every session's after 30 days at most; `atlasbound uninstall` leaves
+  sentences are let go 30 days after the session's last use; `atlasbound uninstall` leaves
   this folder and says so, `atlasbound uninstall --purge` removes it. Handoff keeps there its notes per branch, the prompts it journals and the files each session edited. What you
   typed is kept here and not in the repository, with the one exception above: the answers a plan file records. The
   trace keeps a digest of what a step was given, never the text of your prompt; telemetry holds step counts, ranges and outcome codes.
 - `cli-here/<key>/person.json`: the name your decisions are recorded under in that repository, as setup kept it (git's name, or the
   one you typed), with the day. It is sent nowhere; `atlasbound whoami` shows it, and only you change it.
-- `telemetry-consent.json`: your choice per module. `telemetry-period.json`: a random id that changes every 30 days and the token that
+- `telemetry-consent.json`: your choice per module, and each place you were told your reports go to (AtlasBound, a Team server's address), with
+  the day. `telemetry-period.json`: a random id that changes every 30 days and the token that
   can delete what it sent.
 - `update-notice/atlasbound.json`: the update check's last answer: its schema, the package's name, when it was asked, the latest
   release the registry named and, when it did not answer, why (a code). Nothing of yours.
@@ -87,13 +88,16 @@ During the beta (until 2027-03-31) telemetry is on by default for the command li
 for each repository, after a command you or your AI session runs there (never from a hook), it sends one report per module and finished day
 to AtlasBound, through a Cloudflare Worker at api.atlasbound.dev, to find the product's faults and slow steps and to see where a plan's
 flow stops. A UTC day can begin inside your own day (at 09:00 in Japan), so two requests of a repository can fall in one day of yours.
-In a clone connected to a DecisionBook Team server, the same reports and a deletion request go to that Team server, its one data home, and never to AtlasBound (to our own server only where we host your Team). A repository whose committed `.team/home.json` names a Team server (`team-client connect` writes it), or a machine with `ATLASBOUND_DATA_HOME=<Team URL>` set, holds them on the machine while the clone is not connected yet (at most 14 days), never sending them to AtlasBound; so does a linked worktree of a connected clone, or a clone whose connection file is gone. `atlasbound telemetry status` says where they go.
+In a clone connected to a DecisionBook Team server, the same reports and a deletion request go to that Team server, its one data home, and never to AtlasBound (to our own server only where we host your Team). A repository whose committed `.team/home.json` names a Team server (`team-client connect` writes it), or a machine with `ATLASBOUND_DATA_HOME=<Team URL>` set, holds them on the machine while the clone is not connected yet (at most 14 days), never sending them to AtlasBound; so does a linked worktree of a connected clone, or a clone whose connection file is gone. A report made while it was held goes to that data home alone, once the clone is connected (one line says how many days go), or is deleted here after 14 days: taking the mark or the variable away sends none of them to AtlasBound. `atlasbound telemetry status` says where they go.
 `atlasbound telemetry send` is one more attempt, made when it is run.
 
 Nothing is counted for a report before its notice has been shown to you, and no day before that one is ever reported. The notice is
 shown where you read it yourself: by `atlasbound setup` at your plain terminal, or by Claude Code at a session start, as a message of
-its own ("SessionStart says: AtlasBound telemetry is on during the beta ..."). It is shown once for your user on a machine; a
-setup after that, in any repository, says in one line on which day it was shown. When an AI session runs setup before it was shown, it is
+its own ("SessionStart says: AtlasBound telemetry is on during the beta ..."). It is shown once for your user on a machine for
+each place reports go to; a setup after that says on which day it was shown. Both name where the reports of that clone go: to AtlasBound, to
+your Team server, or nowhere yet, held on the machine with the reason. A notice, a yes at setup and a typed `on` hold for that place alone: in
+a repository whose reports go to another one, nothing is made or sent before you are told of it. A Team server deletes each report after 180
+days, unless its administrator set another number (30 to 730). When an AI session runs setup before it was shown, it is
 handed a line to pass on to you; that line turns nothing on. A session that runs with no screen (a script) has nobody to read the message: set one of the
 switches below there. After the beta, or for a module added later, nothing is on until you turn it on: `atlasbound telemetry on
 [module]`, typed by you with the phrase it names; no environment variable, AI session or program that types for you can. Every field of

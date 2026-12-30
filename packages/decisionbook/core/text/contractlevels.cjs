@@ -9,9 +9,8 @@ const treaty = require('@atlasbound/treaty'); // its rules load at their first u
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS: { contract: W } } = require('../../contracts/codes.cjs');
 const { SAID: shown } = require('../../contracts/reading.cjs');
-const { whichOf } = require('./contract.helpers.cjs');
+const { whichOf, readingLines } = require('./contract.cjs');
 const { levelSaid, contractCardLines, cardStandingSaid } = require('./contractcard.cjs');
-const { readingLines } = require('./contract.cjs');
 
 const cardListed = (seen) => filled(W.cardListed, { module: shown.name(seen.card.module), contract: shown.name(seen.card.contract),
   state: cardStandingSaid(seen), side: W.sides[seen.card.side], terms: seen.card.terms.length, file: seen.file });

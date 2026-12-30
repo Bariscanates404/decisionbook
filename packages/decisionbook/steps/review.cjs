@@ -11,12 +11,16 @@
 const { transcript: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { familyOf } = require('../core/method.cjs');
+const { isMadeReady } = require('../contracts/planstate.cjs');
+const { toldCauses } = require('../core/gate.cjs');
+const { causeText } = require('../core/text/gate.cjs');
 const { methodMovedWhy } = require('../core/text/method.cjs');
 const { reviewRead, reviewPack, stepServed, roundOf, notServedWhy, reviewStates } = require('../core/review.cjs');
 const { isTime, secondsSince } = require('../base/time.cjs');
 const METHOD = require('../contracts/method.json');
 const { transcriptPart } = require('./model.cjs');
 const { countTurns, turnsSpent } = require('./usage.cjs');
+const { branchWork, planBuilt } = require('./closing.cjs');
 const { proofTree, keepRun } = require('./tree.cjs');
 const store = require('./store.cjs');
 const { seamsNow } = require('./seam.cjs');
@@ -31,15 +35,15 @@ const PACKED_FOR = { ...STEP_OF, [METHOD.bugHunt.lens]: HUNT };
 /** SubagentStart of a review step's agent: the pack of the branch's READY plan for the step of its id its run serves; a step its method
  * names but the plan does not run now: why; none READY, or no such step: nothing. */
 async function reviewStarts(event, io) {
-  const view = await store.branchReady(io);
+  const view = await planBuilt(io);
   const id = PACKED_FOR[event.agent_type];
-  const { names, tree } = view && id ? await proofTree(io, view) : {};
-  const served = names && stepServed(view, tree, id);
-  const why = names && !served && notServedWhy(view, id);
+  const proof = view && id ? await proofTree(io, view) : null;
+  const served = proof && stepServed(view, proof.tree, id);
+  const why = proof && !served && notServedWhy(view, id);
   if (why) return { out: { code: 'review-not-run', plan: view.id, context: why }, code: 'review-not-run' };
   if (!served) return none;
   const seams = served[0].step === HUNT ? await seamsNow(io, view) : null;
-  return { out: { code: 'review-pack', plan: view.id, context: reviewPack(view, names, served, seams).join('\n') }, code: 'review-pack' };
+  return { out: { code: 'review-pack', plan: view.id, context: reviewPack(view, proof, served, seams).join('\n') }, code: 'review-pack' };
 }
 
 // what the agent's own rows say of its run: its model family and effort level, and whether it called the Skill tool for `skill`; no
@@ -60,13 +64,29 @@ function runNumbers(view, served, turns, now) {
 
 /** What every review agent's stop reads first: the branch's READY plan and the agent's own rows (its transcript's first MiB, where the
  * skill it was told to load first stands), with what the run spent counted into the plan. -> { view, turns } */
-function agentEnded(event, io) {
-  return store.branchReady(io).then((view) => {
-    const path = event.agent_transcript_path;
-    const turns = view ? agentTurns(transcriptPart(io, path, 'head')) : [];
-    if (view && path) countTurns(io, view.id, { source: String(path), turns, phase: 'review' }); // what the review spent
-    return { view, turns };
-  });
+async function agentEnded(event, io) {
+  const view = await planBuilt(io);
+  const path = event.agent_transcript_path;
+  const turns = view ? agentTurns(transcriptPart(io, path, 'head')) : [];
+  if (view && path) countTurns(io, view.id, { source: String(path), turns, phase: 'review' }); // what the review spent
+  return { view, turns };
+}
+
+/** The trace code of whether the agent loaded the skill its step names, where it names one and its rows were read. */
+const SKILL_CODE = { loaded: 'skill-review-loaded', 'not-loaded': 'skill-review-unloaded' };
+const skillCodes = (run) => (SKILL_CODE[run.skill] ? { [SKILL_CODE[run.skill]]: 1 } : {});
+
+/** THE record of a review an agent ran: `said` (its verdict and counts, `more`: what its step adds) kept on the plan with the step's place,
+ * what the agent's rows say of its run and the tree it reviewed; its run kept as one of that tree's. -> the stop's answer */
+function keepReview(io, { view, served, proof, turns, said, more = {} }) {
+  const [step, place] = served;
+  const run = agentRun(turns, step.skill);
+  const passed = said.verdict === 'pass';
+  keepRun(io, view.id, { command: `review ${step.step}`, green: passed }, proof);
+  store.put(io, view.id, { t: 'review', step: step.step, place, by: 'agent', ...said, ...run, tree: proof.tree, ...more });
+  const n = { passed: Number(passed), important: said.important, minor: said.minor, ...runNumbers(view, served, turns, io.clock.now()) };
+  const code = `review-${said.verdict}`;
+  return { out: { code, plan: view.id }, code, n, codes: { [`step-${step.step}`]: 1, ...skillCodes(run) } };
 }
 
 /** SubagentStop of a review step's agent: its answer kept as the plan's review record of the step its run serves, by the product, and
@@ -77,34 +97,28 @@ async function reviewEnds(event, io) {
   const said = reviewRead(event.last_assistant_message);
   if (!view || !said.verdict) return { out: { code: 'review-unread' }, code: 'review-unread' };
   const proof = await proofTree(io, view);
-  const { tree } = proof;
-  const served = STEP_OF[event.agent_type] && stepServed(view, tree, STEP_OF[event.agent_type]);
-  if (!served) return none;
-  const [step, place] = served;
-  keepRun(io, view.id, { command: `review ${step.step}`, green: said.verdict === 'pass' }, proof);
-  const run = agentRun(turns, step.skill);
-  const n = { passed: Number(said.verdict === 'pass'), important: said.important, minor: said.minor,
-    ...runNumbers(view, served, turns, io.clock.now()) };
-  store.put(io, view.id, { t: 'review', step: step.step, place, by: 'agent', ...said, ...run, tree });
-  const code = `review-${said.verdict}`;
-  return { out: { code, plan: view.id }, code, n, codes: { [`step-${step.step}`]: 1, ...skillCodes(run) } };
+  const served = STEP_OF[event.agent_type] && stepServed(view, proof.tree, STEP_OF[event.agent_type]);
+  return served ? keepReview(io, { view, served, proof, turns, said }) : none;
 }
-/** The trace code of whether the agent loaded the skill its step names, where it names one and its rows were read. */
-const SKILL_CODE = { loaded: 'skill-review-loaded', 'not-loaded': 'skill-review-unloaded' };
-const skillCodes = (run) => (SKILL_CODE[run.skill] ? { [SKILL_CODE[run.skill]]: 1 } : {});
 
+/** What a review of a READY plan says first: `held`, every cause that holds it, as its close would refuse it; `unresolved`, why its method
+ * does not resolve here, so that no step of it is known. */
+function holdsReview(view) {
+  const held = isMadeReady(view) ? toldCauses(view).map(causeText).join(' ; ') : '';
+  return { ...(held && { held }), ...(view.ready && view.method?.refusal && { unresolved: methodMovedWhy(view) }) };
+}
 /** `review <id>`: each review step of the plan as it stands on its work now (owed or done, an agent's rounds, or why it does not run
  * here), and the pack the review agent is handed for the first agent's step still owed. Looks only. */
 async function reviewShow({ rest: [id] }, io) {
   if (!id) throw fail('plan-args', WORDS.usage.review);
   store.readPlan(io, id); // a plan not here is refused by its one reader
-  const view = store.readWeb(io, { config: store.bookConfig(io) }).views.find((v) => v.id === id);
-  const { names, tree } = await proofTree(io, view);
-  const served = stepServed(view, tree);
+  const view = (await branchWork(io, { config: store.bookConfig(io) })).web.views.find((v) => v.id === id);
+  const proof = await proofTree(io, view);
+  const served = stepServed(view, proof.tree);
   const seams = served?.[0].step === HUNT ? await seamsNow(io, view) : null;
-  const held = view.method?.refusal && view.ready ? { held: methodMovedWhy(view) } : {}; // a method that does not resolve: no step known
-  return { out: { id, method: view.method?.id ?? null, steps: reviewStates(view, tree),
-    pack: served ? reviewPack(view, names, served, seams) : [], ...held }, code: 'review-shown' };
+  const out = { id, method: view.method?.id ?? null, steps: reviewStates(view, proof.tree),
+    pack: served ? reviewPack(view, proof, served, seams) : [], ...holdsReview(view) };
+  return { out, code: 'review-shown' };
 }
 
-module.exports = { reviewStarts, reviewEnds, reviewShow, agentEnded, agentRun, runNumbers, skillCodes, none, HUNT, STEP_OF };
+module.exports = { reviewStarts, reviewEnds, reviewShow, agentEnded, keepReview, none, HUNT, STEP_OF };

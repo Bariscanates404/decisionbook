@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
-const { bookWorld, readyOne, writeConfig, starting, closeAnswer, committedAs } = require('./world.cjs');
+const { bookWorld, readyOne, writeConfig, starting, closeAnswer, committedAs, logFile } = require('./world.cjs');
 
 const FILE = 'src/report/export.js';
 const METHOD = '.deci' + 'sionbook/methods/proven.json';
@@ -59,6 +59,25 @@ test('[I-41] done is proven on the tree it ships: each command green there, kept
   await ended(io, 'npm test -- export');
   await ended(io, 'npm run lint');
   assert.equal(await closeAnswer(io, id), null, 'green on the tree it ships: closed');
+});
+
+test('[I-41] work after a close no commit holds is proven as any other: its checks are kept, and the next close waits on them', async () => {
+  const io = bookWorld({ files: { [FILE]: 'a\n', [METHOD]: PROVEN } });
+  writeConfig(io, { protect: ['src/**'], method: { default: 'proven' } });
+  await handlers.start(starting('s1'), io);
+  const { id } = await readyOne(io, { plans: ['src/report/**'] });
+  const green = async () => [(await ended(io, 'npm test -- export')).code, (await ended(io, 'npm run lint')).code];
+  committedAs(io, 'c1', 'b\n');
+  await green();
+  assert.equal(await closeAnswer(io, id), null);
+  io.state.changed = [FILE, logFile(id)]; // the record is in no commit yet, and the person asks for one more change
+  io.fs.writeAtomic(FILE, 'c\n');
+  assert.equal((await turnEnds(io)).code, 'stop-unproven', 'the turn ends on work no check saw');
+  io.state.changed = [logFile(id)];
+  committedAs(io, 'c2', 'c\n');
+  assert.equal((await closeAnswer(io, id))?.[0], 'close-unproven', 'the first close\'s checks saw the tree before it');
+  assert.deepEqual(await green(), ['check-green', 'check-green']);
+  assert.equal(await closeAnswer(io, id), null);
 });
 
 test('a session that changed nothing is not held for the checks a READY plan owes; the session that did the work is', async () => {

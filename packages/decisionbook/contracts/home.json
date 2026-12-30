@@ -1,5 +1,5 @@
 {
-  "$comment": "The rows DecisionBook keeps in the person's home, the one owner of every name there: `folder` the word of kit's paths.hereKey for this repository's folder; `files` the files kept by name (bindings: how this machine reaches each source the team named, `bound`: { <card id>: <via> }); `perId` the files kept per session or per plan, named <prefix><the first `hashed` hex of the id's sha256><suffix>; `device` this device's signing key, and the folder of the contract files Team relayed to this machine (steps/relayed, one file per address), under kit's own store (paths.OWN_STORE), never per repository; `rows` the kind of each row (a session's `t`, a receipt's `t`, a yes row's `kind`); `lockWaitMs` how long the writer of a file written whole waits for another writer's lock before it gives up (lock-held). Every row is written with this version as `v` (steps/here, the one reader and writer); a line that is no row of it (torn, not JSON, another version or none) is never read as a row and is named by `debug decisionbook`, never migrated: no older row is kept.",
+  "$comment": "The rows DecisionBook keeps in the person's home, the one owner of every name there: `folder` the word of kit's paths.hereKey for this repository's folder; `files` the files kept by name (bindings: how this machine reaches each source the team named, `bound`: { <card id>: <via> }; branches: the branch each open plan that left the one it was opened on is the work of, `moved`, while git's branches stand as `key` says); `perId` the files kept per session or per plan, named <prefix><the first `hashed` hex of the id's sha256><suffix>; `device` this device's signing key, and the folder of the contract files Team relayed to this machine (steps/relayed, one file per address), under kit's own store (paths.OWN_STORE), never per repository; `rows` the kind of each row (a session's `t`, a receipt's `t`, a yes row's `kind`); `lockWaitMs` how long the writer of a file written whole waits for another writer's lock before it gives up (lock-held). Every row is written with this version as `v` (steps/here, the one reader and writer); a line that is no row of it (torn, not JSON, another version or none) is never read as a row and is named by `debug decisionbook`, never migrated: no older row is kept.",
   "schema": "decisionbook-home",
   "version": 1,
   "folder": "decisionbook",
@@ -11,7 +11,8 @@
     "seen": "seen.json",
     "promises": "promises.jsonl",
     "tested": "tested.jsonl",
-    "bindings": "sources.json"
+    "bindings": "sources.json",
+    "branches": "branches.json"
   },
   "hashed": 16,
   "perId": {
@@ -37,8 +38,10 @@
       "forgot": "forgot",
       "promise": "promise",
       "turn": "turn",
-      "shown": "whose-shown",
-      "allowed": "whose-allowed",
+      "judged": "judged",
+      "quoted": "quoted",
+      "unsourced": "unsourced",
+      "whoseAsked": "whose-asked",
       "model": "model",
       "check": "check",
       "skill": "skill",

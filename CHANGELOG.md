@@ -2,6 +2,225 @@
 
 What changed in each release of the npm package `atlasbound`, newest first.
 
+## 0.33.4
+
+It goes with DecisionBook Team 0.33.4.
+
+- Fixed: a plan opened on `main` could not be closed when the work was committed on a branch, which is what a coding AI does by itself. The
+  close was refused, the turn ended in a false alarm that no plan covers the files, and the plan stayed open. A plan now follows its work: a
+  branch made from where the plan was opened carries it, from the first edit to the close, and `main` shows it as open no more once that
+  branch holds the work. Nothing asks your AI to move `main` forward. A plan that was squashed into `main` unclosed closes there too.
+- Fixed: after a close whose record is in no commit yet, a new session said that there is no plan and nothing of the commit that waits. The
+  session's start and each message now name that one commit as the next step, and a new plan of the same files is free. Where the plan's
+  development method moved in between, the gate named a command that did nothing; it now names that commit.
+- Fixed: on a busy machine the check at the end of a turn could run out of time, and what it holds (work to commit and close, a change no plan
+  records) was lost without a word. Every hook now asks git each question once, so a turn's end starts about half as many git processes; and
+  where a check still ran out of time, your next message brings what it holds.
+- Changed: how small a change is no longer excuses a question. A change that may alter what someone sees, pays or loses runs as normal work, one
+  line in one file too: it is researched, its open rules are asked, and you see the plan before your yes. Before, only a file whose English name
+  was on a list (`cart`, `price`, `tax`) did, so a new rounding rule in `sepet.js` was a small fix and your AI chose the rule. A small fix is
+  now work that changes nothing anyone sees, a rename (kind `refactor`), or only tests and docs; approving a visible change as you ask for it
+  no longer skips the plan. A plan that is READY already is not asked again.
+- Fixed: your AI could write a rule it chose, `set the payout to 0 on cancel`, as the reason a file is in the plan, and no question asked you
+  about it. A number that stands only there is now a gap: it names the line that shows it, or asks you, before your yes.
+- Fixed: an edit by your AI that left the policy file unreadable (a word that no reader knows beside your rules) passed with no question, and the
+  gate then guarded nothing it could read. Such an edit is now yours to allow, as one that takes a rule out is.
+- Changed: which files a person sees is one list. A plan on a template or a component asks how the repository already does it, as one on a page
+  does, and a close that looks at the screen in a browser does so for `ui`, `screens` and `styles` folders and ClojureScript files too.
+- Fixed: a rename you approve as you ask for it was asked a second time where it also changed the README that names the function. The tests and docs
+  that go with a small fix no longer count toward its two files, and your approval covers them; a doc that steers an AI or binds your company
+  (`AGENTS.md`, terms, a licence) is still asked.
+- Changed: work on payments, payouts, refunds, invoices, settlements and authorisation is critical work by default, also where the word stands inside
+  a file's name (`payout-record.ts`, `payment-handlers.ts`): its checks and a review come before it closes. Before, only a file named exactly so
+  counted, and such work ran as normal work with neither. The plan says which path raised it; you can still say that it is not that risky. A plan
+  that is READY on such a path is held after the update until it has what critical work asks; the held edit says what.
+- Added: say of any work that it is risky, and it runs as critical work; your AI then asks you once whether that area is risky from now on. Your yes
+  puts it in this repository's own `risk` list (`.decisionbook/config.json`); an AI session cannot give that answer.
+- Changed: every plan, a small fix too, says in one line who else the change affects (other teams, systems or contracts), or that none was seen and
+  where your AI looked. You see that line with the plan, before your yes. A plan that is READY already is not asked for it.
+- Fixed: where a draft holds a choice of the AI that nothing it saw is named for, a denied edit and a session's start told the AI to ask for your
+  yes, which could not open the plan. They now name the choice first: the AI shows the line it rests on, or asks you.
+- Fixed: a task whose message held a short line that a later answer of yours began with ("Go", then "Go ahead with ...") counted as used up by the
+  plan that answer was for. A message is now told apart by when you typed it, not by its words.
+- Fixed: a session's start named the commit a closed plan still waits for twice where nothing else frees that plan; it names it once, with why.
+- Fixed: a close held by a question you put off in critical work said that an assumption stands in for it meanwhile; in critical work none does.
+- Changed: a plan card and `atlasbound pr` credit a plan with the commits its close would, no longer with none, or all, of a line another branch
+  holds too. A close's record names the branch its work was on (`branch`).
+- Changed: a record sent in a wrong form is told what is wrong with its form alone, before any rule reads what it says.
+- Fixed: two tasks in one message: once the first plan was closed, a decision you had stated for the second was refused as words you never typed. A
+  close no longer lets your sentences go; they leave your home folder 30 days after the session's last use, as before.
+- Fixed: after `/clear` the next session got no task where the plan was made READY in another session than the one that opened it, or an unrelated
+  message of yours as the task. It now gets the message that asked for this plan, and where that cannot be told it says so and asks you.
+- Fixed: after a rebase, a squash merge, a sync with `main` or a copy of the branch, a plan could not be closed; the way back the refusal printed
+  could lose the record of the close. A plan now closes on the branch where it is READY, whatever became of its commits. The record names the
+  commits it is sure of and lists apart the ones git cannot tell whose they are (another branch holds them too, or a merge brought them), and
+  the close says so. A plan whose branch was deleted after the merge closes on the branch its work went into, a stale copy on the server or not.
+- Fixed: `why` found no plan for a line once a rebase or a squash had written its commit again. It now finds it, and says that it was written again.
+- Fixed: a new task in a new session, beside a plan of an earlier one, met a dead end: the first edit was refused with "plan this task with one
+  `new`", and that `new` was refused too. Your message is now answered with the plan that stands and what can be done: go on with it, plan the
+  new task beside it (on the same files too), close it, or set it aside. Each of them works.
+- Fixed: in a permission mode that asks you nothing, a refused edit named commands that did not help there. Each refusal now names what works in
+  that mode; to use a plan that came with a commit, or to take a file into a plan, you type your yes in the chat.
+- Fixed: a danger zone or a risk area added to the policy after a plan was READY split the answers: the gate held the edits and the session's start
+  said they pass, or the other way round. All of them now say that the plan is held, what it lacks at its new level, and the call that fills it.
+- Fixed: a plan you set aside, or one held by a conflict or by a yes you took back, could be closed as shipped. The close now says what holds it and
+  what lifts it. And work committed after a close, before the close's own commit, can be closed again while a newer plan is open.
+- Fixed: `show` and `find` said that a plan is parked on `main` when it had followed its work to a branch; they and `doctor` now say what the gate says.
+- Fixed: a choice your AI took after you had said yes went into the plan with no word to you: sent with your yes it was taken with it, recorded
+  later it stood in the next session's list of what is settled. No yes covers such a choice now, called an assumption or a decision: the plan
+  waits until it was shown to you and you said yes again. A small fix you approve in your first message covers none either.
+- Changed: where the plan pack, a plan made READY, a card, a refusal or a session's start shows a decision of yours, it shows your words, and what
+  your AI read in them beside them, marked as its reading.
+- Changed: a choice your AI takes in a plan must name what it saw for it: the line it read, or your answer or decision. One with nothing
+  behind it is a gap, at every level: the plan is not READY until your AI shows the line or asks you, with its proposal and what each option
+  gives. Before, your AI could call a business rule a detail nobody sees, and it went into the plan with no question.
+- Changed: words you pass on from a colleague in your own prose ("I asked Emma: keep 100") are asked about in the chat, not on Claude Code's
+  permission prompt. The command that stores the record refuses them until you were asked, and credits your colleague only with your own words
+  of that yes; the product reads no yes into anything else you type, and with any other answer they are yours. No way of writing that command
+  goes around the question, and where nobody can be asked the refusal names what to send. Before, an AI that sent the record in another form got them stored as your decision, and nobody asked you.
+- Fixed: a file you let into a small fix after it was closed, before its record was committed, locked every edit, and the command the
+  message named did nothing. Each such message now names what lifts it: the one commit of the record. A second close beside a newer plan no
+  longer waits for a test run that could never count.
+- Fixed: after `/clear` a plan made again carried your "set that plan aside" as its task, and a second plan of one message carried none. Both
+  carry the task as you wrote it.
+- Fixed: `atlasbound decisionbook seams` of a closed plan names the contract it rests on again, and says so where the commit the plan began
+  at is not in the clone; it said that no work was done yet.
+- Changed: a blocking question your AI asks once a plan is READY holds the plan's edits until you answer it, or say to go on for now. Before,
+  the gate let the edits pass while other places said that the plan is not READY. The gate, `ready`, a session's start, the inbox, the plans
+  view and Handoff's note now read one list of what holds a plan, and each says the way on.
+- Changed: the end of a turn on finished work asks your AI for its whole report first and for the commit after it. Its last message was often
+  about the commit alone. A plan made READY no longer tells your AI to show you a list and to `/clear` before it builds, which it never did.
+- Changed: "Researched: the code only" is said once in a session, not in every other message.
+- Fixed: a decision whose `keeps` was a text, not a list, ended in `unexpected-error`; it is refused by the field's name.
+- Fixed: a question parked with a colleague is not asked of you by the gate or at a session's start, and it no longer stops work your message
+  says to start. A plan whose first commit is not in the clone could never be closed and no text said why; the refusal names the ways on.
+- Fixed: "we will talk about that later, for now start with half up" lets the work start after your yes to the plan. Such an answer to an open
+  question was recorded, and the plan still waited for the question, after your yes too; only a message that said to start in a sentence of
+  its own ("... You start.") let it go on. Now a question you put off in your own words, with what stands in for it for now, holds back
+  neither a small fix nor normal work. Your AI tells you before your yes which question is still open, what stands in for it, and that the
+  plan cannot be closed before you answer it.
+- Changed: critical work waits for your answer to a question you put off, also where your message says to start. Before, that message let it
+  start. A critical plan that is READY beside such a question covers no edit after the update: your AI is told which question to ask you, and
+  your answer lets the work go on with no new yes.
+- Fixed: a small fix approved as you ask for it in Turkish was asked a second time where the request ended in a verb the product did not know,
+  such as `yap` ("make it so"). It now also reads `yap`, `yaz` and `ayarla`, and the Turkish for rename, convert and move.
+- Fixed: where your approval in the request does not count, your AI is told why, to pass on to you with the plan. It said only that it needs
+  your yes. The guide now also says where a plain request is still asked a second time: an English one that does not open with its verb, and
+  a plan that holds a doc, such as a README that names the renamed function.
+- Fixed: asked "did Bora answer?" in a clone connected to DecisionBook Team, your AI said that the answer had not reached it, or told you to
+  send the question yourself. A session's start, `atlasbound decisionbook inbox` and `show` now say of a question that was sent who has it and
+  since when, and name the one command that asks the server for an answer now. Of one not sent yet they say that Team sends it by itself when
+  a turn ends, as does the reply that records it; where nobody can be asked, they say that, why, and what to do. Update DecisionBook Team's
+  client too: an earlier one does not say who has a question, and where Team is on but not connected it is said that one goes, though none does.
+- Fixed: told not to commit, your AI stopped to ask for a commit before it used a colleague's answer from DecisionBook Team. It now knows the way
+  without one: on your word to go by the answer, it records it as your own decision. And where your yes to a plan also decides something new,
+  your AI is told what to ask you to type: "I approve", which may name a decision that is on record already.
+- Fixed: a shell line was stopped as if it reached `.claude/`, `.decisionbook/` or `.treaty/` where a longer name in it only held the letters: a
+  host (`curl https://code.claude.com/...`) or a function (`env.claudeEnv(...)`). Such a name is no path now, except in a line that takes a
+  piece of a variable (`${x%Env}`), which may cut the name short. As before, a name that a `-` goes on, and `~/.claude.json`, count as the
+  folder. One new limit: a longer name that another program on the line cuts down to the folder's is not seen.
+- Fixed: a shell line that only searched for, printed or committed words such as "AtlasBound telemetry is on" was refused as if it ran the
+  command those words spell. A line made only of commands that read or print (`grep`, `echo`, `cat`, `git log`), of `git add` and of a plain
+  `git commit -m` runs none of its words now. A line that holds anything else beside them (another program, a `cd`, a variable, a file it
+  writes) is refused as before.
+- Fixed: a shell line that went to a folder that is not there (`cd nosuch; rm app/x.rb`), to a glob (`cd ap*`) or to a folder with a long
+  Japanese name was read as if it wrote elsewhere, and passed. The disk is asked where a `cd` leads now. Behind one that leads to no folder,
+  or behind one that may not have run (`false && cd /tmp; ...`, a `cd` in a pipe, a branch or a function), what the line writes is asked
+  about, and the answer says why. What runs only where the `cd` did not fail (`mkdir build && cd build && touch x`) is placed there and is
+  not asked about for that.
+- Fixed: a quote, a comment or a heredoc inside `$( )` could end the text for the product before it ended for the shell, and what stood
+  behind it was not seen (`echo $(echo "$(echo '")')"; rm app/x.rb) #'`). Each text inside a text is read as zsh, a new and an old bash
+  read it, and what any of them would run is judged.
+- Fixed: more ways around the guards of the product's own files, of your signing key and of the verbs only you run: a write through a link
+  the same line makes, a script that changes folder by itself, `env a-b=1 <command>`, a program whose name is a variable or built when it
+  runs (`$c a b`, PowerShell's `& $c`), and PowerShell's own escape in a name. A search of the key's folder is refused by whatever path or
+  wrapper the program is called, and wherever a `cd` before it leads.
+- Changed: `atlasbound setup --json` names in `unasked` each question it did not put (your name, what to protect, the sources, telemetry)
+  and why, so a script sees what is still open. What is asked at a terminal stays as it was.
+- Fixed: code handed to a program in the line itself wrote a protected file unseen in more shapes: a function whose path is set after it, code
+  piped or fed to `python3`, `node` and the like, a program the code starts, and the files `awk` and `sed` write themselves. Those lines are
+  judged by the file they name, or asked about where none can be told. A script file such a program runs (`python3 x.py`) is still not read.
+- Fixed: `atlasbound uninstall` said only after its work that the program itself is still on the computer. It says so before you type the word,
+  with the command that removes the program too.
+- Fixed: on a very slow moment a line that copies a folder or runs a script passed unread. It asks now, and one check's slowness takes no
+  time from another's.
+- Fixed: usage reports held on your machine for your company's data home went to AtlasBound once `ATLASBOUND_DATA_HOME` was no longer set,
+  in one command without it too. A report goes only to the place that held when it was made; until then it waits, and after 14 days it is
+  deleted. When a clone whose reports were held is connected, one line says how many days go to that server, before the first one does.
+- Fixed: `atlasbound telemetry on db`, typed where reports go to a new place, turned the other modules on there too without a word. Every
+  module that will send there is named above the phrase you type. And a no to setup's question holds for the place it named: it no longer
+  turns telemetry off for your other repositories.
+- Fixed: `atlasbound telemetry next`, typed while another command was sending, said that no report waits. It says that another process is
+  sending. And a report file that does not read is counted once in the product's own numbers, not at every command.
+- Fixed: a message of yours that ends in a colon ("The deadline is Friday. Then check this:") was left out of the handoff note, so the next
+  session never saw it. Only a line that opens a list your plan already holds is left out now.
+- Fixed: `doctor`, `setup` and `modules` called an add-on that stands in another's way, or whose package.json does not read, an invalid manifest
+  (`manifest-invalid`). They say `add-on-conflict` now.
+- Fixed: a clone whose git folder lies under a folder named `worktrees` was taken for a linked worktree.
+- Fixed: files named `<file>.tmp.<number>.<number>` stayed for good in AtlasBound's folder in your home, beside your handoff notes, where a hook
+  was stopped in the middle of a write. The next write in that folder takes away each one that is over an hour old, those of earlier releases
+  too. In any other folder it takes only what an earlier write of that same file left. A write no longer fails, and no longer takes away
+  another write's file, where two containers that share a disk write one file at once.
+- Fixed: in a repository whose commits hold another computer's `.team/connection.json`, `atlasbound telemetry status` and setup said that the
+  usage reports go to the DecisionBook Team server that file names. In a clone that nobody connected they are now held on your computer, as in
+  a repository with a committed `.team/home.json`: nothing goes to that server or to AtlasBound, and status, doctor and setup say so.
+- Fixed: the README said that `atlasbound uninstall` removes 14 command, agent and skill files. It removes 15, as the command itself says.
+- Fixed: `atlasbound uninstall` said nothing of a clone's connection to DecisionBook Team, which stays with its token. It names both among
+  what stays, before you type the word, and `atlasbound uninstall --purge` removes them from the computer, with the lines DecisionBook Team
+  wrote into the clone's `.git/info/exclude`.
+- Fixed: `atlasbound uninstall`, with or without `--purge`, in one folder of a clone took our lines out of the `.git/info/exclude` that its linked
+  worktrees share, so git showed the command files of a worktree that is still set up as new, and `git add -A` took them. The lines stay
+  while another folder of the clone is set up, and it says so.
+- Fixed: `atlasbound uninstall --purge`, typed without a plain `atlasbound uninstall` before it, named only what it deletes beyond that one. It
+  says all that goes before you type the word.
+- Fixed: the last line of `atlasbound uninstall` named one npm package where Team's is installed too. It names both.
+- Fixed: in the first shell of a Linux container (`docker run -it <image>`, with or without `--init`) your commands were taken for an AI's.
+  `setup` asked nothing there, and `atlasbound sources none`, which `atlasbound doctor` proposes, was refused. That shell is a person's
+  terminal now, as a second one (`docker exec -it <container> bash`) was before. A container started for one command
+  (`docker run -it <image> bash -c '...'`) still has no person at its terminal. What an AI tool left running there when it ended is
+  not taken for you either.
+- Fixed: in the terminal of VS Code (bash, fish) and of JetBrains, and in a shell started with a mode (`bash -o vi`) or through BusyBox
+  (`busybox sh`), you were taken for an AI: the file or the mode the shell was given counted as a script. The rule: a known shell with options
+  alone, each with the word it takes, is one you type into; one that is given a command (`-c`) or a script is not. An AI tool above that
+  terminal is still seen, now also behind options of Node (`node --max-old-space-size=8192 .../claude`, `node --inspect-port 9230 ...`).
+- Fixed: the same in VS Code's PowerShell terminal (`pwsh -noexit -command ...`), in a build prompt (`cmd /k`), and in PowerShell started
+  with a policy or a folder (`-ExecutionPolicy Bypass`, `-WorkingDirectory`). And an account or a folder of yours named `claude` no longer
+  makes every terminal under it an AI's: an AI tool is known by its own name, or by the folder its install made.
+- Fixed: on Linux a script your AI writes and starts could hand the product a prompt as if you had typed it. The product looks at the program
+  that started the call there now, as it asks macOS who holds the call's output. On Windows this is still not seen.
+- Changed: a person's terminal needs a shell by name (`bash`, `rbash`, `zsh`, `fish`, `yash`, `ksh` and the like, or any login shell). Before, any
+  program started with no words of its own counted as one, and so did a login shell that was handed a command (`su - dev -c '...'`).
+- Changed: the questions of `setup` and `update` are steps: `Step 2 of 3: what to protect`, a blank line between two, a prompt that names its
+  step, and one line that says what you chose before the next. They ran into each other, both menus ended in the same `answer 1, 2 or 3:`,
+  and the folders were listed a second time after you chose to name your own paths. A wrong path is said under the step it was typed in, and
+  a step that has nothing left to ask says that it is left out. An input that ends chose nothing: the name step says that git's name is kept
+  with no answer of yours.
+- Changed: where `setup` finds no person at the terminal it says so: which questions it did not ask, why, and what to type in which kind of
+  terminal. Before, it showed the choices "for the AI" and said nothing. `atlasbound debug who` says the reason in words too, and the refusal
+  of `atlasbound sources none` says why nobody was seen to type it and where it works, as `doctor` does where it proposes the command.
+- Fixed: the notice of the daily usage report, at `setup` and at a session's start, always named AtlasBound's address, also where your
+  company's Team server is set as the one place for the reports. `atlasbound doctor` named the right one. Nothing was sent to the wrong
+  place: only the words were wrong. The notice now says what `atlasbound telemetry status` says of that clone: AtlasBound's address, your Team
+  server, or that the reports are held on the computer, and why. `doctor` names AtlasBound's address too where they go there.
+- Changed: a notice of the daily usage report, a yes at `setup` and `atlasbound telemetry on` hold for the one place they name. In a repository
+  whose reports go to another place, nothing is made or sent before you are told of that place, once, at a session's start or at `setup`.
+  Before, one notice or yes counted for every repository on the computer, wherever its reports went. After this update the notice comes once
+  more for each place; a no still holds everywhere.
+- Fixed: the notice said that your Team server keeps the reports until you delete them. It deletes them after 180 days, or the number its
+  administrator set, and the notice says so.
+- Fixed: `setup`, `atlasbound whoami` and `atlasbound telemetry status` showed a day in UTC, which in Japan was yesterday until nine in the
+  morning. They show your own day.
+- Fixed: the bug hunt and `atlasbound decisionbook seams` named a contract your plan rests on by a long hash. They name each of its terms.
+- Fixed: after `/clear`, your AI was given the task of every plan made earlier in the session as this plan's task too. It is given the
+  messages this plan was made from.
+- Fixed: when your AI records what a teammate said, you are asked whether the words are theirs. You were not asked, and the words were
+  recorded as yours, where the call was written another way: its path in quotes, through `npx`, or behind a variable.
+- Fixed: a plan was closed, its record not committed yet, and more work was done under it. The next close took that work with no check and no
+  review of it, where the plan's method asks for them; now it waits for both, and runs made after the first close count. Such a plan also
+  held every edit until its record was committed where it rests on a contract.
+- Fixed: `atlasbound decisionbook method` said nothing where the disk refuses to list your repository's folder of methods. It names the folder
+  and the reason.
+
 ## 0.33.3
 
 It goes with DecisionBook Team 0.33.3. After the update run `atlasbound update` in each repository, and start your AI session again. The update

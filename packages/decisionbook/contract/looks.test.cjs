@@ -30,7 +30,7 @@ test('[I-51] a look that answered is kept with its item, shown, and handed to th
   assert.equal(stateOf(await saysYes(io, id)), 'READY');
   assert.ok((await verbs.resume(io, { rest: [] })).text.includes('\n- half to even, per line (payments-kb, https://acme.example/wiki/refunds#rounding)\n'));
   io.state.branch = 'other';
-  const alone = await verbs.create(io, { rest: [wire({ title: 'Refunds round', why: 'a cent', level: 'micro', records: [LOOKED] })] }).then(() => null, (err) => err.code);
+  const alone = await verbs.create(io, { rest: [wire({ title: 'Refunds round', why: 'a cent', kind: 'refactor', level: 'micro', records: [LOOKED] })] }).then(() => null, (err) => err.code);
   assert.equal(alone, 'research-first', 'a plan still begins with what was read here');
 });
 

@@ -9,10 +9,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readInSession, makeWorld, makeRepo, run, typedYes, tmp, git, fire, portRow, hookDecisionOf, hookContextOf, readSettings, protect, fileJson } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, makeRepo, run, typedYes, tmp, git, fire, portRow, hookDecisionOf, hookContextOf, readSettings, protect, fileJson } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
-const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, { t: 'item', kind: 'feature', text: 'poll options' },
+const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, AFFECTS, { t: 'item', kind: 'feature', text: 'poll options' },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the limit' }, { t: 'check', id: 'AC-1', text: 'the limit is read', command: 'rake test' },
   { t: 'item', kind: 'task', text: 'read the limit', covers: ['AC-1'] }];
 const KEPT = 'Money math goes through lib/amount.js, never floats';
@@ -74,7 +74,7 @@ test('modules off handoff: its rows, command and rules go, its home data stays; 
   assert.ok(start.includes('No plan on this branch') && !start.includes('Handoff note'), start);
   assert.deepEqual([hookDecisionOf(said('s1', 'PreToolUse', edit(FILE))).permissionDecision], ['deny'], 'no plan yet: the gate holds');
   const ask = { t: 'question', q: 'Q1', text: 'How many options at most?', decides: 'poll.max', whyNotCode: 'a product limit', proposal: '4', blocking: true };
-  const made = ai('s1', 'decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
+  const made = ai('s1', 'decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'refactor',
     level: 'micro', records: [...PLAN, ask] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];

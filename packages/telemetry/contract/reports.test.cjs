@@ -7,7 +7,7 @@
 // (a report from before a since, of another period or policy pair; the period marked at the attempt), reset and forget, and a broken store file.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { errors: { fail }, testing: { realTimeOnce } } = require('@atlasbound/kit');
+const { errors: { fail }, lock, testing: { realTimeOnce } } = require('@atlasbound/kit');
 const telemetry = require('@atlasbound/telemetry');
 const { internals, declaredDescriptors, descriptorRow, telemetryWorld, kitTraceRow, traceLines, spyPort, addressFilled, turnedOnWorld } = require('./world.cjs');
 
@@ -304,6 +304,17 @@ test('[I-7] a broken report file is skipped and counted; the rest still leaves',
   assert.equal((await telemetry.send(io, { net })).code, 'telemetry-sent');
   assert.equal(reportsOf(net.calls[0].body).length, 3);
   assert.equal(JSON.parse(io.fs.store.get(PATHS.health)).unreadable, 1);
+  for (let i = 0; i < 3; i += 1) await telemetry.next(io, {});
+  assert.equal(JSON.parse(io.fs.store.get(PATHS.health)).unreadable, 1, 'counted once: the file is gone with its count');
+});
+
+test('next while another process sends says so, never that nothing waits', async () => {
+  const io = await reportingWorld();
+  const { body } = await telemetry.next(io, {});
+  const view = await lock.withLock(io, PATHS.lock, () => telemetry.next(io, {}), 0);
+  const said = telemetry.debug.render(view).split('\n');
+  assert.deepEqual([body !== null, view.code, said.includes('no report waits to leave'), said.includes('telemetry: telemetry-busy: another process is sending; this one leaves it')],
+    [true, 'telemetry-busy', false, true], said.join('\n'));
 });
 
 test('[I-7] a network failure (DNS, TLS, a refused socket) is a failed attempt: backed off, its reports wait as attempted', async () => {
@@ -384,4 +395,15 @@ test('[I-7] the daily due keeps received reports: after off db, after reset, and
   await due();
   assert.notEqual(JSON.parse(io.home.store.get(PATHS.period)).id, period.id, 'the 30-day period changed');
   assert.equal(kept(), first.length, 'the period change');
+});
+
+test('a code the wire schema does not list yet leaves as other, counted and unnamed: an add-on in the way, unread sources', async () => {
+  const rows = ['add-on-conflict', 'sources-unread'].map((code) => kitTraceRow({ pkg: 'cli', run: 'cli-9', step: 'doctor', at: dayAt('12:00:00'), codes: { [code]: 1, 'doctor-problem': 1 } }));
+  addressFilled();
+  const io = await turnedOnWorld({ at: dayAt('08:00:00'), files: { '.atlasbound/trace/cli-1.ndjson': traceLines(rows) }, then: NEXT_DAY });
+  const port = spyPort();
+  assert.equal((await telemetry.send(io, { net: port })).code, 'telemetry-sent');
+  const [report] = reportsOf(port.calls[0].body);
+  assert.deepEqual(metricRows(report, 'code').map(({ d, n }) => [d.code, n]).sort(), [['doctor-problem', 2], ['other', 2]]);
+  assert.ok(!port.calls[0].body.includes('add-on-conflict') && !port.calls[0].body.includes('sources-unread'));
 });

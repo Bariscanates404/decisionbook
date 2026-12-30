@@ -7,8 +7,10 @@
 const { paths: { join }, said: { letterRuns } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { isAfter } = require('../base/time.cjs');
-const { openingAgreement } = require('../core/agreement.cjs');
-const { sessionRows } = require('./here.cjs');
+const { requestAgreement, requestJudged } = require('../core/agreement.cjs');
+const { isMade } = require('../core/prompts.cjs');
+const { sessionRows, promptsOf } = require('./here.cjs');
+const { heldAsRead } = require('./held.cjs');
 const { trackedNow } = require('./changed.cjs');
 const { wordsApart, bareWords } = require('./area.cjs');
 const store = require('./store.cjs');
@@ -47,14 +49,23 @@ function isCompleting({ filed, plan }, rows, made) {
  * session since it, or completes that one, and no plan here, set aside or closed ones too, holds a yes given with
  * it; named: the files it names }. */
 async function openingOf(io, heard, write) {
-  if (!openingAgreement(heard)) return null;
+  if (!requestAgreement(heard).opens) return null;
   const message = heard.at(-1);
   const rows = sessionRows(io, io.session);
-  const made = rows.filter((row) => row.t === ROW.phase && row.phase === 'created' && isAfter(row.at, message.at));
+  const made = rows.filter((row) => isMade(row) && isAfter(row.at, message.at));
   const isFirst = write.fresh ? !made.length : made.length === 1 && made[0].id === write.id && isCompleting(write, rows, made[0]);
   const isUsed = store.plansOf(io).views.some((view) => view.confirms.includes(message.at));
   const text = message.said.map(([sentence]) => sentence).join(' ');
   return { isFirst: isFirst && !isUsed, named: filesAsked(text, await trackedNow(io)) };
 }
 
-module.exports = { openingOf };
+/** Why the agreement in the person's request, an approval or a word to begin, is no yes to the new plan `write` holds, for the reply that
+ * asks for one; null: no new plan, no such agreement, or one that covers it. */
+async function approvalLeft(io, write) {
+  const heard = write.fresh ? promptsOf(io) : null;
+  const { opens, missed } = requestAgreement(heard);
+  if (!opens) return missed;
+  return requestJudged(heldAsRead(io, write), { ...store.bookConfig(io), heard, opening: await openingOf(io, heard, write) }).beyond;
+}
+
+module.exports = { openingOf, approvalLeft };

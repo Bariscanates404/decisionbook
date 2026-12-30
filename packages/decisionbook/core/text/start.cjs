@@ -7,16 +7,18 @@
 // else; else the draft, what it lacks and its one call; or that there is none; and what changed in the protection.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, shortOf, SHOWN: { start: shown }, branchWord } = require('../../contracts/codes.cjs');
-const { isShown } = require('../../contracts/line.cjs');
+const { isDraft, isUnsealed } = require('../../contracts/planstate.cjs');
+const { isShown, isSettled, decisionRef } = require('../../contracts/line.cjs');
 const { scopeOf } = require('../fold.cjs');
+const { byTime } = require('../../base/time.cjs');
 const { bytes, boundedLines } = require('./budget.cjs');
 const { showCall, replaceLine, jsonCall } = require('./calls.cjs');
 const { draftWhy, asideWay, heldTitles } = require('./gate.cjs');
 const { openLines, unreadOurs, NONE } = require('./open.cjs');
-const { heldCauses } = require('../gate.cjs');
+const { heldCauses, onlyCommitFrees } = require('../rubric.cjs');
 const { pinnedLines } = require('./contract.cjs');
-const { lineAs, DECISION_SETTLED, findingLines, stepLine, openQuestionLines, parkedLines, confirmLines, assumptionLine,
-  levelLine } = require('./records.cjs');
+const { lineAs, DECISION_SETTLED, findingLines, stepLine, openQuestionLines, parkedLines, teamLines, confirmLines,
+  assumptionLine, levelLine } = require('./records.cjs');
 
 const { says: { start: { bytes: START_BYTES, open: OPEN_SHOWN, assumed: ASSUMED_SHOWN,
   listMin: LIST_MIN } } } = require('../../contracts/bounds.json');
@@ -28,14 +30,16 @@ function draftLines(view, branch) {
   return [filled(WORDS.draftOpen, slots), filled(WORDS.draftNotReady, { why: draftWhy(view) }), asideWay(view.id)];
 }
 
-/** Under the decisions: how a person replaces one, the open questions, the AI's last assumptions, the last note,
+/** What the AI chose by itself, no one's decision: an assumption, or a decision it took. */
+const choiceLine = (one) => (one.key ? `- ${lineAs(one, DECISION_SETTLED)}` : assumptionLine(one));
+/** Under the decisions: how a person replaces one, the open questions, the AI's last choices, the last note,
  * where more is; a heading stands only over its lines. */
 function tailLines(view, decided) {
-  const replace = decided.length ? [replaceLine(`${view.id}/<key>`)] : [];
+  const replace = decided.length ? [replaceLine(decisionRef({ plan: view.id, key: '<key>' }))] : [];
   const questions = openQuestionLines(view);
   const open = questions.length ? [WORDS.open, ...questions.slice(0, OPEN_SHOWN)] : [];
-  const assumptions = view.assumptions.slice(-ASSUMED_SHOWN).map(assumptionLine);
-  const assumed = assumptions.length ? [WORDS.assumed, ...assumptions] : [];
+  const chosen = [...view.assumptions, ...view.decisions.filter((d) => isShown(d) && !isSettled(d))].sort(byTime).slice(-ASSUMED_SHOWN);
+  const assumed = chosen.length ? [WORDS.assumed, ...chosen.map(choiceLine)] : [];
   const note = view.notes.slice(-1).map((n) => filled(WORDS.lastNote, { note: shown.text(n.text) }));
   return [...replace, ...open, ...assumed, ...note, WORDS.more];
 }
@@ -49,7 +53,7 @@ function readyPlanLines(view, branch, max) {
   const top = [title, ...(held.length ? held.map((code) => WORDS.held[code].line) : [WORDS.frozen]), WORDS.data, levelLine(view.level),
     filled(WORDS.whyLine, { why: shown.why(view.why) }), ...goal,
     filled(WORDS.filesLine, { files: shown.files(scopeOf(view).join(', ')) })];
-  const decided = view.decisions.filter(isShown).map((d) => `- ${lineAs(d, DECISION_SETTLED)}`);
+  const decided = view.decisions.filter((d) => isShown(d) && isSettled(d)).map((d) => `- ${lineAs(d, DECISION_SETTLED)}`);
   const heading = filled(WORDS.settled, { call: showCall(view.id, 'decisions') });
   const settled = [...confirmLines(view.confirm, view.amended), ...(decided.length ? [heading] : [])];
   const tail = tailLines(view, decided);
@@ -72,21 +76,24 @@ const ONE_LINE = { teammate: { words: WORDS.draftTheirs, key: 'decisionbook.draf
 function startText(open, branch, { max = START_BYTES, whose = 'mine', items = NONE, parked = [], idle, carried = [] } = {}) {
   const waiting = parkedLines(parked);
   const after = [
-    ...boundedLines({ head: waiting.slice(0, 1), list: waiting.slice(1), tail: [], max: Math.floor(max / 3), more: jsonCall('inbox') }),
+    ...boundedLines({ head: waiting.slice(0, 1), list: waiting.slice(1), tail: teamLines(parked), max: Math.floor(max / 3), more: jsonCall('inbox') }),
     ...boundedLines({ head: [], list: openLines(items), tail: [], max: Math.floor(max / 2), more: jsonCall('inbox') })];
   const around = (lines) => [...lines, ...after].join('\n');
-  if (!open) return around(unreadOurs(items.unread).length ? [] : idle); // `idle`: what a branch with no plan is told (steps/read)
+  if (!open) return around(unreadOurs(items.unread).length ? [] : idle); // `idle`: what a branch with no plan is told (steps/start)
   return around(planPart(open, branch, { whose, max, around: after, carried }));
 }
-// the open plan's part: one line where the session is told it in one; else the draft, or the READY plan in the room the rest leaves, then
+// the open plan's part: one line where the session is told it in one, or it is unsealed (its commit is said first, steps/start, and alone
+// where nothing else frees it); else
+// the draft, or the READY plan in the room the rest leaves, then
 // each pin it rests on (and whether it is read here), then what its method carries across /clear (`carried`: core/carry), in that
 // frame's own room
 function planPart(open, branch, { whose, max, around, carried }) {
   const slots = { id: open.id, branch: shown.branch(branchWord(branch)), title: shown.title(open.title),
     files: shown.openFiles(scopeOf(open).join(', ')) };
   if (ONE_LINE[whose]) return [filled(ONE_LINE[whose].words, slots)];
+  if (isUnsealed(open)) return onlyCommitFrees(open) ? [] : [filled(WORDS.closedOpen, slots)];
   const pinned = pinnedLines(open.receipts.pins, open.id);
-  return [...(open.state === 'draft' ? draftLines(open, branch) : readyPlanLines(open, branch, max - bytes([...around, ...pinned, '']))),
+  return [...(isDraft(open) ? draftLines(open, branch) : readyPlanLines(open, branch, max - bytes([...around, ...pinned, '']))),
     ...pinned, ...carried];
 }
 

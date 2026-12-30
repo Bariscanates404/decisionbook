@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { paths: { hereKey } } = require('@atlasbound/kit');
-const { ROOT, READING, added, readOf, refusedWith, saysYes, sentBy, stateOf, unmetOf, wire } = require('./world.cjs');
+const { AFFECTS, ROOT, READING, added, readOf, refusedWith, saysYes, sentBy, stateOf, unmetOf, wire } = require('./world.cjs');
 const { SOURCES, HANDBOOK, FIGMA, LOOKED, UNUSED, sourcesWorld, saysHere, toolEnds } = require('./sources-world.cjs');
 
 const DUTY = { ...HANDBOOK, when: { paths: ['src/report/**'], prefixes: ['PAY-'] } };
@@ -17,8 +17,8 @@ async function roundingFix({ cards = [DUTY, FIGMA], ways = { 'payments-kb': 'mcp
   const io = await sourcesWorld({ cards, said, files: { 'docs/rules/refunds.md': 'x' }, ...rest });
   for (const [id, via] of Object.entries(ways)) await verbs.sourcesBind(io, { rest: [id, via] });
   await handlers.recall(readOf('src/report/export.js'), io);
-  const plan = { title: 'Exports round to even', why: 'a cent is lost', kind: 'feature', success: 'half goes to even', level: 'micro',
-    records: [READING, { t: 'link', rel: 'plans', to: 'file:src/report/export.js', why: 'the rounding' }] };
+  const plan = { title: 'Exports round to even', why: 'a cent is lost', kind: 'refactor', success: 'half goes to even', level: 'micro',
+    records: [READING, AFFECTS, { t: 'link', rel: 'plans', to: 'file:src/report/export.js', why: 'the rounding' }] };
   const res = await verbs.create(io, { rest: [wire(plan)] });
   return { io, id: res.out.id, res };
 }

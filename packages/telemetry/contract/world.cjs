@@ -48,21 +48,22 @@ const kitTraceRow = (over) => ({ v: 1, pkg: 'decisionbook', run: 'cli-1', seq: 1
   ms: 12, ok: true, in: null, out: null, n: {}, codes: {}, ref: null, err: null, ...over });
 const traceLines = (rows) => `${rows.map((one) => JSON.stringify(one)).join('\n')}\n`;
 
-/** A world at `at`; `files` the repository's, `home` the user's, `actor` who acts, `rows` the descriptors on disk. */
-function telemetryWorld({ at = '2026-11-18T10:00:00.000Z', env = {}, files = {}, home = {}, actor = { who: 'terminal' },
+/** A world at `at`; `files` the repository's, `outside` those beside it by host path (a clone's main folder), `home` the user's, `actor` who acts, `rows` the descriptors on disk. */
+function telemetryWorld({ at = '2026-11-18T10:00:00.000Z', env = {}, files = {}, outside = {}, home = {}, actor = { who: 'terminal' },
   rows = declaredDescriptors({ open: true }) } = {}) {
   const clock = clockAt(at);
-  const repo = memoryFs(files);
+  const repo = memoryFs(files, { outside });
   const trace = kitIo.createTrace({ fs: repo, clock }).forPackage('telemetry', telemetry.vocabulary);
   return { root: '/repo', fs: repo, home: memoryFs(home), clock, trace, run: 'cli-20261118-1', version: '0.25.2', env: { get: (name) => env[name] ?? null },
     packageData: (rel) => (rel === FILE ? rows : []), proc: { pid: () => 4242, alive: () => true }, actor: () => actor,
     self: { node: '/n/node', bin: '/i/atlasbound.cjs' } };
 }
 
-/** A world whose person turned on every namespace (or `names`) at `at`, moved to `then`, with these trace rows. */
+/** A world whose person turned on every namespace (or `names`) at `at`, moved to `then`, with these trace rows; `connect`: what connects
+ * the clone before that. */
 async function turnedOnWorld({ trace = [], files = {}, at = '2026-11-17T08:00:00.000Z', then = '2026-11-18T10:00:00.000Z', names = [],
-  ...over } = {}) {
-  const io = telemetryWorld({ at, files: { '.atlasbound/trace/cli-1.ndjson': traceLines(trace), ...files }, ...over });
+  connect = (io) => io, ...over } = {}) {
+  const io = connect(telemetryWorld({ at, files: { '.atlasbound/trace/cli-1.ndjson': traceLines(trace), ...files }, ...over }));
   await telemetry.optIn(io, { rest: names, ask: async () => true });
   io.clock.set(then);
   return io;

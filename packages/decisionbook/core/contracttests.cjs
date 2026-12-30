@@ -5,6 +5,7 @@
 // PURE. THE rules of the tests bound to contract terms: how a binding asked stands (a term's first is a session's, another the person's),
 // a command that names its test file, the rows a work crosses or whose card, pin or term is gone, and each term's one state: its newest
 // kept run on a tree, no test, a schema moved, another revision, bound twice, not confirmed (core/contractconfirm). The file: steps'.
+const { boundOwnerKey } = require('../contracts/contracttests.cjs');
 const { newestRuns } = require('./check.cjs');
 const { CONFIRM, confirmedOf } = require('./contractconfirm.cjs');
 
@@ -13,10 +14,6 @@ const STATE = Object.freeze({ verified: 'verified', broken: 'broken', notRun: 'n
 // a check exits non-zero on these alone
 const FAILING = [STATE.broken, STATE.schemaMoved, STATE.testChanged, STATE.contractChanged, STATE.keyAdded, STATE.anchorUnread];
 
-/** A card's name in a binding: <module>/<contract>. */
-const boundCardName = ({ module, contract }) => `${module}/${contract}`;
-/** Whose term a row binds, as THE one key of a card or a pin among the rows: `card <module>/<contract>`, `pin <name>`. */
-const boundOwnerKey = (row) => (row.card ? `card ${row.card}` : `pin ${row.pin}`);
 
 /** How a binding asked stands among `rows`: `new` (none for its term), `same` (this command and file), `taken` (another: the person's). */
 function bindingAsked(rows, row) {
@@ -80,5 +77,5 @@ function boundTermsCounted(owners) {
     changed: count(STATE.testChanged, STATE.contractChanged) };
 }
 
-module.exports = { STATE, boundCardName, boundOwnerKey, bindingAsked, commandNamesTest, testsOrdered, testsUnbound, boundTestsOf,
+module.exports = { STATE, bindingAsked, commandNamesTest, testsOrdered, testsUnbound, boundTestsOf,
   boundOrphans, boundTermsJudged, boundTermsFail, boundTermsCounted };

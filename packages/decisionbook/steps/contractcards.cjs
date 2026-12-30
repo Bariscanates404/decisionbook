@@ -6,14 +6,14 @@
 // card rules. A card is the repository's own text (a draft, or what a revision was signed from): reading one runs nothing and writes
 // nothing, and a file that is no card is said with its refusal, never left out.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, hash: { sha256 }, paths: { resolveFrom, repoRel }, text: { lines: { filled } } } = require('@atlasbound/kit');
+const { errors: { fail }, hash: { sha256 }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, ruleOf } = require('../contracts/codes.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
 const { bound, CARDS } = require('../contracts/shapes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
 const { anyOverlap } = require('../base/glob.cjs');
 const { AS_DATA } = require('./relied.cjs');
-const { cardFrom } = require('./contractcards.helpers.cjs');
+const { typedFile, cardFrom } = require('./cardfile.cjs');
 
 /** Each schema file the terms in a card's text name by a path of the repository, read -> [{ at, term, path, said, digest, unread }]:
  * the term's place in the card (from 1) and id, the digest it says (null: none), the address of the file's bytes in the work tree
@@ -38,7 +38,7 @@ const schemaUnmet = (one) => one.digest !== one.said;
  * the card says (card-schema-unread, card-schema-moved). A refusal says the digest of each schema file the card does not say, by the
  * term's place in the card: no word of a card that is not one is said back. */
 function cardTyped(io, word) {
-  const file = repoRel(io.root, resolveFrom(io.start ?? io.root, word));
+  const file = typedFile(io, word);
   const text = io.typed(word, AS_DATA);
   const schemas = schemasRead(io, text);
   const toWrite = schemas.filter((one) => one.digest && one.digest !== one.said)

@@ -9,16 +9,18 @@
 // steps a plan still owes on the tree it ships. A step is known by its place in the method's list; an agent's run serves the first step
 // of its own id still owed, and where that step names a skill the pack says to load it first (a required one not loaded is no pass).
 // An agent's step has its rounds: once that many of its runs asked for fixes, the person decides it (their own words), and no agent's
-// pass counts. A step runs where its `when` holds (core/review.helpers skipOf); one that does not is said with why, and traced.
+// pass counts. A step runs where its `when` holds (core/reviewsteps skipOf); one that does not is said with why, and traced.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { mentions } = require('../base/words.cjs');
 const { isLive, isTheirs } = require('../contracts/line.cjs');
-const { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine } = require('./review.helpers.cjs');
+const { reviewStepsOf, skipOf, skipWhy, stepsRun, agentRuns, owes, reviewLine } = require('./reviewsteps.cjs');
 const METHOD = require('../contracts/method.json');
 const { seamLines } = require('./text/seam.cjs');
 const { personSees } = require('./seam.cjs');
 const { browserAsked } = require('./check.cjs');
 const { scopeOf } = require('./fold.cjs');
+const { termsRestedOn } = require('./pins.cjs');
 const { e2ePack } = require('./e2e.cjs');
 const { readResearch } = require('./ready.cjs');
 const { answerRows } = require('./answer.cjs');
@@ -26,29 +28,31 @@ const { answerRows } = require('./answer.cjs');
 const HUNT = METHOD.bugHunt.step;
 
 /** The agent's answer, as its rows say it (core/answer): { verdict: pass | fix | null (no VERDICT line, or a second one: no answer),
- * important, minor, kept, broken }. */
+ * important, minor }. */
 function reviewRead(message) {
   const { rows, twice } = answerRows(message, ['FINDING', 'DECISION', 'VERDICT'], ['VERDICT']);
   const words = rows.map(({ tag, fields }) => [tag, fields.map((part) => part.toLowerCase())]);
   const said = (kind, at, word) => words.filter(([one, parts]) => one === kind && parts[at] === word).length;
   const verdict = twice.length ? null : words.find(([kind]) => kind === 'VERDICT')?.[1][0];
   return { verdict: ['pass', 'fix'].includes(verdict) ? verdict : null, important: said('FINDING', 0, 'important'),
-    minor: said('FINDING', 0, 'minor'), kept: said('DECISION', 1, 'kept'), broken: said('DECISION', 1, 'broken') };
+    minor: said('FINDING', 0, 'minor') };
 }
 
 /** The pack of `view` for its agent's step `served` ([step, place]), as lines: the skill the step names (loaded first), the plan as its
  * step names it, the person's decisions with their words, the shapes, the checks, the decisions no check names (where the review looks
- * first), the files the work changed since its head; for the bug hunt the model its workers start on (the step's, as the plan's method
- * gives it: the lead starts every lens, the refuter and both final passes on it), the contract terms the plan rests on and the seams
- * of its work (`seams`, steps/seam), with an end-to-end plan's oracles, house rules and the rows its answer adds (core/e2e); then
- * what the step asks (contracts/words reviewPacks: decisions-diff, bug-hunt). */
-function reviewPack(view, files, [step], seams = null) {
+ * first), the files the work changed since its head (`proof`: steps/tree proofTree); for the bug hunt the model its workers start on (the
+ * step's, as the plan's method gives it: the lead starts every lens, the refuter and both final passes on it), the contract terms the
+ * plan rests on and the seams of its work (`seams`, steps/seam), with an end-to-end plan's oracles, house rules and the rows its answer
+ * adds (core/e2e); then what the step asks (contracts/words reviewPacks: decisions-diff, bug-hunt). */
+function reviewPack(view, proof, [step], seams = null) {
+  const files = [...proof.names, ...(proof.lost ? [WORDS.reviewNoHead] : [])];
   const theirs = view.decisions.filter((d) => isLive(d) && isTheirs(d));
-  const checked = (d) => view.checks.some((c) => `${c.text} ${c.command ?? ''}`.includes(d.key));
+  const checked = (d) => view.checks.some((c) => mentions(`${c.text} ${c.command ?? ''}`, d.key));
   const pack = WORDS.reviewPacks[step.step];
   // the bug hunt's own lines: the contract terms the plan rests on, the seams its work touches (steps/seam), the files a person sees
-  const hunt = step.step === HUNT && seams ? [filled(WORDS.huntWorkers, { model: step.model }), ...(view.ready?.relied ?? []).map((one) => filled(WORDS.reviewRelied, { term: `${one.pin}#${one.key}` })),
-    ...seamLines(seams), ...e2ePack(view, readResearch(view))] : [];
+  const hunt = step.step === HUNT && seams ? [filled(WORDS.huntWorkers, { model: step.model }),
+    ...termsRestedOn(view).map((term) => filled(WORDS.reviewRelied, { term })), ...seamLines(seams),
+    ...e2ePack(view, readResearch(view))] : [];
   return [...(step.skill ? [filled(WORDS.reviewSkill, step.skill)] : []), filled(pack.head, { id: view.id, title: view.title }),
     WORDS.data,
     ...theirs.map((d) => filled(WORDS.reviewDecision, { key: d.key, value: d.value, said: d.said ?? '' })),

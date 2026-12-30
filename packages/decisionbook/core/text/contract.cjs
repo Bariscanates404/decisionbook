@@ -5,11 +5,14 @@
 // PURE. What the contract verbs say. A pin's relied terms are printed in ONE frame per contract and nowhere else, saying whose they are
 // and that they are data, one term a line, every value through ONE scrub (contracts/reading SAID); a failed reading is one line (ADR I-34).
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS: { contract: W, call: CALL, termWay: TERM_WAY }, shortOf, shortCommit } = require('../../contracts/codes.cjs');
+const { WORDS: { contract: W, contractTests: TESTS_SAID, call: CALL, termWay: TERM_WAY }, shortOf, shortCommit } = require('../../contracts/codes.cjs');
 const { SAID: shown } = require('../../contracts/reading.cjs');
-const { termRef, sharedTerms } = require('../pins.helpers.cjs');
-const { whichOf } = require('./contract.helpers.cjs');
+const { termRef, sharedTerms } = require('../pinterms.cjs');
 const { termLine, levelSaid } = require('./contractcard.cjs');
+
+/** `<provider repository>/<provider module> <contract id> @<first 12 of the commit> `; a pin file that is no pin names none. */
+const whichOf = ({ provider, contract, source }) => (source ? `${shown.repository(provider.repository ?? W.here)}/${
+  shown.name(provider.module ?? W.anyModule)} ${shown.name(contract)} @${shortCommit(source.commit)} ` : '');
 
 const TERM_UNREAD = 'contract-term-unread'; // a record names a term of a pin not verified here for its plan
 /** One reading in one line (a session's start, the plan pack): which contract at which commit, and whether it is read here. */
@@ -62,6 +65,8 @@ const termsRefused = (named, unread, makesPlan) => [TERM_UNREAD,
  * sentence to pass on of each whose file this machine could not get, then the pins other than its READY read (`moved`, by name). */
 const pinsHeldWhy = (unread, moved) => [...(unread.length ? [unread.map((one) => one.pin).join(', ')] : []), ...relayLines(unread),
   ...(moved.length ? [filled(W.pinsOther, { pins: moved.join(', ') })] : [])].join('; ');
+/** The lines of the file of bound tests that were no rows and went with a write: said, never silent. */
+const droppedSaid = ({ dropped, store }) => (dropped ? filled(TESTS_SAID.dropped, { dropped, store }) : '');
 /** What the person's own verbs say: the key's public half and the line a consumer trusts it with, the anchor's counts, the revision
  * published, the version a pin is on now and the ids of the terms it relies on there. Never the private key, never a term's words. */
 const keyText = (o, types) => `${filled(W.keySaid, { ...o, state: W.keyStates[o.code],
@@ -72,5 +77,5 @@ const publishedText = (o) => [filled(W.publishedSaid, { ...o, level: levelSaid(o
 const acceptedText = (o) => filled(W.acceptedSaid, { ...o, ...o.to, commit: shortCommit(o.to.commit),
   terms: o.terms.join(', ') || W.noTerms, how: W.acceptedHow[(o.unchanged && 'unchanged') || (o.moved && 'moved') || 'new'] });
 
-module.exports = { readingsText, diffText, offlineText, readingLines, pinnedLines, respectLines, relayLines, termsRefused,
-  pinsHeldWhy, keyText, trustText, publishedText, acceptedText };
+module.exports = { readingsText, droppedSaid, diffText, offlineText, readingLines, pinnedLines, respectLines, relayLines, termsRefused,
+  pinsHeldWhy, keyText, trustText, publishedText, acceptedText, whichOf };

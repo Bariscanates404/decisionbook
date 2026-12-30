@@ -4,17 +4,14 @@
 'use strict';
 // The published data: decisionbook-record/1, its relations, enums and shapes as data in contracts/record.json (any language can read
 // it), and this module, its one door: the validator bound to it, the store's paths, and the reads a verb's words go through.
-const { createValidate, errors: { fail }, text: { secrets, lines: { filled } }, host: { RESUME_PROMPT },
-  person: { isAiName }, said: { lengthRead } } = require('@atlasbound/kit');
+const { createValidate, errors: { fail }, text: { secrets, lines: { filled } }, person: { isAiName } } = require('@atlasbound/kit');
 const { problemOf } = require('../base/refusal.cjs');
-const { mentions } = require('../base/words.cjs');
-const { isCode, WORDS, shortOf } = require('./codes.cjs');
+const { isCode, WORDS, shortOf, SHOWN: { refused: shown } } = require('./codes.cjs');
 const { LEVELS, FORKS, GAPS } = require('./rubric.cjs');
 const { asList, isKeep } = require('./line.cjs');
 const RECORD = require('./record.json');
 const FINDINGS = require('./bug.json'); // the finding records (bug, evidence): their kinds, enums and shapes in one file of their own
 const SOURCES = require('./sources.json'); // the grounding sources a team names: their products and shapes in one file of their own
-const { prompt: { task: TASK_MIN } } = require('./bounds.json');
 
 const SCHEMA = 'decisionbook-record/1';
 const DIR = '.decisionbook';
@@ -30,24 +27,13 @@ const planIdAt = (name) => (name.endsWith(PLAN_END) ? name.slice(0, -PLAN_END.le
 const screened = (key, value) => (typeof value === 'string' && secrets.find(value).length ? secrets.scrub(value) : value);
 /** One record as one line of a store's file, stamped with its time: the one write path, each text screened for secrets. */
 const storedLine = (record, at) => `${JSON.stringify({ ...record, at }, screened)}\n`;
-/** A task prompt (the nudge's and the recall cards' one reading): neither a slash command nor a short reply. */
-const isTaskPrompt = (text) => lengthRead(text) >= TASK_MIN && !text.startsWith('/');
-/** What a prompt is, as a flag: the person's /resume-handoff (kit's one reading), a task prompt, or other. Its words decide nothing about
- * the branch's open plan: that plan is the work in progress whatever a message says, and only the person's answer sets it aside. */
-const promptAs = (text) => (RESUME_PROMPT.test(text) && 'resume') || (isTaskPrompt(text) && 'task') || 'other';
-/** Whether a question's text asks the AI's own leave to edit `path`, a file the plan already names (data: `leave`, each form with the file
- * in it): no fork. A question about the product's own permissions is one. */
-function asksLeave(text, path) {
-  const said = text.toLowerCase().replaceAll('`', '').replaceAll('"', '');
-  return WORDS.leave.some((form) => WORDS.leaveVerbs.some((edit) => mentions(said, filled(form, { edit, file: path.toLowerCase() }))));
-}
 
 const RELS = Object.freeze(RECORD.rels);
 const BUILT_ON = Object.freeze(RECORD.builtOn); // the rule of the one link add writes by itself (core/web builtOnOf), as data
 const NODE_TYPES = ['plan', 'decision', 'file', 'test', 'issue', 'commit', 'handoff'];
 // What `show <id> <field>...` may pick; id, title, state, level and branch always come, and a decision always keeps its state, scope and
 // conflicts.
-const FIELDS = ['why', 'goal', 'plan', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
+const FIELDS = ['why', 'goal', 'plan', 'steps', 'promise', 'gaps', 'research', 'pointers', 'checks', 'items', 'decisions', 'questions',
   'assumptions', 'confirm', 'links', 'notes', 'resumes', 'sources', 'closed'];
 // written by their own verb or the product only: `add` refuses them
 const VERB_ONLY = ['plan', 'ready', 'closed', 'review', ...FINDINGS.types];
@@ -55,10 +41,11 @@ const VERB_ONLY = ['plan', 'ready', 'closed', 'review', ...FINDINGS.types];
 const ENUMS = { ...RECORD.enums, ...FINDINGS.enums, ...SOURCES.enums, t: [...RECORD.enums.t, ...FINDINGS.types], schema: [SCHEMA],
   lookState: Object.values(SOURCES.states).flat(),
   rel: Object.keys(RELS).filter((rel) => !RELS[rel].derived), level: LEVELS, gap: GAPS };
-// a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the
-// lines it revises), and `whose` (person, a teammate's name, assumed) in their place; an answer may leave key and why to its question
+// a decision as it is sent: the stored shape without what the product writes (who recorded it, whose answer it is, the commit, the lines
+// it revises), and `whose` (person, a teammate's name, assumed) in their place, with the person's `yes` that credits a teammate; an answer
+// may leave key and why to its question
 const WRITTEN = ['by', 'saidBy', 'confirmed', 'head', 'revises'];
-const sentDecision = ({ t, key, value, why, said, ...rest }) => ({ t, key, value, why, whose: 'str', said,
+const sentDecision = ({ t, key, value, why, said, ...rest }) => ({ t, key, value, why, whose: 'str', said, yes: 'str?',
   ...Object.fromEntries(Object.entries(rest).filter(([field]) => !WRITTEN.includes(field))) });
 // a source's card as it is sent: the stored shape without what the product writes (who named it, when), and how this machine reaches it
 const sentSource = (card) => ({ ...Object.fromEntries(Object.entries(card).filter(([field]) => !['by', 'at'].includes(field))), via: 'str?' });
@@ -80,7 +67,7 @@ const VARIANTS = Object.values(RECORD.variants).flatMap(([, by]) => Object.value
 const REFUSE = { ...Object.fromEntries([...ENUMS.t, 'Record', ...VARIANTS].map((name) => [name, 'record-invalid'])),
   Cited: 'research-uncited' };
 /** A decision's effects are `kind:value` of a known kind, and one that answers a question names at least one, unless it only keeps. */
-const effectOk = (e) => typeof e === 'string' && /^[^:]+:./.test(e) && FORKS.EFFECTS.includes(e.split(':')[0]);
+const effectOk = (e) => typeof e === 'string' && refValue(e) !== '' && e.includes(':') && FORKS.EFFECTS.includes(e.split(':')[0]);
 const effectHolds = (v, e = v.effect ?? []) => Array.isArray(e) && !(v.answers && !e.length && !isKeep(v)) && e.every(effectOk);
 
 const bound = createValidate({ shapes: SHAPES, enums: ENUMS, refuse: REFUSE, isCode });
@@ -99,7 +86,7 @@ function strayFields(type, value) {
 function nodeOf(ref) {
   const at = String(ref).indexOf(':');
   const type = String(ref).slice(0, at);
-  if (at < 1 || !NODE_TYPES.includes(type) || at === String(ref).length - 1) throw fail('node-invalid', String(ref).slice(0, 80));
+  if (at < 1 || !NODE_TYPES.includes(type) || at === String(ref).length - 1) throw fail('node-invalid', shown.text(String(ref)));
   return { type, value: String(ref).slice(at + 1) };
 }
 
@@ -114,11 +101,11 @@ function argOf(text, usage) {
  * field is plan-args, naming the fields. */
 function fieldsAsked(words) {
   const asked = words.map((word) => ({ field: word.split('.')[0], pick: word.includes('.') ? word.slice(word.indexOf('.') + 1) : null }));
-  const stray = asked.find(({ field }) => !FIELDS.includes(field) && field !== 'steps');
+  const stray = asked.find(({ field }) => !FIELDS.includes(field));
   if (stray !== undefined) {
     throw fail('plan-args', filled(WORDS.showTakes, { field: stray.field, fields: FIELDS.join(', ') }));
   }
-  return asked;
+  return asked.flatMap((one) => (one.field === 'plan' && !one.pick ? [one, { field: 'steps', pick: null }] : [one])); // I-25
 }
 
 /** What a look's state needs that it does not say, as its fields' names. */
@@ -137,7 +124,6 @@ const CHECKS = {
   // a question for someone else rests on what names them as the one to answer it
   question: [[(v) => !v.to || v.source, 'question-unsourced', (v) => `${v.q} for ${v.to}`]],
   confirm: [[(v) => !isAiName(v.by), 'confirm-by-person', (v) => v.by]],
-  unlink: [[(v) => !isAiName(v.by), 'unlink-by-person', (v) => v.by]], // removing a link DecisionBook wrote is the person's
   aside: [[(v) => !isAiName(v.by), 'aside-not-asked', (v) => v.by]], // leaving an open plan for other work is the person's
   later: [[(v) => !isAiName(v.by), 'later-not-said', (v) => v.by]], // putting a question off is the person's
   // the refusal says what an effect is and the next step
@@ -187,6 +173,6 @@ function refuseSecrets(items, place) {
   if (at >= 0) throw fail('record-secret', `${place(at)}: ${secretField(items[at])}`);
 }
 
-module.exports = { SCHEMA, DIR, isBookFile, CONFIG, CARDS, METHODS_DIR, planFile, planIdAt, storedLine, isTaskPrompt, promptAs, asksLeave,
-  RELS, BUILT_ON, SHAPES, shapeOf, bound, strayFields, isPlanLink, isLook, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked,
-  recordProblems, shapesTold, refuseSecrets };
+module.exports = { SCHEMA, DIR, isBookFile, CONFIG, CARDS, METHODS_DIR, planFile, planIdAt, storedLine, RELS, BUILT_ON, SHAPES, shapeOf,
+  bound, strayFields, isPlanLink, isLook, plannedPath, refOf, refValue, refIs, nodeOf, argOf, fieldsAsked, recordProblems, shapesTold,
+  refuseSecrets };

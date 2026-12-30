@@ -51,42 +51,50 @@ added 1 package in 2s
     cd your-repository
     atlasbound setup
 
-Setup asks three questions. The first is your name, once for each repository on your computer:
+Setup asks three questions, each as a step that says which of how many it is. After each it says in one line what you chose. The first is
+your name, once for each repository on your computer. Press Enter to keep the one git has:
 
 ```text
-Your decisions here are recorded under your name. git names you "Emma Brook": press Enter to keep it, or type the name to record
+Step 1 of 3: your name
+  Your decisions here are recorded under your name. git names you "Emma Brook".
+your name (press Enter to keep "Emma Brook", or type another):
+  chosen: Emma Brook
 ```
 
 The second is what to protect. It names your own folders:
 
 ```text
-protect your source files?
+Step 2 of 3: what to protect
+  protect your source files?
   …
   1  automatic: src/** (2 files), tests/** (1 file)
      an AI needs a plan you approve before every edit in these folders
   2  choose them yourself, for example only src/**
   3  not now: nothing is protected, an AI edits with no plan
   you can change this any time with atlasbound protect
-  …
-answer 1, 2 or 3:
+what to protect (type 1, 2 or 3): 1
+  chosen: src/**, tests/**. An AI needs a plan you approve to edit them
 ```
 
 | Type | What follows |
 |---|---|
 | `1` | The folders on that line are protected. Take this one if you are not sure. |
-| `2` | Setup lists your folders and asks for the paths, comma separated: `src/**,app.js`. |
+| `2` | Setup asks for the paths, comma separated: `src/**,app.js`. |
 | `3` | Nothing is protected, and the AI edits as before. `atlasbound protect --source` protects the automatic list later. |
 
-The third comes once files are protected. It shows what is connected on your computer, by name alone:
+The third comes once files are protected; where you chose `3`, setup says that it is left out. It shows what is connected on your computer,
+by name alone:
 
 ```text
-does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?
+Step 3 of 3: where your team's rules live
+  does your team keep rules outside the code (Confluence, Jira, Asana, Figma, a knowledge base, an internal site)?
   …
   found on this computer, by name alone: atlassian, figma
   1  yes: your AI session asks you which at its next start (/sources)
   2  no: this repository has no outside source
   3  later: nothing is recorded, and your AI session goes on saying that it read the code only
-answer 1, 2 or 3:
+where your team's rules live (type 1, 2 or 3): 3
+  chosen: later. Nothing is recorded
 ```
 
 Take `3` if you are not sure. What each answer leads to: [where your team's rules live](#where-your-teams-rules-live).
@@ -101,10 +109,12 @@ protected paths: src/**, tests/**
 next: atlasbound doctor  checks what setup wired and ends "doctor: ok"; then restart your AI session
 ```
 
-One of the other lines says that a daily usage report is on during the beta, and what is in it. `atlasbound telemetry off` stops it.
+One of the other lines says that a daily usage report is on during the beta, where it goes and what is in it. `atlasbound telemetry off` stops it.
 
 - If you see `atlasbound: not-a-repo` instead, that folder is not in a git repository. Go to the right one, or type `git init` there, and
   run setup again.
+- If you see `setup asked no question` instead of the questions, setup did not take the terminal for a person's. The line says why, and the
+  one under it what to type and where.
 
 **3. Check it.**
 
@@ -237,11 +247,12 @@ In the repository, in your own terminal:
 
     atlasbound uninstall
 
-It says first what goes and what stays, then waits for a word:
+It says first what goes, what stays, and that the program itself stays on this computer, then waits for a word:
 
 ```text
-removes: 14 command, agent and skill files; our lines in .claude/settings.local.json; …
+removes: 15 command, agent and skill files; our lines in .claude/settings.local.json; …
 keeps:   .decisionbook (your plans); our lines in .claude/settings.json, .gitignore (…); …
+program: stays on this computer: only this repository's setup is taken out; to remove the program too, afterwards: npm uninstall -g atlasbound
 type: uninstall
 ```
 
@@ -341,7 +352,7 @@ Give Claude Code a task that touches a protected file:
 | Step | What happens |
 |---|---|
 | **It researches and asks** | The product hands the agent a pre-filled plan skeleton for the area; the agent reads the code itself, sends the plan with one `atlasbound decisionbook new`, and shows you every open question in one message, each with the answer it proposes. No code yet. |
-| **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, Claude Code's permission prompt lists the sentences and they are credited to her only on your Allow, otherwise recorded as your words; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. A small fix of a source file that you approve as you ask for it, in a session's first message and with no condition, is not asked twice ([what is always asked](GUIDE.md#getting-started)). |
+| **You answer in your own words** | Answer any way you like: one by one, "go with your suggestions", "yes, but keep the old limit". Your AI records what it understood you decided, with your words beside it; a record whose words are not in a message you typed in that session is refused, and so is a yes with no message of yours behind it. Every decision carries your name, kept on your machine at setup (`atlasbound whoami`). A colleague is credited only where the format names them: a chat line `Emma: …` you paste (its own line, the first line under a chat header, the `>` lines under `Emma wrote:`) is recorded as hers, relayed by you; for anything else ("I asked Emma: keep 100"), a relay in prose with no format proof, your AI asks you in the chat whether these are her words, and they are credited to her only with your own words of that yes, typed after you were asked; otherwise they are recorded as yours; one your AI copies from an issue comment is recorded as the commenter's only after the product read that comment itself and found the words there. Anything else you said is your own decision, and the READY plan lists who decided what so you can correct it. A blanket answer settles the open questions and never replaces a decision a colleague made (your AI asks you about that one by name), and a question you put off ("as a todo") is recorded as put off: it decides nothing and stays open. After your yes to the plan, a small fix or normal work goes on with what you said, or your AI assumed, for now, and the plan cannot be closed before you answer; critical work waits for the answer. A small fix of a source file that you approve as you ask for it, in a session's first message and with no condition, is not asked twice ([what is always asked](GUIDE.md#getting-started)). |
 | **It builds from the plan** | Once the plan is READY it is frozen, and the edits inside it go through in the sessions that work on it; a session that began with another task plans its own. A protected file the plan does not name is asked first: your yes to that edit adds it to the plan. When the work is done you commit it as you always do, and your AI is brought to close the plan: a turn that ends on finished work is held once until it tells you to commit and then runs `atlasbound decisionbook close <id>`, and when you ask what to commit it is handed the answer. Close ties the plan to those commits, with its files and tests, and prints one `git commit` command for the plan's record alone: one more commit. Run before the work is committed, it records nothing and prints the work's own commit first. It never rewrites a commit and never asks for an amend. The product never commits for you. |
 | **It continues in a fresh session** | Type `/handoff`: the note keeps up to seven lines quoted from your own messages, what is half-done and the next steps. Then `/clear`, then `/resume-handoff`: the new context starts from that note and from DecisionBook's settled decisions, and does not ask again what you already decided. |
 
@@ -412,8 +423,8 @@ Later sessions can retrieve the recorded decisions for `src/store.js`, with the 
 ## What DecisionBook does
 
 - Before an AI session edits a protected file, it needs a READY plan at its level (small fix, normal, critical). The agent
-  proposes the level and code only raises it: a small fix that plans more than 2 files, a glob or a shared path, or, but in a refactor, a file named for what someone pays, runs as
-  normal work (unless it writes only tests, fixtures or docs); a path under `danger` or a database schema path, or a risk area (a folder or file named for money or for who gets in; your repository can name its own) you did not waive, makes it critical; no level
+  proposes the level and code only raises it: a small fix changes nothing anyone sees, pays or loses (a rename, or only tests, fixtures or docs), in at most 2 source files; any
+  other change, one line too, runs as normal work; a path under `danger` or a database schema path, or a risk area (a folder or file named for money or for who gets in; your repository can name its own) you did not waive, makes it critical; no level
   proposed is critical; a proposal is never lowered. A small fix needs a record of what the agent read, its files, your answers to its blocking questions and, after them, your yes; normal work adds a success signal, a check with its command and the questions the task
   leaves open; critical work the whole form ([levels](GUIDE.md#settings)). While a decision of the plan holds a conflict (two
   answers a merge kept), the plan covers no edit until you say which holds.
@@ -548,21 +559,22 @@ interrupted work is what the product is built for. The tasks, runs and scripts a
   stop a deliberate bypass.
 - **Claude Code only.** No other coding agent, no editor plugin and no server today. What was run on which system:
   [what you need](#what-you-need) and the next section.
-- **Whose words: by format, else by your one Allow.** A teammate's words are proven only by their format: a chat line
+- **Whose words: by format, else by your yes in the chat.** A teammate's words are proven only by their format: a chat line
   `Emma: …`, the first line under a chat header with a name and a time, the `>` lines under `Emma wrote:`, or an issue
-  comment the product reads itself through your `gh`. A line you type right under a paste is yours. Anything else is asked
-  once per batch with Claude Code's own permission prompt listing the sentences, each only where your AI quoted all of it (a
-  part of a sentence is recorded as yours); Allow credits them: everything on a list you
-  Allow is credited to the teammate, so read the list before you click. When a teammate's words are mixed into your own sentence, or you choose Deny, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. A change a PM made that you pass on in your own
-  prose ("Olivia dropped the minimum") is often recorded under your name, Olivia's name lost; the READY
-  plan lists who decided what, so correct it there.
+  comment the product reads itself through your `gh`. A line you type right under a paste is yours. Anything else your AI
+  quotes as a whole sentence of hers is refused until it has asked you about it in the chat, and it is credited to her only
+  where your AI sends your own words of the yes, typed after you were asked. The product reads no yes into a message: with any
+  other answer, where nobody can be asked, and for a part of a sentence, the words are recorded as yours. Separate a teammate's
+  words on an `Emma:` line to credit Emma without a question. A change a PM made that you pass on in your own prose ("Olivia
+  dropped the minimum") is often recorded under your name, Olivia's name lost; the READY plan lists who decided what, so
+  correct it there.
 - **A plan covers files, not intentions.** An existing READY plan can cover later work on the same files. Check that a
   new piece of work has its own plan.
 - **Your AI decides what you meant.** The product checks only that the words beside a decision are yours: it refuses a
   record whose words are not in a message you typed in that session. That stops an AI that misreads or invents; it is not
   built to stop one that attacks the product's own files. Whether a hook call comes from Claude Code itself is checked on
-  macOS only (elsewhere a shell command that names the hook is denied, a script that starts it is not seen); a program
-  that stands in for Claude Code, or a second one started on the same session, is heard as you; an answer you pick in a
+  macOS, and on Linux by the program that started it; on Windows a shell command that names the hook is denied, and a
+  script that starts it is not seen. A program that stands in for Claude Code, or a second one started on the same session, is heard as you; an answer you pick in a
   question dialog is no typed message, so the AI asks again in plain words. The product does not check that the value is
   what you meant: `atlasbound decisionbook show <id> decisions` prints your words beside it.
 
@@ -594,7 +606,7 @@ If something does not work on Windows, please tell us in an issue.
 
 Plans and decisions are in your repository: the plan file under `.decisionbook/` holds your answers in your own words, by
 design, and it is yours to commit. The sentences of your messages and the handoff note are only in your home folder: DecisionBook
-lets a session's sentences go when its plan closes and after 30 days at most, `atlasbound uninstall --purge` removes them. A draft
+lets a session's sentences go 30 days after its last use, `atlasbound uninstall --purge` removes them. A draft
 your AI session writes for a command (`.atlasbound/drafts/`, out of git) is removed once the command takes it, and kept when
 the command refuses it, so a refused one may hold your words. The trace keeps a digest of what a step was given, never the
 text of your prompt. What it gives your Claude Code session goes where that session already goes.
@@ -605,8 +617,9 @@ api.atlasbound.dev, at most once per UTC day for each repository. A report holds
 the version, Node's major version, the OS family and a random id that changes every 30 days; never your code, prompts,
 answers, names or paths. It helps us find the product's faults and where a plan's flow stops. `atlasbound telemetry next`
 prints the exact request before it leaves and `atlasbound telemetry history` what left; `atlasbound telemetry off` turns it off, `atlasbound telemetry reset
---forget` has the server's copy deleted, and `DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` and `CI` close it too. Every field:
-PRIVACY.md.
+--forget` has the server's copy deleted, and `DO_NOT_TRACK`, `ATLASBOUND_TELEMETRY=0` and `CI` close it too. In a clone
+connected to your company's DecisionBook Team the reports go to that server instead, and you are told of it first. Every
+field: PRIVACY.md.
 
 Versions before 0.25 were an earlier, closed product under the same name, with a telemetry of its own, on by default. If you
 used it, CHANGELOG.md says what it sent and how to remove what it left in your home folder. A Claude Code session that was
@@ -642,7 +655,7 @@ package, and nothing here needs it.
 
 AGPL-3.0-only. Copyright (C) 2026 AtlasBound; see NOTICE and LICENSE.
 
-The source of this exact release is the public repository at tag `v0.33.3`: https://github.com/Bariscanates404/decisionbook. The npm package is
+The source of this exact release is the public repository at tag `v0.33.4`: https://github.com/Bariscanates404/decisionbook. The npm package is
 the six folders of `packages/` there and the six root documents, byte for byte for every file it ships, and three files
 written when it is packed: `kit.cjs` (one line that loads the kit folder), the npm `package.json`, and `MANIFEST.json`, which
 lists every other file's sha256. The README and the repository's presentation on its default branch may change between

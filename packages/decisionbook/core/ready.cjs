@@ -3,21 +3,21 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. What a plan's rubric rows read (core/rubric holds each row's tests): the forks it settled, the research it read, the person's
-// answers and yes, the level it is read at; which questions, assumptions and no-fork items a write may add; when READY is stored again.
-const { FORKS, higher, levelRows, isPointerTool } = require('../contracts/rubric.cjs');
+// answers and yes, the level it is read at; which questions, assumptions and no-fork items a write may add.
+const { FORKS, higher, isPointerTool } = require('../contracts/rubric.cjs');
+const { isDraftFiled } = require('../contracts/planstate.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
-const { restatesTask, asksPermission, settledDecision, unknownRefs } = require('./text/refused.cjs');
-const { asksLeave, refOf, isLook } = require('../contracts/shapes.cjs');
-const { globCovers, globsOverlap, anyOverlap, isGlob } = require('../base/glob.cjs');
-const { personAnswers, isWaiting, putOff, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping, isDecided, conflictsIn,
-  lineIn, isKeep, ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
-const { alike, wordCount, mentions } = require('../base/words.cjs');
+const { restatesTask, asksPermission, asksLeave, settledDecision, unknownRefs } = require('./text/refused.cjs');
+const { refOf, isLook } = require('../contracts/shapes.cjs');
+const { globCovers, globsOverlap, anyOverlap, isGlob, bareWord } = require('../base/glob.cjs');
+const { personAnswers, ASKED, WAITED_FOR, questionState, questionsIn, personSigned, isTheirs, holdsAlone, locksKey, isLive, isKeeping,
+  isDecided, conflictsIn, lineIn, isKeep, ofKind, stepPath, forkQuestions, yesAgain, asList } = require('../contracts/line.cjs');
+const { alike, wordCount, mentions, oneSpaced } = require('../base/words.cjs');
 const { isAfter } = require('../base/time.cjs');
 const { scopeOf, seenView, dangerSince } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
-const { pinsMoved } = require('./pins.cjs');
-const { methodMoved } = require('./method.cjs');
-const { raisesOf } = require('./looks.cjs');
+const { lateChoices } = require('./choices.cjs');
+const { yesSince } = require('./typed.cjs');
 
 function lands(v, effect) {
   const kind = effect.split(':')[0];
@@ -34,11 +34,9 @@ const forksOf = (v) => [
 // Research is the AI's own reading: a record counts only where its source names a file of this repository read in the plan's sessions
 // (`receipts.read`, steps/here); a tool's answer is a pointer (steps/batch), never research. What it lacks names the planned files that are
 // here and were not read. a run probe also names what it ran (its command): one that runs a file the session read rests on that reading
-const citedFiles = (r) => `${r.source || ''} ${r.tool === 'run' ? r.asked : ''}`.split(/[,;\s]+/)
-  .map((s) => stepPath(s).replace(/^\.\//, '')).filter(Boolean);
+const citedFiles = (r) => oneSpaced(`${r.source || ''} ${r.tool === 'run' ? r.asked : ''}`.replaceAll(',', ' ').replaceAll(';', ' ')).split(' ')
+  .map((s) => bareWord(stepPath(s))).filter(Boolean);
 const readResearch = (v) => v.research.filter((r) => citedFiles(r).some((file) => v.receipts.read.includes(file)));
-/** A frozen plan at the level it was made READY at: what it read and looked in is not asked again, only at a higher level. */
-const isFrozen = (v) => Boolean(v.ready) && !higher(v.level.level, v.ready.level);
 const unreadPlanned = (v) => v.receipts.there.filter((file) => scopeOf(v).includes(file) && !v.receipts.read.includes(file));
 // a file the plan names was read, or is not here yet (a new file has nothing to read)
 const readOrNew = (v, file) => v.receipts.read.includes(file) || !v.receipts.there.includes(file);
@@ -50,16 +48,21 @@ const noFork = (v, n) => {
   const asked = forkQuestions(v);
   const own = said.filter((i) => i.file && (v.level?.level !== 'critical' || readOrNew(v, stepPath(i.file)))); // critical: read it
   const unread = asked.length >= n ? [] : scopeOf(v).filter((glob) => !own.some((i) => globCovers(glob, stepPath(i.file))));
-  return said.length > 0 && { waiting: asked.filter((q) => isWaiting(v, q)).map((q) => q.q), unread, asked: asked.length };
+  const waiting = asked.filter((q) => WAITED_FOR.includes(questionState(v, q).state)).map((q) => q.q);
+  return said.length > 0 && { waiting, unread, asked: asked.length };
 };
-// a decision of theirs written after the person's yes takes it back: of a draft any (but one stated before the plan), it was not whole when
-// they said it; of a frozen plan a keep of a decision a question or a decision of the plan names to replace, what the plan was to replace
-// they kept since (core/gate). A record keeps no mark of its message, so the order decides, never the words: one word typed twice is two
-// answers. A keep of any other line stands beside the plan
+// what is written after the person's yes takes it back: a choice of the AI's; of a draft all that a yes is typed after (core/typed
+// yesSince), not whole when they said it; of a frozen plan a keep of a decision a question or a decision of the plan names to replace, what
+// the plan was to replace they kept since. A record keeps no mark of its message, so the order decides, never the words: one word typed
+// twice is two answers. A keep of any other line stands beside the plan
 const namedToReplace = (v) => [...v.questions, ...v.decisions].flatMap((record) => asList(record.supersedes));
-const takesBack = (v, d) => (!v.ready && isTheirs(d) && !d.stated)
-  || (isKeep(d) && d.keeps.some((ref) => namedToReplace(v).includes(ref)));
-const yesTakenBack = (v) => Boolean(v.confirm) && v.decisions.some((d) => isAfter(d.at, v.confirm.at) && takesBack(v, d));
+const takesBack = (v, d) => isKeep(d) && d.keeps.some((ref) => namedToReplace(v).includes(ref));
+const yesTakenBack = (v) => Boolean(v.confirm) && ((!v.ready && isAfter(yesSince(v), v.confirm.at))
+  || v.decisions.some((d) => isAfter(d.at, v.confirm.at) && takesBack(v, d))
+  || lateChoices(v, v.confirm.at).length > 0);
+/** The blocking questions the plan goes no further without: each that waits for the person's answer; one they put off with nothing said to
+ * stand in for it holds a draft, and in critical work a READY plan too, whose edits it holds in no other work (it holds the close). */
+const waitsNow = (v) => questionsIn(v, v.ready && v.level.level !== 'critical' ? [ASKED.waiting] : WAITED_FOR).filter((q) => q.blocking);
 /** The level a plan's rubric is read at: the one code decides (`level`), but a frozen plan keeps the level of its READY for as long
  * as its yes holds: what the AI linked to it since changes nothing, a danger path that joined it does, and so does a file the
  * person's yes to the gate added (core/fold seenLinks) where the paths that yes covers run at a higher level. */
@@ -99,15 +102,15 @@ const ungrounded = (values) => (values.some((value) => value?.t === 'research' &
 /** An assumption that changes an outcome, or does not say whether it does, is the person's to decide: refused, but where it stands in for
  * a question they put off. -> [code, detail] | null */
 function outcomeAssumed(view, record) {
-  if (record.t !== 'assumption' || record.changes === 'nothing-seen') return null;
+  if (record.changes === 'nothing-seen') return null;
   const asked = view.questions.find((q) => q.q === record.q);
-  return asked && putOff(view, asked) ? null : ['assumption-outcome', shortOf('assumption-outcome')];
+  return asked && questionState(view, asked).later ? null : ['assumption-outcome', shortOf('assumption-outcome')];
 }
 
 /** "No further fork" with no why is refused, and so is one about a file the plan does not plan (the files it names are the plan's);
  * stated beside questions that wait, it counts only once the person answered them (HOLDS). */
 function noForkRefused(view, record) {
-  if (record.t !== 'item' || record.kind !== FORKS.NONE) return null;
+  if (record.kind !== FORKS.NONE) return null;
   if (wordCount(record.text) < FORKS.NONE_WORDS) return ['no-fork-unsaid', shortOf('no-fork-unsaid')];
   const planned = !record.file || scopeOf(view).some((glob) => globCovers(glob, stepPath(record.file)));
   return planned ? null : ['no-fork-unplanned', `${record.file}: ${shortOf('no-fork-unplanned')}`];
@@ -123,34 +126,20 @@ const undecidedOf = (rows, decisions) => rows
 
 /** The person's standing decisions draft `v` places before READY: each conflict a person's line of `v` is in (core/validity: only their
  * answer ends it), and one of another plan that holds on a file `v` edits (`holdsOn`), unless a person's answer here replaces or keeps it,
- * a blocking question names it (core/whose), or a non-goal item covers it. -> [{ ref, conflict } | { ref, value | conflict, files }] */
+ * a blocking question names it (core/whose), or a non-goal item covers it.
+ * -> [{ ref, conflict } | { ref, value, by, said, saidBy, files } | { ref, conflict, files }] */
 function changedOf(v, decisions, holdsOn) {
   const mine = decisions.filter((d) => d.plan === v.id && isTheirs(d));
   const contested = conflictsIn(mine).map((conflict) => ({ ref: lineIn(conflict, v.id).ref, conflict })); // it holds a READY plan too
-  if (v.stage !== 'draft') return contested;
+  if (!isDraftFiled(v)) return contested;
   const asked = v.questions.filter((q) => q.blocking).flatMap((q) => q.supersedes);
   const placed = [...mine.flatMap((d) => [...d.supersedes, ...d.keeps, ...(d.conflict?.refs ?? [])]), ...asked,
     ...ofKind(v, 'non-goal').flatMap((i) => i.covers)]; // a line in a conflict with one of `v` is said there
   const held = decisions.filter((o) => o.plan !== v.id && isLive(o) && isTheirs(o) && !placed.includes(o.ref))
-    .map((o) => ({ ref: o.ref, ...(o.conflict ? { conflict: o.conflict } : { value: o.value }),
-      files: scopeOf(v).filter((f) => anyOverlap([f], holdsOn(o))) }));
+    .map((o) => ({ ref: o.ref, ...(o.conflict ? { conflict: o.conflict }
+      : { value: o.value, by: o.by, said: o.said, saidBy: o.saidBy }), files: scopeOf(v).filter((f) => anyOverlap([f], holdsOn(o))) }));
   return [...contested, ...held.filter((o) => o.files.length)];
 }
 
-/** The state every answer of a plan that is not made READY holds; `was`: the level its stored READY has; `rows`: how many of the
- * rows its level asks it holds. */
-function unreadyState(view) {
-  const was = view.ready ? view.ready.level : null;
-  const asked = levelRows(view.level.level, raisesOf(view)).length;
-  return { id: view.id, ready: false, code: 'plan-not-ready', level: view.level, unmet: view.unmet, parked: null, was,
-    rows: { met: asked - view.unmet.length, asked } };
-}
-
-// after a write a complete draft becomes READY; a READY plan is frozen, and stored again only when it holds a yes newer than its READY
-// (a danger path joined it and the person said yes again: the scope and level that yes covers are the new READY), or it grew to a
-// higher level and holds that level's rows now, or the pins it rests on are other ones
-const readyAgain = (v) => v.state === 'draft'
-  || (v.state === 'ready' && (yesAgain(v) || v.level.level !== v.ready.level || pinsMoved(v).length > 0 || methodMoved(v)));
-
-module.exports = { forksOf, noFork, yesTakenBack, unreadyState, levelAt, unstanding, questionRefused, ungrounded, outcomeAssumed,
-  noForkRefused, newPathsOf, undecidedOf, changedOf, readyAgain, readResearch, unreadPlanned, isFrozen };
+module.exports = { forksOf, noFork, yesTakenBack, waitsNow, levelAt, unstanding, questionRefused, ungrounded,
+  outcomeAssumed, noForkRefused, newPathsOf, undecidedOf, changedOf, readResearch, unreadPlanned };

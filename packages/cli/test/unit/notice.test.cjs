@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const HOST = require('../../contracts/host.json');
-const { noticeRow, standing, withRow } = require('../../core/notice.cjs');
+const { noticeRow, standing, withRow } = require('../../core/teamnotice.cjs');
 
 const row = noticeRow(HOST, '.atlasbound/cli/installed.json');
 const madeDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'notice-unit-'));

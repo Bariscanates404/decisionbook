@@ -28,7 +28,7 @@ test('[I-29] a plan writing a new file where the repository shows two ways is no
   assert.match(text, /\n {2}module · app, export: default in 9, named in 5 of 14; e\.g\. src\/app\/a\.js:1, src\/app\/c\.js:2\n/u);
   assert.match(text, /\n {4}ask the person once which is the team's standard, then: \/decide style\.module\.app\.export "default", "named" or "either" with files src\/app\/\*\*\n/u);
   await added(io, id, { t: 'decision', key: KEY, value: 'default', why: 'the house way', whose: 'assumed', files: ['src/app/**'] });
-  assert.deepEqual(codesOf(await verbs.ready(io, { rest: [id] })), ['ready-standard-undecided'], "an AI's guess decides nothing");
+  assert.deepEqual(codesOf(await verbs.ready(io, { rest: [id] })), ['ready-standard-undecided', 'ready-no-confirm'], "an AI's guess decides nothing, and their yes never saw it");
   await added(io, id, { t: 'decision', key: KEY, value: 'default', why: 'the house way', whose: 'person', files: ['src/app/**'] });
   assert.deepEqual(codesOf(await verbs.ready(io, { rest: [id] })), ['ready-no-confirm'], 'decided after their yes: they say yes to the plan as it is now');
   await added(io, id, { t: 'confirm', by: 'Amy', said: 'yes' });

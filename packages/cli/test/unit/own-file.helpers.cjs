@@ -19,6 +19,7 @@ function shopIo(manifest) {
   const [root, home] = ['shop', 'home'].map(folder);
   const fs = kitIo.createFs(root);
   fs.writeAtomic('package.json', '{"scripts": {"test": "node --test"}}\n');
+  fs.makeDir('src');
   return { root, fs, home: kitIo.createFs(home), run: 'r1', clock: stillClock, hostEnv: [], sessionWrites: () => [],
     host: { user: hostUser, ownFiles: { settings: '.claude/settings.local.json', ignore: '.gitignore', marks: ['# begin', '# end'], whole: () => [SETTINGS] } },
     env: { get: () => null, userHome: () => home }, self: { node: '/n/node', bin: '/x/atlasbound.cjs' }, machine: { bin: '/x/atlasbound.cjs', fsAt: kitIo.createFs }, catalog: { verbs: catalog().verbs },

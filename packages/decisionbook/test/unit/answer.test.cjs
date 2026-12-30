@@ -23,7 +23,7 @@ test('a hunt that says TREE touched, then untouched, or FIX, then PASS, is named
 test('a review that says FIX, then PASS, is no answer; one VERDICT reads, behind a list mark too', () => {
   assert.equal(reviewRead('VERDICT: fix\nVERDICT: pass').verdict, null);
   assert.equal(reviewRead('VERDICT: pass\nVERDICT: fix').verdict, null);
-  assert.deepEqual(reviewRead('FINDING: important | a.js:1 | x\n- VERDICT: fix'), { verdict: 'fix', important: 1, minor: 0, kept: 0, broken: 0 });
+  assert.deepEqual(reviewRead('FINDING: important | a.js:1 | x\n- VERDICT: fix'), { verdict: 'fix', important: 1, minor: 0 });
 });
 
 test('a hunt answer whose finding line does not read is no pass, whatever its VERDICT; a plain MINOR holds nothing', () => {

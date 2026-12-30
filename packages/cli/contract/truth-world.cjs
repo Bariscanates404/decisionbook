@@ -52,6 +52,7 @@ const askReason = (file) => `DecisionBook gate: plan-out-of-scope: ${file}: ${SC
   `plan covers the file, the same command passes`;
 const UNPLACED = 'DecisionBook gate: shell-unplaced: a write this build cannot place; use Edit for it';
 const UNREAD = 'DecisionBook gate: shell-unplaced: too long to read: a write this build cannot place; use Edit for it';
+const LOST = 'DecisionBook gate: shell-unplaced: after a cd to a folder that is not there, or that the text does not tell for sure: a write this build cannot place; use Edit for it';
 const folderReason = (folder) => `DecisionBook gate: shell-unplaced: ${folder}: a write this build cannot place; use Edit for it\nthis shell command writes ` +
   `${folder}; once the branch's READY plan covers the file, the same command passes`;
 const lostReply = (note) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask',
@@ -64,15 +65,19 @@ const sealedReply = (file) => ({ hookSpecificOutput: { hookEventName: 'PreToolUs
 // git's own writes it never names (merge, stash, apply, clean, ...: `human.git`) ask in git's words, not "use Edit"
 const GIT = 'DecisionBook gate: shell-unplaced: git: a git command that changes files it does not name (a merge, rebase, pull, cherry-pick, revert, '
   + 'am, stash, apply or clean), protected ones among them: allow it only if you asked for it, or run it yourself';
-const unplacedReason = (human) => (human.unread ? UNREAD : human.git ? GIT : human.file ? folderReason(human.file) : UNPLACED);
+const unplacedReason = (human) => (human.unread ? UNREAD : human.lost ? LOST : human.git ? GIT : human.file ? folderReason(human.file) : UNPLACED);
 // a write of the product's own files (`human.own`) is the port's seal's ask too, said after the gate's own reason
-const ownReason = (file) => `atlasbound: own-file: ${file}: AtlasBound's own file, or a host settings file that can switch its hooks off. `
+const ownReason = (file, why = '') => `atlasbound: own-file: ${file}: AtlasBound's own file, or a host settings file that can switch its hooks off. ${why}`
   + 'It holds hook rows, allow rules, the .gitignore block, a slash command or records, which only AtlasBound\'s own commands change '
   + '(setup, protect, decisionbook), or it is the AI host\'s settings, where one line turns every hook off; allow this only if you '
   + 'asked for this very change.';
+// what no one could read or place in time the seal asks too: it may be one of those files
+const UNTOLD = { unread: 'I could not read this line in time, so I cannot tell what it writes. Nothing was changed. ',
+  lost: 'This line goes to a folder that is not there, or that its text does not tell for sure, so I cannot tell where it writes after that. Name the files by their paths from here. Nothing was changed. ' };
+const ownSaid = (human) => (human.sealInTime ? null : human.own ? ownReason(human.own) : ['unread', 'lost'].filter((mark) => human[mark]).map((mark) => ownReason('./', UNTOLD[mark]))[0]);
 const gateReason = (human) => (human.unplaced ? unplacedReason(human) : human.file ? askReason(human.file) : null);
 const ruled = (human) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask',
-  permissionDecisionReason: [gateReason(human), human.own && ownReason(human.own)].filter(Boolean).join(' ; ') } });
+  permissionDecisionReason: [gateReason(human), ownSaid(human)].filter(Boolean).join(' ; ') } });
 
 /** What the host should receive for a row, by its human verdict: nothing at all, the ask naming the file, or (human.unplaced) the ask that says it cannot
  * place one, naming the folder where the write is a whole folder, or (human.unread) that the command was too long to read in time, or

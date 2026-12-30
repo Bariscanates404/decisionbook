@@ -13,7 +13,7 @@ const { makeWorld, run, setupRepo, tmp, fire, portRow, hookDecisionOf } = requir
 const WORLD = makeWorld();
 const SERVER = "app.get('/cart/:id', (req, res) => res.json(cart));\n";
 const PLAN = JSON.stringify({ title: 'contract tests for cart', why: 'a card on paper catches nothing', success: 'each typed term has a test',
-  kind: 'feature', level: 'micro', records: [{ t: 'research', tool: 'read', asked: 'the cart', answer: 'one route', source: 'cart/server.js:1' }] });
+  kind: 'refactor', level: 'micro', records: [{ t: 'research', tool: 'read', asked: 'the cart', answer: 'one route', source: 'cart/server.js:1' }] });
 
 function cartRepo() {
   const { repo } = setupRepo(WORLD, { 'cart/server.js': SERVER });

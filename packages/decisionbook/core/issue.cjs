@@ -7,6 +7,7 @@
 // task, read before a mention ("how issue #3 did it"); a new plan is linked only where one issue is named so, never by a guess. The verbs
 // are English alone: elsewhere `issue #12`, `GH-12` or the address does it (`#12を`, not `#12ではなく`); `3件` is a count, `#12 件名` none.
 const { said: { SPACED, halfWidth } } = require('@atlasbound/kit');
+const { remoteParts } = require('./link.cjs');
 const COUNTER = '\\s*(?:[件個つ人名回度日時分秒週月年行列本点枚台社種倍割円項万千百箇]|[かカヶヵ][所月国])';
 const NUMBER = `([1-9]\\d{0,6})(?!\\d|${SPACED}|\\s*(?:以外|(?:の件)?(?:では|じゃ)[なあ]))(?:(?<=[#/-]\\d+)|(?!${COUNTER}))`;
 const VERBS = 'fix(?:es)?|closes?|resolves?|implement|do|get|take|start|develop|tackle|continue|finish|work(?:ing)? on';
@@ -19,8 +20,6 @@ const IN_BRANCH = new RegExp(`(?:^|[-_/])(?:issues?|gh)[-_/]?${NUMBER}(?![.])`, 
 
 /** Whether a text holds an issue's address, so its reader asks git which repository this is. */
 const hasAddress = (text) => text.includes('/issues/');
-/** The repository a remote's address names, `<account>/<name>` in lower case; null where it names none. */
-const repoNamed = (remote) => /([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(remote ?? '')?.[1].toLowerCase() ?? null;
 
 /** The issues a message names, each once, in the order named: `issues` every one, `task` the ones named right after a verb of work
  * (its task, whatever else it mentions). `remote`: this clone's origin, or null: an address counts only where it is an issue of
@@ -29,7 +28,7 @@ function issuesIn(message, remote = null) {
   const text = halfWidth(message).replace(/`[^`]*`/g, ' ');
   const [named, task] = [NAMED, TASK].map((how) => [...text.matchAll(how)]
     .map((found) => [found.index, `${found[1]} ${found[2]}`.match(/\d+/g).map(Number)]));
-  const addressed = [...text.matchAll(ADDRESS)].filter((found) => found[1].toLowerCase() === repoNamed(remote))
+  const addressed = [...text.matchAll(ADDRESS)].filter((found) => found[1].toLowerCase() === remoteParts(remote)?.repository)
     .map((found) => [found.index, [Number(found[2])]]);
   const inOrder = (hits) => [...new Set(hits.sort(([x], [y]) => x - y).flatMap(([, issues]) => issues))];
   return { issues: inOrder([...named, ...addressed]), task: inOrder(task) };

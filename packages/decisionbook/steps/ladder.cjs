@@ -10,8 +10,7 @@ const { METHODS_DIR } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { LEVELS } = require('../contracts/rubric.cjs');
 const { orRefused } = require('../base/refusal.cjs');
-const { methodModelled } = require('../core/method.cjs');
-const { levelPicked } = require('../core/method.helpers.cjs');
+const { methodModelled, levelPicked } = require('../core/method.cjs');
 const { methodsHere, REPOSITORY } = require('./method.cjs');
 const store = require('./store.cjs');
 
@@ -46,7 +45,7 @@ async function methodCheck({ rest: [path] }, io) {
 async function methodAdd({ flags }, io) {
   const { out: { refused, method, value } } = await methodCheck({ rest: [flags.file] }, io);
   if (!method) throw fail(refused[0]?.code ?? 'method-invalid', refused.map((one) => `${one.code}: ${one.what}`).join('; ') || String(value?.id));
-  io.fs.writeAtomic(method.file, `${JSON.stringify(value, null, 1)}\n`);
+  io.fs.writeAtomic(method.file, `${JSON.stringify(value, null, 2)}\n`);
   return { out: { method, file: method.file }, code: 'method-added' };
 }
 

@@ -47,13 +47,16 @@ async function answeredWith({ cards = [], none = false, protect = ['src/**'] } =
   return Object.assign(io, { session: 's1' });
 }
 
-test('[I-50] while nobody said where the rules live, each prompt that opens a plan has the AI say it read the code only', async () => {
+test('[I-50] while nobody said where the rules live, the AI is told once a session to say that it read the code only', async () => {
   const io = await answeredWith();
-  for (const prompt of [TASK, 'Rename the variable a in src/report/export.js, please.', TASK]) { // normal work, a small fix, the same task again
-    const lines = textOf(await saysHere(io, prompt)).split('\n').filter((line) => line.includes(GAP));
-    assert.ok(lines.length === 1 && lines[0].includes('with your questions and again where you show the plan and ask for their yes'), `${prompt}: ${lines}`);
-  }
-  assert.ok((await verbs.pack(io, { rest: ['src/payments/refund.js'] })).text.includes(GAP));
+  const linesOf = (text) => text.split('\n').filter((line) => line.includes(GAP));
+  const [first, ...more] = linesOf(textOf(await saysHere(io, TASK)));
+  assert.ok(first.includes('ONCE in this session') && !more.length, first);
+  for (const prompt of ['Spell the export right in docs/export.md, please.', TASK]) assert.deepEqual(linesOf(textOf(await saysHere(io, prompt))), [], prompt);
+  assert.deepEqual(linesOf(textOf(await handlers.session(starting('s1', 'compact'), io))), [], 'nor after a compaction: the person heard it');
+  assert.ok(textOf(await handlers.session(starting('s7'), io)).includes('No company source is named here'), 'another session says it to them again');
+  const packedIn = async (session) => linesOf((await verbs.pack(Object.assign(io, { session }), { rest: ['src/payments/refund.js'] })).text).length;
+  assert.deepEqual([await packedIn('s1'), await packedIn('s8')], [0, 1], 'the pack too: once a session');
   assert.equal(noneKept(io), undefined, 'nothing but a person answers it');
 });
 
@@ -75,7 +78,7 @@ test('[I-50] an id in the message or the branch makes a source a must; else its 
 
 test('[I-50] a source of every plan is a must from normal work on, never of a small fix', async () => {
   const cards = [{ ...FIGMA, always: true }];
-  const small = await toldTo('Rename the variable a in src/report/export.js, please.', { cards });
+  const small = await toldTo('Spell the export right in src/report/README.md, please.', { cards, files: { 'src/report/README.md': 'x\n' } });
   assert.ok(blockLines(small).includes('- checkout-design: Checkout screens (figma): what each checkout screen shows; a must for every plan of normal and critical work'), small);
   const normal = await toldTo('Rework how our exports are queued and retried.', { cards, bound: { 'checkout-design': 'person' } });
   assert.ok(blockLines(normal)[1].endsWith(' Here: in the person\'s own browser alone: ask them to paste the passage, and quote it in "said".'), normal);
@@ -116,7 +119,8 @@ test('[I-50] doctor says which of the three it is: named, none by whose word, or
     const { ok, says } = await doctor(await answeredWith(world));
     return [ok, says];
   };
-  const OPEN = '0 plans here; sources: not answered yet: research reads the code only. In your AI session: /sources, or at your terminal: atlasbound sources none';
+  const OPEN = '0 plans here; sources: not answered yet: research reads the code only. In your AI session: /sources. '
+    + 'Where your team has none, say that to your AI, or type atlasbound sources none in a terminal of your own (a shell you type into, that no AI tool started)';
   assert.deepEqual(await saysOf(), [true, OPEN]);
   assert.deepEqual(await saysOf({ protect: [] }), [true, OPEN]);
   assert.deepEqual(await saysOf({ none: true }), [true, '0 plans here; sources: none: Amy said this repository has no outside source']);

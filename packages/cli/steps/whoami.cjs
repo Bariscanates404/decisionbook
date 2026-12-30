@@ -7,25 +7,42 @@
 // terminal): a git config an AI's shell rewrote changes no record's name.
 const { text: { lines: { filled } }, person: { personTypes } } = require('@atlasbound/kit');
 const { shortOf, WORDS: { whoami: W } } = require('../contracts/codes.cjs');
-const { NAMES, cleaned, nameRefused, nameLine, nameUnread, keptPerson, keepPerson } = require('../core/whoami.cjs');
+const { NAMES, cleaned, nameRefused, nameLine, nameUnread } = require('../core/whoami.cjs');
+const { keptPerson, keepPerson } = require('./keptperson.cjs');
 
-/** Setup's part: what is kept stands, a file that does not read too; with none kept it is kept now (firstName). -> the line setup says */
-async function personAtSetup(io) {
+/** Setup's part: what is kept stands, a file that does not read too; with none kept it is kept now (firstName; `step`: the question at the
+ * person's terminal, steps/questions). -> the line setup says */
+async function personAtSetup(io, step) {
   const had = keptPerson(io.home, io.root);
-  if (!had) return firstName(io);
+  if (!had) return firstName(io, step);
   const typed = personTypes(io, NAMES, { under: true });
   return had.unread ? `  ${nameUnread(had, typed)}` : nameLine(W.kept, had, typed);
 }
+/** The name the person types at their terminal, '' where git's (`suggested`) stands -> { typed, row: how setup says the name that is kept,
+ * end: the step's last line }; with no `step` nobody is asked. */
+async function typedName(io, step, suggested) {
+  if (!step) return { typed: '', row: W.keptUnasked };
+  const { suggestion, prompt } = nameRefused(suggested) ? W.askNone : W.ask;
+  step.begin([filled(W.why, { suggestion: filled(suggestion, { suggested }) })]);
+  const answer = await io.terminal.ask(filled(prompt, { suggested }));
+  if (answer === null) return { typed: '', row: W.keptUnanswered, end: W.endedUnanswered };
+  return { typed: cleaned(answer), row: W.kept, end: W.ended };
+}
 /** The first name kept here: git's is the suggestion; a person at their own terminal keeps it with Enter or types another, and with
- * no person there it is kept as git gave it. -> the line setup says */
-async function firstName(io) {
+ * no person there, or no answer, it is kept as git gave it. -> the line setup says */
+async function firstName(io, step) {
   const suggested = cleaned((await io.git.me()).name);
-  const usable = !nameRefused(suggested);
-  const typed = io.terminal.on ? cleaned(await io.terminal.ask(filled(usable ? W.ask : W.askNone, { suggested }))) : '';
-  const name = typed || (usable ? suggested : '');
+  const { typed, row, end } = await typedName(io, step, suggested);
+  const name = typed || suggested;
   const changes = personTypes(io, NAMES, { under: true });
-  if (nameRefused(name)) return filled(W.none, { why: suggested ? shortOf(nameRefused(name)) : W.gitNone, typed: changes });
-  return nameLine(io.terminal.on ? W.kept : W.keptUnasked, keepPerson(io, name, typed ? 'person' : 'git'), changes);
+  if (nameRefused(name)) {
+    const why = name ? shortOf(nameRefused(name)) : W.gitNone;
+    step?.end(filled(W.endedNone, { why }));
+    return filled(W.none, { why, typed: changes });
+  }
+  const kept = keepPerson(io, name, typed ? 'person' : 'git');
+  step?.end(filled(end, { name }));
+  return nameLine(row, kept, changes);
 }
 
 /** What `whoami` says: the kept name and where it came from, and git's where it differs; or that none is kept, or no repository is here. */

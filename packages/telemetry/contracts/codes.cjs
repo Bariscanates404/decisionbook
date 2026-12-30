@@ -14,7 +14,9 @@ const reportsHeldWhy = (off, types) => filled(TEXT.heldWhy[off], { typed: types(
 const changedSaid = (act, names) => sentence('changed', { act, names: names.join(', ') || TEXT.everyModule });
 /** The namespaces asked about, each with the line it says of itself (shown here, never sent). */
 const forLine = (spaces) => `  For: ${spaces.map((space) => `${space.ns} (${space.says})`).join(', ')}`;
-/** What is sent, never sent and kept, under its first line and the namespaces it covers. */
-const questionBlock = (first, spaces) => [first, forLine(spaces), ...TEXT.sent, TEXT.kept].join('\n');
+/** Where the report goes (`goes`: steps/home goesLine of the data home `home`) and that it holds for that place alone, what is sent, never
+ * sent and kept, under its first line and the namespaces it covers. */
+const questionBlock = (first, spaces, { goes, home }) => [first, `  ${goes}`, TEXT.perHome, forLine(spaces), ...TEXT.sent,
+  filled(TEXT.kept, { keeps: filled(TEXT.keeps[home.to] ?? '', { days: home.keepDays }) })].join('\n');
 
 module.exports = { TEXT, sentence, reportsHeldWhy, changedSaid, forLine, questionBlock, ...createCodes(ROWS) };

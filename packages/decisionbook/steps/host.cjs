@@ -27,8 +27,8 @@ const guardOf = (io) => (typeof io.guarded === 'function' ? io.guarded() : null)
 const guardWay = (io) => (typeof io.guardedWay === 'function' ? io.guardedWay() : null) || '';
 // where a prompt's research goes first, in the words of the package whose answers it means; none where no such package is installed
 const researchWhere = async (io, text) => (typeof io.research === 'function' ? await io.research(text) : null) || '';
-// what became of the questions this clone sent to a colleague, as the package that sends them notes it; none where no such package is on
-// (one whose note does not read answers none and says so in its own words). -> [{ plan, q, asked, sha256, state, code, detail }]
-const sentQuestions = (io) => (typeof io.questionsSent === 'function' ? io.questionsSent() : []);
+// what became, or will, of the questions this clone parks with a colleague (`parked`: [{ plan, q, asked, sha256, files }]), as the package
+// that sends them by itself notes it (a note that does not read it says itself). -> [{ ...one, state, code, detail, to, at, by }] | null
+const sentQuestions = (io, parked) => (typeof io.questionsSent === 'function' ? io.questionsSent(parked) : null);
 
 module.exports = { eventFile, writeTarget, guardOf, guardWay, researchWhere, sentQuestions };

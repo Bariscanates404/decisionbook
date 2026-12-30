@@ -7,23 +7,25 @@
 // nothing; a command left in the background counts nothing; an edit after a run changes the tree, so the run proves no more.
 // A `gh issue create` from a finding's built body that printed its issue's address keeps that issue for its check (core/issuegate).
 const { rows: { session: ROW } } = require('../contracts/home.json');
-const { commandSpelled, proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserNamed, browserNeed, browserCodes,
+const { isBuilding } = require('../contracts/planstate.cjs');
+const { proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserNamed, browserNeed, browserCodes,
   BROWSER } = require('../core/check.cjs');
-const { SHOT } = require('../core/screen.cjs');
+const { leavesShot } = require('../core/screen.cjs');
 const { RUNNER } = require('./screen.cjs');
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { seamsOf } = require('../core/seam.cjs');
-const { fileFor } = require('./here.helpers.cjs');
+const { fileFor } = require('./homerows.cjs');
 const { hereRows, sessionAdd } = require('./here.cjs');
 const { issueOpenedBy } = require('../core/issuegate.cjs');
 const { shellRead, exited } = require('./shellread.cjs');
+const { openWork } = require('./closing.cjs');
 const { proofTree, keepRun, movedSince } = require('./tree.cjs');
 const { contractsOwed, contractsBound, testRunKept } = require('./contractowed.cjs');
 const { trustSince } = require('./contracttrust.cjs');
 const { sinceHead } = require('../core/close.cjs');
-const store = require('./store.cjs');
 const { orRefused } = require('../base/refusal.cjs');
+const { oneSpaced } = require('../base/words.cjs');
 const { findingOf, findingAgain } = require('./bug.cjs');
 
 // the issue a finding's built body opened, kept: the turn's end waits for its check (steps/finding); any other command: null
@@ -46,7 +48,7 @@ function issueKept(event, io) {
 async function commandEnded(event, io) {
   const opened = issueKept(event, io);
   if (opened) return opened;
-  const command = commandSpelled(event.tool_input?.command);
+  const command = oneSpaced(event.tool_input?.command);
   const ran = command && exited(event) ? { command, green: event.hook_event_name === 'PostToolUse' } : null;
   const kept = ran ? await runKept(io, ran, event.cwd) : null;
   if (!kept) return { out: { code: 'check-other' }, code: 'check-other' };
@@ -54,20 +56,20 @@ async function commandEnded(event, io) {
   return { out: { code, plan: kept.plan }, code, n: { tests: kept.tests } }; // n.tests: the bound tests it ran for (the trace's own count)
 }
 // a run kept: for the bound tests it is the command of (run from the root, plan or no plan), and for the branch's READY plan where it is
-// a command of its method or of a bound test (its work may come to owe that one) -> { plan, tests }; nothing kept: null
+// a command of its method or of a bound test (its work may come to owe that one), and for each other one whose close asks the same command
+// (steps/closing openWork) -> { plan, tests }; nothing kept: null
 async function runKept(io, ran, cwd) {
   const tests = await testRunKept(io, ran, cwd);
-  const view = await store.branchReady(io);
-  const plan = view && (tests || proofCommands(view).includes(ran.command)) ? view.id : null;
-  if (plan) keepRun(io, plan, ran, await proofTree(io, view));
-  return plan || tests ? { plan, tests } : null;
+  const asking = (await openWork(io)).filter((view) => (tests && isBuilding(view)) || proofCommands(view).includes(ran.command));
+  for (const view of asking) keepRun(io, view.id, ran, await proofTree(io, view));
+  return asking.length || tests ? { plan: asking[0]?.id ?? null, tests } : null;
 }
 
 /** PostToolUse of a browser tool (a browser MCP): which tool ran, traced. It keeps no proof: a plan's browser proof is kept at the screen
  * runner's own stop alone (steps/capture). A screenshot taken outside that agent's run hears that it is none, and who makes one. */
 function browserUsed(event) {
   const name = String(event.tool_name ?? '');
-  const own = event.agent_type !== RUNNER && (SHOT.test(name) || SHOT.test(String(event.tool_input?.action ?? '')));
+  const own = event.agent_type !== RUNNER && leavesShot(event);
   const tool = { [`browser-${['playwright', 'chrome'].find((word) => name.toLowerCase().includes(word)) ?? 'other'}`]: 1 };
   return { out: { code: 'browser-call', ...(own && { context: WORDS.browserSelf }) }, code: 'browser-call', codes: tool };
 }

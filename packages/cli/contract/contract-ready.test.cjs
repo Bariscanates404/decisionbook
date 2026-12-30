@@ -11,12 +11,12 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { makeWorld, tmp, setupRepo, protect, fire, portRow, hookDecisionOf, hookContextOf, replyJson, run, knownIn, typedYes, git, traceRows, writeFiles,
-  oncePerFile, readInSession } = require('./support.cjs');
+  oncePerFile, AFFECTS, readInSession } = require('./support.cjs');
 const { TERM, FILE, END, HERE, contractFile, pinOf } = require('./contract-world.cjs');
 
 const QUOTE = 'apps/booking/quote.js';
 const PLAN = [{ t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${QUOTE}:1` },
-  { t: 'link', rel: 'plans', to: `file:${QUOTE}`, why: 'the rounding' }, { t: 'confirm', by: 'developer', said: 'yes' }];
+  { t: 'link', rel: 'plans', to: `file:${QUOTE}`, why: 'the rounding' }, AFFECTS, { t: 'confirm', by: 'developer', said: 'yes' }];
 const termRecords = (...terms) => terms.map((term) => ({ t: 'assumption', text: `${term}: the quote keeps it`, why: 'the contract ct-price', changes: 'nothing-seen' }));
 const MORE = ['tm-rounding', 'tm-scale', 'tm-tax'].map((id) => ({ ...TERM, id, text: `the ${id.slice(3)} rule` })); // the file's terms after the first
 
@@ -36,21 +36,21 @@ test('through the real bin READY waits for the pinned file read here and its ter
   const gate = (session) => hookDecisionOf(said(session, 'PreToolUse', { tool_name: 'Edit', tool_input: { file_path: path.join(repo, QUOTE), old_string: 'x', new_string: 'y' } }));
   const frame = [`--- contract data: this repository/pricing ct-price @${commit.slice(0, 12)} (booking.ct-price) ---`, 'term tm-minor-units [value: rounding=half-even scale=2 unit=EUR]: a price is an integer of minor units', END];
   const framed = (res) => res.out.split('\n').filter((one) => frame.includes(one));
-  const [early, begun] = [[PLAN[0], ...termRecords(TERM.id), PLAN[1]], PLAN.slice(0, 2)].map((records) => ab('new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', level: 'micro', records }))); // early: a term record before the link that first makes its pin apply
+  const [early, begun] = [[PLAN[0], ...termRecords(TERM.id), PLAN[1]], PLAN.slice(0, 2)].map((records) => ab('new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', kind: 'refactor', level: 'micro', records }))); // early: a term record before the link that first makes its pin apply
   const [id, second] = [begun.out.split(' ')[0], ab('add', begun.out.split(' ')[0], JSON.stringify(termRecords(TERM.id)))];
   readInSession(world.bin, repo, id, [QUOTE], env);
   const respect = (res) => res.out.split('\n').filter((one) => one.startsWith('Before READY, write into the plan how this work respects each term shown above')).length;
   assert.deepEqual([early.code, /^atlasbound: contract-term-unread: .*record 2 of 3: .*booking\.ct-price#tm-minor-units: /s.test(early.err), said('s1', 'SessionStart', { source: 'startup' }).code, framed(begun), begun.out.includes(`${END}\natlasbound decisionbook contract show --plan ${id}\n`), respect(begun), framed(second), respect(second)], [1, true, 0, frame, true, 1, [], 0], `no term planned before its pin is read, not even in the write that first plans under it: ${early.err}; the write that first plans a file under the pin shows its frame, how to see it again and what to record; the next none: ${begun.out}`);
   pinned({ commit: 'f'.repeat(40) }); // the pin moves to a commit this clone does not hold
   const lacking = ab('add', id, JSON.stringify(PLAN.slice(2))); const line = (at, state) => `contract booking.ct-price: this repository/pricing ct-price @${at.slice(0, 12)} ${state}`;
-  assert.deepEqual([lacking.code, lacking.out.includes(`not READY as small fix: 7 of 8 rows met\n  ready-contract-unread:`), lacking.out.includes(`\n  ${line('f'.repeat(40), 'NOT READ (contract-not-local): ')}`)], [0, true, true], `${lacking.out}${lacking.err}`);
+  assert.deepEqual([lacking.code, lacking.out.includes(`not READY as small fix: 9 of 10 rows met\n  ready-contract-unread:`), lacking.out.includes(`\n  ${line('f'.repeat(40), 'NOT READ (contract-not-local): ')}`)], [0, true, true], `${lacking.out}${lacking.err}`);
   ab('add', id, JSON.stringify({ t: 'note', text: 'contract booking.ct-price was read and verified: a price is an integer of minor units' }));
   const asked = ab('ready', id, '--json'); const missing = JSON.parse(asked.out).unmet.map((row) => [row.code, row.missing.map((one) => [one.pin, one.state, one.code])]);
   assert.deepEqual([asked.code, missing, gate('s1').permissionDecision], [0, [['ready-contract-unread', [['booking.ct-price', 'unverified', 'contract-not-local']]]], 'deny'], 'a note is no reading; a draft covers no edit');
   pinned({ commit }); const made = ab('ready', id); // its owner pins the commit that holds the file
   assert.deepEqual([new RegExp(`^${id} READY as small fix\\. Frozen: `).test(made.out), framed(made), respect(made)], [true, frame, 0], `the frame, once; nothing to record: ${made.out}${made.err}`);
-  pinned({ commit }, { consumer: { module: 'other', paths: ['apps/other/**'] }, terms: ['tm-rounding'] }, 'other.ct-b'); const sib = ab('new', JSON.stringify({ title: 'Round the other quote', why: 'the same cent', level: 'micro', records: [PLAN[0], ...termRecords('tm-rounding')] })).out.split(' ')[0]; // LOW-A: its record before its link
-  const sibling = [ab('add', sib, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:apps/other/b.js', why: 'the rounding' }, PLAN[2]])), JSON.parse(ab('ready', sib, '--json').out)].at(-1); fs.rmSync(path.join(path.dirname(pinFile), 'other.ct-b.json'));
+  pinned({ commit }, { consumer: { module: 'other', paths: ['apps/other/**'] }, terms: ['tm-rounding'] }, 'other.ct-b'); const sib = ab('new', JSON.stringify({ title: 'Round the other quote', why: 'the same cent', kind: 'refactor', level: 'micro', records: [PLAN[0], ...termRecords('tm-rounding')] })).out.split(' ')[0]; // LOW-A: its record before its link
+  const sibling = [ab('add', sib, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:apps/other/b.js', why: 'the rounding' }, ...PLAN.slice(2)])), JSON.parse(ab('ready', sib, '--json').out)].at(-1); fs.rmSync(path.join(path.dirname(pinFile), 'other.ct-b.json'));
   assert.deepEqual([sibling.ready, sibling.unmet.find((row) => row.id === 'contracts')?.unnamed], [false, ['other.ct-b#tm-rounding']], `booking.ct-price on the same revision never showed tm-rounding here, so it dates no reading of it: the record before the link names nothing: ${JSON.stringify(sibling.unmet)}`);
   const json = ab('ready', id, '--json').out;
   assert.deepEqual([JSON.parse(json).relied.map((one) => [one.pin, one.state, one.via, one.terms.map((term) => term.id)]), /[\u2028\u2029]/u.test(json), JSON.parse(json).relied[0].terms[0].text, gate('s1')], [[['booking.ct-price', 'verified', 'git', ['tm-minor-units']]], false, 'a price is an integer of\u2028minor units', {}], 'the JSON escapes a line end JavaScript reads, and reads it back; the gate allows (silence)');
@@ -123,7 +123,7 @@ const pinnedRepo = oncePerFile(() => {
 
 test('through the real bin a new refused for a term it names says the way on for a new plan, and that way passes', () => {
   const { repo, db, sent } = pinnedRepo();
-  const plan = { title: 'Keep the quote in minor units', why: 'totals are off by a cent', level: 'micro' };
+  const plan = { title: 'Keep the quote in minor units', why: 'totals are off by a cent', kind: 'refactor', level: 'micro' };
   const refused = sent(['new'], 'new', { ...plan, records: [...PLAN.slice(0, 2), TERM_IN_WHY] });
   const way = 'a plan this write would make has no reading yet: write the plan without this record, run atlasbound decisionbook ready with its '
     + 'id, then write this record with atlasbound decisionbook add';
@@ -138,7 +138,7 @@ test('through the real bin a new refused for a term it names says the way on for
 
 test('through the real bin an add refused for a term it names says ready with the plan\'s id, then the record', () => {
   const { commit, pinTo, sent } = pinnedRepo();
-  const made = sent(['new'], 'new', { title: 'Round the quote late', why: 'the same cent', level: 'micro', records: PLAN.slice(0, 2) });
+  const made = sent(['new'], 'new', { title: 'Round the quote late', why: 'the same cent', kind: 'refactor', level: 'micro', records: PLAN.slice(0, 2) });
   pinTo('f'.repeat(40)); // the pin moves to a commit this clone does not hold
   const refused = sent(['add', made.out.split(' ')[0]], 'late', [TERM_IN_WHY]);
   pinTo(commit);

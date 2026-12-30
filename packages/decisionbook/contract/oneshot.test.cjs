@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs } = require('@atlasbound/decisionbook');
-const { READING, bookWorld, writeConfig, sentBy, readFor } = require('./world.cjs');
+const { READING, bookWorld, writeConfig, sentBy, readFor, added } = require('./world.cjs');
 
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n' };
 const made = (io, value) => verbs.create(io, { rest: [JSON.stringify(value)] });
@@ -34,7 +34,7 @@ test('a new with three shape errors names all three, each with its place and fie
 // alone, then record shapes, then citations and checks; and `decision-no-effect` must say what an effect is, not only `<key>: <effect>`
 const EFFECT_IS = 'an effect is what the answer changed in the plan, each kind:value naming something the plan holds: file:<planned path>, check:<id> or '
   + '<item kind>:<item text> (any item kind but step and gap); name one and send these records again';
-test('a new wrong in its head and in five records names every problem in one reply, and nothing is written', async () => {
+test('a new wrong in its head and in five records names the form of each in one reply, and nothing is written', async () => {
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['lib/**'] });
   const records = [{ t: 'research', tool: 'read', asked: 'how runs start', answer: 'build() starts them', source: 'lib/sched/index.js:1' },
@@ -46,9 +46,16 @@ test('a new wrong in its head and in five records names every problem in one rep
     { t: 'decision', key: 'priority order', value: 'lower runs first', why: 'like nice', whose: 'person', answers: 'Q1', effect: ['check:AC-2', 'step:2'] }]; // its key a phrase too
   const err = await made(io, { ...head, level: 'small', records }).then(() => null, (e) => e); // the level in the pack's words
   assert.equal(err.message, 'record-invalid: nothing written: the plan: plan.level is not one of micro, normal, critical; record 2 of 7: research.tool is '
-    + 'not word, research-uncited: lib/sched/index.js:99: no such line here; record 4 of 7: question.decides is not word; record 5 of 7: Gap.source is not ref; '
+    + 'not word; record 4 of 7: question.decides is not word; record 5 of 7: Gap.source is not ref; '
     + `record 6 of 7: Step.change is not str; record 7 of 7: decision.key is not word, decision-no-effect: priority order: effect check:AC-2, step:2: ${EFFECT_IS}`);
   assert.deepEqual(plansHere(io), [], 'nothing under .decisionbook/');
+});
+
+test('an optional field sent as null is one left out: the record is judged, never a fault', async () => {
+  const io = bookWorld({ files: FILES });
+  const { out } = await made(io, { ...head, level: 'normal', records: [READING, { t: 'question', q: 'Q1', text: 'Which job runs first?', decides: 'sched.order', whyNotCode: 'a product rule' }] });
+  const answer = { t: 'decision', key: 'sched.order', value: 'lower first', why: 'like nice', whose: 'person', answers: 'Q1', effect: ['check:AC-1'], files: null, supersedes: null };
+  assert.equal((await added(io, out.id, answer)).out.records, 1);
 });
 
 // the light form: a small fix asks for its plan, no open question, no danger path and the yes; normal work adds a check with a
@@ -58,7 +65,7 @@ test('a valid new that is not READY keeps one plan, and the one add its reply na
   const started = async (level) => {
     const io = bookWorld({ files: FILES });
     writeConfig(io, { protect: ['lib/**'] });
-    const first = await made(io, { ...head, level, title: 'Default priority', records: [...Array(level === 'micro' ? 1 : 3).fill({ ...READING, source: 'lib/sched/parse.js:1' }), { t: 'link', rel: 'plans', to: 'file:lib/sched/parse.js', why: 'the default' }] });
+    const first = await made(io, { ...head, ...(level === 'micro' && { kind: 'refactor' }), level, title: 'Default priority', records: [...Array(level === 'micro' ? 1 : 3).fill({ ...READING, source: 'lib/sched/parse.js:1' }), { t: 'link', rel: 'plans', to: 'file:lib/sched/parse.js', why: 'the default' }] });
     assert.deepEqual(plansHere(io), [`${first.out.id}.jsonl`], 'one plan');
     const missing = sentBy(first.text, `add ${first.out.id}`); // the add as a draft and its call, the reply's last lines
     assert.ok(missing && first.text.endsWith(`--file .atlasbound/drafts/${first.out.id}.json\n`), first.text);
@@ -68,13 +75,13 @@ test('a valid new that is not READY keeps one plan, and the one add its reply na
     return { first, missing: missing.map((r) => r.kind || r.t), second };
   };
   const small = await started('micro');
-  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 6, asked: 8 }, ['confirm']], 'the small form lacks the person\'s yes only, and its reading a session\'s receipt');
+  assert.deepEqual([small.first.out.state.rows, small.missing], [{ met: 7, asked: 10 }, ['impact', 'confirm']], 'the small form lacks who else it affects and the person\'s yes, and its reading a session\'s receipt');
   assert.equal(small.second.out.state.ready, true, small.second.text);
   const normal = await started('normal');
-  assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-research', 'ready-checks', 'ready-no-command', 'ready-answers', 'ready-no-confirm']);
-  assert.deepEqual(normal.missing, ['check', 'confirm'], 'the missing rows in rubric order, the person\'s yes last; the answers are asked, never a blank');
+  assert.deepEqual(normal.first.out.state.unmet.map((u) => u.code), ['ready-research', 'ready-checks', 'ready-no-command', 'ready-impact', 'ready-answers', 'ready-no-confirm']);
+  assert.deepEqual(normal.missing, ['check', 'impact', 'confirm'], 'the missing rows in rubric order, the person\'s yes last; the answers are asked, never a blank');
   assert.deepEqual(normal.second.out.state.unmet.map((u) => u.code), ['ready-answers'], 'the add filled every row it named');
-  assert.match(normal.second.text, /not READY as normal work: 14 of 15 rows met\n {2}still missing, as said before: ready-answers\n$/,
+  assert.match(normal.second.text, /not READY as normal work: 16 of 17 rows met\n {2}still missing, as said before: ready-answers\n$/,
     'a reply to an add says what changed, the row left by its code, and no fill-in again');
 });
 

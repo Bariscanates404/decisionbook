@@ -8,6 +8,7 @@
 // now, `bug list` names the findings of every plan or of one.
 const { errors: { fail }, text: { lines: { filled } }, hash: { sha256 } } = require('@atlasbound/kit');
 const { BUG, bugProblems, evidenceFolder } = require('../contracts/bug.cjs');
+const { isClosedFiled } = require('../contracts/planstate.cjs');
 const { bound, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { orRefused } = require('../base/refusal.cjs');
@@ -30,7 +31,7 @@ function findingsOf(io, ids = store.planIds(io)) {
 /** What an issue opened with no label and no built body is held for: each finding with no issue (open, or set aside) that a plan not
  * closed here keeps, and each file or line that does not read and can be this work's (it may keep one). */
 async function findingsWaiting(io) {
-  const closed = store.readWeb(io).views.filter((v) => v.stage === 'closed').map((v) => v.id);
+  const closed = store.readWeb(io).views.filter(isClosedFiled).map((v) => v.id);
   const { found, plans } = findingsOf(io, store.planIds(io).filter((id) => !closed.includes(id)));
   return [...(await store.unreadHere(io, plans)).filter((one) => one.ours).map((one) => one.why),
     ...found.filter(({ bug }) => ['open', 'blocked'].includes(bug.outcome.state)).map(({ bug }) => bug.id)];

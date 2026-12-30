@@ -7,7 +7,7 @@
 const { paths: { dirOf, nameOf } } = require('@atlasbound/kit');
 const { globCovers } = require('../base/glob.cjs');
 
-const NAMED_ALONE = 3; // more loose code files than this in one folder are offered by their ending
+const { says: { protect: { alone: NAMED_ALONE } } } = require('../contracts/bounds.json');
 
 /** What the glob `glob` offers over `rows`: how many of them are source or test files, how many are tests, how many it covers in all. */
 function offerOf(glob, rows) {

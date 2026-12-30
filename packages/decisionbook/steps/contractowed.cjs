@@ -9,33 +9,33 @@
 // not confirmed hold the work in words. A bound command's end the host reported is kept with the tree its binding covers, from the root.
 const { hash: { sha256 }, paths: { resolveFrom }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { TESTS } = require('../contracts/contracttests.cjs');
+const { TESTS, cardName, boundOwnerKey } = require('../contracts/contracttests.cjs');
 const { files: { tested: TESTED }, rows: { session: ROW } } = require('../contracts/home.json');
 const { reads: { testedBytes: TESTED_BYTES } } = require('../contracts/bounds.json');
 const { SAID: shown } = require('../contracts/reading.cjs');
 const { isBookFile } = require('../contracts/shapes.cjs');
 const { globCovers } = require('../base/glob.cjs');
-const { boundCardName, boundOwnerKey, boundTestsOf } = require('../core/contracttests.cjs');
+const { boundTestsOf } = require('../core/contracttests.cjs');
 const { pinsFor } = require('../core/pins.cjs');
 const { cardsHere, cardsCrossed } = require('./contractcards.cjs');
 const { testsHere } = require('./contracttests.cjs');
 const { confirmsHeld } = require('./contractconfirm.cjs');
 const { filesRead } = require('../core/contractconfirm.cjs');
-const { cardNameAt, pinFileOf, pinNameAt } = require('./contracttests.helpers.cjs');
+const { cardNameAt, pinFileOf, pinNameAt } = require('./contracttyped.cjs');
 const { hereAdd, hereRows } = require('./here.cjs');
 const { pinsHere } = require('./relied.cjs');
-const { entriesOf } = require('./tree.helpers.cjs');
+const { entriesOf } = require('./tree.cjs');
 
 const SAYS = WORDS.contractTests;
 const NEWEST = { maxBytes: TESTED_BYTES, tail: true }; // a check reads the newest runs only: an older one counts as not run
 
-/** The keys (core/contracttests boundOwnerKey) of the cards and pins a work crosses: by the files it changed (`names`, as above, the card
- * or pin file whatever it is now), and as the early hint by the paths its plan names (`planned`: overlap, as READY reads a pin). */
+/** The keys (contracts/contracttests boundOwnerKey) of the cards and pins a work crosses: by the files it changed (`names`, as above, the
+ * card or pin file whatever it is now), and as the early hint by the paths its plan names (`planned`: overlap, as READY reads a pin). */
 function contractsCrossed(io, { names = [], planned = [] }) {
   const tested = testsHere(io).rows.filter((row) => filesRead(row).some((file) => names.includes(file))).map(boundOwnerKey);
   const covers = (globs) => globs.some((glob) => names.some((file) => globCovers(glob, file)));
   const cards = [...cardsCrossed(io, planned), ...cardsHere(io).filter((one) => one.card && covers(one.card.scope))]
-    .map((one) => boundOwnerKey({ card: boundCardName(one.card) }));
+    .map((one) => boundOwnerKey({ card: cardName(one.card) }));
   const touched = [...names.map(cardNameAt).filter(Boolean).map((card) => ({ card })),
     ...names.map(pinNameAt).filter(Boolean).map((pin) => ({ pin }))];
   const pins = pinsHere(io).filter((one) => one.pin);
@@ -58,7 +58,7 @@ const contractsBound = (io, { rows, refused } = testsHere(io)) => rows.length + 
 /** What each binding stands on, as globs: its card's scope and file with the schema files its terms name, or its pin's consumer paths
  * and file -> (row) => globs, every file the row's run reads among them (core/contractconfirm filesRead), alone where its card is gone. */
 function boundCovers(io) {
-  const cards = cardsHere(io).filter((one) => one.card).map(({ card, file }) => [boundOwnerKey({ card: boundCardName(card) }),
+  const cards = cardsHere(io).filter((one) => one.card).map(({ card, file }) => [boundOwnerKey({ card: cardName(card) }),
     [...card.scope, file, ...card.terms.filter((term) => term.schema).map((term) => term.schema.path)]]);
   const pins = pinsHere(io).filter((one) => one.pin)
     .map(({ name, pin }) => [boundOwnerKey({ pin: name }), [...pin.consumer.paths, pinFileOf(name)]]);

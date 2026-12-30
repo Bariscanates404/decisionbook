@@ -78,7 +78,7 @@ test('[I-8] a later session plans a file the open READY plan does not cover: the
   const later = { v: 1, head: 'h0', dirty: [], at: '2026-11-03T06:00:00.000Z' }; // a session that began the next day, after that plan's READY
   io.home.writeAtomic(kit.paths.hereKey(ROOT, 'decisionbook', `start-${kit.hash.sha256('s2').slice(0, 16)}.json`), `${JSON.stringify(later)}\n`);
   io.session = 's2';
-  const create = (plans) => verbs.create(io, { rest: [JSON.stringify({ title: 'Math mul', why: 'mul is missing', kind: 'feature', level: 'micro',
+  const create = (plans) => verbs.create(io, { rest: [JSON.stringify({ title: 'Math mul', why: 'mul is missing', kind: 'refactor', level: 'micro',
     records: [READING, ...plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the math code' }))] })] });
   await assert.rejects(create(['src/util.js']), { code: 'plan-open' }, 'the same files are the open plan\'s work');
   assert.equal((await create(['src/core/math.js'])).out.code, 'plan-created');

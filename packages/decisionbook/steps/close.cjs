@@ -3,23 +3,27 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // `close <id>`: record what shipped, the plan's own commits, and who closed it, and print the one commit of the record; work not committed
-// yet is refused with the commit the person makes first, and nothing is written. Only a READY plan, on its own branch (only there is
-// HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next; one with a finding
-// left open, an issue unchecked, a hunt finding no record keeps or a test kept red for no issued finding is refused.
+// yet is refused with the commit the person makes first, and nothing is written. Only a READY plan that nothing holds, on its own branch
+// (only there is HEAD's line its work); a teammate's by a person, never an AI session; one no commit holds yet gives way to the next; one
+// with a finding left open, an issue unchecked, a hunt finding no record keeps or a test kept red for no issued finding is refused.
 const { errors: { fail }, text: { lines: { filled } }, person: { typedFor } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
-const { isAnswered, holdsClose } = require('../contracts/line.cjs');
+const { isClosedFiled, isAsideFiled } = require('../contracts/planstate.cjs');
+const { ASKED, questionsIn, holdsClose } = require('../contracts/line.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
-const { closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
+const { oneSpaced } = require('../base/words.cjs');
+const { creditedOf, closedOf, sinceHead, issuesOf } = require('../core/close.cjs');
 const { closedFlow, linesFlow, reviewsFlow } = require('../core/flow.cjs');
-const { closeElsewhere, closeHeld } = require('../core/text/refused.cjs');
-const { workCommit } = require('../core/text/state.cjs');
+const { closeElsewhere } = require('../core/text/refused.cjs');
+const { workCommit, recordCommit } = require('../core/text/state.cjs');
+const { causeText } = require('../core/text/gate.cjs');
+const { toldCauses } = require('../core/gate.cjs');
 const { openQuestionText } = require('../core/text/records.cjs');
-const { methodMovedWhy } = require('../core/text/method.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { AI } = require('../core/whose.cjs');
 const { personOf, promptedSince } = require('./here.cjs');
-const { isUnsealed, keepClosed, letGo } = require('./closing.cjs');
+const { keepClosed, closingPlan } = require('./closing.cjs');
+const { closeLine, closesAfterGone } = require('./branchof.cjs');
 const { workNow, proofTree, movedSince } = require('./tree.cjs');
 const { closedToTheAi } = require('./teammate.cjs');
 const { flowRow } = require('./phase.cjs');
@@ -41,17 +45,14 @@ async function closerOf(io, view) {
   return person;
 }
 
-/** HEAD, on the plan's own branch with no commit since the plan's head that another branch holds; else why nothing is recorded. */
-async function ownLine(io, view) {
+/** What plan `view` shipped, on the branch it is the work of (steps/branchof): the commits a close names, and those it says it could not
+ * tell (core/close creditedOf). -> { closed: as the record holds them, line, start: the commit it began at, where this clone lacks it } */
+async function shippedHere(io, view) {
   const here = await io.git.branch();
-  const head = await io.git.head();
-  if (here !== view.branch) throw fail('plan-close-off-branch', closeElsewhere(view, here));
-  const shared = await io.git.shared(sinceHead(view), here);
-  if (!shared) throw fail('git-failed', filled(WORDS.closeNoHead, { id: view.id }));
-  if (!shared[0]) return head;
-  // git cannot tell how another branch came to hold this line, so every route is a condition the person checks
-  const { detail, routes } = closeHeld(view, shared[0], head);
-  throw Object.assign(fail('plan-close-merged', detail), { routes });
+  if (here !== view.branch && !(await closesAfterGone(io, view))) throw fail('plan-close-off-branch', closeElsewhere(view, here));
+  const asked = await closeLine(io, view, here);
+  const closed = closedOf(view, creditedOf(view, asked), { count: asked.line.length, head: await io.git.head(), branch: here });
+  return { closed, line: asked.line, ...(asked.isLost && { start: sinceHead(view) }) };
 }
 
 /** A plan with a question that holds its close (contracts/line holdsClose) is not closed, whatever the closer says shipped. */
@@ -62,63 +63,73 @@ function answeredOrRefused(view) {
 /** The commit's subject as the closer words it (`--subject`), one line; none given: the plan's title stands, unless a question of
  * the plan is still unanswered: then the title may name a part that was left out, and the closer says what shipped. */
 function closeSubject(view, flags) {
+  if (isAsideFiled(view)) throw fail('plan-set-aside', filled(WORDS.closeAside, { id: view.id })); // nor did one they set aside
   if (!view.ready) throw fail('plan-not-ready', `${view.id}: ${WORDS.closeDraft}`); // a plan never READY shipped nothing
-  // one line, plain spaces
-  const said = typeof flags.subject === 'string' ? flags.subject.split(/[\r\n]/)[0].replace(/\s+/g, ' ').trim() : '';
-  const open = view.questions.filter((q) => !isAnswered(view, q)).map((q) => q.q);
+  const said = typeof flags.subject === 'string' ? oneSpaced(flags.subject.split('\n')[0]) : ''; // one line, plain spaces
+  const open = questionsIn(view, [ASKED.waiting]).map((q) => q.q); // any other unanswered one held the close (answeredOrRefused)
   if (!said && open.length) throw fail('plan-close-subject', `${view.id}: ${open.join(', ')}: ${shortOf('plan-close-subject')}`);
   return said ? { subject: said } : {};
 }
-/** Done as plan `id`'s method asks, or refused with what is owed: a method that does not resolve asks nothing, so nothing could be
- * proven (held as its edits are, until ready binds one that does); each command it must see green ran green on the tree it ships
- * (steps/check); each review step it names passed on that tree. -> { judged: the plan with its method, browser: its proof's codes,
- * shipped: the tree it ships } */
-async function doneOrRefused(io, id) {
-  const judged = store.readWeb(io, { config: store.bookConfig(io) }).views.find((v) => v.id === id);
-  if (judged.method?.refusal) throw fail('plan-method-moved', `${id}: ${methodMovedWhy(judged)}`);
-  const { owed, said, codes: browser, moved } = await proofOwed(io, judged);
-  if (owed.length) throw fail('close-unproven', `${id}: ${said}${moved}`);
-  const proof = await proofTree(io, judged);
-  const unreviewed = reviewsOwed(judged, proof.tree);
-  if (unreviewed.length) throw fail('close-unreviewed', `${id}: ${unreviewed.join(' ; ')}${movedSince(io, id, proof)}`);
-  return { judged, browser, shipped: proof.tree };
+/** Done as plan `view`'s method asks, or refused with what is owed: what holds its edits holds its close, each cause with what lifts it
+ * (core/gate toldCauses); each command it must see green ran green on the tree it ships (steps/check); each review step it names passed on
+ * that tree. `gives`: one no commit holds gives way to this close, and stands where this one is refused.
+ * -> { browser: its proof's codes, tree: the one it ships } */
+async function doneOrRefused(io, view, { gives }) {
+  const { id } = view;
+  store.bookConfig(io); // a policy that does not read is refused by its name: no method and no zone is known
+  const standing = gives ? `; ${filled(WORDS.closeStands, { commit: recordCommit(id) })}` : '';
+  const refused = (code, why) => fail(code, `${id}: ${why}${standing}`);
+  const held = toldCauses(view);
+  if (held.length) throw fail(held[0].code, filled(WORDS.closeHeldBy, { id, why: held.map(causeText).join(' ; ') }));
+  const { owed, said, codes: browser, moved } = await proofOwed(io, view);
+  if (owed.length) throw refused('close-unproven', `${said}${moved}`);
+  const proof = await proofTree(io, view);
+  const unreviewed = reviewsOwed(view, proof.tree);
+  if (unreviewed.length) throw refused('close-unreviewed', `${unreviewed.join(' ; ')}${movedSince(io, id, proof)}`);
+  return { browser, tree: proof.tree };
 }
 
 async function close({ rest, flags = {} }, io) {
   if (!rest[0]) throw fail('plan-args', WORDS.usage.close);
-  const view = store.readPlan(io, rest[0]);
-  const { commits, changed, rides, tree } = await workNow(io, view);
-  const unsealed = await isUnsealed(io, view, changed); // a close no commit holds: this one takes its place; one held: nothing changes
-  if (view.stage === 'closed' && !unsealed) return { out: { id: view.id, code: 'plan-close-done' }, code: 'plan-close-done', n: {} };
+  // one no commit holds gives way to this one; one held, or with a READY plan beside it since: nothing changes, its commit waits
+  const { view, waits, gives } = await closingPlan(io, rest[0]);
+  if (isClosedFiled(view) && !gives) return { out: { id: view.id, code: 'plan-close-done', waits }, code: 'plan-close-done', n: {} };
+  const { rides, tree } = await workNow(io, view);
   if (view.ready) answeredOrRefused(view);
   const subject = closeSubject(view, flags);
   await closedToTheAi(io, view.id, 'plan-close-theirs');
-  const head = await ownLine(io, view);
+  const shipped = await shippedHere(io, view);
   const work = { title: view.title, issues: issuesOf(view), rides, ...subject }; // not committed yet: its commit comes first
   if (rides.length) throw fail('plan-close-uncommitted', `${view.id}: ${shortOf('plan-close-uncommitted')}: ${workCommit(work)}`);
-  const { judged, browser, shipped } = await doneOrRefused(io, view.id);
+  const proven = await doneOrRefused(io, view, { gives });
   // its findings: each kept as a record, each opened issue checked, none left open, each test kept red tied to one issued (steps/finding)
-  await closeFindings(io, judged);
-  const closed = closedOf(view, commits, head);
-  const by = await closerOf(io, view);
-  const n = { commits: commits.length, own: closed.own.length };
+  await closeFindings(io, view);
+  return recorded(io, { view, gives, tree, subject, shipped, proven, by: await closerOf(io, view) });
+}
+/** What a close that nothing refuses leaves: its record in the plan's file, in place of one that gives way to it (`gives`), and its answer.
+ * */
+async function recorded(io, { view, gives, tree, subject, shipped: { closed, line, start }, proven, by }) {
+  const n = { commits: line.length, own: closed.own.length, unsure: closed.unsure?.length ?? 0 };
   // nothing of its own committed yet: nothing is written, so a later close works and an earlier one stands
-  if (!closed.own.length) return { out: { id: view.id, code: 'plan-close-empty' }, code: 'plan-close-empty', n };
-  if (unsealed) store.dropLine(io, view.id, view.closed.line);
+  if (!closed.own.length && !closed.unsure) return { out: { id: view.id, code: 'plan-close-empty', start }, code: 'plan-close-empty', n };
+  if (gives) store.dropLine(io, view.id, view.closed.line);
   store.put(io, view.id, { t: 'closed', ...closed, by, ...subject });
   keepClosed(io, view.id, tree);
-  letGo(io, view.id);
-  // what the run spent (tokens, a cost at list price), the lines its own commits changed, and that it is done (its method's proof and
-  // review held), its review runs (passes, findings, cost), with the method it ran and each review step it did not run, by why
-  const lines = linesFlow(commits.filter((c) => closed.own.some((own) => own.sha === c.sha)));
-  const e2e = e2eFlow(judged, { tree: shipped, tests: closed.tests.length, flakes: flakesSeen(io, judged) }); // end-to-end tests' numbers
-  flowRow(io, view.id, { name: 'closed', n: { ...closedFlow(view, io.clock.now()), ...lines, ...spentOf(io, view.id, PHASES), done: 1,
-    ...reviewsFlow(judged), ...spentOf(io, view.id, ['review'], 'review_'), ...e2e.n }, codes: { ...methodCodes(judged), ...skipCodes(judged),
-    ...browser, ...e2e.codes } });
+  closedCounted(io, view, { closed, line, ...proven });
   const open = openLines(await openItems(io, store.readWeb(io)), [view.id]); // closing it clears no open item of it
   const outOfGit = !(await io.git.unignored([planFile(view.id)])).length;
-  const out = { id: view.id, code: 'plan-closed', ...closed, ...subject, title: view.title, issues: issuesOf(view), open, outOfGit };
-  return { out, code: out.code, n };
+  const out = { id: view.id, code: 'plan-closed', ...closed, start, ...subject, title: view.title, issues: issuesOf(view), open, outOfGit };
+  return { out, code: out.code, n, ...(closed.unsure && { codes: { 'plan-close-merged': 1 } }) };
+}
+/** The flow row of a close: what the run spent (tokens, a cost at list price), the lines its own commits changed, and that it is done (its
+ * method's proof and review held), its review runs (passes, findings, cost), with the method it ran and each review step it did not run, by
+ * why; an end-to-end plan's own numbers. */
+function closedCounted(io, view, { closed, line, browser, tree }) {
+  const lines = linesFlow(line.filter((c) => closed.own.some((own) => own.sha === c.sha)));
+  const e2e = e2eFlow(view, { tree, tests: closed.tests.length, flakes: flakesSeen(io, view) });
+  flowRow(io, view.id, { name: 'closed', n: { ...closedFlow(view, io.clock.now()), ...lines, ...spentOf(io, view.id, PHASES), done: 1,
+    ...reviewsFlow(view), ...spentOf(io, view.id, ['review'], 'review_'), ...e2e.n }, codes: { ...methodCodes(view), ...skipCodes(view),
+    ...browser, ...e2e.codes } });
 }
 
 /** The commits that carry a close's riding work, newest first: the one holding the record's line (the commit the close printed) for the

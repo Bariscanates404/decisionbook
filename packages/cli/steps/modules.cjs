@@ -4,10 +4,12 @@
 'use strict';
 // The modules a repository wires: the choice of setup, update and `modules on|off`, refused before anything is written, and the views.
 const { errors: { fail }, text: { lines: { filled } }, person: { personTypes, personLine } } = require('@atlasbound/kit');
-const { shortOf, WORDS: { modules: W, states: SAID, manifestInvalid: MANIFEST_INVALID } } = require('../contracts/codes.cjs');
+const { shortOf, WORDS: { modules: W, states: SAID } } = require('../contracts/codes.cjs');
 const core = require('../core/modules.cjs');
 const { reached, wakes } = require('../core/hooks.cjs');
-const { firstRun, moduleSays, cloneOf, removeKeptLine } = require('./setup.cjs');
+const { firstRun, moduleSays } = require('./setup.cjs');
+const { cloneOf } = require('./clone.cjs');
+const { keepsOf, removeKeptLine } = require('./uninstall.cjs');
 const { onlyThePerson, typedBy, typedOrRefused } = require('./person.cjs');
 const { PRODUCT, TURN_OFF } = require('../contracts/verbs.cjs');
 
@@ -37,7 +39,7 @@ function modulesChosen(io, { words, rest, flags }) {
 
 /** A wiring to `on` that moves the choice stored here is the person's, the installed modules only: taking one out (`out`) is their grave
  * act, past the phrase that names the modules, as `modules off` is; turning on again one that is off by that choice (`back`) needs them
- * at their terminal, as `modules on` does. A record git holds is another machine's choice: refused as that, first (steps/setup cloneOf). */
+ * at their terminal, as `modules on` does. A record git holds is another machine's choice: refused as that, first (steps/clone cloneOf). */
 async function choiceByPerson(io, verb, on, argv) {
   const stored = io.host.chosen();
   const there = core.installedOf(io.catalog.modules.modules, io.packages.has);
@@ -96,23 +98,24 @@ async function modulesSet(args, io) {
   const { manifests, problems } = io.packages.declared(args.on);
   // what stays is each turned-off package's own declaration (keptStores), read before anything is written
   const gone = before.filter((m) => !manifests.some((n) => n.name === m.name))
-    .map((m) => [io.packages.load(m.name), io.packages.ioFor(m.name)]);
+    .map((m) => keepsOf(io.packages.load(m.name), io.packages.ioFor(m.name)));
   // and the person's words each keeps in their home (homeStores), with the one command that removes them; only what is on disk
-  const declared = Object.fromEntries(gone.flatMap(([entry]) => Object.entries(entry.keptStores ?? {})));
-  const there = io.host.present({ here: Object.keys(declared), home: gone.flatMap(([entry, own]) => entry.homeStores?.(own) ?? []) });
+  const declared = Object.fromEntries(gone.flatMap(({ kept }) => Object.entries(kept)));
+  const there = io.host.present({ here: Object.keys(declared), home: gone.flatMap(({ home }) => home) });
   const kept = [...there.here.map((key) => [key, declared[key]]), ...there.home.map((key) => [`~/${key}`, shortOf('module-kept-home')])];
   io.host.write(io.host.plan(manifests, io.packages, args.on), clone);
   const change = core.changeOf(before, manifests);
+  const left = core.leftOut(problems, io.catalog.conflicts);
   const verb = args.words[1];
   const moved = Object.entries(change).flatMap(([said, kinds]) => Object.entries(kinds).flatMap(([what, names]) => names.map((name) => `  ${said} ${what.slice(0, -1)} ${name}`)));
   const text = [filled(W.setHead, { verb, name: args.rest[0], root: io.root }), ...moved,
-    ...problems.map((name) => filled(MANIFEST_INVALID, { name })), filled(W.onHere, { on: args.on.join(', ') }),
+    ...left.lines, filled(W.onHere, { on: args.on.join(', ') }),
     ...(verb === 'off' ? [`  ${shortOf('module-kept-data')}`, ...kept.map(([key, why]) => filled(W.kept, { key, why })), ...removeKeptLine(io, there.home)] : [])];
   const fresh = manifests.filter((m) => !before.some((b) => b.name === m.name)).map((m) => m.name);
   const first = fresh.includes(io.catalog.provides.setupRun?.pkg) ? (await firstRun(io, fresh)).rows : [];
   if (fresh.includes(io.catalog.provides.setupSays?.pkg)) first.push(...await moduleSays(io));
   const n = { added: Object.values(change.added).flat().length, removed: Object.values(change.removed).flat().length };
-  return { out: { root: io.root, on: args.on, ...change }, n, codes: problems.length ? { 'manifest-invalid': problems.length } : {}, text: `${[...text, ...first].join('\n')}\n` };
+  return { out: { root: io.root, on: args.on, ...change }, n, codes: left.codes, text: `${[...text, ...first].join('\n')}\n` };
 }
 
 /** A verb of a module off or not set up here answers its module's one line and never acts (nothing is done), and what turns it on:

@@ -14,8 +14,7 @@ const { listText, contractShownText } = require('../core/text/contractlevels.cjs
 const { contractTest, contractUnbind } = require('../steps/contracttests.cjs');
 const { contractChecked } = require('../steps/contractcheck.cjs');
 const { contractConfirm } = require('../steps/contractconfirm.cjs');
-const { confirmedText } = require('../core/text/contractconfirm.cjs');
-const { testBoundText, unboundText, checkedText } = require('../core/text/contracttests.cjs');
+const { confirmedText, testBoundText, unboundText, checkedText } = require('../core/text/contracttests.cjs');
 
 const CONTRACT = 'decisionbook.contract';
 const CONTRACT_VERBS = {

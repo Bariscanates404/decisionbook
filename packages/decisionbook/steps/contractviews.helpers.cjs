@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// steps/contractviews' helper module: a card's name, how it stands against the contract file its module provides in this work tree,
+// steps/contractviews' helper module: how a card stands against the contract file its module provides in this work tree,
 // and the pins of this repository that rely on it. All read the files alone.
 const treaty = require('@atlasbound/treaty');
 const { person: { typedFor } } = require('@atlasbound/kit');
@@ -14,7 +14,6 @@ const { AS_DATA } = require('./relied.cjs');
 const { anchorHere } = require('./trustlist.cjs');
 
 const { READ } = treaty;
-const cardName = (card) => `${card.module}/${card.contract}`;
 /** The address a revision signed from `card` would have: what its terms mean, as treaty addresses a revision's. */
 const cardMeaning = ({ contract, terms }) => treaty.revisionMeaning({ signed: { contract, body: { terms, decisions: [] } } }).address;
 
@@ -41,4 +40,4 @@ const pinRelies = (pin, card) => pin.provider.repository === null && pin.provide
 const pinsOn = (pins, card) => pins.filter(({ pin }) => pin && pinRelies(pin, card))
   .map(({ name, pin }) => ({ name, consumer: pin.consumer.module, terms: pin.terms }));
 
-module.exports = { cardName, cardSeen, pinRelies, pinsOn };
+module.exports = { cardSeen, pinRelies, pinsOn };

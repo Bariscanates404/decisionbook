@@ -7,16 +7,15 @@
 // aside), and what is still unproven: a command whose newest run on that tree is not green (its newest runs, as many as the method's
 // done.runs asks), and one that went red and green on one tree (a flake, never a pass).
 
-const { isLive, isTheirs } = require('../contracts/line.cjs');
+const { decisionsOn, personsDecisions } = require('../contracts/line.cjs');
+const { oneSpaced } = require('../base/words.cjs');
 
-/** A shell command as one spelling: its white space runs read as one space, its ends trimmed. */
-const commandSpelled = (text) => String(text ?? '').split(/\s+/u).filter(Boolean).join(' ');
 
 /** The commands a plan's method asks to see green before it is done; none where it asks no proof or the plan has no check command. */
 function proofCommands(v) {
   const checks = v.checks.map((c) => c.command).filter(Boolean);
   if (v.method?.method?.done.proof !== 'checks' || !checks.length) return [];
-  return [...new Set([...checks, ...(v.method.method.done.also ?? [])].map(commandSpelled))];
+  return [...new Set([...checks, ...(v.method.method.done.also ?? [])].map(oneSpaced))];
 }
 
 /** The newest `times` runs kept for `command` on `tree`, oldest first: THE reading of what a run proves (one on another tree: nothing). */
@@ -37,13 +36,14 @@ const runsAsked = (v) => v.method?.method?.done.runs ?? 1;
 
 // the proof the screen runner's screenshot leaves at its stop (steps/screen): one row of this command, green, on the tree it saw
 const BROWSER = 'browser';
+const BROWSER_KEY = `done.${BROWSER}`; // the decision that says the session has no browser tool
 /** Whether plan `v`'s method asks a browser proof of its work now (`ui`: the files of its work a person sees): required, or when-ui and
  * the work touches one. */
 const browserAsked = (v, ui) => [v.method?.method?.done.browser].some((word) => word === 'required' || (word === 'when-ui' && ui.length > 0));
 /** Whether a live decision keyed done.browser says no browser tool is in the session: anyone's under when-ui, the person's own where
  * the method requires the proof. */
-const browserWaived = (v) => v.decisions.some((d) => d.key === `done.${BROWSER}` && d.value === 'none' && isLive(d)
-  && (isTheirs(d) || v.method.method.done.browser !== 'required'));
+const browserWaived = (v) => (v.method.method.done.browser === 'required' ? personsDecisions : decisionsOn)(v, BROWSER_KEY)
+  .some((d) => d.value === 'none');
 
 /** Whether plan `v`'s method names a browser proof at all (done.browser other than off). */
 const browserNamed = (v) => !['off', undefined].includes(v.method?.method?.done.browser);
@@ -52,5 +52,5 @@ const browserNeed = (v, ui) => (!browserAsked(v, ui) ? null : (browserWaived(v) 
 /** How a close's browser proof stood, for its trace: proven, said none, or still owed; none asked: no code. */
 const browserCodes = (need, owed) => (need ? { [`browser-${need === 'none' ? 'none' : (owed.includes(BROWSER) && 'owed') || 'proven'}`]: 1 } : {});
 
-module.exports = { commandSpelled, proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserAsked, browserNamed, browserNeed,
-  browserCodes, BROWSER };
+module.exports = { proofCommands, newestRuns, notGreen, flaky, flakesOf, runsAsked, browserAsked, browserNamed, browserNeed,
+  browserCodes, BROWSER, BROWSER_KEY };

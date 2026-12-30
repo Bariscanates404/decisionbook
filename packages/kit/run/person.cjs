@@ -9,40 +9,38 @@
 // A person types into a shell: a terminal with no shell a person types into, from this process up to the terminal's session leader
 // (it was opened for this command alone, or for a command string or a script), is no person's, for every verb. A person's terminal
 // may still be WRAPPED: a program of the list stands above it (a terminal multiplexer, a tool that opens a pseudo-terminal, a script
-// runner) and can type for them; a grave act (one that takes a protection away) is refused there. Named limit: no signal on the
+// runner) and can type for them; a grave act (one that takes a protection away) is refused there. Named limits: no signal on the
 // machine proves a person; a terminal window, or a typing shell on a pseudo-terminal, that another program opened and typed into
-// reads as theirs.
+// reads as theirs; a shell the list does not name is seen only as a login shell.
 const RULES = require('../contracts/person.json');
-const { programOf, commandNames } = require('../base/paths.cjs');
-const { shellLang, handsText } = require('../text/shell-win.cjs');
+const { programOf } = require('../base/paths.cjs');
+const { shellLang } = require('../text/shell-win.cjs');
+const { startedAs } = require('./started.cjs');
 
-// a shell a person types into, by the shape of its command line: a login shell, or a program given nothing but options, none a command;
-// which words hand a Windows shell a command is the shell owner's answer, the one the write gate reads
-const WIN = RULES.windows;
-function isTyped(words) {
-  const lang = shellLang(programOf(words[0]));
-  if (lang) return !handsText(lang, words.slice(1));
-  return String(words[0]).startsWith('-') || words.slice(1).every((word) => word.startsWith('-') && word !== RULES.commandOption);
-}
 // Windows keeps no terminal sessions (the walk says `sessions: false`): there the terminal's side ends at the farthest shell of the list;
 // with none (-1) that side is empty, which holds no typing shell
-const leaderOf = (walk) => (walk.sessions === false ? walk.chain.findLastIndex((words) => WIN.shells.includes(programOf(words[0])))
-  : walk.leader);
+const leaderOf = (walk) => (walk.sessions === false ? walk.chain.findLastIndex((words) => startedAs(words).shell) : walk.leader);
+/** The nearest shell a person types into, from this process up to its terminal's leader; undefined: none, or one that is the root and may
+ * have been given this process by a parent that ended (`adopted`). */
+function shellTyped(walk) {
+  const leader = leaderOf(walk);
+  const typed = leader === null ? undefined : walk.chain.slice(0, leader + 1).find((words) => startedAs(words).typed);
+  return walk.adopted && typed === walk.chain.at(-1) ? undefined : typed;
+}
 const POWERSHELL = 'powershell'; // the shell owner's name for its language
 const SHOWN = 6; // how many ancestors' programs the root's row names: the shell, the terminal and what stands between
 
 /** PURE. Where a process sits. `tty`: its input is a terminal; `marks`: the AI session variables its environment holds; `walk`: its
  * ancestors ({ chain: their command words, nearest first; leader: the place in it of the terminal's session leader, -1 this process,
- * null not seen }), or null where that walk could not be done whole. -> { person, why }, a person's with `above` (its nearest
- * ancestors' programs), `wrapped` (the first of them that can type for a person) where one is there, and `shell` where the nearest
- * shell typed into is PowerShell (a quoted program starts there only behind its call operator). */
+ * null not seen; adopted: the root may be no true ancestor }), or null where that walk could not be done whole. -> { person, why }, a
+ * person's with `above` (its nearest ancestors' programs), `wrapped` (the first of them that can type for a person) where one is there,
+ * and `shell` where the nearest shell typed into is PowerShell (a quoted program starts there only behind its call operator). */
 function seatOf({ tty, marks, walk }) {
   if (marks.length) return { person: false, why: 'ai-session-mark' };
   if (!tty) return { person: false, why: 'no-terminal' };
   if (walk === null) return { person: false, why: 'ancestry-unknown' };
-  if (walk.chain.some((words) => commandNames(words, RULES.aiHosts.names))) return { person: false, why: 'ai-host-above' };
-  const leader = leaderOf(walk);
-  const typed = leader === null ? undefined : walk.chain.slice(0, leader + 1).find(isTyped);
+  if (walk.chain.some((words) => startedAs(words).host)) return { person: false, why: 'ai-host-above' };
+  const typed = shellTyped(walk);
   if (!typed) return { person: false, why: 'no-typing-shell' };
   const above = walk.chain.map((words) => programOf(words[0]));
   const wrapped = above.find((program) => RULES.wrappers.includes(program));
@@ -69,6 +67,10 @@ function saidAfter(actor, at) {
   return Date.parse(actor.at) > Date.parse(at) ? 'yes' : 'no';
 }
 
+/** Why `actor` is no person at a terminal, in words, by its seat; OWN_TERMINAL, said beside it: where they are one. */
+const noPersonWhy = ({ why, seat = why }) => RULES.noPerson[seat];
+const OWN_TERMINAL = RULES.ownTerminal;
+
 /** Whether `name` is one the AI's own records are signed with, in any case: never a person's. */
 const isAiName = (name) => RULES.aiNames.includes(String(name).trim().toLowerCase());
 
@@ -86,28 +88,34 @@ function createActor({ env, proc, input, said }) {
     if (seat) return seat;
     const marks = aiSessionMarks(env);
     const tty = Boolean(input.isTTY);
-    seat = seatOf({ tty, marks, walk: tty && !marks.length ? proc.ancestry(RULES.aiHosts.levels) : null });
+    const walk = tty && !marks.length ? proc.ancestry(RULES.aiHosts.levels) : null;
+    seat = { ...seatOf({ tty, marks, walk }), ...(walk?.listed ? { listed: walk.listed } : {}) };
     return seat;
   }
   return (prompts = null) => {
     const actor = whoActs(seated(), prompts);
-    said(seat.above ? { ...actor, above: seat.above } : actor);
+    said({ ...actor, ...(seat.above ? { above: seat.above } : {}), ...(seat.listed ? { listed: seat.listed } : {}) });
     return actor;
   };
 }
 
+const JUDGED = RULES.hostCall.judged;
 /** PURE. Whether a hook call is the AI host's own: only then are a prompt's words the person's. The host hands its hook one end of a
  * socket pair as standard output and keeps the other end itself; a process the AI starts from its shell tool gets a file there, and
  * whatever socket it makes for itself has another process, or no path-less pair, at its other end. `caller` (io/proc callerOf): the
- * kernel's word on who holds that end, this process's parent and the parent's command words. -> { host, why }: `host-socket`;
- * `peer-not-parent`, `parent-not-host`, `caller-unread` (it could not be read: never a yes); on a platform with no reader (data:
- * `hostCall.judged`) `unjudged`, heard as any other caller. Named limit: a program that stands in for the whole host (it is named as one,
- * starts the hook itself and keeps the pair's other end) reads as the host. */
+ * kernel's word on who holds that end (`peer`, `pair`), whether that output is no file (`stream`), this process's parent and the
+ * parent's command words. By platform (data: `hostCall.judged`) the first is asked, or the second alone where nothing says who holds the
+ * other end. -> { host, why }: `host-socket`, `host-parent`; `peer-not-parent`, `output-a-file`, `parent-not-host`, `caller-unread` (it
+ * could not be read: never a yes); on a platform with no reader `unjudged`, heard as any other caller. Named limits: a program that
+ * stands in for the whole host (it is named as one, starts the hook itself and keeps the pair's other end) reads as the host; where the
+ * parent alone is asked, so does a call that takes the place of the shell the host started, its output a pipe of its own. */
 function hostCalled(caller) {
-  if (!RULES.hostCall.judged.includes(caller.platform)) return { host: true, why: 'unjudged' };
+  const by = JUDGED[caller.platform];
+  if (!by) return { host: true, why: 'unjudged' };
   if (!caller.read) return { host: false, why: 'caller-unread' };
-  if (caller.peer !== caller.parent || !caller.pair) return { host: false, why: 'peer-not-parent' };
-  return commandNames(caller.words, RULES.aiHosts.names) ? { host: true, why: 'host-socket' } : { host: false, why: 'parent-not-host' };
+  const refused = by === 'peer' ? (caller.peer !== caller.parent || !caller.pair) && 'peer-not-parent' : !caller.stream && 'output-a-file';
+  if (refused) return { host: false, why: refused };
+  return startedAs(caller.words).host ? { host: true, why: by === 'peer' ? 'host-socket' : 'host-parent' } : { host: false, why: 'parent-not-host' };
 }
 
-module.exports = { saidAfter, isAiName, asksPerson, aiSessionMarks, createActor, hostCalled };
+module.exports = { saidAfter, noPersonWhy, OWN_TERMINAL, isAiName, asksPerson, aiSessionMarks, createActor, hostCalled };

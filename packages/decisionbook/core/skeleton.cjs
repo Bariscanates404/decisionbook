@@ -5,16 +5,15 @@
 // PURE; what a plan still needs at its level as fill-in records, built row by row from the rubric that decides READY (core/rubric: each
 // row's `fill` beside its `holds`), so the shape handed is the shape READY reads. Every "" is the AI's to fill; the person's answers and
 // yes are a separate part, never filled by the AI.
-const { levelRows } = require('../contracts/rubric.cjs');
-const { ROWS, unmet } = require('./rubric.cjs');
+const { ROWS, rubricRows, unmet } = require('./rubric.cjs');
+const { foldPlan } = require('./fold.cjs');
 const { times, ai } = require('../base/fill.cjs');
-const { raisesOf } = require('./looks.cjs');
 
 /** The records `rows` (rubric ids) still need on `view` at `level`: { ai, person, rows } (rows: the ids that asked for any). `files`: the
  * paths to plan when the view plans none yet. */
 function skeletonOf(view, level, { rows = null, files = [], danger = [] } = {}) {
   const wanted = rows && [...rows, ...rows.map((id) => ROWS[id].with).filter(Boolean)];
-  const asked = levelRows(level, raisesOf(view)).filter((row) => !wanted || wanted.includes(row.id));
+  const asked = rubricRows(view, level).filter((row) => !wanted || wanted.includes(row.id));
   const checksRow = asked.find((row) => row.id === 'checks');
   // the command row alone adds one check that carries it
   const commandOnly = !checksRow && asked.some((row) => row.id === 'command') ? 1 : 0;
@@ -28,4 +27,13 @@ function skeletonOf(view, level, { rows = null, files = [], danger = [] } = {}) 
     rows: parts.filter(([id, p]) => p.ai.length + p.person.length || missing.includes(id)).map(([id]) => id) };
 }
 
-module.exports = { skeletonOf };
+/** The form of a `new` at `level` for the paths `files`, from the same rows: its head, each field of the plan record a row asks (an amend
+ * of a plan that stands), its records, the person's part, and the rows it asks. -> { head, records, person, rows } */
+function newForm(level, { files, danger }) {
+  const { ai: ours, person, rows } = skeletonOf(foldPlan([{ id: 'new', level }]), level, { files, danger });
+  const isHead = (record) => record.t === 'amend';
+  const asked = ours.filter(isHead).flatMap((record) => Object.entries(record).filter(([field]) => field !== 't'));
+  return { head: { title: '', why: '', ...Object.fromEntries(asked), level }, records: ours.filter((record) => !isHead(record)), person, rows };
+}
+
+module.exports = { skeletonOf, newForm };

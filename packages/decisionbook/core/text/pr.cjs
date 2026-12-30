@@ -4,10 +4,10 @@
 'use strict';
 // PURE. What `pr` prints: per plan a Markdown section of its records (goal, the decisions in the person's words and what they did not take,
 // checks, commits), each value on its line through kit's clip; never a prompt or a chat.
-const { text: { lines: { filled, shortSha } } } = require('@atlasbound/kit');
-const { WORDS, SHOWN: { pr: shown }, branchWord } = require('../../contracts/codes.cjs');
-const { isReplaced } = require('../../contracts/line.cjs');
-const { whoseOf, hasWords, lineAs } = require('./records.cjs');
+const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { WORDS, SHOWN: { pr: shown }, branchWord, shortCommit } = require('../../contracts/codes.cjs');
+const { isReplaced, hasWords } = require('../../contracts/line.cjs');
+const { whoseOf, lineAs } = require('./records.cjs');
 
 const whose = (d) => (hasWords(d) ? ` (${whoseOf(d)}: "${shown.said(d.said)}")` : filled(WORDS.prBy, { who: whoseOf(d) }));
 /** A decision in Markdown (records lineAs): its key in bold, the value, whose words, what replaced it. */
@@ -21,7 +21,7 @@ const decisionMd = (d) => [`- ${lineAs(d, PR_DECISION)}`,
 const criterionMd = (c) => `- ${shown.id(c.id)}: ${shown.text(c.text)}${c.command ? ` (\`${shown.command(c.command)}\`)` : ''}`;
 function commitsMd(commits) {
   if (commits === null) return [WORDS.prUnmeasured];
-  return commits.length ? commits.map((c) => `- ${shortSha(c.sha)} ${shown.subject(c.subject ?? '')}`.trimEnd()) : [WORDS.prNone];
+  return commits.length ? commits.map((c) => `- ${shortCommit(c.sha)} ${shown.subject(c.subject ?? '')}`.trimEnd()) : [WORDS.prNone];
 }
 const FIELDS = [['why', WORDS.prWhy], ['success', WORDS.prSuccess], ['goal', WORDS.prGoal]];
 const parts = (p) => [[WORDS.prDecisions, p.decisions.flatMap(decisionMd)], [WORDS.prChecks, p.checks.map(criterionMd)]]

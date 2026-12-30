@@ -5,6 +5,7 @@
 // PURE. A promised surface: the import lines a person's words or a plan record show, and a test file's imports judged against them.
 const { imports: SHAPES, cap: CAP } = require('../contracts/promise.json');
 const { text: { safe: { clip }, secrets } } = require('@atlasbound/kit');
+const { isBefore } = require('../base/time.cjs');
 
 const COMPILED = SHAPES.map(({ form, re }) => ({ form, re: new RegExp(re, 'gm') }));
 const boundNames = (list) => list.split(',').map((one) => one.trim().split(/\s*:\s*|\s+as\s+/)[0]).filter(Boolean);
@@ -36,8 +37,8 @@ function promptKept(rows, text, { session, at }) {
 function promisesOf(found) {
   const byFile = Map.groupBy(found.filter((p) => p.file), (p) => p.file);
   return [...byFile.values()].map((rows) => {
-    const newest = rows.reduce((a, b) => (String(b.at) >= String(a.at) ? b : a));
-    const first = rows.filter((r) => r.text === newest.text).reduce((a, b) => (String(b.at) < String(a.at) ? b : a));
+    const newest = rows.reduce((a, b) => (isBefore(b.at, a.at) ? a : b));
+    const first = rows.filter((r) => r.text === newest.text).reduce((a, b) => (isBefore(b.at, a.at) ? b : a));
     const names = [...new Set(rows.filter((r) => r.form === 'names').flatMap((r) => r.names))];
     return { file: newest.file, folder: newest.folder, names, text: newest.text, from: first.from, at: newest.at };
   }).slice(0, CAP.promises);

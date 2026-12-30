@@ -20,7 +20,8 @@ const { floor } = require('./node-floor.cjs');
 const { installFacts } = require('../steps/doctor.cjs');
 const { heldHere } = require('../steps/pin.cjs');
 const { pinnedOrHeld } = require('../core/pin.cjs');
-const { keptPerson } = require('../core/whoami.cjs');
+const { keptPerson } = require('../steps/keptperson.cjs');
+const { configIn } = require('../contracts/config.cjs');
 
 const CLI_DIR = parentDir(__dirname);
 const SELF = Object.freeze({ node: process.execPath, bin: `${CLI_DIR}/bin/atlasbound.cjs`, platform: process.platform }); // this install: the one place that spells either
@@ -66,38 +67,11 @@ function gitRootOf(start) {
   return null;
 }
 
-/** A hook reads only its keys of the file and those a package's hooks read (`keys`), so a typo elsewhere cannot close a gate; doctor and
- * every verb still refuse that typo. */
-function forHook(read, keys) {
-  const { schema = CONFIG.schema, hookTraceDays: days } = validate.shape('HookConfig', read);
-  const theirs = Object.fromEntries(keys.filter((key) => Object.hasOwn(read, key)).map((key) => [key, read[key]]));
-  return { ...theirs, schema, hookTraceDays: Number.isInteger(days) && days >= 1 ? days : CONFIG.hookTraceDays };
-}
-
-/** The config file's text as its value; a text that is no JSON is config-invalid by the file's name and the line where it breaks. */
-function configJson(text) {
-  try {
-    return validate.json(text, 'config-invalid');
-  } catch (err) {
-    if (!err.broken) throw err;
-    throw fail('config-invalid', filled(err.broken.empty ? W.configEmpty : W.configBreaks, { file: CONFIG_FILE, ...err.broken }));
-  }
-}
-
-function configOf(fs, hook) {
-  const text = fs.readText(CONFIG_FILE);
-  const read = text === null ? {} : configJson(text);
-  const value = hook ? forHook(read, finder().catalog.hookConfig) : validate.shape('Config', read);
-  if (!hook && value.hookTraceDays === 0) throw fail('config-invalid', W.traceDays);
-  if (value.schema && value.schema !== CONFIG.schema) throw fail('schema-major', `config ${value.schema}`);
-  return Object.freeze({ ...CONFIG, ...value });
-}
-
 /** A config that does not read leaves the shipped one in force and its refusal on io: doctor names it, the hook asks, every other verb
  * refuses (argv). A refused config prunes nothing. */
 function configRead(fs, hook) {
   try {
-    const config = configOf(fs, hook);
+    const config = configIn(fs.readText(CONFIG_FILE), hook ? finder().catalog.hookConfig : null);
     return { config, configRefused: null, keepDays: hook ? config.hookTraceDays : undefined };
   } catch (err) {
     if (!isFail(err)) throw err;
@@ -153,12 +127,13 @@ function replayed(replay) {
 }
 
 /** What kit's actor calls with each answer: one trace row per distinct answer of this process, who was found and why (the seat, the
- * time of a prompt row; for a person the programs above their terminal and the one that could type for them), never a prompt's words. */
+ * time of a prompt row; for a person the programs above their terminal and the one that could type for them; `listed`: of how many of
+ * them only the listing's cut words were had), never a prompt's words. */
 function actorRows(trace, run) {
   const rows = new Set();
-  return ({ who, why, seat, at, above, wrapped }) => {
+  return ({ who, why, seat, at, above, wrapped, listed }) => {
     const person = { ...(above ? { above: above.join(' < ') } : {}), ...(wrapped ? { wrapped } : {}) };
-    const ref = { who, why, ...(seat ? { seat } : {}), ...(at ? { at } : {}), ...person };
+    const ref = { who, why, ...(seat ? { seat } : {}), ...(at ? { at } : {}), ...(listed ? { listed } : {}), ...person };
     if (rows.has(JSON.stringify(ref))) return;
     rows.add(JSON.stringify(ref));
     trace.record({ run, step: 'actor', ok: true, codes: { [`actor-${who}`]: 1 }, ref });
@@ -168,8 +143,8 @@ function actorRows(trace, run) {
 /** The io every package receives besides its own trace and the answers it needs. `facts`: what the install says of itself in closed
  * words (doctor's verdict among them), for a text a person sends by hand. */
 function everyonesIo({ opened, run, config, trace, found, actor, stdio, swap, facts }) {
-  const { root, boundFrom, fs, start } = opened; // start: every path a verb takes is read from there
-  const git = kitIo.createGit({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, ['PATH', 'HOME'], root ?? start) });
+  const { root, boundFrom, fs, start, how } = opened; // start: every path a verb takes is read from there
+  const git = kitIo.createGit({ proc: kitIo.proc, root: root ?? start, still: how.hook, env: childEnv(kitIo.env, ['PATH', 'HOME'], root ?? start) });
   const tracker = kitIo.createTracker({ proc: kitIo.proc, root: root ?? start, env: childEnv(kitIo.env, kitIo.ghEnv, root ?? start), git });
   // a file the person names on the command line, wherever it lies on this machine
   const typed = (word, opts, at = resolveFrom(start, word)) => kitIo.createFs(parentDir(at)).readText(nameOf(at), opts);
@@ -204,13 +179,14 @@ function compose({ start, mode = 'work', replay, anywhere = false }) {
   const run = `${how.hook ? 'hook' : 'cli'}-${digitsOf(kitIo.clock.now())}-${process.pid}`;
   const trace = tracer.forPackage('cli', { steps: STEPS, isCode });
   const { catalog } = finder();
-  const host = createHost({ fs, proc: kitIo.proc, env: kitIo.env, root, self: SELF, fsAt: kitIo.createFs, modules: catalog.modules });
+  const host = createHost({ fs, proc: kitIo.proc, env: kitIo.env, root, self: SELF, fsAt: kitIo.createFs,
+    checkoutsBeside: kitIo.checkoutsBeside, modules: catalog.modules });
   const found = finder().packages({ chosen: host.chosen, trace, run });
   const stdio = { in: process.stdin, out: process.stdout, err: process.stderr };
   const actor = createActor({ env: kitIo.env, proc: kitIo.proc, input: stdio.in, said: actorRows(trace, run) });
   const terminal = createTerminal({ ...stdio, person: () => actor().who === 'terminal' });
   const facts = () => installFacts(whole); // asked while a verb runs, after `whole` below is made
-  const shared = everyonesIo({ opened: { root, boundFrom, fs, start }, run, config, trace, found, actor, stdio, swap, facts });
+  const shared = everyonesIo({ opened: { root, boundFrom, fs, start, how }, run, config, trace, found, actor, stdio, swap, facts });
   const loader = finder().loader(found, { shared, tracer });
   // a child its starter bounded (the one process handed a stop) says in its starter's row how it ended; null = its verb ran whole
   const childEnded = (code) => (handedStop(kitIo.env) ? loader.answer('childEnded', { pid: process.pid, code }) : null);
@@ -231,7 +207,7 @@ async function latestThroughTelemetry(io, name) {
 async function installUpdateNotice(io) {
   const installed = productVersion();
   return updateNoticeOf({ tty: process.stderr.isTTY, env: kitIo.env, home: userHomeFs, clock: kitIo.clock,
-    dataHome: isCompanys(io.fs, io.root, kitIo.env), latestRelease: (name) => latestThroughTelemetry(io, name) },
+    dataHome: isCompanys(io.fs, kitIo.env), latestRelease: (name) => latestThroughTelemetry(io, name) },
   { name: PRODUCT, installed, packages: [PRODUCT], held: pinnedOrHeld(await heldHere(io), installed) });
 }
 

@@ -10,7 +10,16 @@ const { errors: { fail } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { VERIFIED, SAID: shown, termsSaid } = require('../contracts/reading.cjs');
 const { pinsAsked, placeAsked, createReader, readingsCounted, keepOffline } = require('./relied.cjs');
-const { pinsRead } = require('./contract.helpers.cjs');
+const { scopeOf } = require('../core/fold.cjs');
+const store = require('./store.cjs');
+
+/** The reader a looking verb reads with: offline where `--offline` says so for this run, else as the clone's switch says. */
+const readerOf = (io, flags) => createReader(io, flags.offline ? { offline: true } : {});
+/** The pins a looking verb names (none: every one), those applying to the paths of `--plan` where it names one, each read. */
+function pinsRead(io, { rest, flags }) {
+  const planned = flags.plan ? scopeOf(store.readPlan(io, flags.plan)) : null;
+  return readerOf(io, flags).pins(pinsAsked(io, rest, planned));
+}
 
 async function contractCheck(args, io) {
   const readings = (await pinsRead(io, args)).map((read) => read.reading);
@@ -41,4 +50,4 @@ async function contractOffline({ rest: [word] }, io) {
   return { out: { code: 'contract-offline-set', offline: word === 'on' }, code: 'contract-offline-set', n: {} };
 }
 
-module.exports = { contractCheck, contractDiff, contractOffline };
+module.exports = { contractCheck, contractDiff, contractOffline, readerOf, pinsRead };

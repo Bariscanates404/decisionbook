@@ -30,8 +30,7 @@ const PLANS = {
 };
 
 test('[I-19] through the real bin a task prompt and a file\'s first read give the earlier plans of the area, once per context', () => {
-  const { repo } = setupRepo(WORLD, { [LOGIN]: 'class Login\n', [SESSIONS]: 'class Sessions\n', [USER]: 'class User\n' });
-  writeFiles(repo, PLANS);
+  const { repo } = setupRepo(WORLD, { [LOGIN]: 'class Login\n', [SESSIONS]: 'class Sessions\n', [USER]: 'class User\n', ...PLANS });
   fs.appendFileSync(path.join(repo, LOGIN), '# remember the user\n'); // this branch changed the login controller
   const env = { HOME: tmp('recall-home-') };
   const said = (event, payload) => fire(repo, portRow(repo, event, payload.tool_name || ''), { session_id: 's1', cwd: repo, hook_event_name: event,
@@ -90,8 +89,7 @@ test('[I-19] through the real bin on a detached HEAD, a parked earlier plan of a
 
 test('[I-19] through the real bin each item handed says its source, day, why picked and whole call; absence three ways', () => {
   const JOB = 'app/jobs/cleanup_job.rb';
-  const { repo } = setupRepo(WORLD, { [LOGIN]: 'class Login\n', [SESSIONS]: 'class Sessions\n', [USER]: 'class User\n', [JOB]: 'class Job\n' });
-  writeFiles(repo, { ...PLANS, '.decisionbook/PLAN-20261005-torn.jsonl': '{"this is": not a record\n',
+  const { repo } = setupRepo(WORLD, { [LOGIN]: 'class Login\n', [SESSIONS]: 'class Sessions\n', [USER]: 'class User\n', [JOB]: 'class Job\n', ...PLANS, '.decisionbook/PLAN-20261005-torn.jsonl': '{"this is": not a record\n',
     '.decisionbook/PLAN-20261006-lockout.jsonl': fromBranch('PLAN-20261006-lockout', 'Lockout', [{ t: 'link', rel: 'plans', to: `file:${SESSIONS}`,
       why: 'the code' }, { t: 'decision', key: 'auth.lockout', value: '5 tries', why: 'abuse', by: 'ai', files: [SESSIONS] },
     { t: 'decision', key: 'auth.lockout-asked', value: 'keep it', why: 'asked again', by: 'Amy', said: 'keep five tries', files: [SESSIONS],
@@ -127,6 +125,6 @@ test('[I-19] through the real bin each item handed says its source, day, why pic
     hook_event_name: 'SessionStart', source: 'startup' }, { HOME: tmp('recall3-home-') });
   const said = hookContextOf(start);
   assert.match(said, /^settled, do not re-ask unless its source, scope or requirement changed \(whole: atlasbound decisionbook show PLAN-20261010-login decisions\):$/m);
-  assert.match(said, /^- auth\.forget-after = 1 day; developer, 2026-10-10: "forget them after one day"$/m);
+  assert.match(said, /^- auth\.forget-after = "forget them after one day" \(the AI read it as: 1 day\); developer, 2026-10-10$/m);
   assert.match(said, /^- auth\.cookie = httpOnly \(safety; by the AI, 2026-10-10\)$/m);
 });

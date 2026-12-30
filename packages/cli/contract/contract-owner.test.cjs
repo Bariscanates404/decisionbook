@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readInSession, makeWorld, tmp, setupRepo, run, knownIn, git, writeFiles, typedYes } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, tmp, setupRepo, run, knownIn, git, writeFiles, typedYes } = require('./support.cjs');
 const { cardText } = require('./contract-world.cjs');
 
 const TERMS = [{ id: 'tm-minor-units', kind: 'value', says: { unit: 'EUR', scale: 2, rounding: 'half-even' }, text: 'a price is an integer of minor units' }];
@@ -53,7 +53,7 @@ test('key, trust, publish and accept are a person\'s: an AI session is refused e
   // which term records count (PD95): one written after this clone read the term as it stands, or certified by the plan's READY record
   const ab = (args, at = repo, HOME = home) => run(world.bin, ['decisionbook', ...args, '--target', at], { env: typedYes({ HOME }).env }); const rec = (...ids) => JSON.stringify(ids.map((id) => ({ t: 'assumption', text: `${id}: the quote keeps it`, why: 'the contract ct-price', changes: 'nothing-seen' })));
   const unnamed = (id, at, HOME, j = JSON.parse(ab(['ready', id, '--json'], at, HOME).out)) => (j.ready ? 'READY' : j.unmet.map((row) => row.unnamed ?? row.code)); const READ = { t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: 'apps/booking/quote.js:1' };
-  const id = ab(['new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', level: 'micro', records: [READ, ...JSON.parse(rec('tm-minor-units'))] })]).out.split(' ')[0]; // a guess: no file planned, nothing of the contract read
+  const id = ab(['new', JSON.stringify({ title: 'Round the quote once', why: 'totals are off by a cent', kind: 'refactor', level: 'micro', records: [READ, AFFECTS, ...JSON.parse(rec('tm-minor-units'))] })]).out.split(' ')[0]; // a guess: no file planned, nothing of the contract read
   readInSession(world.bin, repo, id, ['apps/booking/quote.js'], { HOME: home });
   ab(['add', id, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the rounding' }, { t: 'confirm', by: 'developer', said: 'yes' }])]);
   const release = (list, name = 'ct-price') => { writeFiles(home, { 'drafts/terms.json': cardText(list, name) }); const r = JSON.parse(contract(['publish', 'pricing', name, '--terms', terms, '--json']).out); const at = [['add', '-A'], ['commit', '-qm', 'a release'], ['rev-parse', 'HEAD']].map((args) => git(repo, ...args)).at(-1).trim(); return { r, at, accept: (pin, more = []) => contract(['accept', pin, ...more, '--local', at, '--path', FILE, '--digest', r.digest, '--revision', r.revision]).code }; }; const TAX = { id: 'tm-tax', kind: 'decision', says: { key: 'tax-in-own-field' }, text: 'an amount excludes tax' };
@@ -61,6 +61,6 @@ test('key, trust, publish and accept are a person\'s: an AI session is refused e
   const r3 = release([{ ...TERMS[0], text: 'a price is a whole number of minor units' }, TAX]); const c = [r3.accept('booking.ct-price'), unnamed(id), ab(['add', id, rec('tm-minor-units')]).out.includes(`${id} READY as small fix`)];
   const e = [r3.accept('admin.ct-price', ['--consumer', 'admin', '--paths', 'apps/admin/**', '--provider-module', 'pricing', '--contract', 'ct-price']), ab(['add', id, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:apps/admin/quote.js', why: 'the same rounding' }, { t: 'confirm', by: 'developer', said: 'yes' }])]).code, unnamed(id)];
   [['add', '-A'], ['commit', '-qm', 'the plan']].forEach((args) => git(repo, ...args)); const other = tmp('owner-clone-'); git(path.dirname(other), 'clone', '-q', repo, other); const d = unnamed(id, other, knownIn(other, tmp('owner-home-b-'), 'Ada'));
-  assert.deepEqual([a, a2, b, c, e, d], [[['booking.ct-price#tm-minor-units']], true, [0, [['booking.ct-price#tm-tax']], true], [0, [['booking.ct-price#tm-minor-units']], true], [0, 0, 'READY'], 'READY'],
-    '(a) a guess before any reading names nothing; (b) a moved pin asks only the term it added; (c) a changed term is asked again; (e) a second pin on that source: the records count; (d) another clone: the READY record certifies them');
+  assert.deepEqual([a, a2, b, c, e, d], [['ready-gap-unasked', ['booking.ct-price#tm-minor-units']], true, [0, [['booking.ct-price#tm-tax']], true], [0, [['booking.ct-price#tm-minor-units']], true], [0, 0, 'READY'], 'READY'],
+    '(a) a guess before any reading names nothing, and shows nothing seen; (b) a moved pin asks only the term it added; (c) a changed term is asked again; (e) a second pin on that source: the records count; (d) another clone: the READY record certifies them');
 });

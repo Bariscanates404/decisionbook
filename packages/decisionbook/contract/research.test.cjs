@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { READING, bookWorld, begin, beginUnread, added, recordsFor, unmetOf, planRecords, readFor, noForks, wire, stateOf, stepRows: trace, readOf, ROOT } = require('./world.cjs');
+const { READING, bookWorld, begin, beginUnread, added, recordsFor, unmetOf, planRecords, readFor, noForks, wire, stateOf, writeConfig, stepRows: trace, readOf, ROOT } = require('./world.cjs');
 
 const FILES = { 'src/report/export.js': 'a\nb\nc\n', 'src/report/csv.js': 'x\n', 'src/report/rows.js': 'r\n' };
 const filesWorld = () => bookWorld({ files: FILES });
@@ -73,6 +73,18 @@ test('[I-12] the reads of another session count only where that session worked o
   assert.deepEqual(await unmetOf(io, id), ['ready-research'], 'an edit is no read');
   await readFor(io, id, ['src/report/export.js']);
   assert.deepEqual(await unmetOf(io, id), []);
+});
+
+test('[I-12] the trace of the research judges it by the floor a method raised it to, as READY does, never by the level\'s own', async () => {
+  const io = filesWorld();
+  io.fs.writeAtomic('.decisionbook/methods/reads-more.json', `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'reads-more',
+    title: 'Reads more', extends: 'standard', ready: { raise: { research: { normal: 5 } } } })}\n`);
+  writeConfig(io, { method: { default: 'reads-more' } });
+  const id = await begin(io, { level: 'normal' });
+  const traced = () => (({ n, codes }) => [n.met, n.asked, codes])(trace(io, 'ready.research').at(-1));
+  const short = await added(io, id, recordsFor('normal', ['src/report/export.js'])); // four records that count, with the new's own
+  assert.deepEqual([stateOf(short), ...traced()], ['ready-research', 4, 5, { 'research-short': 1 }]);
+  assert.deepEqual([stateOf(await added(io, id, { ...READING, asked: 'the order' })), ...traced()], ['READY', 5, 5, { 'research-met': 1 }]);
 });
 
 test('[I-12] critical: a no-fork item stands for a planned file only once that file was read in the plan\'s sessions', async () => {

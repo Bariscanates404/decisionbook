@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handlers } = require('@atlasbound/decisionbook');
-const { handed, bookWorld, editEvent, writeConfig, wire, textOf, MODES, LABELS } = require('./world.cjs');
+const { bookWorld, editEvent, writeConfig, wire, textOf, MODES, LABELS } = require('./world.cjs');
 
 const LABEL = `${LABELS}/b.door.json`;
 const labelOf = (id, lock) => wire({ id, note: 'a label', ...(lock ? { lock } : {}) });
@@ -26,8 +26,8 @@ test('a write tool on a guarded folder\'s label asks the person every time, in e
       assert.deepEqual([said.verdict, said.code, said.file], [verdict, 'guarded-person', file.slice('/fake/'.length)], `${event.tool_name} in ${mode}`);
       assert.match(said.reason,
         /^DecisionBook gate: guarded-person: \.atlasbound\/labels\/b\.door\.json: this changes a file only the person changes, so the person says yes to it, every time \(a label decides what a write may change\)/);
-      const instead = `they make the change themselves (in an editor, or in their own terminal: ${handed('protect')}), or plan it again here`;
-      if (verdict === 'deny') assert.ok(said.reason.includes('the gate cannot ask: tell the person') && said.reason.includes(instead), said.reason);
+      const instead = 'What works in this mode: tell the person what you want changed and why; they make the change themselves, in an editor.';
+      if (verdict === 'deny') assert.ok(said.reason.includes(instead) && !said.reason.includes('decisionbook new'), said.reason);
       assert.doesNotMatch(said.reason, /a new label:/, 'no package handed a way to make a label, so DecisionBook names none');
     }
     assert.equal((await handlers.preEdit(event, io)).code, 'guarded-person', 'asked again: nothing is remembered');

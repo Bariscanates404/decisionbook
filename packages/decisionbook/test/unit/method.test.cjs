@@ -12,7 +12,7 @@ const STANDARD = require('../../contracts/methods/standard.json');
 const CRITICAL = require('../../contracts/methods/critical.json');
 const E2E = require('../../contracts/methods/e2e.json');
 const METHOD = require('../../contracts/method.json');
-const { skipOf } = require('../../core/review.helpers.cjs');
+const { skipOf } = require('../../core/reviewsteps.cjs');
 
 const BUILT = [STANDARD, CRITICAL, E2E].map((value) => ({ file: `built-in ${value.id}`, source: 'built-in', value }));
 const ACME = { schema: 'decisionbook-method/1', id: 'acme-payments', title: 'Acme payments', extends: 'standard',

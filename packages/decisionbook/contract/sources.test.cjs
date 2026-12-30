@@ -66,7 +66,8 @@ test('[I-48] a source is taken out on the person\'s words, or at their terminal 
   io.session = null; // their own terminal
   await verbs.sourcesRemove(io, { rest: ['checkout-design'] });
   assert.equal(io.fs.exists(SOURCES), false, 'a repository that names no source holds no file');
-  assert.equal((await verbs.sourcesList(io)).text, 'no grounding source named yet: in your AI session, /sources finds what is connected here and asks you which to use; where your team has none, atlasbound sources none says so\n');
+  assert.equal((await verbs.sourcesList(io)).text, 'no grounding source named yet: in your AI session, /sources finds what is connected here and asks you which to use. '
+    + 'Where your team has none, say that to your AI, or type atlasbound sources none in a terminal of your own (a shell you type into, that no AI tool started)\n');
   assert.equal((await refusalOf(verbs.sourcesRemove(io, { rest: ['checkout-design'] }))).code, 'source-unknown');
 });
 
@@ -90,6 +91,17 @@ test('[I-48] at the person\'s terminal the command alone says there is none; it 
   await verbs.protect(io, { rest: ['src/report'], flags: {} });
   const { answer, protect } = JSON.parse(io.fs.readText(CONFIG));
   assert.deepEqual([answer, protect], [{ answer: 'chosen', door: 'protect-command', sources: { answer: 'none', by: PERSON, door: 'sources-command' } }, ['src/**']]);
+});
+
+test('[I-48] outside a session, with no person at the terminal, "none" is refused with why nobody is seen and where it counts', async () => {
+  const io = Object.assign(await sourcesWorld(), { session: null, terminal: false });
+  const WORKS = 'What works: type the command in a terminal of your own (a shell you type into, that no AI tool started), or say it to your AI in a session. ';
+  const refused = async () => (await refusalOf(verbs.sourcesNone(io, { rest: [], flags: {} })));
+  const none = await refused();
+  assert.deepEqual([none.code, none.message.includes(`nothing shows that one typed this: its input is no terminal (a script, a pipe or an AI session's shell). ${WORKS}`)], ['source-not-said', true], none.message);
+  Object.assign(io, { terminal: true, above: null });
+  assert.ok((await refused()).message.includes(`nothing shows that one typed this: the programs above this terminal could not be read. ${WORKS}`));
+  assert.equal(io.fs.exists(CONFIG), false);
 });
 
 test('[I-48] the first source a person names ends their "none"; where sources are named, "none" is refused by their names', async () => {

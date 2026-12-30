@@ -2,16 +2,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// PURE. What `contract test`, `unbind` and `check` say of bound tests: a binding, what it owes and does not prove; a check's pins as read
-// (core/text/contract), what the tests are judged on, a line a term, what only the person clears. EVERY value goes through the ONE scrub
-// of contract texts (contracts/reading SAID): a row a hand or a merge wrote, a file's name, a refusal's detail print no line of their own.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS: { contractTests: SAYS, contract: { levels: LEVELS } } } = require('../../contracts/codes.cjs');
+// PURE. What `contract test`, `unbind`, `confirm` and `check` say of bound tests: a binding, what it owes and does not prove; the calls the
+// person types and what they are asked; a check's pins as read (core/text/contract), what the tests are judged on, a line a term, what only
+// the person clears. EVERY value goes through the ONE scrub of contract texts (contracts/reading SAID): a row a hand or a merge wrote, a
+// file's name, a refusal's detail print no line of their own.
+const { text: { lines: { filled } }, person: { shortCall } } = require('@atlasbound/kit');
+const { WORDS: { contractTests: SAYS, contract: { levels: LEVELS } }, shortDigest } = require('../../contracts/codes.cjs');
 const { SAID: shown } = require('../../contracts/reading.cjs');
+const { cardName } = require('../../contracts/contracttests.cjs');
 const { STATE } = require('../contracttests.cjs');
-const { readingsText } = require('./contract.cjs');
-const { boundWhoseSaid, droppedSaid } = require('./contracttests.helpers.cjs');
-const { confirmCall, unbindCall, signerSaid, trustSaid } = require('./contractconfirm.cjs');
+const { readingsText, droppedSaid } = require('./contract.cjs');
+
+// whose term a row binds, in words
+const boundWhoseSaid = (row) => (row.card ? filled(SAYS.card, { card: shown.says(row.card) })
+  : filled(SAYS.pin, { pin: shown.name(row.pin) }));
+/** The call that confirms a term's bindings, as the person types it (`whose`: the card's file or the pin's name; `types`: kit person
+ * typedFor). */
+const confirmCall = (whose, term, types = shortCall) => types(filled(SAYS.confirmCall, { whose: shown.text(whose), term: shown.id(term) }));
+/** The call that takes a term's bindings out, as the person types it. */
+const unbindCall = (whose, term, types = shortCall) => types(filled(SAYS.unbindCall, { whose: shown.text(whose), term: shown.id(term) }));
+/** The bindings a question asks about (`asked`: [{ row, files, warn }]), each with its command and the files it covers. */
+const confirmAsked = (asked) => [...asked.flatMap(({ row, files, warn }) => [filled(SAYS.confirmAsk, { whose: boundWhoseSaid(row),
+  term: shown.id(row.term), command: shown.text(row.command), files: files.map((one) => shown.text(one.path)).join(', ') }),
+...(warn ? [SAYS.confirmWarn] : [])]), SAYS.confirmSigns].join('\n');
+/** Who signed a term's confirmation, after its state: the seat and the head of the key (none confirmed: nothing). */
+const signerSaid = (term) => (term.signer ? filled(SAYS.signedBy, { seat: shown.name(term.signer.seat), key: shortDigest(term.signer.key) })
+  : '');
+/** What the trust anchor gained since the check's base, said where it changed: the keys added, and that they sign nothing; one that does
+ * not read: why, and the way out. */
+const trustSaid = ({ torn, changed, base, added } = {}) => (torn && [torn]) || (changed ? [filled(SAYS.trustChanged, {
+  base: shown.text(base), added: added.map((one) => `${shown.name(one.seat)} ${shortDigest(one.key)}`).join(', ') || SAYS.trustNoKey })] : []);
+/** What `contract confirm` says: whose bindings the person confirmed and signed, each term with its command and test file, or none. */
+const confirmedText = (answer) => (answer.code === 'contract-confirm-none' ? SAYS.confirmedNone : filled(SAYS.confirmed, {
+  whose: boundWhoseSaid(answer), store: answer.store, seat: shown.name(answer.seat), terms: answer.terms.map((one) => filled(
+    SAYS.confirmedTerm, { term: shown.id(one.term), command: shown.text(one.command), file: shown.text(one.file) })).join('; ') })
+  + droppedSaid(answer));
 
 /** What `contract test` says: whose term is bound to which command and test file, where that is kept, what a work owes from now and
  * what the binding does not prove; a term bound to this very command and file already: that nothing was written. */
@@ -29,7 +54,7 @@ const termStateSaid = (term, whose) => filled(term.state === STATE.noTest && ter
 // a card's heading: whose contract and its level, or for a file that is no card how its reading was refused
 const cardStateHead = (card) => (card.refusal ? filled(SAYS.cardUnread, { file: shown.text(card.file), code: shown.id(card.refusal.code),
   detail: shown.text(card.refusal.detail ?? '') })
-  : filled(SAYS.cardHead, { card: shown.says(`${card.module}/${card.contract}`), level: card.level, says: LEVELS[card.level] }));
+  : filled(SAYS.cardHead, { card: shown.says(cardName(card)), level: card.level, says: LEVELS[card.level] }));
 
 /** Last, the terms the person has still to confirm; under a trust list that does not read no confirming is offered: it is refused. */
 const unsignedSaid = ({ counted: { unconfirmed = 0 } = {}, trust }, types) => (unconfirmed && !trust?.torn
@@ -60,4 +85,4 @@ function checkedText(answer, types) {
     ...(owners.length ? [filled(SAYS.counted, answer.counted), SAYS.proves] : []), ...callsSaid(answer, owners.flatMap((one) => one.terms), types)].join('\n');
 }
 
-module.exports = { testBoundText, unboundText, checkedText };
+module.exports = { testBoundText, unboundText, checkedText, boundWhoseSaid, confirmCall, unbindCall, confirmAsked, confirmedText };

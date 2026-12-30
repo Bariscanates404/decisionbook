@@ -10,12 +10,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readInSession, makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git, standardPolicy } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, tmp, setupRepo, fire, portRow, hookDecisionOf, hookContextOf, protect, run, typedYes, knownIn, git, standardPolicy } = require('./support.cjs');
 
 const FILE = 'app/x.rb';
 const OTHER = 'app/y.rb';
-const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, { t: 'item', kind: 'feature',
-  text: 'poll options' },
+const PLAN = [{ t: 'research', tool: 'grep', asked: 'MAX_OPTIONS', answer: 'one constant', source: `${FILE}:1` }, AFFECTS,
+  { t: 'item', kind: 'feature', text: 'poll options' },
   { t: 'link', rel: 'plans', to: `file:${FILE}`, why: 'the limit' }, { t: 'check', id: 'AC-1', text: 'the limit is read', command: 'rake test' },
   { t: 'item', kind: 'task', text: 'read the limit', covers: ['AC-1'] }, { t: 'confirm', by: 'developer', said: 'yes' }];
 
@@ -32,7 +32,7 @@ test('through the real bin a plan made READY in one session covers its Edit and 
   const edit = editOf(FILE);
   const shell = { tool_name: 'Bash', tool_input: { command: `cat > ${FILE} <<'EOF'\nclass X\nEOF` } };
   assert.equal(said('s1', 'SessionStart', { source: 'startup' }).code, 0);
-  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
+  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'refactor',
     level: 'micro', records: PLAN.slice(0, 1) })).out.split(' ')[0];
   readInSession(world.bin, repo, id, [FILE], env);
   assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN.slice(1))).code, 0);
@@ -68,7 +68,7 @@ test('each message while READY work is in the tree, or its close is not committe
   const told = (prompt) => hookContextOf(said('UserPromptSubmit', { prompt })); // fire() fails on a hook that formed no verdict
   assert.equal(said('SessionStart', { source: 'startup' }).code, 0);
   standardPolicy(repo); // the close of this plan asks no proof: this test is about the close itself
-  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'feature',
+  const id = ab('decisionbook', 'new', JSON.stringify({ title: 'Poll option limit', why: 'the limit is fixed', success: 'the env sets it', kind: 'refactor',
     level: 'micro', records: PLAN.slice(0, 1) })).out.split(' ')[0];
   readInSession(world.bin, repo, id, [FILE], env);
   assert.equal(ab('decisionbook', 'add', id, JSON.stringify(PLAN.slice(1))).code, 0);

@@ -3,8 +3,8 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // THE person working here, by name: kept once in their own home (never in the repository, never read again from git), before any work.
-// What a name is, the row that keeps it and the line that says it.
-const { errors: { fail }, paths: { hereKey }, person: { isAiName }, text: { lines: { filled, dayOf } } } = require('@atlasbound/kit');
+// PURE: what a name is, what the file that keeps it holds and the line that says it; steps/whoami reads and writes it.
+const { paths: { hereKey }, person: { isAiName }, text: { lines: { filled } }, time: { localAt } } = require('@atlasbound/kit');
 const validate = require('../contracts/validate.cjs');
 const { shortOf } = require('../contracts/codes.cjs');
 
@@ -19,29 +19,21 @@ const cleaned = (name) => String(name ?? '').replace(/\s+/gu, ' ').trim();
 const nameRefused = (name) => (!cleaned(name) && 'person-name-empty') || (isAiName(name) && 'person-name-ai') || null;
 /** The words after the product's name that keep a name here, as the person types them. */
 const NAMES = 'whoami --name "<name>"';
-/** A kept row as a line says it (`words`: the line's, with name, day and from; `typed`: the command that changes it). */
-const nameLine = (words, row, typed) => filled(words, { name: row.name, day: dayOf(row.at), from: FROM[row.from] ?? row.from, typed });
+/** A kept row as a line says it (`words`: the line's, with name, the day where its reader is, and from; `typed`: the command that changes
+ * it). */
+const nameLine = (words, { name, at, from }, typed) => filled(words,
+  { name, day: localAt(Date.parse(at)).day, from: FROM[from] ?? from, typed });
 
-/** The name kept for `root` in the person's `home` -> { name, from, at } | null where none is kept (or no home or repository is there);
- * a file there that does not read is a name this cannot tell ({ name: null, unread: the file }): never none, never written over unasked. */
-function keptPerson(home, root) {
-  const key = home && root && hereKey(root, 'cli', KEPT);
-  const text = key ? home.readText(key) : null;
-  if (text === null) return null;
+/** The file in the person's home that keeps their name for `root`. */
+const personKey = (root) => hereKey(root, 'cli', KEPT);
+/** What that file's `text` keeps -> { name, from, at }; one that does not read is a name this cannot tell ({ name: null, unread: the
+ * file }): never none, never written over unasked. */
+function keptIn(text, root) {
   const row = Object(validate.jsonOrNull(text));
-  if (typeof row.name !== 'string' || !cleaned(row.name)) return { name: null, unread: `~/${key}` };
+  if (typeof row.name !== 'string' || !cleaned(row.name)) return { name: null, unread: `~/${personKey(root)}` };
   return { name: row.name, from: row.from, at: row.at };
 }
 /** The line of such a file: which it is, and the one command that writes it again (`typed`). */
 const nameUnread = ({ unread }, typed) => `person-unreadable: ${unread}: ${shortOf('person-unreadable')}: ${typed}`;
 
-/** Keeps `name` as the person's here (`from`: git or person) -> the kept row; a name that is none is refused. */
-function keepPerson(io, name, from) {
-  const code = nameRefused(name) ?? (io.home ? null : 'person-no-home') ?? (io.root ? null : 'not-a-repo');
-  if (code) throw fail(code, shortOf(code));
-  const row = { name: cleaned(name), from, at: io.clock.now() };
-  io.home.writeAtomic(hereKey(io.root, 'cli', KEPT), `${JSON.stringify(row)}\n`);
-  return row;
-}
-
-module.exports = { NAMES, cleaned, nameRefused, nameLine, nameUnread, keptPerson, keepPerson, personStore, homeHolds };
+module.exports = { NAMES, cleaned, nameRefused, nameLine, nameUnread, personKey, keptIn, personStore, homeHolds };

@@ -46,10 +46,9 @@ test('through the real bin a shell write of a protected file is denied with no p
   assert.deepEqual(stop({ stop_hook_active: true }), {}, 'never twice in a row');
   const id = 'PLAN-20261105-poll-options';
   writeFiles(repo, { [`.decisionbook/${id}.jsonl`]: readyPlan(id, git(repo, 'symbolic-ref', '--short', 'HEAD').trim()) });
-  assert.deepEqual(stop().reason, `DecisionBook: stop-unclosed: ${id}: this session's work under this READY plan is in the work tree and no close records `
-    + 'it as it is now. Is the work finished? Tell the person to commit it; when they say it is committed, run atlasbound decisionbook close with this plan\'s id '
-    + '(where less or other than its title shipped, add --subject "<what shipped, in one line>") and give them the one commit it prints for the plan record. '
-    + 'Is it not finished? Tell the person what is left. This is said once for the work tree as it is', 'a READY plan of this branch covers the change: the turn is held for its close');
+  const unclosed = stop().reason; // its whole text: decisionbook/contract
+  assert.ok(unclosed.startsWith(`DecisionBook: stop-unclosed: ${id}: this session's work under this READY plan is in the work tree`)
+    && unclosed.includes('once it is committed, run atlasbound decisionbook close with this plan\'s id'), `held for its close: ${unclosed}`);
   assert.deepEqual(stop(), {}, 'once for the tree as it is');
   const edit = { tool_name: 'Edit', tool_use_id: 'tu1', tool_input: { file_path: path.join(repo, FILE), old_string: 'X', new_string: 'Y' } };
   assert.equal(hookDecisionOf(said('PreToolUse', edit)).permissionDecision, 'ask', 'a READY plan that came with the repository asks the person once');

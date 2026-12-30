@@ -94,7 +94,7 @@ test('show: under a person\'s decision that differs from its question\'s proposa
 });
 
 test('why: blame names the commit, its closed plan says why in the person\'s words; an unknown is said, never guessed', () => {
-  const short = given.sha.slice(0, 8);
+  const short = given.sha.slice(0, 12);
   const shipped = ab('decisionbook', 'why', 'src/export.rb:1');
   assert.equal(shipped.code, 0, shipped.err);
   assert.equal(shipped.out, [`src/export.rb:1: commit ${short} "round half-even"`, `plan ${ROUNDING} (closed) shipped it: Export rounding`,
@@ -115,7 +115,7 @@ test('pr: a pull request description in Markdown from the plan records only: goa
     '**Success:** totals match the ledger', '', '### Decisions',
     `- **export.rounding**: half-even (Amy: "${SAID}"), superseded by ${REFUNDS}/export.rounding`, '  - its question proposed: half-up',
     '- **export.cents**: yes (Amy: "yes")', '', '### Checks', '- AC-1: totals match the ledger (`rake test`)', '', '### Commits',
-    `- ${given.sha.slice(0, 8)} round half-even`, '',
+    `- ${given.sha.slice(0, 12)} round half-even`, '',
     '<sub>From the DecisionBook records in .decisionbook/ (atlasbound decisionbook pr): no chat text, nothing sent.</sub>', ''].join('\n'));
   const branch = ab('decisionbook', 'pr', '--branch').out;
   assert.deepEqual(branch.split('\n').filter((line) => line.startsWith('## ')), ['## Export rounding', '## Refund rounding', '## Export format'],

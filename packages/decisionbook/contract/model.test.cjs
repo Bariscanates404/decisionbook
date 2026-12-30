@@ -80,5 +80,5 @@ test('[I-40] READY records the family of the model the plan was made on, and say
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: said }, io);
   const made = await added(io, id, { t: 'confirm', by: '', said });
   assert.equal(planRecords(io, id).at(-1).planModel, 'opus');
-  assert.match(made.text, /next: \/clear, then \/model sonnet and \/effort high, and say build/u);
+  assert.ok(made.text.includes('next: build from this plan now. Where the person wants a fresh session for it: /clear, then /model sonnet and /effort high, and say build'));
 });

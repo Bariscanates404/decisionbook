@@ -11,9 +11,10 @@ const stateOf = ({ owed, skip, fixes, rounds }) => (skip ? filled(WORDS.reviewNo
   : [WORDS.reviewStepState[owed ? 'owed' : 'done'], ...(fixes ? [filled(WORDS.reviewStepState.rounds, { fixes, rounds })] : [])].join(', '));
 
 /** `review <id>` -> its text. */
-function reviewShowText({ id, method, steps, pack, held }) {
-  if (!steps.length) return filled(held ? WORDS.reviewShowHeld : WORDS.reviewShowNone, { id, why: held });
-  return [filled(WORDS.reviewShowHead, { id, method }), ...steps.map((one) => `  ${one.line}: ${stateOf(one)}`),
+function reviewShowText({ id, method, steps, pack, held, unresolved }) {
+  if (unresolved) return filled(WORDS.reviewShowUnresolved, { id, why: unresolved });
+  const head = filled(steps.length ? WORDS.reviewShowHead : WORDS.reviewShowNone, { id, method });
+  return [head, ...(held ? [filled(WORDS.reviewHeld, { why: held })] : []), ...steps.map((one) => `  ${one.line}: ${stateOf(one)}`),
     ...(pack.length ? [WORDS.reviewShowPack, ...pack] : [])].join('\n');
 }
 

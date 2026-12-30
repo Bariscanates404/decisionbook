@@ -23,6 +23,37 @@ const wordCount = (text) => new Set(plainRuns(text)).size + Math.floor((said.len
 // a text's words in order, or the text itself where it holds none (an emoji): what two texts are the same by
 const comparedAs = (text) => letterWords(text).join(' ') || String(text).trim();
 const asciiWords = (text) => ` ${String(text).toLowerCase().replace(/[^a-z0-9]+/gu, ' ')} `;
+const APART = ' \t\n()[]{}<>,;"\'`、。「」（）'; // what stands beside a word, never in a path
+const pathWords = (text) => [...String(text)].map((char) => (APART.includes(char) ? ' ' : char)).join('').split(' ');
+const inNumber = (char) => '0123456789'.includes(char);
+const isLine = (text) => text !== '' && [...text].every(inNumber);
+/** THE one reading of `<file>:<line>` or `<file>:<line>-<line>` -> { file, line: the first }, else null (no text, no place): a file's name
+ * may hold a space, and a drive before it (a Windows path). */
+function citedPlace(text = '') {
+  const at = Math.max(text.lastIndexOf(':'), 0);
+  const file = text.slice(0, at);
+  const lines = text.slice(at + 1).split('-');
+  const name = file[1] === ':' ? file.slice(2) : file;
+  const isPlace = name !== '' && name.trimEnd() === name && !name.includes(':') && lines.length < 3 && lines.every(isLine);
+  return isPlace ? { file, line: Number(lines[0]) } : null;
+}
+/** The places a text names (citedPlace), each a word of it, what follows its number aside (`a.ts:12-40.`). */
+const placesCited = (text) => pathWords(text)
+  .map((word) => citedPlace(word.slice(0, [...word].findLastIndex(inNumber) + 1))).filter((place) => place?.line > 0);
+const isCased = (char) => char.toLowerCase() !== char.toUpperCase();
+/** The numbers a text sets, each as it is written (`0`, `10.08`, `8` of `8%`): one that a letter, a `-`, a `/`, a `:`, a `#` or a `.`
+ * leads to is part of a name or a place (`v1`, `AC-1`, `a.js:12`). */
+const numbersIn = (text) => pathWords(text).flatMap((word) => {
+  const at = [...word].findIndex(inNumber);
+  const lead = [...word].slice(0, Math.max(at, 0));
+  if (at < 0 || lead.some(isCased) || '-/:#.'.includes(lead.at(-1) ?? ' ')) return [];
+  const rest = [...word].slice(at);
+  const end = rest.findIndex((char, i) => !inNumber(char) && !(char === '.' && inNumber(rest[i + 1] ?? ' ')));
+  return [rest.slice(0, end < 0 ? rest.length : end).join('')];
+});
+/** A text as one spelling: its white space runs read as one space, its ends trimmed; none is an empty text. */
+const oneSpaced = (text) => [...String(text ?? '')].map((char) => (char.trim() === '' ? ' ' : char)).join('').split(' ').filter(Boolean)
+  .join(' ');
 /** Whether `text` names the id `id` whole, case and punctuation aside, beside words of any script: `idle` does not name `id`. */
 const namesId = (text, id) => asciiWords(text).includes(asciiWords(id));
 const sameWords = (a, b) => comparedAs(a) === comparedAs(b); // the same words in order, case and punctuation aside: one value said twice
@@ -34,4 +65,5 @@ const promptWords = (text, min) => [...wordSet(text)].filter((word) => said.weig
 const keptSaid = (text) => said.sentencesOf(scrub(text))
   .map(({ text: words, head, lead, gap }) => [words, head, lead, gap].slice(0, (gap !== undefined && 4) || (lead ? 3 : 1 + Boolean(head))));
 
-module.exports = { mentions, sameName, wordCut, asciiFolded, wordCount, namesId, sameWords, alike, promptWords, keptSaid };
+module.exports = { mentions, oneSpaced, citedPlace, placesCited, numbersIn, sameName, wordCut, asciiFolded, wordCount, namesId, sameWords,
+  alike, promptWords, keptSaid };

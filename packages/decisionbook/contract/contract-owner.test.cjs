@@ -194,7 +194,7 @@ test('the list says cards and pins by level with how each card stands, and show 
     'pinned in this repository by: booking.ct-price (module booking, relies on tm-minor-units, tm-writer)',
     'consumers in other repositories are not visible from here', '']);
   io.fs.writeAtomic(PRICE, priceCard([TERMS.minor]));
-  const id = (await verbs.create(io, { rest: [JSON.stringify({ title: 'Round once', why: 'totals are off', success: 'one rounding', kind: 'feature',
+  const id = (await verbs.create(io, { rest: [JSON.stringify({ title: 'Round once', why: 'totals are off', success: 'one rounding', kind: 'refactor',
     level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:apps/pricing/round.js', why: 'the rounding' }] })] })).out.id;
   const planned = await verbs.contractShow(io, { flags: { plan: id } });
   assert.deepEqual([planned.out.readings, planned.out.cards.map((one) => [one.card.contract, one.state, one.pins.length])],

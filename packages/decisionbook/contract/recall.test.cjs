@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers, codes: { WORDS } } = require('@atlasbound/decisionbook');
 const { errors: { fail } } = require('@atlasbound/kit');
-const { READING, readyOnceRead, BOUND, bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
+const { AFFECTS, READING, readyOnceRead, BOUND, bookWorld, writeConfig, readOf, textOf, onDay, stepRows } = require('./world.cjs');
 
 /** One plan's file as a team commits it: its plan record, plans, links, decisions (by Amy) and, when READY or closed, its ready or closed record; `head`:
  * the
@@ -312,8 +312,8 @@ test('[I-21] with no READY plan on the branch, the draft the session start gives
 
 test('a task in words finds a plan by one long word and a form of another, and related names the branch\'s READY plan', async () => {
   const io = bookWorld({ files: { 'lessons/16.html': 'x\n' }, branch: 'team-mac' });
-  const plan = { title: 'Jüpiter preset and hours', why: 'the calculator gets a Jüpiter düğmesi', success: 'it shows', kind: 'feature', level: 'micro',
-    records: [READING, { t: 'link', rel: 'plans', to: 'file:lessons/16.html', why: 'the buttons' },
+  const plan = { title: 'Jüpiter preset and hours', why: 'the calculator gets a Jüpiter düğmesi', success: 'it shows', kind: 'refactor', level: 'micro',
+    records: [READING, AFFECTS, { t: 'link', rel: 'plans', to: 'file:lessons/16.html', why: 'the buttons' },
       { t: 'decision', key: 'inputs', value: 'Jüpiter in', why: 'asked', whose: 'person' }, { t: 'confirm', by: 'Abe', said: 'yes' }] };
   const { id } = (await verbs.create(io, { rest: [JSON.stringify(plan)] })).out;
   await readyOnceRead(io, id, ['src/report/export.js']);
@@ -327,7 +327,7 @@ test('a task in words finds a plan by one long word and a form of another, and r
 test('three absences apart: no plan at all, files no plan touched, a plan line that does not read (named by its line)', async () => {
   const io = bookWorld({ files: { 'src/x.js': 'x\n', 'styles/site.css': 'y\n' } });
   assert.equal((await verbs.related(io, { rest: ['src/x.js'] })).text.trim(), 'no record here: no earlier plan relates to this work');
-  const plan = { title: 'X rule', why: 'w', success: 's', kind: 'chore', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:src/x.js', why: 'w' }] };
+  const plan = { title: 'X rule', why: 'w', success: 's', kind: 'refactor', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:src/x.js', why: 'w' }] };
   const { id } = (await verbs.create(io, { rest: [JSON.stringify(plan)] })).out;
   const untouched = (await verbs.related(io, { rest: ['styles/site.css'] })).text;
   assert.ok(untouched.startsWith('not researched: no plan touched styles/site.css') && !untouched.includes('no record here'), untouched);

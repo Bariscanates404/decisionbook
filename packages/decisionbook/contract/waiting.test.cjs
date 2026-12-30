@@ -64,12 +64,13 @@ test('the one who asked sees them too, with no asker named; a human\'s answer on
 });
 
 // Team's own note of each question it sent or could not send, as it stands in this clone (`team-sync/2`, its `questions`), handed by the root
-test('the lists and show say a question Team could not send as not sent, with why; one with a colleague waits as before', async () => {
+test('the lists and show say a question Team could not send as not sent, with why; of one sent, who has it and since when', async () => {
   const { io, id } = await quoteClone('Mark');
   const why = 'this question found nobody who may answer it: you are the only person who can see web-shop. Or answer it here in this session.';
   const noted = (q, to, text, more) => ({ plan: id, q, asked: to, sha256: kit.hash.sha256(text), at: '2026-11-02T06:30:00.000Z', ...more });
   const refused = noted('Q1', 'Emma (BA)', ROUNDING, { id: null, to: [], state: 'refused', code: 'nobody-to-ask', detail: why });
-  const sent = noted('Q2', 'Lee', CURRENCY, { id: 'qu-1', to: ['Lee'], state: 'waiting', duplicate: false });
+  const sent = noted('Q2', 'Lee', CURRENCY, { to: ['Lee', 'Olivia'], state: 'waiting' });
+  const since = `with Lee, Olivia on Team since ${kit.time.localAt(Date.parse(sent.at)).day} ${kit.time.localAt(Date.parse(sent.at)).time}`;
   const startWith = async (questions, session) => {
     io.questionsSent = () => questions;
     return textOf(await handlers.session(starting(session), io));
@@ -78,15 +79,42 @@ test('the lists and show say a question Team could not send as not sent, with wh
   const [UNSENT, WAITS] = ['questions nobody has: Team could not send them', 'questions that wait for someone else'];
   const line = `- ${id} Q1 for Emma (BA) (could not be sent: ${why}): ${ROUNDING}`;
   assert.ok(said.includes(`\n${UNSENT}`) && said.includes(`\n${line}`), said);
-  assert.ok(said.indexOf(line) < said.indexOf(WAITS) && said.indexOf(WAITS) < said.indexOf(`- ${id} Q2 for Lee: ${CURRENCY}`), said);
+  assert.ok(said.indexOf(line) < said.indexOf(WAITS) && said.indexOf(WAITS) < said.indexOf(`- ${id} Q2 for Lee (${since}): ${CURRENCY}`), said);
   assert.ok((await verbs.inbox(io, {})).text.includes(line));
   const shown = await verbs.show(io, { rest: [id, 'questions'] });
-  assert.ok(shown.text.includes(`\n- Q1 OPEN (could not be sent: ${why}): ${ROUNDING}`) && shown.text.includes(`\n- Q2 OPEN: ${CURRENCY}`), shown.text);
+  assert.ok(shown.text.includes(`\n- Q1 OPEN (could not be sent: ${why}): ${ROUNDING}`) && shown.text.includes(`\n- Q2 OPEN (${since}): ${CURRENCY}`), shown.text);
   assert.deepEqual(shown.out.questions.map(({ q, unsent }) => [q, unsent]), [['Q1', why], ['Q2', null]]);
   // asked in other words, or of someone else, since: that refusal is not this question's
   for (const [i, other] of [{ sha256: kit.hash.sha256('Round up?') }, { asked: 'owners' }].entries()) {
     assert.ok(!(await startWith([{ ...refused, ...other }, sent], `t${i + 3}`)).includes('could not'), JSON.stringify(other));
   }
+});
+
+test('the one who asks is told that Team sends a question until it is sent, then who has it and the call for its answer', async () => {
+  const { io, id } = await quoteClone('Mark');
+  const goes = (what) => `When your turn ends, Team sends ${what} by itself: nobody does that by hand.`;
+  let sessions = 1;
+  const last = async (questions, world = io) => { // what a session's start and `inbox` say behind the questions: that they go, the call, who has them
+    world.questionsSent = () => questions;
+    const texts = [textOf(await handlers.session(starting(`t${sessions += 1}`), world)), (await verbs.inbox(world, {})).text];
+    const [start, inbox] = texts.map((text) => [goes('what is asked here and not sent yet'), kit.receive.askNow(id)].map((line) => text.split('\n').filter((one) => one === line).length));
+    assert.deepEqual(start, inbox);
+    return [...start, texts[1].split(' on Team').length - 1];
+  };
+  const noted = (state, more = { to: ['Emma'], at: '2026-11-02T06:30:00.000Z', by: 'Emma (emma)' }) => [['Q1', 'Emma (BA)', ROUNDING], ['Q2', 'Lee', CURRENCY]]
+    .map(([q, asked, text]) => ({ plan: id, q, asked, sha256: kit.hash.sha256(text), state, ...more }));
+  assert.deepEqual([await last([]), await last(noted('waiting')), await last(noted('answered'))], [[1, 0, 0], [0, 1, 2], [0, 1, 2]], 'before it is sent, and after');
+  assert.deepEqual([await last(null), await last(noted('refused')), await last(noted('taken')), await last(noted('waiting', {}))], Array(4).fill([0, 0, 0]), 'nothing is sent here; none of these goes');
+  assert.deepEqual(await last([], (await quoteClone('Lee')).io), [0, 0, 0], 'a colleague\'s question is theirs to send, and theirs to fetch');
+  const nobody = (parked) => parked.filter(({ files }) => files.join() === FILE).map((one) => ({ ...one, state: 'refused', code: 'nobody-to-ask', detail: 'nobody else is in Team. Invite a person' }));
+  io.questionsSent = nobody;
+  const alone = (await added(io, id, parkedWith('Q9', 'Olivia', 'Which rate?'))).text;
+  assert.ok(alone.includes('\nQ9 cannot be sent, so nobody has it: nobody else is in Team. Invite a person. Tell the person; ') && !alone.includes('Team sends'), alone);
+  io.questionsSent = () => [];
+  const asked = await added(io, id, [parkedWith('Q3', 'Olivia', 'Which list?'), { ...parkedWith('Q4', null, 'Which day?'), to: undefined, source: undefined }]);
+  assert.ok(asked.text.split('\n').includes(goes('Q3')), asked.text);
+  io.questionsSent = () => null;
+  assert.ok(!(await added(io, id, parkedWith('Q5', 'Olivia', 'Which sum?'))).text.includes('Team'));
 });
 
 test('a question parked with someone still waits when its plan is closed: every teammate\'s start and inbox name it', async () => {

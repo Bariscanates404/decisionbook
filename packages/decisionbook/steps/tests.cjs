@@ -10,7 +10,7 @@ const { rows: { session: ROW } } = require('../contracts/home.json');
 const { WORDS } = require('../contracts/codes.cjs');
 const { testsFirstFor } = require('../core/method.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
-const store = require('./store.cjs');
+const { planBuilt } = require('./closing.cjs');
 
 /** An edit inside a READY plan whose method asks tests first for the file, a source file with no test written yet: it hears so. */
 function testsFirstTold(io, event, traced, web) {
@@ -21,7 +21,7 @@ function testsFirstTold(io, event, traced, web) {
 
 /** A write ran: where the branch's READY plan asks tests first for its file, the order it came in (a test kept as written). */
 async function writeOrder(io, event, file) {
-  const view = file && await store.branchReady(io);
+  const view = file && await planBuilt(io);
   if (!view || !testsFirstFor(view, file)) return {};
   if (fileRole(file).role === 'test') {
     sessionAdd(io, event.session_id, { t: ROW.tested });

@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { bookWorld, writeConfig, wire, recordsFor, editEvent, planRecords, readOf } = require('./world.cjs');
 
-const head = { title: 'Stream the export', why: 'large exports time out', success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'micro' };
+const head = { title: 'Stream the export', why: 'large exports time out', success: 'a 10,000 row export finishes in 5 s', kind: 'refactor', level: 'micro' };
 const [EXPORT, CSV] = ['src/report/export.js', 'src/report/csv.js'];
 const PERSONS = ['question', 'decision', 'confirm']; // the person's part of a plan, left out of the draft the AI sends
 

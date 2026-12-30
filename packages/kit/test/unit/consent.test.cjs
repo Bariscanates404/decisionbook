@@ -93,6 +93,29 @@ test('make the, return a and their Turkish like ask for a change; as a noun, a r
   assert.deepEqual([...english.map((ask) => `${ask} I approve it.`), ...turkish.map((ask) => `${ask} Onaylıyorum.`)].filter(kindOf), []);
 });
 
+test('everyday Turkish imperatives ask for a change, last in their sentence; where the same words ask for none, they do not', () => {
+  const asks = ['src/catalog.js içinde lineFor fonksiyonunun adını lineOf yap.', 'src/cart.js içinde cartTotal fonksiyonunun adını computeCartTotal yap.', `${FILE} içindeki lineFor fonksiyonunu lineOf olarak yeniden adlandır.`, `${FILE} içindeki lineFor lineOf olarak adlandırılsın.`,
+    `${FILE} içindeki toplamı sayıya çevir.`, `${FILE} içindeki fonksiyonu src/total.js dosyasına taşı.`, `${FILE} içinde sınırı 99 olarak ayarla.`, `${FILE} içinde başlığa Toplam yaz.`,
+    `${FILE} içindeki toplam sayıya çevrilsin.`, `${FILE} içindeki fonksiyon src/total.js dosyasına taşınsın.`, `${FILE} içinde sınır 99 olarak ayarlansın.`, `${FILE} içinde başlığa Toplam yazılsın.`];
+  assert.deepEqual(asks.map((ask) => `${ask} Onaylıyorum.`).filter((message) => kindOf(message) !== 'approves'), []);
+  const none = [...['yorum yap', 'analiz yap', 'test yap', 'deneme yap', 'commit yap', 'özet yap', 'özet yaz', 'not yaz', 'mesaj yaz', 'kontrol et', 'test et', 'deploy et', 'refactor et', 'rename et', 'hata çıkar'].map((ask) => `${FILE} için ${ask}.`),
+    `${FILE} içinde adı lineOf yapma.`, `${FILE} içinde adı lineOf yap mı?`, `${FILE} içinde adı lineOf yaptım.`, `Testler geçerse ${FILE} içinde adı lineOf yap.`, `Önce göster, sonra adı lineOf yap.`,
+    `Sadece ${FILE} içinde adı lineOf yap.`, `${FILE} içinde adı lineOf yap. Testleri de düzelt.`, 'src/catalog.js içinde bilinmeyen ürün hata mesajını "unknown product id: <id>" yap.',
+    'src/cart.js içinde yalnız genel toplamı iki ondalığa yuvarla, yarım değerler yukarı (10.075 → 10.08).'];
+  assert.deepEqual(none.map((ask) => `${ask} Onaylıyorum.`).filter(kindOf), []);
+});
+
+test('an approval that ends a message and does not count says why; a message no one approves in says nothing', () => {
+  const missed = (message) => agreementOf(message)?.missed ?? null;
+  const rows = [['marked', 'src/catalog.js içinde bilinmeyen ürün hata mesajını "unknown product id: <id>" yap. Onaylıyorum.'], ['marked', `Is it right in ${FILE}? I approve it.`], ['marked', `${RULE}\n\nI approve it.`], ['marked', `Look at ${FILE}.\n> I approve it.`],
+    ['sentences', `${RULE} Show me the plan before you edit anything. I approve it.`], ['sentences', `Fix the cell in ${FILE}. Fix the header. That is my decision, I approve it.`],
+    ['request', 'src/cart.js içinde yalnız genel toplamı iki ondalığa yuvarla, yarım değerler yukarı (10.075 → 10.08). Onaylıyorum.'], ['request', 'In src/catalog.js rename lineFor to lineOf. I approve it.'],
+    ['request', `Fix the cell in ${FILE} if the tests pass. I approve it.`], ['request', `Show me the change of ${FILE}. I approve it.`],
+    [null, 'I approve it.'], [null, RULE], [null, `${RULE} Go ahead.`], [null, `${RULE} I approve it.`], [null, `${RULE} I do not approve it.`], [null, `Look at ${FILE}.\nEmma: I approve it.`],
+    [null, 'We talk about it later. You start.'], [null, `I approve it. ${RULE}`]];
+  assert.deepEqual(rows.map(([, message]) => missed(message)), rows.map(([why]) => why));
+});
+
 // The core of the words that tie a request to a condition, a time or another's word. It is no whole list: the prompt's own text tells the AI
 // to ask where it misses one, and a word that plain requests use stays out of it, for each such word asks a person who has approved.
 test('the plainest conditions inside the sentence that asks hold the approval back, and a plain request keeps its approval', () => {

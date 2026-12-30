@@ -5,6 +5,7 @@
 // PURE. The relevance walk from the work's files and words to earlier plans, ranked file > words (most first) > near > concern, then newer.
 const { paths: { dirOf }, person: { isAiName }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { isBuilding } = require('../contracts/planstate.cjs');
 const { RELS, BUILT_ON, refOf, refValue, refIs } = require('../contracts/shapes.cjs');
 const { keyArea, isDecided } = require('../contracts/line.cjs');
 const { byTime } = require('../base/time.cjs');
@@ -84,7 +85,7 @@ function cardOf(web, view, hit) {
 
 // the branch's open plan is no card of a hook (the session's start said it); a verb asked whole (`whole`) is given its READY one
 function relatedOf(web, { files = [], near = [], words = [], branch = null, whole = false }) {
-  const held = [openPlan(web, branch)].find((v) => v && !(whole && v.state === 'ready')) ?? null;
+  const held = [openPlan(web, branch)].find((v) => v && !(whole && isBuilding(v))) ?? null;
   const cards = new Map(web.views.filter((v) => v !== held).map((v) => [v.id, v]));
   const seeds = [...files.map((s) => ({ ...s, rank: 'file' })), ...near.map((s) => ({ ...s, rank: 'near' }))];
   const linked = fileHits(claimsOf(web, cards), seeds);

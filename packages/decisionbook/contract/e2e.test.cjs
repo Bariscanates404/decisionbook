@@ -59,7 +59,7 @@ test('[I-38] a search really run is a row of its own kind, from find and show fi
 test('[I-38] the feature\'s own plan is always searched for: one found is read before READY; none found, the search is shown', async () => {
   const io = e2eWorld();
   const feature = await beginUnread(io, { level: 'normal', title: 'Cart total' }); // the feature's own plan, here
-  const id = await e2ePlan(io, [...HOUSE, NON_GOAL, ...USERS, O1, { ...O2, ...BLOCKED }, YES,
+  const id = await e2ePlan(io, [...HOUSE, NON_GOAL, ...USERS, O1, { ...O2, ...BLOCKED },
     { t: 'decision', key: 'e2e.feature', value: `plan:${feature}`, why: 'the feature\'s own plan', whose: 'assumed' }]);
   const unread = (await verbs.ready(io, { rest: [id] })).out.unmet.find((u) => u.code === 'ready-e2e-feature');
   assert.equal(unread?.feature, 'unread', 'a plan of the feature named and never read: refused');
@@ -73,9 +73,10 @@ test('[I-38] the feature\'s own plan is always searched for: one found is read b
   io.session = 's1';
   await verbs.show(io, { rest: [feature] });
   io.session = undefined;
+  await added(io, id, YES);
   assert.deepEqual(await unmetOf(io, id), [], 'read whole in the plan\'s session: READY');
   const none = e2eWorld();
-  const bare = await e2ePlan(none, [...HOUSE, NON_GOAL, ...USERS, O1, { ...O2, ...BLOCKED }, YES, FEATURE[1]]);
+  const bare = await e2ePlan(none, [...HOUSE, NON_GOAL, ...USERS, O1, { ...O2, ...BLOCKED }, FEATURE[1], YES]);
   const unsearched = (await verbs.ready(none, { rest: [bare] })).out.unmet.find((u) => u.code === 'ready-e2e-feature');
   assert.equal(unsearched?.feature, 'unsearched', 'none named, and no search shown: refused');
   await added(none, bare, SEARCH);

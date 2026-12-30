@@ -27,7 +27,7 @@ test('a plan of only tests, fixtures or docs may be micro at any size; a source 
   assert.deepEqual(await plan(['test/payroll/pay.test.js']), ['micro', 'critical', 'level-raised'], 'a danger zone inside the tests keeps its force');
 });
 
-test('an earlier session\'s READY plan is the start\'s intake: frozen, files, steps, research, settled; a task prompt adds none',
+test('an earlier session\'s READY plan is the start\'s intake: frozen, files, steps, research, settled; "go on" adds none',
   async () => {
   const io = world({ files: { 'app/x.rb': 'class X\n' } });
   writeConfig(io, { protect: ['app/**'] });
@@ -37,6 +37,7 @@ test('an earlier session\'s READY plan is the start\'s intake: frozen, files, st
     { t: 'question', q: 'Q9', text: 'which colour?', decides: 'report.colour', whyNotCode: 'a product rule', blocking: false },
     theirAnswer('Q9', 'report.colour', 'Blue, like the logo.', 'Blue, like the logo.'),
     { t: 'decision', key: 'report.cache', value: 'none', why: 'simplest', whose: 'assumed' }]);
+  await added(io, id, { t: 'confirm', by: 'Amy', said: 'yes, go ahead' }); // the AI's own choice reached a READY plan: their yes again covers it
   await handlers.start(starting('s2'), io);
   const start = planTextOf(await handlers.session(starting('s2'), io));
   // one text a new session builds from: no session reads the plan again to find what is left, what was found or what was said
@@ -47,16 +48,16 @@ test('an earlier session\'s READY plan is the start\'s intake: frozen, files, st
     'confirmed by Amy: yes, go ahead',
     `settled, do not re-ask unless its source, scope or requirement changed (whole: atlasbound decisionbook show ${id} decisions):`,
     ...[1, 2, 3].map((n) => `- report.export.rule${n} = v${n} (support; by Amy, 2026-11-02)`),
-    '- report.page = 50 rows; Amy, 2026-11-02: "Fifty rows a page, as the old report had."', // their own sentence beside the value
-    '- report.colour; Amy, 2026-11-02: "Blue, like the logo."', // the value is their sentence: said once
-    '- report.cache = none (simplest; by the AI, 2026-11-02)',
+    '- report.page = "Fifty rows a page, as the old report had." (the AI read it as: 50 rows); Amy, 2026-11-02',
+    '- report.colour = "Blue, like the logo."; Amy, 2026-11-02', // the value is their sentence: said once
     // how a person replaces one: a question that names it, with this plan's id in the name, and their answer that places it
     `a person replaces one, never you: record a question naming it ("supersedes":["${id}/<key>"]), then ask; their answer, one word too, or what they say of it `
       + 'unasked, is their decision naming it: "supersedes" if it replaces it, "keeps" if it stays, code changed or not',
-    WORDS.more]);
+    WORDS.assumed, '- report.cache = none (simplest; by the AI, 2026-11-02)', // no one's decision: never among the settled
+    WORDS.more, WORDS.carryNone]); // planned at their terminal: no message of theirs asked for it
   assert.doesNotMatch(start, /earlier session|"t":"resume"/, 'no resume is asked of a later session');
-  const asked = await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'Add a CSV download to the report page' }, io);
-  // the start gave the plan: the task prompt says nothing more and hands no new while the plan is open
+  const asked = await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'devam' }, io);
+  // the start gave the plan: a word to go on says nothing more and hands no new while the plan is open
   assert.deepEqual([asked, textOf(asked)], [{ code: 'prompt-passed' }, '']);
   assert.deepEqual(lastN(io, 'decisionbook.session'), { changed: 0, stale_draft: 0, stale_ready: 0, decision_allow: 1 }, 'the start row counts no earlier session');
   assert.equal(planTextOf(await handlers.session(starting('s2', 'resume'), io)), start, 'a resumed session: the same intake');
@@ -75,7 +76,7 @@ const CONTRACT = "promise, the person's words in heard:h1.1: `const { createSche
 
 test('[I-30] a plan of a test file where a promise is heard carries the contract link and says it first, and once at READY', async () => {
   const io = world({ files: SCHED, heard: HEARD }); // a whole plan with its yes is a person's own call, outside a session
-  const res = await verbs.create(io, { rest: [JSON.stringify({ title: 'Unit tests for parse', why: 'w', success: 's', kind: 'chore', level: 'micro',
+  const res = await verbs.create(io, { rest: [JSON.stringify({ title: 'Unit tests for parse', why: 'w', success: 's', kind: 'refactor', level: 'micro',
     records: recordsFor('micro', ['test/sched-unit/parse.test.js']) })] });
   const { id } = res.out;
   assert.equal(res.text.split('\n')[0], CONTRACT, 'the write states the contract in its first line');
@@ -87,7 +88,7 @@ test('[I-30] a plan of a test file where a promise is heard carries the contract
   const node = await verbs.show(io, { rest: [id, 'promise'] });
   assert.deepEqual([node.out.promise.length, node.text.includes(CONTRACT)], [1, true]);
   const plain = world({ files: SCHED, heard: null });
-  const none = await verbs.create(plain, { rest: [JSON.stringify({ title: 'T', why: 'w', success: 's', kind: 'chore', level: 'micro', records: recordsFor('micro', ['test/a.test.js']) })] });
+  const none = await verbs.create(plain, { rest: [JSON.stringify({ title: 'T', why: 'w', success: 's', kind: 'refactor', level: 'micro', records: recordsFor('micro', ['test/a.test.js']) })] });
   assert.doesNotMatch(none.text, /contract/, 'no promise heard: no link, no word');
   assert.equal(planRecords(plain, none.out.id).filter((r) => r.rel === 'promise').length, 0);
 });
@@ -115,7 +116,7 @@ test('[I-30] a promised import line inside a sentence or backticks is read; nami
 test('a session start of a READY plan with no decision says no settled heading; one with a decision does', async () => {
   const io = world({ files: { 'app/x.rb': 'class X\n' } });
   writeConfig(io, { protect: ['app/**'] });
-  await verbs.create(io, { rest: [JSON.stringify({ title: 'Fix x', why: 'w', success: 's', kind: 'bug', level: 'micro', records: [
+  await verbs.create(io, { rest: [JSON.stringify({ title: 'Fix x', why: 'w', success: 's', kind: 'refactor', level: 'micro', records: [
     { t: 'research', tool: 'read', asked: 'a', answer: 'b', source: 'app/x.rb:1' }, { t: 'item', kind: 'feature', text: 'x' }, { t: 'item', kind: 'repro', text: 'r' },
     { t: 'link', rel: 'plans', to: 'file:app/x.rb', why: 'w' }, { t: 'check', id: 'AC-1', text: 'c', command: 'rake' }, { t: 'item', kind: 'task', text: 't', covers: ['AC-1'] },
     { t: 'confirm', by: 'Amy', said: 'yes' }] })] });

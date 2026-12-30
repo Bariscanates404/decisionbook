@@ -8,13 +8,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { READING, bookWorld, writeConfig, wire, starting, LEVEL_KEPT } = require('./world.cjs');
+const { READING, bookWorld, writeConfig, wire, starting, planRecords, LEVEL_KEPT } = require('./world.cjs');
 
 const { verbs } = decisionbook;
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n', 'lib/pay/charge.js': 'c\n',
-  'lib/billing/charge.js': 'b\n', 'src/billing/charge.js': 'b\n', 'src/pricing/quote.ts': 'q\n', 'src/utils/round.js': 'u\n' };
-const RAISERS = 'more than 2 files, a glob, a shared or entry path, a price path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
-const head = { title: 'Workers in the scheduler', why: 'runs compete', success: 'workers limit runs', kind: 'feature' };
+  'lib/billing/charge.js': 'b\n', 'src/billing/charge.js': 'b\n', 'src/pricing/quote.ts': 'q\n', 'src/utils/round.js': 'u\n', 'lib/sched/README.md': 'd\n' };
+const SMALL_FORM = 'A small fix instead ("level":"micro","kind":"refactor") where nothing anyone sees, pays or loses changes, as in a rename; it needs only: research, plan, impact, confirm';
+const SEEN = 'a change someone may see, pay for or lose by (its "kind" is not "refactor")';
+const head = { title: 'Workers in the scheduler', why: 'runs compete', success: 'workers limit runs', kind: 'refactor' };
 const plans = (...to) => [READING, ...to.map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the workers' }))];
 const firstLine = async (io, level, records) => (await verbs.create(io, { rest: [wire({ ...head, level, records })] })).text.split('\n');
 
@@ -22,10 +23,12 @@ test('a new judged above its proposed level says the reason first, in the gate\'
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['lib/**'], danger: ['lib/pay/**'] });
   const three = await firstLine(io, 'micro', plans('lib/sched/index.js', 'lib/sched/parse.js', 'lib/sched/run.js'));
-  assert.equal(three[0], 'level: normal work (proposed small fix: not a small fix: it runs as normal work: more than 2 files (3))');
+  assert.equal(three[0], 'level: normal work (proposed small fix: not a small fix: it runs as normal work: more than 2 source files (3))');
   assert.ok(three.findIndex((l) => l.startsWith('then run: atlasbound decisionbook add ')) > 0, 'the add comes after the reason');
   const glob = await firstLine(io, 'micro', plans('lib/sched/**'));
   assert.equal(glob[0], 'level: normal work (proposed small fix: not a small fix: it runs as normal work: a glob (lib/sched/**))');
+  const seen = (await verbs.create(io, { rest: [wire({ ...head, kind: 'bug', level: 'micro', records: plans('lib/sched/parse.js') })] })).text.split('\n');
+  assert.equal(seen[0], `level: normal work (proposed small fix: not a small fix: it runs as normal work: ${SEEN})`);
   const zone = await firstLine(io, 'normal', plans('lib/pay/charge.js'));
   assert.equal(zone[0], 'level: critical work (proposed normal work: the level runs higher than proposed: code decides, going up is free: a danger zone '
     + '(lib/pay/charge.js))');
@@ -33,33 +36,36 @@ test('a new judged above its proposed level says the reason first, in the gate\'
   assert.ok(!kept[0].startsWith('level: '), 'a new judged at its own level says no reason');
 });
 
-test('the pack of a prompt naming no file is laid out as normal work and names what keeps a plan from being a small fix', async () => {
+test('the pack of a prompt naming no file is laid out as normal work and says the one kind of work a small fix is', async () => {
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['lib/**'] });
   const [none, words, small] = (await verbs.pack(io, { rest: ['tenants', 'and', 'quotas'] })).text.split('\n');
   assert.equal(none, 'no record here: no earlier plan relates to this work', 'an area no earlier plan holds says so');
   assert.ok(words.startsWith('this task runs as normal work (the prompt names no file, so the plan is laid out for several files); READY there needs: '), words);
-  assert.ok(small.startsWith(`A small fix instead ("level":"micro") when none of these holds: ${RAISERS}; it needs only: `), small);
+  assert.equal(small, SMALL_FORM);
   const risky = (await verbs.pack(io, { rest: ['a', 'payment', 'webhook'] })).text.split('\n').slice(1); // after no record here
   assert.equal(risky[0], words, 'a prompt\'s words raise nothing: the same layout as any prompt that names no file');
   assert.ok(risky[1].startsWith('A small fix instead'), 'and the small form beside it');
   const levelFor = async (file) => (await verbs.pack(io, { rest: [file] })).text.split('\n').find((l) => l.startsWith('this task runs as'));
-  assert.ok((await levelFor('lib/sched/parse.js')).startsWith('this task runs as small fix (from its files, as the gate decides); '));
+  assert.ok((await levelFor('lib/sched/README.md')).startsWith('this task runs as small fix (from its files, as the gate decides); '), 'a doc alone');
   assert.ok((await levelFor('lib/billing/charge.js')).startsWith('this task runs as critical work (from its files, as the gate decides: '
     + 'a risk area in a planned path (billing: lib/billing/charge.js)); '), 'a file the prompt names raises it, with the path that does');
 });
 
-test('in one file with a price in it, a rounding rule is laid out and run as normal work, a rename as a small fix', async () => {
-  const io = bookWorld({ files: FILES });
-  writeConfig(io, { protect: ['src/**'] });
-  const [level, small] = (await verbs.pack(io, { rest: ['src/pricing/quote.ts'] })).text.split('\n').filter((l) => l.startsWith('this task runs as') || l.startsWith('A small fix'));
-  assert.ok(level.startsWith('this task runs as normal work (from its files, as the gate decides: a price path (pricing: src/pricing/quote.ts, in a plan whose '
-    + '"kind" is not "refactor")); READY there needs: success, '), level);
-  assert.equal(small, 'A small fix instead ("level":"micro","kind":"refactor") where nothing anyone sees changes, as in a rename; it needs only: research, plan, confirm');
-  const unmetOf = async (title, kind) => (await verbs.create(io, { rest: [wire({ title, why: 'asked', kind, level: 'micro', records: plans('src/pricing/quote.ts') })] }))
-    .out.state.unmet.map((row) => row.code);
-  assert.deepEqual(await unmetOf('Rename quoteOf to orderQuote', 'refactor'), ['ready-research', 'ready-no-confirm']);
-  assert.ok((await unmetOf('Round the quote to two decimals', 'feature')).includes('ready-no-command'), 'a changed amount asks for a check that runs');
+// the requests that ran as a small fix, unasked, because no list held the file's name: `sepet` is a cart, `kargo` a delivery
+test('in one file, whatever it is named, a changed amount is laid out and run as normal work, a rename as a small fix', async () => {
+  for (const file of ['src/pricing/quote.ts', 'src/sepet.js', 'src/kargo.js']) {
+    const io = bookWorld({ files: { ...FILES, [file]: 'q\n' } });
+    writeConfig(io, { protect: ['src/**'] });
+    const [level, small] = (await verbs.pack(io, { rest: [file] })).text.split('\n').filter((l) => l.startsWith('this task runs as') || l.startsWith('A small fix'));
+    assert.ok(level.startsWith(`this task runs as normal work (from its files, as the gate decides: ${SEEN}); READY there needs: success, `), level);
+    assert.equal(small, SMALL_FORM);
+    const unmetOf = async (title, kind) => (await verbs.create(io, { rest: [wire({ title, why: 'asked', kind, level: 'micro', records: plans(file) })] }))
+      .out.state.unmet.map((row) => row.code);
+    assert.deepEqual(await unmetOf('Rename the function', 'refactor'), ['ready-research', 'ready-impact', 'ready-no-confirm']);
+    const asked = await unmetOf('Free delivery from 750', 'feature');
+    assert.deepEqual(['ready-no-command', 'ready-answers'].filter((code) => !asked.includes(code)), [], 'a check that runs, and each open rule asked or settled');
+  }
 });
 
 test('a level a soft signal raised says so in every full reply, with the person\'s way to lower it; a danger zone has none', async () => {
@@ -121,4 +127,78 @@ test('the repository\'s own risk list decides in place of the built-in one, and 
   assert.ok((await lineFor('micro', 'lib/billing/charge.js')).startsWith('level: small fix (as proposed: '), 'an empty list: no risk area here');
   writeConfig(io, { protect: ['src/**', 'lib/**'], risk: 'pricing' });
   assert.equal((await decisionbook.handlers.session(starting('s2'), io)).code, 'policy-unreadable', 'a list that does not read is never read as none');
+});
+
+const RISKY = 'This is risky, treat it as critical work.';
+/** A plan of normal work on the shop's basket in session s1, and what `add`, `say` and the policy file answer. */
+async function basketWorld(config = {}) {
+  const io = bookWorld({ files: { 'src/basket-view/list.js': 'a\n', 'src/basket-view/list.test.js': 'a\n' } });
+  writeConfig(io, { protect: ['src/**'], ...config });
+  io.session = 's1';
+  const say = (prompt) => decisionbook.handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
+  await say('Show the basket as a list.');
+  const plan = async (title) => (await verbs.create(io, { rest: [wire({ ...head, title, level: 'normal', records: plans('src/basket-view/list.js', 'src/basket-view/list.test.js') })] })).out.id;
+  const id = await plan('Basket list');
+  const add = (record, to = id) => verbs.add(io, { rest: [to, wire(record)] });
+  return { io, id, say, plan, add, risk: () => JSON.parse(io.fs.readText('.decisionbook/config.json')).risk };
+}
+const raised = { t: 'decision', key: 'plan.level', value: 'critical', why: 'their word', whose: 'person', said: RISKY };
+const areaAnswer = (value, said) => ({ t: 'decision', key: 'risk-area.basket-view', value, why: 'their answer', whose: 'person', said });
+const ASKED = 'Ask them once, with your next message and in their language: "From now on, should every change in "basket-view" count as risky?';
+
+test('the person raises a plan to critical work in their own words, and is asked once whether its area is risky from now on', async () => {
+  const w = await basketWorld();
+  await w.say(RISKY);
+  const told = await w.add(raised);
+  assert.ok(told.text.includes(ASKED) && told.text.includes('"key":"risk-area.basket-view","value":"risky"'), told.text);
+  assert.ok((await verbs.show(w.io, { rest: [w.id] })).text.includes('\nlevel: critical work (the person raised it in their own words)'));
+  assert.ok(!(await w.add({ t: 'note', text: 'read' })).text.includes(ASKED), 'asked once');
+  await w.say('Yes, always.');
+  const kept = await w.add(areaAnswer('risky', 'Yes, always.'));
+  assert.deepEqual([w.risk().slice(-2), kept.text.includes('basket-view: a risk area of this repository from now on')], [['built-in', 'basket-view'], true], kept.text);
+  const decided = planRecords(w.io, w.id).at(-1);
+  assert.deepEqual([decided.by, decided.said, typeof decided.at], ['Amy', 'Yes, always.', 'string'], 'who and when');
+  const next = await w.plan('Basket colours');
+  const line = (await verbs.show(w.io, { rest: [next] })).text.split('\n').find((one) => one.startsWith('level: '));
+  assert.ok(line.includes('a risk area in a planned path (basket-view: src/basket-view/list.js, named in this repository\'s `risk` list)'), line);
+  const paid = await verbs.create(w.io, { rest: [wire({ ...head, title: 'Refunds', level: 'normal', records: plans('src/refund.js') })] });
+  assert.deepEqual([paid.out.state.level.level, paid.out.state.level.signals], ['critical', ['a risk area in a planned path (refund: src/refund.js)']], 'the built-in areas stay in force beside it, and are not said to be its own');
+});
+
+// the built-in areas of release 0.33.3, which reads the names of a `risk` list alone: `built-in` is one more folder name to it
+const NAMES_0333 = ['auth', 'authn', 'authz', 'authentication', 'authorization', 'login', 'password', 'passwords', 'permission', 'permissions', 'billing', 'payment', 'payments',
+  'payout', 'payouts', 'refund', 'refunds', 'invoice', 'invoices', 'subscription', 'subscriptions', 'checkout', 'kyc'];
+test('the risk list an answer writes keeps every built-in area risky for a teammate whose release reads its names alone', async () => {
+  for (const [config, end] of [[{}, ['built-in', 'basket-view']], [{ risk: ['built-in', 'pricing'] }, ['built-in', 'pricing', 'basket-view']], [{ risk: ['pricing'] }, null]]) {
+    const w = await basketWorld(config);
+    await w.say(RISKY);
+    await w.add(raised);
+    await w.say('Yes, always.');
+    await w.add(areaAnswer('risky', 'Yes, always.'));
+    if (end) assert.deepEqual([NAMES_0333.filter((name) => !w.risk().includes(name)), w.risk().slice(-end.length), new Set(w.risk()).size], [[], end, w.risk().length]);
+    else assert.deepEqual(w.risk(), ['pricing', 'basket-view'], 'a list with no mark is the whole list, as the person wrote it');
+    const paid = await verbs.create(w.io, { rest: [wire({ ...head, title: 'Payout file', level: 'normal', records: plans('src/payout-file.js') })] });
+    assert.equal(paid.out.state.level.level, end ? 'critical' : 'normal', 'a word inside a name counts as before');
+  }
+});
+
+test('an AI session never gives that answer: words the person did not type are refused, its own decision makes nothing risky', async () => {
+  const w = await basketWorld();
+  await w.say(RISKY);
+  await w.add(raised);
+  const refused = (record) => w.add(record).then(() => null, (err) => err.code);
+  assert.equal(await refused(areaAnswer('risky', 'Yes, always.')), 'said-not-theirs');
+  await w.say('Yes, always.');
+  assert.deepEqual([await refused({ ...areaAnswer('risky', 'Yes, always.'), key: 'risk-area.billing' }), await refused(areaAnswer('yes', 'Yes, always.'))], ['record-invalid', 'record-invalid'], 'no area of this plan; no such answer');
+  await w.add({ ...areaAnswer('risky'), whose: 'assumed', said: undefined });
+  assert.equal(w.risk(), undefined);
+  // a no is kept too, so the area is not asked about again; an area in force already is not asked about at all
+  await w.say('No, only this time.');
+  await w.add(areaAnswer('ordinary', 'No, only this time.'));
+  const again = await w.plan('Basket colours');
+  await w.say(RISKY);
+  assert.deepEqual([(await w.add(raised, again)).text.includes('From now on, should every change'), w.risk()], [false, undefined]);
+  const own = await basketWorld({ risk: ['basket-view'] });
+  await own.say(RISKY);
+  assert.ok(!(await own.add(raised)).text.includes('From now on, should every change'));
 });

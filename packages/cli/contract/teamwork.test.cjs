@@ -10,14 +10,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { makeWorld, makeRepo, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf, knownIn } = require('./support.cjs');
+const { AFFECTS, makeWorld, makeRepo, protect, git, run, typedYes, tmp, hookContextOf, hookDecisionOf, knownIn } = require('./support.cjs');
 
 const FEE_FILE = 'src/kargo.js';
 const KEY = 'kargo.ucreti';
 const feeLink = { t: 'link', rel: 'plans', to: `file:${FEE_FILE}`, why: 'the fee is here' };
 const feeSaid = (value, said, more) => ({ t: 'decision', key: KEY, value, why: 'their words', whose: 'person', said, ...more });
 const feeRead = { t: 'research', tool: 'read', asked: 'the fee', answer: 'one constant', source: `${FEE_FILE}:1` };
-const feePlan = (title, records) => JSON.stringify({ title, why: 'the person asked', level: 'micro', records: [feeRead, feeLink, ...records] });
+const feePlan = (title, records) => JSON.stringify({ title, why: 'the person asked', kind: 'refactor', level: 'micro', records: [feeRead, AFFECTS, feeLink, ...records] });
 const yesOf = (said) => JSON.stringify({ t: 'confirm', by: '', said });
 const saidCode = (res) => (res.code === 0 ? 'written' : res.err.slice('atlasbound: '.length).split(':')[0]);
 const startedId = (res) => res.out.split(' ')[0];
@@ -94,7 +94,7 @@ test('two people, two plans: no session closes or overwrites the teammate\'s; th
   // what an AI session must never do to the teammate's open plan: close it, write the replacement into it
   assert.equal(saidCode(z1.ai('close', pa)), 'plan-close-theirs');
   assert.equal(saidCode(z1.ai('add', pa, JSON.stringify(hers))), 'decision-teammates');
-  assert.deepEqual(zoe.rows(pa).map((r) => r.t), ['plan', 'research', 'link', 'decision', 'confirm', 'ready'], 'Abe\'s plan is as he left it');
+  assert.deepEqual(zoe.rows(pa).map((r) => r.t), ['plan', 'research', 'item', 'link', 'decision', 'confirm', 'ready'], 'Abe\'s plan is as he left it');
   // her task is planned beside his plan, her decision names his
   const beside = z1.ai('new', feePlan('Kargo ücretini 200 TL yap', [hers]));
   assert.equal(beside.code, 0, beside.err);
@@ -197,8 +197,8 @@ test('two plans, one key: readers name the teammate, the answer keeps the line i
   pushes(abe);
   const z1 = zoe.session('z1'); // she has not pulled: her plan knows nothing of his
   z1.hears('Kargo ücreti 200 TL olsun.');
-  const hers = z1.ai('new', JSON.stringify({ title: 'Sepette kargo 200 TL', why: 'the person asked', level: 'micro', records: [
-    { ...feeLink, to: 'file:src/sepet.js' }, feeRead, feeSaid('200 TL', 'Kargo ücreti 200 TL olsun.')] }));
+  const hers = z1.ai('new', JSON.stringify({ title: 'Sepette kargo 200 TL', why: 'the person asked', kind: 'refactor', level: 'micro', records: [
+    { ...feeLink, to: 'file:src/sepet.js' }, feeRead, AFFECTS, feeSaid('200 TL', 'Kargo ücreti 200 TL olsun.')] }));
   assert.equal(hers.code, 0, hers.err);
   const pz = startedId(hers);
   z1.hears('Evet, onaylıyorum.');

@@ -8,16 +8,14 @@ const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { pack: shown } } = require('../../contracts/codes.cjs');
 const { RUBRIC, UNCHANGING_KIND } = require('../../contracts/rubric.cjs');
 const { dayHere } = require('../../base/time.cjs');
-const { RAISERS } = require('../level.cjs');
 const { draftedCall, addCall, showCall, shapesLine, replaceLine } = require('./calls.cjs');
-const { whoseOf, agedOf, lineAs } = require('./records.cjs');
+const { whoseOf, decidedAs, agedOf, lineAs } = require('./records.cjs');
 
-const RAISED_BY = `${RAISERS.slice(0, -1).join(', ')}${WORDS.orWord}${RAISERS.at(-1)}`;
 
 /** A decision in the pack (records lineAs), its day said where its plan's line does not say it. */
 const PACK_DECISION = {
   head: (d) => shown.key(d.key),
-  line: (d) => `${shown.key(d.key)} = ${shown.value(d.value)} (${whoseOf(d)}${agedOf(d, dayHere(d.from.at))})`,
+  line: (d) => `${shown.key(d.key)} = ${decidedAs(d, shown)} (${whoseOf(d)}${agedOf(d, dayHere(d.from.at))})`,
 };
 const sourceLine = ({ id, at, picked }) => filled(WORDS.packSource, { id, day: dayHere(at), picked: shown.picked(picked),
   call: showCall(id, 'decisions') });
@@ -58,8 +56,8 @@ function needsOf({ rows, level }) {
 /** The level line, the small form in one line beside a higher layout where one may still be taken, what to do (`first`: where another
  * package sends the research before this pack), the shapes of the blanks, then the `new` and the person's `add` as fill-in JSON. */
 function levelLines(judged, first, session) {
-  const { level, signals, fill, small } = judged;
-  const layouts = [{ rows: fill.rows, level }, ...(small ? [{ rows: small.rows, level: 'micro' }] : [])];
+  const { level, signals, form: { head, records, person, rows }, small } = judged;
+  const layouts = [{ rows, level }, ...(small ? [{ rows: small.rows, level: 'micro' }] : [])];
   const [needs, smallNeeds] = layouts.map(needsOf);
   const slots = {
     level: WORDS.levels[level],
@@ -67,17 +65,11 @@ function levelLines(judged, first, session) {
     signals: signals.length ? `: ${shown.signals(signals.join(', '))}` : '',
     needs,
   };
-  // beside the files a prompt names, a small form means one thing: a price path, in a plan that changes no amount
-  const smallLine = small ? [filled(judged.named ? WORDS.packUnchanging : WORDS.packSmall,
-    { raisers: RAISED_BY, kind: UNCHANGING_KIND, needs: smallNeeds })] : [];
-  // the success row's amend is the head's own fields in a new
-  const head = Object.assign({ title: '', why: '' }, ...fill.ai.filter((r) => r.t === 'amend'), { level });
-  delete head.t;
-  const records = fill.ai.filter((r) => r.t !== 'amend');
-  const shapes = shapesLine([{ t: 'plan', ...head }, ...fill.ai, ...fill.person]);
+  const smallLine = small ? [filled(WORDS.packSmall, { kind: UNCHANGING_KIND, needs: smallNeeds })] : [];
+  const shapes = shapesLine([{ t: 'plan', ...head }, ...records, ...person]);
   return [filled(WORDS.packLevel, slots), ...smallLine, filled(WORDS.packCalls, { first: first ? filled(WORDS.packThen, { first }) : '' }),
     WORDS.packStated, ...[shapes].filter(Boolean), draftedCall('new', { ...head, records }, session),
-    addCall('<id>', fill.person, session)];
+    addCall('<id>', person, session)];
 }
 
 module.exports = { areaLines, levelLines };

@@ -34,7 +34,7 @@ module.exports = {
   vocabulary: { steps: ENUMS.step, isCode },
   status: viewed(run.consentStatus), optIn: viewed(run.turnOn), optOut: viewed(run.turnOff), next: viewed(run.nextShown),
   history: verb(run.historyKept), reset: verb(run.resetNow), send: verb(run.sendNow), due: verb(run.dueNow), hint: verb(run.hintSaid),
-  notice: verb(run.noticeSaid), latestRelease,
+  notice: verb(run.noticeSaid), placed: verb(run.placeSeen), choiceWaits: verb(run.choiceWaiting), latestRelease,
   doctor: async (io) => doctorOf(await run.consentStatus(io, ctxOf(io)), person.typedFor(io)),
   debug: { telemetry: viewed(run.lookOnly), render: renderTelemetry },
   spareStores: () => [PATHS.store],

@@ -8,17 +8,14 @@
 // person's seat trusted here and covers the row's own command and files counts: a rewritten row reads "unconfirmed".
 const { errors: { fail }, person: { typedFor }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { TESTS } = require('../contracts/contracttests.cjs');
+const { TESTS, boundOwnerKey } = require('../contracts/contracttests.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
-const { boundOwnerKey } = require('../core/contracttests.cjs');
 const { CONFIRM, boundFilesOf, confirmOf, cannotFail } = require('../core/contractconfirm.cjs');
-const { boundWhoseSaid } = require('../core/text/contracttests.helpers.cjs');
-const { confirmCall, confirmAsked } = require('../core/text/contractconfirm.cjs');
-const { fingerprintAt, contractFileOf } = require('./contractconfirm.helpers.cjs');
-const { signedHere, signerTrusted, rowSigned } = require('./contractsign.cjs');
+const { boundWhoseSaid, confirmCall, confirmAsked } = require('../core/text/contracttests.cjs');
+const { fingerprintAt, contractFileOf, signedHere, signerTrusted, rowSigned } = require('./contractsign.cjs');
 const { openedSigner } = require('./keyopen.cjs');
 const { boundOwnerAsked, testsHere } = require('./contracttests.cjs');
-const { ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
+const { ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttyped.cjs');
 const { anchorHere, trustHere } = require('./trustlist.cjs');
 
 const SAYS = WORDS.contractTests;

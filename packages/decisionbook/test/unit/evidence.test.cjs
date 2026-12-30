@@ -6,7 +6,7 @@
 // counts none of them, neither in the work's lines nor in its files.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { closedOf } = require('../../core/close.cjs');
+const { creditedOf, closedOf } = require('../../core/close.cjs');
 const { linesFlow } = require('../../core/flow.cjs');
 const { evidenceFolder } = require('../../contracts/bug.cjs');
 const { sealed } = require('../../package.json').atlasbound;
@@ -17,7 +17,8 @@ test('close counts no evidence file: the lines and files of the work leave the s
   assert.deepEqual(linesFlow([{ lines: { 'src/cart.js': [3, 1], [EVIDENCE]: [40, 0], '.decisionbook/2026-12-10-cart.jsonl': [5, 0] } }]),
     { added: 3, removed: 1 });
   const view = { id: '2026-12-10-cart', links: [{ rel: 'plans', to: 'file:src/**' }], items: [], decisions: [] };
-  const closed = closedOf(view, [{ sha: 'c1', subject: 'cart total', body: '', files: ['src/cart.js', EVIDENCE] }]);
+  const line = [{ sha: 'c1', subject: 'cart total', body: '', files: ['src/cart.js', EVIDENCE] }];
+  const closed = closedOf(view, creditedOf(view, { line }), { count: line.length });
   assert.deepEqual([closed.files, closed.unplanned], [['src/cart.js'], undefined]);
 });
 

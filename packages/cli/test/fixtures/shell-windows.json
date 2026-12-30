@@ -106,6 +106,7 @@
    "human": {
     "verdict": "ask",
     "unplaced": true,
+    "lost": true,
     "why": "no package.json in web: the script cannot be read"
    }
   },

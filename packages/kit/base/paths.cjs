@@ -130,17 +130,24 @@ const nameOf = (spelling) => path.basename(spelling);
 // the program a command word names: its last part, any case (a disk that folds case runs RM as rm), no .exe, @version or trailing version
 const programOf = (word) => String(word ?? '').split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '').replace(/(?<=.)@.*$/, '')
   .replace(/[\d.]+$/, '');
-// whether a process's command words name one of `names`: as a path part of its first two words (the program, or the script it was handed)
-const commandNames = (words, names) => words.slice(0, 2).flatMap((word) => word.split('/')).some((part) => names.includes(part));
 // A path as this host opens it: on Windows, Git Bash's own `/c/...` is the drive's `C:\...`, in the host's spelling (path.win32).
 const hostPath = (spelling, windows = path.sep === '\\') => (windows && typeof spelling === 'string'
   ? path.win32.normalize(spelling.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:/')) : spelling);
 const resolveFrom = (from, dir) => path.resolve(from, hostPath(dir));
 const PATH_MAX = 4096; // the longest path a disk opens: a cd chain past it is not followed
 
-function folderAfter(cd, cwd, past) {
-  const dir = cd.reduce((at, step) => (at === null || at.length > PATH_MAX || past() ? null : resolveFrom(at, step)), cwd);
-  return dir !== null && dir.length <= PATH_MAX ? dir : null;
+/** Where the cds `cd` lead from `cwd`, or null: no one can tell. A cd to what is no folder fails, and what follows runs where the line
+ * was, so each step is the disk's to say (`isFolder(hostPath)`), a step back out of a folder as it is written too; but those `guarded`
+ * (their places in `cd`): what is asked about runs only where they did not fail, in a folder the line itself makes too. Null past the
+ * caller's time as well; a step that begins with `~` stands in the person's `home`, null where none is known. */
+function folderAfter(cd, cwd, { past, isFolder, home = null, guarded = [] }) {
+  const isThere = (at, step, to) => isFolder(to) && (!step.includes('..') || isFolder(path.isAbsolute(step) ? step : `${at}/${step}`));
+  return cd.reduce((at, step, i) => {
+    const isHomes = step.split('/')[0] === '~';
+    if (at === null || past() || (isHomes && home === null)) return null;
+    const to = isHomes ? resolveFrom(home, `.${step.slice(1)}`) : resolveFrom(at, step);
+    return to.length <= PATH_MAX && (guarded.includes(i) || isThere(at, isHomes ? to : step, to)) ? to : null;
+  }, cwd);
 }
 
 // A drive or a `\` root is a Windows spelling (node hands __dirname and the cwd so there): its parents are win32's, the drive root left out
@@ -163,4 +170,4 @@ const hereKey = (root, pkg, ...names) => [`${OWN_STORE}${pkg}-here`, sha256(root
 
 module.exports = { hostPath,
   pathKey, keyOf, foldedKey, isKey, under, dirOf, speller, repoRel, join, childEnv, parentDir, hostChain, nameOf, programOf, resolveFrom,
-  folderAfter, upward, hereKey, OWN_STORE, inStore, commandNames, windowsProgram, winFolder, windowsFolders };
+  folderAfter, upward, hereKey, OWN_STORE, inStore, windowsProgram, winFolder, windowsFolders };

@@ -12,6 +12,7 @@
 // (steps/capture: the one path the run was handed).
 const { text: { lines: { filled } }, person: { shortCall } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { mentions } = require('../base/words.cjs');
 const { familyOf } = require('./method.cjs');
 const { runnerSaid, saidList, formProblems } = require('./screen.helpers.cjs');
 
@@ -21,7 +22,6 @@ const NO_FILE = ['not-run', 'not-reproduced']; // a try that leaves no file: blo
 const PROOF = 'proof'; // the `capture` of a plan's browser proof; any other names a finding
 const MODEL = 'haiku'; // the family the screen runner runs on: its agent file names it, its own transcript shows it
 const STUCK = ['blocked', 'uncertain']; // an `end` that is no done: it could not do the steps, or cannot make the judgment
-const SHOT = /screenshot/iu; // a browser tool's call that leaves a screenshot: its own name says so, or the action it was asked
 
 /** The finding a runner's answer captures, by id: [id]; a proof, or an answer of another form: none. */
 function findingsNamed(message) {
@@ -32,7 +32,7 @@ function findingsNamed(message) {
 // why a finding's screenshot does not hold the HUD's rule, in words (`on`: the repository's switch): on, an answer that states no
 // passed lint (none stated, or hud:off); off, a HUD shot whose lint did not pass; `types`: kit person typedFor
 function lintOf({ capture: bug, hud }, shots, on, types) {
-  const drawn = /\bhud:on\b/u.test(String(hud));
+  const drawn = mentions(String(hud), 'hud:on');
   if (!shots.length || hud === HUD_OK || (!on && !drawn)) return [];
   return [filled(drawn ? W.runnerLint : W.runnerHud, { bug, file: shots[0], lint: hud, hud: hud ?? W.runnerHudNone,
     typed: types('decisionbook hud off') })];
@@ -67,4 +67,17 @@ function runRead(turns) {
   return { read: turns.length > 0, family, judged: family !== 'unread' };
 }
 
-module.exports = { runnerRead, runRead, findingsNamed, SHOT, MODEL };
+/** Why a run on `run`'s family counts for no capture of plan `view` (a run that would keep something: `keeps`), as a refusal [code,
+ * [words]]: its transcript does not read here, or its model is neither the runner's own nor the method's; null where it counts. */
+function runRefused(run, view, { read, keeps }) {
+  if (!run.judged) return keeps ? ['runner-unread', [filled(read.proof ? W.unreadProof : W.unreadFinding, { bug: read.capture })]] : null;
+  const named = view?.method?.method?.done.screenModel; // the family the plan's own method names for the runner
+  if ([MODEL, named].includes(run.family)) return null;
+  return ['runner-model', [filled(W.runnerModel, { family: run.family, models: named ? filled(W.runnerOnNamed, { model: MODEL, named }) : MODEL })]];
+}
+
+/** Whether a browser tool's call leaves a screenshot: its own name says so, or the action it was asked. */
+const leavesShot = ({ tool_name: name, tool_input: input }) => [name, input?.action].some((word) => String(word ?? '').toLowerCase()
+  .includes('screenshot'));
+
+module.exports = { runnerRead, runRead, runRefused, findingsNamed, leavesShot, MODEL };

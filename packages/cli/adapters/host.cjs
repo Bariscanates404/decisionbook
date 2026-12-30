@@ -10,7 +10,7 @@ const validate = require('../contracts/validate.cjs');
 const { STORE, CLI_STORE, INSTALL_SCHEMA } = require('../contracts/shapes.cjs');
 const core = require('../core/host.cjs');
 const permissions = require('../core/permissions.cjs');
-const teamRow = require('../core/notice.cjs');
+const teamRow = require('../core/teamnotice.cjs');
 const { isOn, onHere } = require('../core/modules.cjs');
 const { PRODUCT } = require('../contracts/verbs.cjs');
 const { isDeepStrictEqual } = require('node:util');
@@ -145,15 +145,20 @@ function writeIgnore(hostIo, wanted, own, text = hostIo.fs.readText(HOST.ignore)
   if (stale) hostIo.fs.writeAtomic(HOST.ignore, core.swapBlock(text, HOST.ignoreMarks, wanted));
   return stale;
 }
-/** This checkout's own ignore file, where git says it is (`exclude`: under `.git`, or for a linked worktree in its main clone), with
- * our block holding `entries` (none: the block goes): git's, never committed. */
-function writeExclude(hostIo, exclude, entries) {
+/** This checkout's own ignore file, where git says it is (`exclude`: under `.git`, or for a linked worktree in its main clone), git's and
+ * never committed, with our block holding `entries` (none: the block goes; null: as it is) and without the lines `without` (a package's own
+ * there) -> { changes: whether that is another text, write() }. */
+function excludeWith(hostIo, exclude, entries, without = []) {
   const file = resolveFrom(hostIo.root, exclude);
   const fs = hostIo.fsAt(parentDir(file));
   const text = fs.readText(nameOf(file)) ?? '';
-  const next = core.swapBlock(text, HOST.ignoreMarks, entries.length ? entries : null);
-  if (next !== text) fs.writeAtomic(nameOf(file), next);
+  const swapped = entries === null ? text : core.swapBlock(text, HOST.ignoreMarks, entries.length ? entries : null);
+  const next = swapped.split('\n').filter((line) => !without.includes(line)).join('\n');
+  return { changes: next !== text, write: () => next !== text && fs.writeAtomic(nameOf(file), next) };
 }
+
+/** What an uninstall leaves of our block there: none, or all of it while another checkout of the clone shares it (`shares`). */
+const blockLeft = ({ shares }) => (shares.length ? null : []);
 
 /** One check, then the writes: a file of the person's own at a path of ours stops setup before it writes anything. */
 function write(hostIo, planned, { tracked, exclude }) {
@@ -162,7 +167,7 @@ function write(hostIo, planned, { tracked, exclude }) {
   const foreign = changed.filter((file) => !file.ours).map((file) => file.key);
   if (foreign.length) throw fail('file-foreign', foreign.join(', ')); // its code's words say the rest (contracts/words)
   const ignored = writeIgnore(hostIo, desired.ignore, desired.exclude);
-  writeExclude(hostIo, exclude, desired.exclude);
+  excludeWith(hostIo, exclude, desired.exclude).write();
   const restored = changed.map((file) => keptCopy(hostIo, file));
   // the team's file as it was before our row joined it: uninstall gives those bytes back where the row is all it takes out
   const teamWas = (planned.notice.put && planned.notice.was === 'none' ? hostIo.fs.readText(HOST.notice.file) : prior.teamWas) ?? undefined;
@@ -236,7 +241,8 @@ const hostFilesOf = (hostIo) => ({ mcp: parsed(hostIo, HOST.mcp), settings: pars
 function uninstallPlan(hostIo, { free, team = [], fromGit, clone }) {
   const prior = priorOf(hostIo);
   const lines = linesOut(hostIo, prior, hostFilesOf(hostIo)).map(([key]) => key);
-  return { files: sortedFiles(hostIo, prior.files, clone.tracked), lines: lines.filter((key) => !fromGit.includes(key)),
+  const excluded = excludeWith(hostIo, clone.exclude, blockLeft(clone)).changes ? [clone.exclude] : [];
+  return { files: sortedFiles(hostIo, prior.files, clone.tracked), lines: [...lines.filter((key) => !fromGit.includes(key)), ...excluded],
     linesHeld: lines.filter((key) => fromGit.includes(key)), folders: present(hostIo, { here: plainOf(free) }).here,
     team: present(hostIo, { here: team }).here };
 }
@@ -247,13 +253,15 @@ async function unwrite(hostIo, { purge, free, stores = [], home = [], team = [],
   const hostBefore = [...createFiles, HOST.notice.file].map((key) => [key, hostIo.fs.readText(key)]);
   const { removed, kept, held: byGit } = removeFiles(hostIo, prior.files, clone.tracked);
   const held = takeHostLines(hostIo, prior, files, fromGit);
-  writeExclude(hostIo, clone.exclude, []);
   const taken = await removeTrees(hostIo, plainOf(free));
   const left = await leaveOrPurge(hostIo, { purge, stores, home, teamFiles: team });
+  const excluded = excludeWith(hostIo, clone.exclude, blockLeft(clone), purge?.lines); // after the files its lines keep out of git
+  excluded.write();
   await pruneEmpty(hostIo, [...[...removed, HOST.settings].flatMap(ancestors), STORE]);
   const changed = hostBefore.filter(([key, before]) => before !== null && hostIo.fs.readText(key) !== before).map(([key]) => key);
   const gone = changed.filter((key) => hostIo.fs.readText(key) === null);
-  return { kept: [...kept, ...left.kept], team: left.team, fromGit: held, byGit, tookFrom: changed.filter((key) => !gone.includes(key)),
+  return { kept: [...kept, ...left.kept], team: left.team, fromGit: held, byGit,
+    tookFrom: [...changed.filter((key) => !gone.includes(key)), ...(excluded.changes ? [clone.exclude] : [])],
     removed: [...removed, ...gone, ...taken, ...left.purged] };
 }
 
@@ -273,6 +281,7 @@ const createHost = (hostIo) => ({
   plan: (manifests, packages, on = onHere(hostIo.modules.modules, chosenOf(hostIo)), asked = false) =>
     plan(hostIo, manifests, packages, { on, asked }),
   // what git is asked before a write
+  setUpBeside: () => hostIo.checkoutsBeside(hostIo.fs).filter((dir) => hostIo.fsAt(dir).exists(STATE)),
   stateFile: STATE, stateFiles: () => [STATE, ...Object.keys(priorOf(hostIo).files)], excludeFile: EXCLUDE,
   write: (planned, clone) => write(hostIo, planned, clone),
   drift: (planned) => drift(hostIo, planned),

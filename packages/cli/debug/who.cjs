@@ -6,7 +6,7 @@
 // prompt there (the rows DecisionBook's ear kept; a prompt's words are never shown); then the verbs here only a person may run, and the
 // last runs of them the trace holds: who the product took the sender for, why, and how each ended, so a way round is seen afterwards.
 const { trace: { TRACE_DIR }, debug: { render: { columns } }, text: { lines: { filled } },
-  person: { personTypes } } = require('@atlasbound/kit');
+  person: { personTypes, noPersonWhy } } = require('@atlasbound/kit');
 const { DEBUG_SCHEMA } = require('../contracts/shapes.cjs');
 const { shortOf, WORDS: { who: W } } = require('../contracts/codes.cjs');
 const { namedBy } = require('../steps/person.cjs');
@@ -42,10 +42,10 @@ function personActs(io, personOnly) {
 const actLine = (act) => [`    ${act.at}`, act.verb, act.ended, `${act.who}, ${act.why}${act.above ? `, above it: ${act.above}` : ''}`];
 const actLines = (acts) => (acts.length ? [W.lastRuns, ...columns(acts.map(actLine))] : [W.noRuns]);
 
-/** What stands beside the why: an AI's seat, or the program above a person's terminal that can type for them. */
-function besideWhy({ seat, wrapped }) {
-  if (seat) return filled(W.itself, { seat });
-  return wrapped ? filled(W.wrapped, { wrapped }) : '';
+/** What stands beside the why: an AI's seat in words, or the program above a person's terminal that can type for them. */
+function besideWhy({ why, seat, wrapped }) {
+  if (seat) return filled(W.itself, { seat, why: noPersonWhy({ seat }) });
+  return wrapped ? filled(W.wrapped, { wrapped }) : noPersonWhy({ why }) ?? '';
 }
 
 /** The person working here, by the root's identity: the name every record of theirs carries, that none is named, or no repository. */
@@ -60,7 +60,7 @@ async function debugWho(_args, io) {
   const personOnly = personRows(verbs);
   const acts = personActs(io, personOnly);
   const person = await io.identity(); // whose name a record of the person's carries here
-  const rows = [['who', who, shortOf(`actor-${who}`)], ['why', why, besideWhy({ seat, wrapped })],
+  const rows = [['who', who, shortOf(`actor-${who}`)], ['why', why, besideWhy({ why, seat, wrapped })],
     personRow(person, io.root, personTypes(io, NAMES)), ['session', io.session || 'none', `a person's prompts: ${heard}${at ? filled(W.lastAt, { at }) : ''}`]];
   const grave = verbs.filter((row) => row.by === 'person' && row.phrase).map((row) => ({ words: row.words, phrase: row.phrase,
     flags: namedBy(row).flags, sent: namedBy(row).words }));

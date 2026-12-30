@@ -6,7 +6,8 @@
 // a contract a module here provides, a consumer's pin. Each writes its file whole (and .gitattributes' line once) and commits nothing; the
 // private key is never said, traced or copied; a pin is written only for the bytes and revision named, read and verified here.
 const treaty = require('@atlasbound/treaty');
-const { errors: { fail }, person: { typedFor }, source: { FORMS }, hash, text: { lines: { filled } }, canonical: { canonical } } = require('@atlasbound/kit');
+const { errors: { fail }, person: { typedFor }, source: { FORMS, ON_DISK, originOwner }, hash, text: { lines: { filled } },
+ canonical: { canonical } } = require('@atlasbound/kit');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
 const { VERIFIED, readingOf } = require('../contracts/reading.cjs');
 const { isPlainName, secondOf, unreadFail, trustAsked, anchorWith, anchorWithAll, trustNeeded, signerPolicy, headRecord,
@@ -16,14 +17,21 @@ const { personOf, hereAdd } = require('./here.cjs');
 const { files: { yes: YES }, rows: { yes: KIND } } = require('../contracts/home.json');
 const { pinsHere, placeAsked, createReader, AS_DATA } = require('./relied.cjs');
 const { keepExact, treatyWrite } = require('./attributes.cjs');
-const { signerHere } = require('./owner.helpers.cjs');
+const { signerHere } = require('./devicekey.cjs');
 const { anchorHere, EMPTY } = require('./trustlist.cjs');
-const { organisationOf } = require('./contractorigin.cjs');
 const { openedSigner } = require('./keyopen.cjs');
 const { cardToSign } = require('./contractcards.cjs');
 const { relayedAt, relayedRead } = require('./relayed.cjs');
 
 const { LAYOUT } = treaty;
+
+/** The organisation a contract's first revision signs -> { organisation (null: none to sign), onDisk }: the account the origin's address
+ * names. A path on disk names none (its parent folder is no organisation): the repository's own name stands for it (`onDisk`), said so. */
+function organisationOf(origin) {
+  const [name] = ON_DISK.test(String(origin)) ? String(origin).replaceAll('\\', '/').split('/').filter(Boolean).slice(-1) : [];
+  const onDisk = name !== undefined && (name.endsWith('.git') ? name.slice(0, -'.git'.length) : name);
+  return { organisation: originOwner(origin) || onDisk || null, onDisk };
+}
 
 /** The anchor `held` with what `asked` adds -> { trust, keys: the seats' keys added }: a key or a policy as typed, or each signer and
  * policy of the copy Team relayed here of the file at the link `asked.source`, only where its keys are exactly the ones the person typed

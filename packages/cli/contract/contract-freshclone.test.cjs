@@ -9,14 +9,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { readInSession, makeWorld, tmp, setupRepo, protect, run, knownIn, typedYes, git } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, tmp, setupRepo, protect, run, knownIn, typedYes, git } = require('./support.cjs');
 const { FILE, HERE, contractFile, pinOf } = require('./contract-world.cjs');
 
 const TRUST = ['.treaty', 'trust.json'].join('/'); // spelled in two parts: an older session hook refuses the whole path in a write
 const PINNED = 'apps/booking/quote.js';
 const OTHER = 'apps/other/b.js';
 const COMMIT = 'f'.repeat(40); // the provider's commit, which this clone never fetched
-const quotePlan = (file) => [{ t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${file}:1` },
+const quotePlan = (file) => [{ t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${file}:1` }, AFFECTS,
   { t: 'link', rel: 'plans', to: `file:${file}`, why: 'the rounding' }, { t: 'confirm', by: 'developer', said: 'yes' }];
 
 test('a fresh clone: a plan beside the pin reaches READY; one on it waits and names the one command that fetches the commit', () => {
@@ -30,7 +30,7 @@ test('a fresh clone: a plan beside the pin reaches READY; one on it waits and na
   git(repo, 'commit', '-qm', 'the price contract and its pin');
   const env = { HOME: knownIn(repo, tmp('fresh-home-')) };
   const ab = (...args) => run(world.bin, ['decisionbook', ...args, '--target', repo], { env: typedYes(env).env }); // the person, at their terminal
-  const made = (title, file) => ab('new', JSON.stringify({ title, why: 'totals are off by a cent', level: 'micro', records: quotePlan(file) }));
+  const made = (title, file) => ab('new', JSON.stringify({ title, why: 'totals are off by a cent', kind: 'refactor', level: 'micro', records: quotePlan(file) }));
   const id = made('Round the other quote', OTHER).out.split(' ')[0];
   readInSession(world.bin, repo, id, [OTHER], env);
   const beside = ab('ready', id);

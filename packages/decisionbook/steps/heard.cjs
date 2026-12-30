@@ -3,31 +3,30 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // What the person's words are judged on (core/heard), read ONCE per write from this session's rows in their home: who they are, their
-// prompts, each turn that ended, the host's prompts they allowed, and who acts where a judgement reads it. THE writer of the three rows
-// beside their prompts: a turn that ended, a host's prompt put to them on a record call, one they allowed. It decides nothing.
+// prompts, each turn that ended, what they were asked of whose their words are, and who acts where a judgement reads it. THE writer of the
+// rows beside their prompts: a turn that ended, its end judged, such a question put to them. It decides nothing.
 const { rows: { session: ROW } } = require('../contracts/home.json');
-const { sessionRows, sessionAdd, personOf, promptsIn } = require('./here.cjs');
+const { whoseListing } = require('../core/text/refused.cjs');
+const { sessionRows, sessionAdd, personOf } = require('./here.cjs');
+const { promptsIn } = require('../core/prompts.cjs');
 
-/** A turn ended: the plan as it is then was before the person. */
+/** A turn ended: the plan as it is then was before the person, and its end is being judged (steps/stop) until keepJudged says it was. */
 const keepTurn = (io, session) => sessionAdd(io, session, { t: ROW.turn });
-/** A listing of teammate words put to the person as the host's prompt (steps/shell), kept so (`shown`; once allowed: `allowed`). */
-const keepShown = (io, session, { items, listing }) => sessionAdd(io, session, { t: ROW.shown, items, listing });
-/** Whether `listing` stands denied among a session's `rows`: put to the person, and no message of theirs since. */
-function standsDenied(rows, listing) {
-  const last = rows.findLastIndex((row) => row.t === ROW.shown && row.listing === listing);
-  return last >= 0 && !promptsIn(rows.slice(last)).length;
+const keepJudged = (io, session) => sessionAdd(io, session, { t: ROW.judged });
+/** Whether the last turn's end was never judged to its end (cut by its deadline, or a read failed): what it held was not said. */
+function turnUnjudged(io, session) {
+  return sessionRows(io, session).findLast((row) => [ROW.turn, ROW.judged].includes(row.t))?.t === ROW.turn;
 }
-/** The prompts the person allowed, among a session's `rows`. */
-const allowedIn = (rows) => rows.filter((row) => row.t === ROW.allowed);
-/** A verb runs on its call's prompt: one put to the person since the last call was allowed (no call since), and is kept so here.
- * -> every prompt allowed in the session */
-function keepAllowed(io, session, rows) {
-  const now = rows.slice(rows.findLastIndex((row) => row.t === ROW.call) + 1).filter((row) => row.t === ROW.shown)
-    .map((row) => ({ ...row, t: ROW.allowed }));
-  now.forEach((row) => sessionAdd(io, session, row));
-  return [...allowedIn(rows), ...now];
+/** The words of a write the person is asked about before they are someone else's (core/heard `asks`), kept once as put to them in the chat.
+ * (An earlier release put them in the host's prompt on the call and kept that as another row, `whose-shown`: allowed or denied, it is no
+ * question here, so it is asked anew.) */
+function keepQuestion(io, session, asks) {
+  const rows = sessionRows(io, session);
+  const items = [...new Map(asks.map((one) => [`${one.who}\n${one.said}`, one])).values()];
+  const listing = whoseListing(items);
+  const isPut = rows.some((row) => row.t === ROW.whoseAsked && row.listing === listing);
+  if (!isPut) sessionAdd(io, session, { t: ROW.whoseAsked, items, listing });
 }
-
 /** A reading made at most once a judgement, where one asks for it. */
 const readOnce = (read) => {
   let value;
@@ -37,17 +36,18 @@ const readOnce = (read) => {
   };
 };
 
-/** The evidence of one write, read once -> { person, heard, turns, allowed, actorOnce }: the person by name, their prompts of this
+/** The evidence of one write, read once -> { person, heard, turns, asked, actorOnce }: the person by name, their prompts of this
  * session oldest first (null outside a session: the only messages a record made as theirs may quote), each turn that ended, every
- * prompt they allowed (this call's kept so), and the one asking of who acts (actedBy). */
+ * question of whose their words are as it was put to them, and the one asking of who acts (actedBy). */
 async function sessionEvidence(io) {
   const rows = sessionRows(io, io.session);
   const heard = io.session ? promptsIn(rows) : null;
-  return { person: await personOf(io), heard, turns: rows.filter((row) => row.t === ROW.turn), allowed: keepAllowed(io, io.session, rows),
+  const kept = (kind) => rows.filter((row) => row.t === kind);
+  return { person: await personOf(io), heard, turns: kept(ROW.turn), asked: kept(ROW.whoseAsked),
     actorOnce: readOnce(() => io.actor(heard)) };
 }
 /** `evidence` with who acts (`actor`: the root's one answer over the prompts): asked here, by the step, for a judgement that reads it;
  * the root is asked once a write, and never by a write none of whose records is judged by who acts. */
 const actedBy = (evidence) => ({ ...evidence, actor: evidence.actorOnce() });
 
-module.exports = { readOnce, sessionEvidence, actedBy, keepTurn, keepShown, standsDenied, allowedIn };
+module.exports = { readOnce, sessionEvidence, actedBy, keepTurn, keepJudged, turnUnjudged, keepQuestion };

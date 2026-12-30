@@ -13,9 +13,10 @@ const { SAID: shown } = require('../contracts/reading.cjs');
 const { scopeOf } = require('../core/fold.cjs');
 const store = require('./store.cjs');
 const { pinsHere, placeAsked, readingsCounted, isOffline } = require('./relied.cjs');
-const { readerOf, pinsRead } = require('./contract.helpers.cjs');
-const { cardName, cardSeen, pinRelies, pinsOn } = require('./contractviews.helpers.cjs');
-const { cardFileOf } = require('./contractcards.helpers.cjs');
+const { readerOf, pinsRead } = require('./contract.cjs');
+const { cardSeen, pinRelies, pinsOn } = require('./contractviews.helpers.cjs');
+const { cardName } = require('../contracts/contracttests.cjs');
+const { cardFileOf } = require('./cardfile.cjs');
 const { cardsHere, cardsCrossed } = require('./contractcards.cjs');
 
 const { READ } = treaty;

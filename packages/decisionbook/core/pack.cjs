@@ -7,23 +7,23 @@
 // found, the level this task runs at with what READY needs there, the two calls. This module chooses and cuts; core/text/pack writes.
 const { pack: PACK } = require('../contracts/bounds.json');
 const { UNCHANGING_KIND } = require('../contracts/rubric.cjs');
-const { isAnswered, isLive } = require('../contracts/line.cjs');
+const { isLive, isSettled } = require('../contracts/line.cjs');
 const { byTime } = require('../base/time.cjs');
 const { foldPlan, scopeOf } = require('./fold.cjs');
 const { planLevel } = require('./level.cjs');
-const { skeletonOf } = require('./skeleton.cjs');
+const { unsettledChoices, choiceText } = require('./choices.cjs');
+const { newForm } = require('./skeleton.cjs');
 const { areaLines, levelLines } = require('./text/pack.cjs');
 const { unreadableLine } = require('./text/start.cjs');
 const { refOf } = require('../contracts/shapes.cjs');
 
-// replaced, revised, proposed: never; the plans in the walk's order (what the task names before a neighbour), each plan's newest first
-const bindingOf = (views) => views.flatMap((v) => v.decisions.filter(isLive).sort((a, b) => byTime(b, a))
+// a person's, never replaced, revised or proposed; the plans in the walk's order (what the task names first), each newest first
+const bindingOf = (views) => views.flatMap((v) => v.decisions.filter((d) => isLive(d) && isSettled(d)).sort((a, b) => byTime(b, a))
   .map((d) => ({ ...d, from: { id: v.id, at: v.at, picked: v.picked } })));
-const assumedOf = (views) => views.flatMap((v) => v.assumptions.filter((a) => !a.q || !isAnswered(v, { q: a.q }))
-  .map((a) => ({ ...a, id: v.id })))
+const assumedOf = (views) => views.flatMap((v) => unsettledChoices(v).map((one) => ({ text: choiceText(one), at: one.at, id: v.id })))
   .sort((a, b) => byTime(b, a));
 
-/** The level the gate's own rule gives a plan of these files (proposed as small, the lowest a plan may ask) and a blank plan's fill-in
+/** The level the gate's own rule gives a plan of these files (proposed as small, the lowest a plan may ask) and the form of a new plan
  * there, from the same rubric rows (core/skeleton): core/level and core/ready, never a second rule. A prompt naming no file is laid out as
  * normal work. `small`: the small form beside a higher layout, where a plan of these files that changes nothing anyone sees may take it. */
 function levelNeeds({ files, danger = [], risk = null }) {
@@ -31,9 +31,9 @@ function levelNeeds({ files, danger = [], risk = null }) {
   const [judged, unchanging] = [null, UNCHANGING_KIND]
     .map((kind) => planLevel(foldPlan([{ id: 'pack', level: 'micro', kind }, ...links]), danger, risk));
   const level = files.length ? judged.level : 'normal';
-  const blankAt = (at) => skeletonOf(foldPlan([{ id: 'pack', level: at }]), at, { files, danger });
   const isSmallToo = level !== 'micro' && unchanging.level === 'micro';
-  return { level, signals: judged.signals, named: files.length > 0, fill: blankAt(level), small: isSmallToo ? blankAt('micro') : null };
+  return { level, signals: judged.signals, named: files.length > 0, form: newForm(level, { files, danger }),
+    small: isSmallToo ? newForm('micro', { files, danger }) : null };
 }
 
 /** Each key with the count of lists holding it, most first; a tie keeps the first seen. */

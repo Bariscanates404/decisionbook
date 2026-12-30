@@ -5,9 +5,11 @@
 // `sources scan`: what is connected here, for the person to choose from. It only reads, and only by name (core/sourcescan): the MCP
 // configuration files of the AI hosts, which commands of a closed list lie on the PATH, the git remote's host and the documentation
 // folders. It starts and asks nothing: a host's own listing starts every server, and an account's connectors are in no file.
+const { paths: { windowsFolders } } = require('@atlasbound/kit');
 const { SCAN } = require('../contracts/sources.cjs');
 const { orRefused } = require('../base/refusal.cjs');
-const { serversIn, serversTogether, addressHost, remoteAddress } = require('../core/sourcescan.cjs');
+const { serversIn, serversTogether } = require('../core/sourcescan.cjs');
+const { remoteParts } = require('../core/link.cjs');
 
 /** Where a configuration file is and how it is said -> { said, read }; null: this platform has none. */
 function configPlace(io, { at, file, env }) {
@@ -29,16 +31,17 @@ function hostFile(io, row) {
 /** Whether a program of this name lies in a folder of the PATH: a file there, never run; one byte of it is read. */
 function isOnPath(io, name) {
   const windows = io.self.platform === 'win32';
-  const folders = String(io.env.get('PATH')).split(windows ? ';' : ':').filter((dir) => dir.startsWith('/') || dir[1] === ':');
+  const folders = windows ? windowsFolders(io.env.get('PATH')) : String(io.env.get('PATH')).split(':').filter((dir) => dir.startsWith('/'));
   const files = windows ? SCAN.endings.map((ending) => `${name}${ending}`) : [name];
   const isThere = (path) => orRefused(() => io.typed(path, { head: true, maxBytes: 1 }) !== null, () => false);
   return folders.some((dir) => files.some((file) => isThere(`${dir}/${file}`)));
 }
 
 async function scanSources(_args, io) {
+  const remote = remoteParts(await io.git.origin());
   const found = SCAN.servers.map((row) => hostFile(io, row)).filter(Boolean);
   const out = { servers: serversTogether(found.filter(({ servers }) => servers)), unread: found.flatMap(({ unread }) => unread ?? []),
-    commands: SCAN.commands.filter((name) => isOnPath(io, name)), remote: addressHost(remoteAddress(await io.git.origin())),
+    commands: SCAN.commands.filter((name) => isOnPath(io, name)), remote: remote && [remote.host, remote.port].filter(Boolean).join(':'),
     folders: SCAN.folders.filter((folder) => io.fs.list(folder) !== null) };
   return { out, code: 'sources-scanned', n: { servers: out.servers.length } };
 }

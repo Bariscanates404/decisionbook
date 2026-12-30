@@ -7,10 +7,10 @@
 // exact commands that would open it; it opens nothing, pushes nothing and commits nothing. `bug check <id>` reads the issue back as the
 // host holds it (the JSON of `gh issue view <n> --json number,title,body,labels`) and judges it (core/issuecheck); where it fails, the
 // person's own typed words in this chat may waive it for an issue they changed by hand; a pass or a waiver marks the finding issued.
-const { errors: { fail }, text: { lines: { filled } }, hash: { sha256 } } = require('@atlasbound/kit');
+const { errors: { fail }, text: { lines: { filled }, shell }, hash: { sha256 } } = require('@atlasbound/kit');
 const { PAGE, evidenceFolder } = require('../contracts/bug.cjs');
 const { bound } = require('../contracts/shapes.cjs');
-const { WORDS } = require('../contracts/codes.cjs');
+const { WORDS, issueCommit } = require('../contracts/codes.cjs');
 const ISSUE = require('../contracts/issue.json');
 const { originOf } = require('../core/link.cjs');
 const { issueOf, issueFormatProblems } = require('../core/bugissue.cjs');
@@ -29,9 +29,9 @@ const W = WORDS.bug.issue;
 async function unheldWhy(io, { commit, path }, bug, folder) {
   const at = await io.git.fileAt(commit, path);
   const kept = bug.evidence.find((one) => `${folder}/${one.file}` === path);
-  if (!at.bytes) return filled(W.notHeld, { path, commit: commit.slice(0, 7) });
-  if (kept && sha256(at.bytes) !== kept.sha256) return filled(W.heldOther, { path, commit: commit.slice(0, 7) });
-  return (await io.git.onRemote(commit)) ? null : filled(WORDS.bug.check.unpushed, { commit: commit.slice(0, 7) });
+  if (!at.bytes) return filled(W.notHeld, { path, commit: issueCommit(commit) });
+  if (kept && sha256(at.bytes) !== kept.sha256) return filled(W.heldOther, { path, commit: issueCommit(commit) });
+  return (await io.git.onRemote(commit)) ? null : filled(WORDS.bug.check.unpushed, { commit: issueCommit(commit) });
 }
 
 /** What an issue of finding `id` rests on, each refused with why: the finding's ground, an origin on GitHub (github.com, or the host
@@ -48,7 +48,7 @@ async function issueGround(io, id) {
   const folder = evidenceFolder(plan, id);
   for (const { file } of bug.evidence) {
     const at = await io.git.fileAt(held.commit, `${folder}/${file}`);
-    if (!at.bytes) throw fail('evidence-uncommitted', filled(W.notHeld, { path: `${folder}/${file}`, commit: held.commit.slice(0, 7) }));
+    if (!at.bytes) throw fail('evidence-uncommitted', filled(W.notHeld, { path: `${folder}/${file}`, commit: issueCommit(held.commit) }));
   }
   return { plan, bug, origin, held };
 }
@@ -65,7 +65,7 @@ async function bugIssue({ rest: [id, ...more] }, io) {
   io.fs.writeAtomic(file, built.body);
   const branch = await io.git.branch();
   const commands = [...(held.pushed ? [] : [filled(W.push, { branch: branch ?? 'HEAD' })]),
-    filled(W.create, { title: `'${built.title.replace(/'/gu, "'\\''")}'`, file, label: ISSUE.label })]; // one shell word
+    filled(W.create, { title: shell.word(built.title), file, label: ISSUE.label })];
   return { out: { bug: id, plan, file, ...built, commands, skill: issueSkillLoaded(skillsLoaded(io, io.session)) }, code: 'issue-built' };
 }
 

@@ -9,6 +9,7 @@
 // that finding is issued by its check ('issue-unchecked'); a waiver counts only from the person's own typed words in the main chat:
 // inside a subagent the judge hands subagent=true and no waiver made there stands.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
+const { isBefore } = require('../base/time.cjs');
 const ISSUE = require('../contracts/issue.json');
 const { WORDS } = require('../contracts/codes.cjs');
 const { issueSkillLoaded, issueWaived } = require('./issuecheck.cjs');
@@ -59,7 +60,7 @@ function unchecked(found, opened, { subagent, since }) {
 }
 // a waiver kept on `bug` since `since` (its line's time; either unknown: taken as since)
 function waivedSince(bug, since) {
-  return Boolean(bug.outcome.waived) && (!since || !bug.at || bug.at >= since);
+  return Boolean(bug.outcome.waived) && !isBefore(bug.at, since);
 }
 
 module.exports = { rawIssue, issueOpenedBy, unchecked };

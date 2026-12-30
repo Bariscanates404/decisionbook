@@ -3,13 +3,14 @@
     "name": "telemetry"
   },
   "caps": {
-    "pipeline": 1379,
-    "debug": 66,
-    "tests": 1572
+    "pipeline": 1559,
+    "debug": 61,
+    "tests": 1864
   },
   "traceAs": {
     "run/telemetry.cjs": "the verb table: each verb is one record of its own step (collect, send, due, next, history, reset, consent-on, consent-off, consent-status, hint, notice)",
     "steps/period.cjs": "the period has no step of its own: its writes show in the records of the steps that call it (collect, send, reset)",
-    "steps/home.cjs": "inside the traced record of the send, next, status or reset that asks it (run/telemetry); a held report is the send's code telemetry-held"
+    "steps/home.cjs": "inside the traced record of the send, next, status or reset that asks it (run/telemetry); a held report is the send's code telemetry-held",
+    "steps/place.cjs": "inside collect, send, notice and hint; its own record is the place kept beside the queue"
   }
 }

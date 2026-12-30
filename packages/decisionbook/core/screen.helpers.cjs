@@ -7,14 +7,18 @@
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { bound } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
+const { finding: { runnerLines: LINES } } = require('../contracts/bounds.json');
 
 const W = WORDS.bug.gate;
-const LINES = 40; // the most lines an answer holds
 
+// an answer's lines, the first and the last of a code fence around them left out
+const unfenced = (lines) => lines.filter((line, i) => !(i === 0 && ['```', '```json'].includes(line.trimEnd()))
+  && !(i > 0 && i === lines.length - 1 && line === '```'));
 /** The one JSON object an answer is, a code fence around it aside; any other text, a second object or more than LINES lines: null. */
 function runnerSaid(message) {
-  const text = String(message ?? '').trim().replace(/^```(?:json)?[ \t]*\n/u, '').replace(/\n```$/u, '');
-  const read = text.startsWith('{') && text.split('\n').length <= LINES ? bound.jsonOrNull(text) : null;
+  const lines = unfenced(String(message ?? '').trim().split('\n'));
+  const text = lines.join('\n');
+  const read = text.startsWith('{') && lines.length <= LINES ? bound.jsonOrNull(text) : null;
   return read !== null && typeof read === 'object' && !Array.isArray(read) ? read : null;
 }
 /** The list an answer `said` holds at `key`; any other value there: none. */

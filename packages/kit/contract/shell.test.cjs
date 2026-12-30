@@ -365,12 +365,12 @@ test('[I-57] the reader stops where the caller\'s time is up, or at a text too l
   const cut = realTimeOnce(1000, () => writtenBy(slow, budget(100))); // the whole text takes seconds
   assert.deepEqual([cut.writes.map((w) => w.path), cut.unplaced, cut.unread], [['app/models/user.rb'], true, true]);
   const short = [{ code: 'shell-cut-short', word: null }];
-  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1)))), [[], [], true, true, false, short], 'past at once: nothing read, and it says so');
+  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(`echo x > app/a.rb; ${'rm b.rb; '.repeat(20000)}`, budget(-1)))), [[], [], true, true, false, false, false, short], 'past at once: nothing read, and it says so');
   const long = `python3 -c "${'#'.repeat(200001)}"; echo x > app/a.rb`;
-  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(long))), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, short], 'a code text too long is unread; the rest of the command is still read');
-  assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python', code: true }], [], false, false, false, []], 'one under the cap is read, and said to be written by code');
-  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, short], 'too deep to read');
-  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node', code: true }], [], false, false, false, []], 'deep but read');
+  assert.deepEqual(Object.values(realTimeOnce(500, () => writesRead(long))), [[{ path: 'app/a.rb', cd: [], by: '>' }], [], true, true, false, false, false, short], 'a code text too long is unread; the rest of the command is still read');
+  assert.deepEqual(Object.values(writesRead(`python3 -c "${'#'.repeat(199000)}\nopen('app/x.rb', 'w')"`)), [[{ path: 'app/x.rb', cd: [], by: 'python', code: true }], [], false, false, false, false, false, []], 'one under the cap is read, and said to be written by code');
+  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(65)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[], [], true, true, false, false, false, short], 'too deep to read');
+  assert.deepEqual(Object.values(writesRead(`node -e "${'{'.repeat(60)}require('fs').writeFileSync('app/x.js', 'x')"`)), [[{ path: 'app/x.js', cd: [], by: 'node', code: true }], [], false, false, false, false, false, []], 'deep but read');
 });
 
 test('[I-57] write forms: an option that writes what the text does not show, beside one that does not', () => {
@@ -508,6 +508,64 @@ test('[I-57] a script a shell runs is read by one rule however fed: sh x.sh, sou
   }
 });
 
+test('[I-57] a write in a function of a name given another value later is unplaced; a parameter or a straight line is not', () => {
+  const later = ['let p = "s"; function w() { require("fs").writeFileSync(p, 1); } p = "app/x.js"; w()', 'let p = "s"; const w = () => require("fs").writeFileSync(p, 1); p = "app/x.js"; w()',
+    'let p = "s"; process.on("exit", () => { require("fs").writeFileSync(p, 1); }); p = "app/x.js"'];
+  assert.deepEqual(later.map((code) => placing(`node -e '${code}'`)[1]), [true, true, true]);
+  assert.equal(placing("python3 - <<'EOF'\np = 's'\nw = lambda: open(p, 'w').write('')\np = 'app/x.rb'\nw()\nEOF")[1], true);
+  const placed = ["def w(p):\n    open(p, 'w').write('')\n\np = 'app/a.rb'\nw(p)\np = 'app/b.rb'\nw(p)", "p = 'app/a.rb'\nopen(p, 'w').write('')\np = 'app/b.rb'\nopen(p, 'w').write('x => y')"];
+  assert.deepEqual(placed.map((code) => placing(`python3 - <<'EOF'\n${code}\nEOF`)), [[['app/a.rb', 'app/b.rb'], false], [['app/a.rb', 'app/b.rb'], false]]);
+});
+
+test('[I-57] code no text of the line shows, or that runs a program or opens a file by a way that is not read, is unplaced', () => {
+  const unread = ['cat x.py | python3', 'python3 < x.py', 'cat x.py | python3 - a b', 'echo x | node', 'echo x | pwsh', 'curl -s https://example.invalid/x | ruby', 'cat x | julia', 'python3 -W ignore - < x.py', 'python3 -c "$CODE"', 'node -e "f(\'$X\')"',
+    "python3 -c 'import subprocess; subprocess.run([\"cp\", \"a\", \"b\"])'", "python3 -c 'import os; os.open(\"a\", 1)'", "python3 -c 'from pathlib import Path; Path(\"a\").open(\"w\")'",
+    "node -e 'require(\"child_process\").execSync(\"cp a b\")'", "node -e 'require(\"fs\")[\"write\" + \"FileSync\"](\"a\", 1)'", "ruby -e 'system(\"cp a b\")'", "ruby -e '`cp a b`'"];
+  assert.deepEqual(unread.filter((command) => !placing(command)[1]), []);
+  const read = ['cat x.json | python3 -m json.tool', 'python3 x.py < in.txt', 'cat x | node x.js', 'node --version', 'python3 -c "print(1)"', "node -e 'console.log(`a`)'", 'cat x | grep -e "$X"', 'git log | head', 'cat x | less', 'kubectl logs pod -c "$X"', "gh pr create -F - <<'EOF'\nuses `subprocess` here\nEOF", "git commit -F - <<'EOF'\nuses `subprocess` here\nEOF", "python3 - <<'EOF'\nprint('a `b` c')\nEOF", "cat x.txt | node -e 'process.stdin.pipe(process.stdout)'"];
+  assert.deepEqual(read.map(placing), read.map(() => [[], false]));
+});
+
+test('[I-57] a cmdlet handed objects, and a program fed nothing, run no code; a program or iex fed by a pipe does', () => {
+  const unplaced = (command, lang) => writtenBy(command, () => false, { lang }).unplaced;
+  assert.deepEqual(['Get-ChildItem | Measure-Object', 'Get-Content a.json | ConvertFrom-Json', 'git log | Out-String', 'ls | ft'].map((line) => unplaced(line, 'powershell')), [false, false, false, false]);
+  assert.deepEqual(['Get-Content x.py | python', 'Get-Content x.ps1 | Invoke-Expression', 'Get-Content x.ps1 -Raw | iex'].map((line) => unplaced(line, 'powershell')), [true, true, true]);
+  assert.deepEqual(['pytest < /dev/null', 'python3 < x.py < /dev/null', 'python3 < /dev/null < x.py'].map((line) => unplaced(line, 'sh')), [false, true, true]);
+});
+
+test('[I-57] the files a script handed to awk or sed writes itself are named; a pipe, system() or a built name is unplaced', () => {
+  against([
+    [`awk 'BEGIN { print "x" > "app/a.rb" }'`, ['app/a.rb']], [`awk '{ print $1, $2 >> "app/a.rb"; n++ }' f`, ['app/a.rb']], [`gawk '{ if ($1 > 2) print; else print "n" > "app/a.rb" }' f`, ['app/a.rb']],
+    [`awk '$3 > 5 { print ($1 > 2) } /a > b/ { x = a / b; print } # print > "no"' f`, []], [`awk '$1 == "x" || $2 > 3' f`, []],
+    [`awk '{ print > $1 }' f`, [], true], [`awk '{ print > "a" "b" }' f`, [], true], [`awk '{ print | "sort" }' f`, [], true], [`awk 'BEGIN { system("rm x") }'`, [], true], [`awk '{ "date" | getline d }' f`, [], true],
+    ["sed -n 'w app/a.rb' f", ['app/a.rb']], ["sed 's/x/y/w app/a.rb' f", ['app/a.rb']], ["sed -e 's/w x/y/' -e '/x/w app/a.rb' f", ['app/a.rb']], ["sed 's|a|b|gw app/a.rb' f", ['app/a.rb']],
+    ["sed 's/.*/w file/; y/abc/xyz/; \\,w,d; 2q' f", []], ["sed 'a\\\nw x' f", []], ["sed 's/a/b/e' f", [], true], ["sed '1e rm x' f", [], true], ["sed -f x.sed f", []],
+  ]);
+});
+
+test('[I-57] a write or a script through a link the same line makes is unplaced and lost; a link beside it holds nothing back', () => {
+  const lost = (command) => [writtenBy(command).lost, placing(command)[1]];
+  for (const command of ['ln -sfn app t && cp a.rb t/b.rb', 'ln -s ../x . ; echo x > x/y', 'ln -sfn app t; cd t; rm a.rb', 'ln -s app T && rm -rf t/']) assert.deepEqual(lost(command), [true, true], command);
+  for (const command of ['ln -s app t && cp a.rb u/b.rb', 'ln -sf a.rb b.rb', 'ln -s app t && ls t']) assert.deepEqual(lost(command), [false, false], command);
+});
+
+test('[I-57] every word before the command env or sudo runs that holds a `=` sets a variable, of any name', () => {
+  assert.deepEqual(writes('env a-b=1 1=2 a.b=x cp a app/x.rb; sudo -u me q-r=1 rm app/y.rb'), ['app/x.rb', 'app/y.rb']);
+  assert.deepEqual(writtenBy('env A=1 b-c=2 D=3 run').sets, ['A', 'D']);
+  assert.deepEqual([placing('env a-b=1 BASH_ENV=./r.sh bash -c true')[1], writes('env a-b=1')], [true, []]);
+});
+
+test('[I-57] a command whose name no text shows may write anything: unplaced, and said so; one its text places is not', () => {
+  const unnamed = (command, lang) => writtenBy(command, () => false, { lang }).unnamed;
+  const none = ['~+/run.sh', "$'\\143p' a b", 'c=cp; $c a b', '$(printf cp) a b', '`which cp` a b', '"$CP" a b', 'sudo $c a', 'x=1 $c a', 'if $c; then ls; fi', '$SHELL run.sh', '${c} a', 'c*p a b'];
+  assert.deepEqual(none.filter((command) => !unnamed(command) || !placing(command)[1]), []);
+  assert.deepEqual(['& $c a b', '& ("Set-" + "Content") a b', '. $c', '$x | & $c'].map((command) => unnamed(command, 'powershell')), Array(4).fill(true));
+  assert.deepEqual(['~/bin/run a', '$HOME/bin/run', '"$HOME/my bin/run"', '$PWD/run', 'A="$B" run', 'echo $c', '"cp" a b'].map((command) => unnamed(command)), Array(7).fill(false));
+  assert.deepEqual(['$x = 1', '$x.Save()', '"a" | Out-Null', '& cp a b'].map((command) => unnamed(command, 'powershell')), Array(4).fill(false));
+  const file = (cd, word) => (word === './x.sh' ? 'rm app/z.rb' : null);
+  assert.deepEqual(['$PWD/x.sh', '"$PWD/x.sh" a'].map((command) => writtenBy(command, () => false, { file }).writes.map((w) => w.path)), [['app/z.rb'], ['app/z.rb']]);
+});
+
 test('[I-57] a script the line writes is unplaced wherever its cds leave it; a cd past the path limit reaches every one', () => {
   const script = "cat > /tmp/f.py <<'EOF'\nopen('/w/app/a.rb', 'w')\nEOF\n";
   const folder = `${'a'.repeat(99)}/`.repeat(50);
@@ -555,7 +613,7 @@ test('[I-57] a target it cannot tell is unplaced, and only a write is ever named
   for (const command of ['cat app/x.rb', 'grep -rn foo app | head -5', 'git diff -- app', 'bundle exec rspec spec/x_spec.rb 2>&1 | tail -3', 'ls app # > app/x.rb', 'cd app/models && ls', 'grep -n x app/*.rb']) {
     assert.deepEqual(placing(command), [[], false], command);
   }
-  assert.deepEqual(writesRead("cd app; grep x app/a.rb; python3 - <<EOF\nopen(p, 'w')\nEOF"), { writes: [], sets: [], unplaced: true, unread: false, unseen: false,
+  assert.deepEqual(writesRead("cd app; grep x app/a.rb; python3 - <<EOF\nopen(p, 'w')\nEOF"), { writes: [], sets: [], unplaced: true, unread: false, unseen: false, lost: false, unnamed: false,
     why: [{ code: 'shell-code-path', word: 'python' }] },
     'no list of every literal: nothing but what is written, and why it cannot be placed');
   assert.deepEqual(writes('bundle exec rspec > /tmp/out.txt 2>&1'), ['/tmp/out.txt'], 'a file outside the repository is named; the caller places it');

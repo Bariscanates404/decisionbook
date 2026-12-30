@@ -10,12 +10,14 @@
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { ofKind } = require('../contracts/line.cjs');
-const { MUTANTS, AT, needsUnmet, tallyOf } = require('./hunt.helpers.cjs');
+const { MUTANTS, needsUnmet, tallyOf } = require('./answer.cjs');
+const { citedPlace } = require('../base/words.cjs');
 const { BUG, saysWhy } = require('../contracts/bug.cjs');
-const { E2E, isE2e, oraclesOf, featureState, userRolesOf, unblockedMissing, liveOracles, grounded, houseOf } = require('./e2e.helpers.cjs');
+const { HOUSE, E2E, isE2e, oraclesOf, featureState, userRolesOf, unblockedMissing, liveOracles, grounded, houseOf
+} = require('./e2eplan.cjs');
 
-const CHANGE = /^[^\s|:]+:\d+(-\d+)?\s+\S/u;
-const HOUSE = 'house.';
+// `<file:line> <the change>`: a planted change and where it is
+const isChange = (text = '') => citedPlace(text.split(' ')[0]) !== null && text.includes(' ');
 
 /** READY's e2e rows (contracts/rubric e2e-*), each as `holds` and the records still missing: [ai, person] blanks, core/rubric's fill. */
 const E2E_JUDGES = {
@@ -55,14 +57,14 @@ const e2eOf = (v, read) => ({ oracles: liveOracles(v).map((c) => c.id), blocked:
 
 // what is wrong with one e2e row of the answer (ASSERT, ORACLE, HOUSE; `c` its fields, `plan` what e2eOf holds): [why, ...]
 const E2E_CHECK = {
-  ASSERT: (c, plan) => needsUnmet([[c.length === 4, '4 fields'], [AT.test(c[0] ?? ''), 'the new assertion\'s file:line'],
+  ASSERT: (c, plan) => needsUnmet([[c.length === 4, '4 fields'], [citedPlace(c[0]), 'the new assertion\'s file:line'],
     [plan.oracles.includes(c[1]), `an oracle of the plan: ${plan.oracles.join(', ') || WORDS.methodNone}`],
-    [CHANGE.test(c[2] ?? ''), '"<file:line> <the change>": the mutant made for it'], [MUTANTS.includes(c[3]), 'killed|survived|equivalent']]),
+    [isChange(c[2]), '"<file:line> <the change>": the mutant made for it'], [MUTANTS.includes(c[3]), 'killed|survived|equivalent']]),
   ORACLE: (c, plan) => needsUnmet([[c.length === 3 && c[1] === 'not-covered', '"<oracle> | not-covered | <why>"'],
     [plan.oracles.includes(c[0]), `an oracle of the plan: ${plan.oracles.join(', ') || WORDS.methodNone}`],
     [saysWhy(c[2]), `why, ${BUG.bounds.reason} characters or more`]]),
   HOUSE: (c, plan) => needsUnmet([[c.length === 3, '3 fields'], [plan.house.includes(c[0]), `a house rule of the plan: ${plan.house.join(', ')}`],
-    [['kept', 'broken'].includes(c[1]), 'kept|broken'], [AT.test(c[2] ?? ''), 'a file:line of the new tests']]),
+    [['kept', 'broken'].includes(c[1]), 'kept|broken'], [citedPlace(c[2]), 'a file:line of the new tests']]),
 };
 const E2E_KEEP = {
   ASSERT: (c, into) => into.asserts.push({ oracle: c[1], mutant: c[3] }),

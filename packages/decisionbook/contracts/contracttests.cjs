@@ -23,6 +23,10 @@ Digested: { path: 'str', digest: 'str?' } }; // a runner's file the table lists 
 const WORDS_OF = Object.keys(SHAPES.ContractTest).filter((word) => word !== 'schema'); // a row's own words
 const bound = createValidate({ shapes: SHAPES, enums: { testSchema: [SCHEMA] }, refuse: {}, isCode });
 
+/** A card's name: <module>/<contract>. */
+const cardName = ({ module, contract }) => `${module}/${contract}`;
+/** Whose term a row binds, as THE one key of a card or a pin among the rows: `card <module>/<contract>`, `pin <name>`. */
+const boundOwnerKey = (row) => (row.card ? `card ${row.card}` : `pin ${row.pin}`);
 /** Whether a value of a row is said as it is written: one line of plain characters inside a contract text's bound, so no row a hand or
  * a merge wrote prints another line than its own. */
 const isPlainWord = (value) => value.length > 0 && shown.text(value) === value;
@@ -45,4 +49,4 @@ function testsRead(text) {
 /** The file's text for `rows`: one row a line. */
 const testsText = (rows) => rows.map((row) => `${JSON.stringify({ schema: SCHEMA, ...row })}\n`).join('');
 
-module.exports = { TESTS, MERGED, isPlainWord, testsRead, testsText };
+module.exports = { TESTS, MERGED, cardName, boundOwnerKey, isPlainWord, testsRead, testsText };

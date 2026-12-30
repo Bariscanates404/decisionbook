@@ -10,9 +10,10 @@ const { startup: STARTUP, sources: SOURCES } = require('./shell.json');
 const { commandTokens, assigned, spelled } = require('./shell-words.cjs');
 const { shellParts } = require('./shell-parts.cjs');
 const { commandReads } = require('./shell-readers.cjs');
-const { resolveFrom, folderAfter, dirOf } = require('../base/paths.cjs');
+const { resolveFrom, folderAfter, dirOf, nameOf } = require('../base/paths.cjs');
 const { isDigits } = require('../base/text.cjs');
 
+const LINKER = 'ln';
 const ROOT = '/\0'; // where the line starts, as a folder no disk holds: every place below is a path under it
 
 /** A line's record, shared by every text read inside it (a command string, a script, a command a wrapper runs). */
@@ -44,6 +45,9 @@ const scriptRan = (line, run) => line.runs.push(run);
 /** A file the line writes from what a command was fed (a heredoc, a here-string, a file); `text`: what it was fed, where it is a text. */
 const fedWrote = (line, cd, path, text) => line.fed.push({ cd, path, text });
 
+// where the cds `cd` lead under ROOT, no folder of the disk
+const folderFrom = (cd, past) => folderAfter(cd, ROOT, { past, isFolder: () => true });
+
 /** The scripts `line` ran whose file one of `writes` (text/shell rows, the whole line's; for a program's operand, the line's fed
  * writes) reaches: the same place in any case, or a folder above it; a place that cannot be told (past the time or the path limit)
  * reaches every one. -> [{ run, texts }]: `texts`, what the line fed into that very file (read for more to judge, never trusted). */
@@ -51,7 +55,7 @@ function scriptsRewritten(line, writes, past) {
   if (!line.runs.length) return [];
   const dirs = new Map();
   const placeOf = ({ cd, path }) => {
-    if (!dirs.has(cd)) dirs.set(cd, folderAfter(cd, ROOT, past));
+    if (!dirs.has(cd)) dirs.set(cd, folderFrom(cd, past));
     return dirs.get(cd) === null ? null : resolveFrom(dirs.get(cd), path).toLowerCase();
   };
   const reaches = (places) => (place) => {
@@ -65,9 +69,21 @@ function scriptsRewritten(line, writes, past) {
   return line.runs.filter(rewritten).map((run) => ({ run, texts: textsOf(run) }));
 }
 
+/** Of `writes`, those whose place lies at or under a link the same line makes (`ln`): it is where the link leads, which no text places. */
+function behindLinks(writes, past) {
+  const placeOf = ({ cd, path }) => {
+    const dir = folderFrom(cd, past);
+    return dir === null ? null : resolveFrom(dir, path).toLowerCase();
+  };
+  const linked = writes.filter(({ by }) => by === LINKER);
+  const links = linked.flatMap((one) => [placeOf(one), ...(one.from ?? []).map((source) => placeOf({ ...one, path: `${one.path}/${nameOf(source)}` }))]);
+  const isBehind = (place) => links.some((link) => link !== null && place !== null && `${place}/`.startsWith(`${link}/`));
+  return linked.length ? writes.filter((one) => one.by !== LINKER && isBehind(placeOf(one))) : [];
+}
+
 /** What a command is fed by its input redirections `ins`, in order: a heredoc's body or a here-string's word ({ text }), a file
  * ({ file }); a descriptor is no text. */
 const fedOf = (ins) => ins.map((r) => (r.op === '<<<' ? { text: r.target?.literal ? r.target.word : null }
   : (r.op === '<' && r.target ? { file: r.target } : { text: r.op === '<&' ? null : r.body ?? '' })));
 
-module.exports = { lineRecord, sourcesStartup, scriptRan, fedWrote, fedOf, scriptsRewritten, toNothing };
+module.exports = { lineRecord, sourcesStartup, scriptRan, fedWrote, fedOf, scriptsRewritten, behindLinks, toNothing };

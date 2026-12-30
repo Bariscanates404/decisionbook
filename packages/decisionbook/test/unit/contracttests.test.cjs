@@ -6,9 +6,9 @@
 // what a work owes for the files it changed, and a term's one state from the runs kept for its command on a tree.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { bindingAsked, commandNamesTest, testsOrdered, testsUnbound, boundOwnerKey, boundOrphans, boundTermsJudged, boundTermsFail,
+const { bindingAsked, commandNamesTest, testsOrdered, testsUnbound, boundOrphans, boundTermsJudged, boundTermsFail,
   boundTermsCounted } = require('../../core/contracttests.cjs');
-const { TESTS, testsRead, testsText } = require('../../contracts/contracttests.cjs');
+const { TESTS, boundOwnerKey, testsRead, testsText } = require('../../contracts/contracttests.cjs');
 const { contractsOwed } = require('../../steps/contractowed.cjs');
 const { pinnedWorld, pinnedAt, providerOf, contractCardOf, TERMS } = require('../../contract/pinned.cjs');
 

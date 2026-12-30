@@ -17,14 +17,8 @@ const { tellContext } = require('../steps/said.cjs');
 const { sayNow } = require('../core/said.cjs');
 const { offOf } = require('../steps/modules.cjs');
 const { hostCall } = require('../steps/person.cjs');
+const { placeTold } = require('../steps/place.cjs');
 const { portGates } = require('../steps/sealed.cjs');
-
-/** The context rule over every item, the `lines` last: once said, each goes to the person as a plain line, not into the agent's context. */
-function toldOf(io, { event, payload, items, lines }) {
-  const told = tellContext(io, { event, payload, items: [...items, ...lines] });
-  const [plain, texts] = [true, false].map((own) => told.texts.filter((text) => lines.some((line) => line.text === text) === own));
-  return { ...told, texts, sizes: told.sizes.slice(0, items.length), plain };
-}
 
 async function stdinText() {
   if (process.stdin.isTTY) return '';
@@ -109,7 +103,8 @@ async function callInputs(io, event, text, { payload, why, from }) {
   const { manifests, problems, unread: setup } = await wiredOf(io);
   const deadline = deadlineOf(io.clock, core.portRows(manifests), event, from);
   const unread = unjudgedOf(io, event, payload, setup);
-  const notes = notesOf([...unread, ...problems.filter((one) => !io.catalog.conflicts.includes(one))]);
+  const notes = notesOf([...unread, ...problems]);
+  await notes.noting(() => placeTold(io), 'place');
   await notes.noting(() => inRecord(io, text, why, ref), 'trace');
   return { event, payload, caller, ref, manifests, deadline, unread, known: !unread.length, notes };
 }
@@ -131,7 +126,7 @@ async function handlersRun(io, { event, payload, caller, ref, manifests, deadlin
 async function ownVerdicts(io, { event, payload, deadline, unread, known, notes }, results) {
   const unformed = results.filter((one) => one.note && !one.decision).map((one) => one.note);
   const lost = await askedFor(deadline, event, payload, [...unread, ...unformed]);
-  const own = known ? await notes.noting(() => deadline.cut('port', portGates(io, event, payload, deadline)), 'port') : null;
+  const own = known ? await notes.noting(() => portGates(io, event, payload, deadline), 'port') : null;
   return [...(own || []), lost];
 }
 
@@ -141,10 +136,11 @@ async function ownVerdicts(io, { event, payload, deadline, unread, known, notes 
 async function mergedTold(io, { event, payload, manifests, known, notes }, results, own) {
   const merged = core.merge([...results.map((one) => one.decision), ...own].filter(Boolean));
   const off = await notes.noting(() => offOf(io, { known, results, event, payload, manifests }), 'packages');
-  const lines = [off, conflictItem(io.catalog.conflicts)].filter(Boolean);
-  const told = (await notes.noting(() => toldOf(io, { event, payload, items: merged.items, lines }), 'said'))
-    || { ...sayNow(new Map(), merged.items), plain: lines.map(({ text }) => text) };
-  return { verdict: merged.verdict, told, agent: core.reachedAgent(event, merged.verdict, told.sizes) };
+  const lines = [off, conflictItem(io.catalog.conflicts)].filter(Boolean).map((line) => ({ ...line, person: true }));
+  const items = [...merged.items, ...lines];
+  const told = await notes.noting(() => tellContext(io, { event, payload, items }), 'said') || sayNow(new Map(), items);
+  const sizes = told.sizes.slice(0, merged.items.length); // the person's lines are no part of what reached the agent
+  return { verdict: merged.verdict, told: { ...told, sizes }, agent: core.reachedAgent(event, merged.verdict, sizes) };
 }
 
 /** Stage 5, the rows the call leaves: hook.out (its time since `started`; a run with a note says whose, never a bare failed), then one

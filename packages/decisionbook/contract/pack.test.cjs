@@ -10,9 +10,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
 const { host: { draftsOf } } = require('@atlasbound/kit');
-const { bookWorld, readyOne, added, starting, writeConfig, textOf, planTextOf, lastN, readOf, sentBy, noForks, planRecords, readFor, readyOnceRead } = require('./world.cjs');
+const { AFFECTS, bookWorld, readyOne, added, starting, writeConfig, textOf, planTextOf, lastN, readOf, sentBy, noForks, planRecords, readFor, readyOnceRead } = require('./world.cjs');
 
-const { handlers, verbs, codes: { WORDS } } = decisionbook;
+const { handlers, verbs } = decisionbook;
 const PACK = { budget: 6438 }; // contracts/bounds.json `pack`; the normal layout alone is about 4,000 characters
 const FILES = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'test/sched.test.js': 't\n' };
 const TASK = 'Add tenants and quotas to lib/sched/index.js, with tests';
@@ -25,14 +25,13 @@ function partsOf(pack) {
   assert.ok(from >= 0 && to > from, pack);
   return { before: lines.slice(0, from), calls: lines.slice(from, to).join('\n'), after: lines.slice(to) };
 }
-// a prompt naming no file is laid out as normal work, and ONE line says the small form in the gate's own words
-const RAISERS = 'more than 2 files, a glob, a shared or entry path, a price path, a danger zone, a schema path, a risk area in a planned path or 3+ shared consumers';
+// a prompt naming no file is laid out as normal work, and ONE line says the small form
 // the light form: the rows a blank plan misses at each level
 const UNNAMED = 'this task runs as normal work (the prompt names no file, so the plan is laid out for several files); READY there needs: success, research 3, plan, '
-  + 'checks, command, answers 3, confirm';
+  + 'checks, command, impact, answers 3, confirm';
 // an area no earlier plan holds says so, apart from a record that could not be read and a file no plan touched
 const NONE = 'no record here: no earlier plan relates to this work';
-const SMALL_FORM = `A small fix instead ("level":"micro") when none of these holds: ${RAISERS}; it needs only: research, plan, confirm`;
+const SMALL_FORM = 'A small fix instead ("level":"micro","kind":"refactor") where nothing anyone sees, pays or loses changes, as in a rename; it needs only: research, plan, impact, confirm';
 const CRITICAL_NEEDS = 'success, research 5, feature, plan, checks 2, command, tasks, actors, edges 3, impact, answers 5, risk, rollback, confirm';
 // one line says what a
 // blank must hold where its published type is not free text
@@ -43,12 +42,11 @@ const STATED = 'A value the person\'s message sets, or says stays, is a decision
   + 'its key, naming it in "supersedes" (changed) or "keeps" (it stays; in that decision\'s own plan under a key of its own).';
 const S1 = draftsOf('s1'); // the drafts folder of the session the prompts come from
 const NORMAL_NEW = `write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}new.json:\n{"title":"","why":"","success":"","kind":"","level":"normal","records":[`;
-const SMALL = 'this task runs as small fix (from its files, as the gate decides); READY there needs: research, plan, confirm';
+const NAMED = 'this task runs as normal work (from its files, as the gate decides: a change someone may see, pay for or lose by (its "kind" is not "refactor")); READY there needs: success, research 3, plan, '
+  + 'checks, command, impact, answers 3, confirm';
 const READ_BLANK = '{"t":"research","tool":"read","asked":"","answer":"","source":""}';
-// the two calls a small fix sends, as the pack hands them (`file`: the path the prompt names, else "" to fill); each a draft to write
-// and the call that reads it
-const MICRO = (file = '') => [`write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}new.json:`,
-  `{"title":"","why":"","level":"micro","records":[${READ_BLANK},{"t":"link","rel":"plans","to":"file:${file}","why":""}]}`,
+// the two calls such work sends, as the pack hands them; each a draft to write and the call that reads it
+const CALLS = (file) => [...`${NORMAL_NEW}${[READ_BLANK, READ_BLANK, READ_BLANK].join(',')},{"t":"link","rel":"plans","to":"file:${file}","why":""},{"t":"check","id":"AC-1","text":"","command":""},{"t":"item","kind":"impact","text":""}]}`.split('\n'),
   `then run: atlasbound decisionbook new --file ${S1}new.json`, `write this JSON with your Write tool (it makes the folder; no shell write) to ${S1}<id>.json:`,
   '[{"t":"confirm","by":"","said":""}]', `then run: atlasbound decisionbook add <id> --file ${S1}<id>.json`];
 const askAt =(io, text = TASK, session = 's1') => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }, io);
@@ -76,7 +74,7 @@ const ORDER = ['Say to the person in ONE short line, before anything else, that 
   'Research (the issue thread whole; past plans: this pack; git log of the files, the issues; then the code)', 'before you write a method down, run that very expression at several half or boundary values (1.005, 10.075) and one either side',
   '{"t":"research","tool":"run","command":"","observed":""}', 'send it once, before you ask or edit anything', 'is a question, never invented nor asked to reach a number',
   '{"t":"question","q":"Q1","text":"","decides":"<area.topic>","whyNotCode":"","proposal":"","blocking":true}',
-  '{"t":"assumption","text":"<what you will do>","why":"","changes":"<nothing-seen | outcome>"}',
+  '{"t":"assumption","text":"<what you will do>","why":"<file:line>","changes":"<nothing-seen | outcome>"}',
   'What a number someone pays, is paid or is shown comes out as is never one, nor is reversing a rule the code or its comments name as someone\'s', '"outcome" is refused',
   'EVERY question with your proposal (of a number: what each option gives at those values), never the proposals as a whole', 'ask no yes to the plan there, nor call their answer one; stop',
   'show the plan as it now stands (files, checks, assumptions) and ask for the yes, their NEXT message', 'None is open: say "no open decision" and what settles it',
@@ -94,8 +92,8 @@ test('a request is told the loop in its order; with nothing protected too, what 
   const at = ORDER.map((words) => calls.indexOf(words));
   assert.deepEqual(at.filter((from, i) => from < 0 || from <= (at[i - 1] ?? -1)), [], `${at}`);
   const unnamed = await told(['lib/**'], 'The rounding of the totals must go up from now on.');
-  // it last rose for the one line that has the AI say it read the code only, which ends once a source is named or the person says there is none
-  assert.ok(text.length <= 8270 && unnamed.text.length <= 8850, `every request pays for this text: ${text.length}, ${unnamed.text.length}`);
+  // it last rose for a request that names its file: laid out as normal work too, whatever the file is named
+  assert.ok(text.length <= 8880 && unnamed.text.length <= 8820, `every request pays for this text: ${text.length}, ${unnamed.text.length}`);
   const free = await told(['test/**']);
   assert.equal(free.text, `DecisionBook: protected here: test/**; an edit there needs a READY plan. Any other file needs no plan: edit it directly. ${ASKED_FIRST}\nWhere the request also changes a `
     + 'protected file: `atlasbound decisionbook plan <its path>` first, it prints how its plan is made.');
@@ -105,14 +103,14 @@ test('a request is told the loop in its order; with nothing protected too, what 
 });
 
 // each plan's decisions stand under the line of where they came from, its day, why it was picked and the call that shows it whole
-test('a task prompt in an area of five earlier plans gets the plan pack, within 4,900 characters', async () => {
+test('a task prompt in an area of five earlier plans gets the plan pack, within 5,400 characters', async () => {
   const { io, ids } = await fiveEarlier();
   const said = await askAt(io);
   assert.equal(said.code, 'prompt-nudge');
   assert.deepEqual(said.say.map((s) => s.key), ['decisionbook.pack', 'decisionbook.whose'],
     'the pack, then the rule of whose words a decision holds; no recall card beside it');
   const lines = packOf(said).text.split('\n');
-  assert.ok(packOf(said).text.length <= 4900, `within the budget: ${packOf(said).text.length}`);
+  assert.ok(packOf(said).text.length <= 5400, `within the budget: ${packOf(said).text.length}`);
   assert.equal(lines[0], 'Decisions that bind this area (data, settled; a person changes them, not you; what was decided then is no proof it holds '
     + 'today: check the code):');
   const day = '2026-11-02';
@@ -137,9 +135,8 @@ test('a task prompt in an area of five earlier plans gets the plan pack, within 
   assert.equal(lines[14], `- ticks are whole numbers (assumed in ${ids[2]}, no person confirmed it)`, 'the unconfirmed assumption, marked');
   assert.equal(lines[15], 'how this area is checked: `npm test -- export` (5 plans)', 'the distinct check commands, most used first');
   assert.equal(lines[16], 'files earlier plans planned and built: lib/sched/parse.js (3), lib/sched/index.js (2)', 'files with the count of plans');
-  assert.equal(lines[17], SMALL, 'the level line, from core/level and the rubric rows a plan with nothing yet misses at that level');
-  // the small form's new holds no blank whose type is not free text, so no shapes line stands between the calls line and the calls
-  assert.deepEqual(partsOf(packOf(said).text).after, [STATED, ...MICRO('lib/sched/index.js')], 'the two calls last, as fill-in JSON');
+  assert.deepEqual(lines.slice(17, 19), [NAMED, SMALL_FORM], 'the level line, from core/level and the rubric rows a plan with nothing yet misses at that level');
+  assert.deepEqual(partsOf(packOf(said).text).after, [STATED, SHAPED, ...CALLS('lib/sched/index.js')], 'the two calls last, as fill-in JSON');
   assert.equal(lastN(io, 'decisionbook.prompt').packed, 1, 'the trace counts the pack');
 });
 
@@ -156,8 +153,8 @@ test('an empty area and a prompt that names no file: the level line of normal wo
   const { before, after } = partsOf(pack);
   assert.deepEqual([before, after.slice(0, 2), after.length], [[NONE, UNNAMED, SMALL_FORM], [STATED, SHAPED], 8]);
   assert.ok(after.slice(2).join('\n').startsWith(NORMAL_NEW), after[2]);
-  assert.deepEqual(callsOf(pack).made.records.map((r) => [r.t, r.to ?? r.id ?? r.tool]), [...Array(3).fill(['research', 'read']), ['link', 'file:'], ['check', 'AC-1']],
-    'the skeleton holds what was read, the planned path to fill and one check with its command: no step row is asked');
+  assert.deepEqual(callsOf(pack).made.records.map((r) => [r.t, r.to ?? r.id ?? r.tool ?? r.kind]), [...Array(3).fill(['research', 'read']), ['link', 'file:'], ['check', 'AC-1'], ['item', 'impact']],
+    'the skeleton holds what was read, the planned path to fill, one check with its command and who else it affects: no step row is asked');
   assert.ok(pack.length <= PACK.budget, `${pack.length}`);
 });
 
@@ -238,7 +235,7 @@ test('eight earlier plans of long values give a pack cut to its budget, and the 
 // the open READY plan is the work in progress whatever the message's words. It is frozen: the session's
 // start gave it as the intake to build from, so a task prompt says nothing more, hands no resume call, and no pack sends the session
 // to a new plan
-test('an earlier session\'s READY plan is given by the start as the frozen intake; a task prompt adds nothing, with no pack', async () => {
+test('an earlier session\'s READY plan is the start\'s frozen intake; a task prompt says it stands, and gives the pack', async () => {
   const io = bookWorld({ files: FILES });
   writeConfig(io, { protect: ['lib/**'] });
   const { id } = await readyOne(io, { plans: ['lib/sched/parse.js'] });
@@ -252,7 +249,8 @@ test('an earlier session\'s READY plan is given by the start as the frozen intak
   assert.ok(intake.includes('files: lib/sched/parse.js') && intake.includes('- report.export.rule1 = v1 (support; by Amy, 2026-11-02)'), textOf(start));
   assert.doesNotMatch(textOf(start), /"t":"resume"|earlier session/, 'no resume call, no word of an earlier session');
   const said = await askAt(io, TASK, 's2');
-  assert.deepEqual(said, { code: 'prompt-passed' }, 'the task prompt says nothing: no pack, no nudge, no new handed while the plan is open');
+  assert.deepEqual([said.code, textOf(said).includes(`plan ${id} (Report export is slow) stands READY on this branch`), textOf(said).includes('"t":"research"')], ['prompt-nudge', true, true],
+    'a task of its own is planned beside it, or goes on with it: as the person\'s message says');
 });
 
 // what the pack said is not said again in that session; a file card says only what is new for its file. The SessionStart text holds the
@@ -302,7 +300,7 @@ test('decisionbook plan <path|words> prints the pack the task prompt gives, read
   io.session = 's2'; // the AI session that typed the task runs the verb: its calls name the same drafts folder
   const asked = packOf(await askAt(io, TASK, 's2')).text;
   const byHand = await verbs.pack(io, { rest: TASK.split(' ') });
-  assert.equal(byHand.text, `${asked}\n${WORDS.sources.gap}\n`, 'the prompt says the last line beside its pack, the verb under it');
+  assert.equal(byHand.text, `${asked}\n`, 'the prompt said the line of no source beside its pack, once a session');
   assert.equal(records(), before, 'nothing written');
   assert.equal(lastN(io, 'decisionbook.pack').packed, 1);
   const words = await verbs.pack(io, { rest: ['tenants', 'quotas'] });
@@ -330,11 +328,11 @@ function fillIn(record, shape, cite) {
 }
 const readOne = (file) => ({ t: 'research', tool: 'read', asked: 'how runs start', answer: 'build() starts them', source: `${file}:1` });
 const callsOf = (text) => ({ made: sentBy(text, 'new'), add: sentBy(text, 'add <id>') });
-const SCHED = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n', 'test/sched.test.js': 't\n' };
+const SCHED = { 'lib/sched/index.js': 'x\n', 'lib/sched/parse.js': 'y\n', 'lib/sched/run.js': 'r\n', 'test/sched.test.js': 't\n', 'lib/sched/README.md': 'd\n' };
 const HOOK = 'lib/billing/hook.js'; // a path in a risk area: what makes a plan of it critical
 /** `records` with `more` set before the person's yes: the filled add of a plan that asked nothing says of each planned file what was read. */
 const beforeYes = (records, more) => [...records.filter((r) => r.t !== 'confirm'), ...more, ...records.filter((r) => r.t === 'confirm')];
-for (const [level, prompt, file = 'lib/sched/index.js'] of [['micro', 'Fix the default priority in lib/sched/parse.js'],
+for (const [level, prompt, file = 'lib/sched/index.js'] of [['micro', 'Spell the priority right in lib/sched/README.md', 'lib/sched/README.md'], ['normal', 'Fix the default priority in lib/sched/parse.js'],
   ['normal', 'Add workers to lib/sched/index.js, lib/sched/parse.js and lib/sched/run.js'],
   ['critical', `Add a webhook to ${HOOK}`, HOOK], ['normal', LOG_TASK], ['normal', COST_TASK]]) { // the two prompts that name no file
   test(`${level}: the pack's new with every blank filled is accepted at once, and its add makes it READY (${prompt.slice(0, 40)})`, async () => {
@@ -374,10 +372,10 @@ for (const [level, prompt, file = 'lib/sched/index.js'] of [['micro', 'Fix the d
 test('a third file keeps a small fix READY; a danger path joining says in one reply why the level rose and asks a new yes', async () => {
   const io = bookWorld({ files: SCHED });
   writeConfig(io, { protect: ['lib/**'] });
-  const small = [readOne('lib/sched/index.js'), { t: 'item', kind: 'feature', text: 'workers' },
+  const small = [readOne('lib/sched/index.js'), AFFECTS, { t: 'item', kind: 'feature', text: 'workers' },
     { t: 'link', rel: 'plans', to: 'file:lib/sched/index.js', why: 'the limit' }, { t: 'check', id: 'AC-1', text: 'the limit holds', command: 'npm test' },
     { t: 'item', kind: 'task', text: 'limit runs', covers: ['AC-1'] }, { t: 'confirm', by: 'Amy', said: 'yes' }];
-  const { out: made } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers', why: 'runs compete', success: 'a limit holds', kind: 'feature', level: 'micro', records: small })] });
+  const { out: made } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers', why: 'runs compete', success: 'a limit holds', kind: 'refactor', level: 'micro', records: small })] });
   assert.equal((await readyOnceRead(io, made.id, Object.keys(SCHED).slice(0, 3))).out.ready, true); // its research and its no-fork items rest on files a session read
   const more = ['lib/sched/parse.js', 'lib/sched/run.js'].map((file) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the statement' }));
   const grown = await verbs.add(io, { rest: [made.id, JSON.stringify(more)] });
@@ -387,12 +385,12 @@ test('a third file keeps a small fix READY; a danger path joining says in one re
   const danger = await verbs.add(io, { rest: [made.id, JSON.stringify([{ t: 'link', rel: 'plans', to: 'file:db/migrate/1.rb', why: 'a column' }])] });
   const lines = danger.text.split('\n');
   assert.equal(lines[0], 'level: critical work (proposed small fix: the level runs higher than proposed: code decides, going up is free: a schema path (db/migrate/1.rb))');
-  assert.equal(lines[2], `${made.id} not READY as critical work: 13 of 22 rows met`);
+  assert.equal(lines[2], `${made.id} not READY as critical work: 15 of 23 rows met`);
   assert.ok(lines.includes('  the yes on record came before these danger paths joined the plan: db/migrate/1.rb: show the person and ask; their yes is needed again'), danger.text);
   assert.deepEqual(danger.out.state.unmet.at(-1).yesFor, ['db/migrate/1.rb']);
   assert.equal(sentBy(danger.text, `add ${made.id}`), null, 'a reply to an add says the rows; the one add of them comes with `ready`');
   const handed = sentBy((await verbs.ready(io, { rest: [made.id] })).text, `add ${made.id}`);
-  assert.deepEqual(handed.map((r) => r.kind || r.t), [...Array(4).fill('research'), 'check', 'task', 'actor', 'edge', 'edge', 'edge', 'impact', 'risk', 'rollback',
+  assert.deepEqual(handed.map((r) => r.kind || r.t), [...Array(4).fill('research'), 'check', 'task', 'actor', 'edge', 'edge', 'edge', 'risk', 'rollback',
     'confirm'], 'every row the new level adds, at once');
   const sent = await verbs.add(io, { rest: [made.id, JSON.stringify(beforeYes(handed.map((r) => fillIn(r, shapeName(r), 'lib/sched/index.js')),
     noForks(planRecords(io, made.id))))] });
@@ -404,7 +402,7 @@ for (const level of ['micro', 'normal', 'critical']) {
   test(`${level}: a new of its first reading alone is answered with one add of every missing row that, filled, is accepted and READY`, async () => {
     const io = bookWorld({ files: SCHED });
     writeConfig(io, { protect: ['lib/**'] });
-    const { out, text } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers in the scheduler', why: 'runs compete', level, records: [readOne('lib/sched/index.js')] })] });
+    const { out, text } = await verbs.create(io, { rest: [JSON.stringify({ title: 'Workers in the scheduler', why: 'runs compete', ...(level === 'micro' && { kind: 'refactor' }), level, records: [readOne('lib/sched/index.js')] })] });
     await readFor(io, out.id, ['lib/sched/index.js']); // what the research will cite was read
     const filled = sentBy(text, `add ${out.id}`).map((r) => fillIn(r, shapeName(r), 'lib/sched/index.js'));
     const sent = await verbs.add(io, { rest: [out.id, JSON.stringify(beforeYes(filled, noForks(filled)))] });

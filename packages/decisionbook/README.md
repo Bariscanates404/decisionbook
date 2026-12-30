@@ -62,7 +62,7 @@ flowchart TD
   ST -->|yes, once| BL[block, naming the files]
   Q[a task prompt, a file's first read or edit] --> RC[at most 3 cards of the area's earlier plans, in 2 KB]
   Q -->|a task prompt told to plan: no open plan on this branch| PK[the plan pack of the same area, in 6,438 characters, instead of the cards]
-  CL[close, on the plan's branch] --> CO[only its own first-parent commits; a line another branch holds is refused with routes]
+  CL[close, on the plan's branch] --> CO[its own first-parent commits named; one another branch holds too listed apart, never credited]
 ```
 
 ## Expected behaviour
@@ -104,26 +104,34 @@ git's name is the suggestion), and "the AI" is your coding session.
 - A danger path is a danger zone or a database schema or migration path. It makes the work critical, and no waiver lowers that.
 - A risk area in a planned path, or 3 shared consumers outside the plan, do the same unless a `waiver` record names who approved the
   lower level. A risk area is a folder of the path, or its file before the first `.`, named for money or for who gets in, whole
-  (`auth`, `login`, `billing`, `payment`, `checkout` and the rest of `RISK_AREAS` in `contracts/rubric.cjs`): `src/auth/token.ts` is
-  one in every plan that names it, `src/orders/authToken.ts` is not.
-- A repository names its own risk areas in the policy (`"risk": ["auth", "pricing"]`), in place of the built-in list; `[]` is none.
-  The level line says when that list decided.
+  (`auth`, `login`, `billing`, `checkout` and the rest of `RISK_AREAS` in `contracts/rubric.cjs`): `src/auth/token.ts` is one in every
+  plan that names it, `src/orders/authToken.ts` is not. Payments, payouts, refunds, invoices, settlements and authorisation count inside a
+  name too, as a word of it: `payout-record.ts`, `paymentHandlers.ts`.
+- A repository names its own risk areas in the policy (`"risk": ["auth", "pricing"]`), in place of the built-in list; `[]` is none, and the
+  word `built-in` in it keeps the built-in ones beside its own. The level line says when that list decided.
+- Say "this is risky" of any work, and it runs as critical work. Your AI then asks you once whether that area is risky from now on; your yes puts it
+  in the policy's `risk` list, for you to commit, and stands in the plan with your words and the time. No AI session can give that answer.
+- Every plan, a small fix too, says in one line who else the change affects: other teams, systems or contracts, or that none was seen and
+  where your AI looked. READY waits for that line, and you see it with the plan before your yes.
 - The level comes from what the plan touches, never from what it says of itself: its title and reason raise nothing.
-- `micro` is one or two files with none of these signals; a glob or a shared or entry folder makes it `normal`.
-- So does a price path, one named for what someone pays (`cart`, `price`, `tax`, `discount` and the rest of `PAID_NAMES` in `contracts/rubric.cjs`,
-  read as a risk area is): a changed amount is worth a check. A plan of kind `refactor` stays `micro` there: a rename changes no amount.
-- A plan of only tests, fixtures or docs may stay `micro` at any count, and a test, fixture or doc path is no risk area.
+- `micro` is work that changes nothing anyone sees, pays or loses: a plan of kind `refactor`, a rename. How small a change is excuses no
+  question: one line in one file that rounds a total another way runs as `normal`, whatever the file is named, so its open rules are asked.
+- It is one or two source files with none of these signals, and the tests and docs that go with them; a glob or a shared or entry folder
+  makes it `normal`. A plan of only tests, fixtures or docs may stay `micro` at any count, and none of these is a risk area.
+- No code reads whether a `refactor` is one: the level line says it to you, and the diff shows it.
 - The level line always says why: the signal and the path that holds it when code raised it, or what keeps it as proposed.
 - READY is a yes or no list at the plan's level, never a score. The rows are data in `contracts/rubric.cjs`:
 
 | Level | READY needs |
 |---|---|
-| `micro` | 1 research record, its files, no open blocking question, your yes |
+| `micro` | 1 research record, its files, one line of who else it affects, no open blocking question, your yes |
 | `normal` | also 3 research records, how success is seen and the kind of work, one check with its command, 3 settled forks |
 | `critical` | also 5 research records, the feature, an actor, 3 edge cases, the impact, 2 checks, a task for every check, risk, rollback, 5 forks |
 
 - A bug also needs repro evidence, a user-interface path a precedent, and a planned file in a danger zone a decision that covers it.
 - A plan names files or narrow globs: `src/**` is too wide for READY, `src/report/**` is not.
+- A plan follows its work. Opened on `main` and built on a branch made for it, it is that branch's plan: its edits pass there, a turn's end
+  names it there and it closes there; `main` no longer shows it open once the branch carries its work and its record.
 - A branch has one READY plan: a newer one parks the older. A draft covers no edit, and the session start says what it lacks; it holds
   back only the files it names.
 - In a session, a `new` beside a plan an earlier session left open is refused, unless it plans only files that plan does not name. Only
@@ -168,18 +176,34 @@ git's name is the suggestion), and "the AI" is your coding session.
 - A question is only what the code cannot answer and a human must decide: a business or product rule, what a user or an operator will
   see, pay or lose, a trade-off. An implementation choice is the AI's: it states it as an `assumption`, shown to you with the plan, and says
   whether it `changes` an outcome you, a customer or an operator would see. One that does, or does not say, is refused: it is a question to
-  you, or research that settles it. Whether it says so truly is the AI's word.
+  you, or research that settles it. Whether it says so truly is the AI's word. Each names what was seen for it: a line your AI read, or
+  your answer or decision. One that names nothing is a gap, and the plan is not READY until a line shows it or you were asked.
 - Normal work settles at least 3 forks and critical work 5. A fork is settled by research that cites the line, or by your
   answer to a question with its effect on the plan; an answer you relay or point at settles a question parked with a colleague the
   same way. The AI's own answer, proposal or copy settles nothing, and no question is asked to reach the number.
 - Your yes to the plan is a message of its own: one that says yes, typed after the last decision of yours on record and after the plan as it
   then stands was shown. The message that answers a question or states a rule is no yes, in its own words or any earlier one
   (`confirm-with-decision`), nor is a sentence with no word of a yes in it (`confirm-no-yes`: kit's word lists, no reading of what it is
-  a yes to). The one exception is a small fix your first message asks for, states whole and approves, with nothing open.
+  a yes to). The one exception is a small fix your first message asks for, states whole and approves, with nothing open. An approval
+  there that does not count is answered with its reason: with the task, in the reply to the plan and to a `confirm` that quotes it.
+- No yes covers a choice your AI takes after you typed it, whatever it calls the choice, an assumption or a decision: sent with your yes it is
+  refused, recorded after READY it holds the plan's edits, until it was shown to you and you said yes again. An approval in the request itself
+  covers none. What the AI chose is never listed as settled: a session's start and the plan pack keep it apart from your decisions.
+- Where Claude Code runs in a mode that asks you nothing (`dontAsk`, `bypassPermissions`, `auto`), an edit only you may allow is denied, and the
+  denial says what works in that mode: for a plan or a file, a yes you type in the chat, which your AI records on the plan.
 - A plan with fewer forks says so with a `no-fork` item per planned file. That counts only once every question asked has your answer.
+- A blocking question your AI asks after the plan is READY holds its edits until you answer, at every level. Your answer frees it, and so
+  does your word to go on for now, with what holds meanwhile stated as an assumption (not in critical work). The gate, `ready`, a session's
+  start, `inbox`, the plans view and Handoff's note say so alike: they read one list of what holds a plan.
+- A question you put off (`later`, on words you typed that put off) waits no longer in a small fix or normal work once an `assumption` with
+  its `q` stands in for it: the reply has the AI tell you both, and your yes is typed after that. It holds the close until you answer it.
+  Critical work, and a question that asks to replace a decision of yours, waits for the answer; a critical plan READY beside one you put
+  off (0.33.3 made it so) is held until then (`ready-open-question`).
 - A question goes to someone else (`to`) only with a `source` that names them as the one who answers it (the issue, a comment, a
   document, your own sentence); else it is yours. Parked, it blocks nothing; every session start and `inbox` name it, with its plan, whom
-  it waits for and who asked, in every clone that holds the plan (a teammate's too), until a human's answer is on record.
+  it waits for and who asked, in every clone that holds the plan (a teammate's too), until a human's answer is on record. In a clone
+  connected to DecisionBook Team, both say too that a question asked there goes to Team by itself when the turn ends, and name the one call
+  that asks for its answer now; the reply that recorded the question says the first.
 - A decision recorded as yours carries words you typed. Your AI decides what you meant. The product checks only that the words are
   yours: it refuses a record whose words are not in a message you typed in that session. That stops an AI that misreads or invents; it
   is not built to stop one that attacks the product's own files.
@@ -204,8 +228,10 @@ git's name is the suggestion), and "the AI" is your coding session.
 - An answer read at its source never replaces or keeps a decision of yours, and gives no yes: the plan still waits for your own.
 - A teammate's words in your message: only where the format names the speaker (a chat line `Emma: …` and its lines, a chat
   header of a name and a time, the `>` lines under `Emma wrote:`). The product never reads the speaker from prose; any other
-  words given as theirs are put to you on the host's permission prompt (`whose-unproven`), listing them all: your Allow is the
-  proof. Denied, they are your own words, and the same list is asked again only once you have written since.
+  words given as theirs are refused (`whose-unproven`) until your AI has asked you, in the chat, whether they are. What you answered is
+  your AI's to understand: a yes counts only as your own words, sent with the record (`yes`) and typed after you were asked. Without
+  them the words are recorded as your own, whatever else you typed; where nobody can be asked, that is the way on the refusal names.
+  The verb that stores the record asks, so no way of calling it goes around it.
   A plan made READY lists who decided what so you can correct it.
 - A new plan is linked to the issue your task message names as the work ("issue #12", "fix #12", `GH-12`, the address of an issue of
   this repository), else the one the branch names after `issue` or `gh` (`issue-12`): `for issue:#12`, written by the product with
@@ -364,14 +390,18 @@ for the other two. A session's start and the plan pack say one line for each pin
 - The pack fits 6,438 characters: up to 8 binding decisions newest first, 3 unconfirmed assumptions, 3 check commands, 12 files,
   the level this task runs at, and the two calls as fill-in JSON.
 - `plan <path|words>` prints the same pack, `related <path|words>` up to 10 cards, `find <words>` the plans that hold a word.
-- `close <id>` runs on the plan's branch once the work is committed and records the plan's own commits with the files it plans and
+- `close <id>` runs on the branch that carries the plan's work once the work is committed and records the plan's own commits with the files it plans and
   their tests; any other file they touched is a number, a file of `.decisionbook/` never. It prints the record's own commit and never
   asks for an amend. Run while a changed file of the plan is not committed, it writes nothing and prints the work's `git add`,
   `git commit` command instead. A record that names riding work (`rides`) is read with the commits that carry it, from git. A close no
-  commit holds yet leaves the plan open: edits pass under it and the next close takes its place. A session's turn that ends on work no close records is held once per tree (`stop-unclosed`), and each
-  prompt is told the commit that waits.
+  commit holds yet leaves the plan open: edits pass under it and the next close takes its place, a new plan of the same files is free,
+  and a session's start and each prompt name that one commit as the next step. A session's turn that ends on work no close records is held
+  once per tree (`stop-unclosed`).
 - A commit is the plan's own when its message names the plan id or its issue, or when it touches a planned file. Others are only counted.
-- Close reads first-parent commits only. It refuses a line another branch already holds, and names the routes to close it.
+- Close credits first-parent commits only, less what the branch the plan was opened on holds. After a rebase, a squash merge or a sync it closes all
+  the same: a commit of yours on the plan's files that another branch holds too, or that a merge brought, is listed apart as one git cannot tell
+  whose it is (`unsure`), and so is what came before a beginning this clone no longer holds. A plan whose branch is gone closes on the branch
+  its work was merged into. `why` finds the plan of a line again after a rebase or a squash.
 - One READY row, `standards`, is filled only where another installed package hands the patterns a plan's new files follow; with none
   it asks nothing. Its tests are `contract/standards.test.cjs`.
 
@@ -669,8 +699,8 @@ A lock in the policy holds the person's own pick; it cannot hold a person who ed
 - A write of a protected file through a common shell form asks or is denied, naming the file; a read never asks; a write outside the
   protected paths stays silent.
 - A write it cannot place asks `shell-unplaced` (`git stash`, `reset --hard`, `checkout -f`, `clean`, `patch`, `find -exec`, a computed
-  path). A command it cannot read by the deadline the hook port hands the step (1.5 s), or whose cd chain passes 4096 characters, asks
-  `too long to read`. An error makes the cli port ask in its place, never pass.
+  path). A command it cannot read by the deadline the hook port hands the step (1.5 s) asks `too long to read`; one that writes behind a `cd` to
+  a folder that is not there (a glob, a wrong name), or behind one that may not have run (`a && cd b; ...`, a branch, a pipe), asks and says so. An error makes the cli port ask in its place, never pass.
 - A script the same command writes from a heredoc and later runs is read as what it is, found by where it lands (`python3 f`, `./f`,
   `cd /tmp && python3 f`).
 - Inline code: a name holds every value it may hold where the write stands.

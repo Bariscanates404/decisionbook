@@ -5,31 +5,26 @@
 // THE finding gates at the host, over the plans' own records alone (fail closed: a plan file or line that does not read and can be
 // this work's holds the end too; a kept file the disk refuses to read is that finding's problem, never a throw).
 // At a turn's end (Stop) and an agent's (SubagentStop of the hunt, its lens worker and the capture runner): G2 no finding open with no
-// try in the running app (core/unproven), G3 every reproduced finding's files on disk as kept (core/unevidenced), G4 every issue this
+// try in the running app (core/findinggates), G3 every reproduced finding's files on disk as kept (the same), G4 every issue this
 // session opened passed its check (core/issuegate). Each refusal is kept as a row of the session, so the same findings hold every end,
 // never one nudge; after three, only a message that asks the person about each of them lets the end go on. At close: G1 each finding of
-// the hunt's passes names its record (core/unrecorded), G4 no opened issue unchecked, G5 none left open (core/unsettled), and each test
+// the hunt's passes names its record (core/findinggates), G4 no opened issue unchecked, G5 none left open (the same), and each test
 // an end-to-end plan keeps red is a known failure of an issued finding (core/knownred).
 const { transcript: { agentTurns }, errors: { fail } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
+const { isDone } = require('../contracts/planstate.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { isTime } = require('../base/time.cjs');
-const { ASKS, untried, untriedSaid, heldAgain } = require('../core/unproven.cjs');
-const { unevidenced } = require('../core/unevidenced.cjs');
+const { ASKS, untried, untriedSaid, heldAgain, unrecordedAtClose, unevidenced, unsettled } = require('../core/findinggates.cjs');
 const { unchecked } = require('../core/issuegate.cjs');
-const { unrecordedAtClose } = require('../core/unrecorded.cjs');
-const { unsettled } = require('../core/unsettled.cjs');
 const { findingsOf, findingFiles, unreadShots } = require('./bug.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
 const { transcriptPart } = require('./model.cjs');
 const { knownHeld } = require('./knownred.cjs');
 const store = require('./store.cjs');
 
-/** The plans of this branch not closed yet: the ones whose findings hold a turn's end. */
-async function openPlansHere(io) {
-  const branch = await io.git.branch();
-  return store.readWeb(io).views.filter((v) => v.branch === branch && v.stage !== 'closed').map((v) => v.id);
-}
+/** The plans of this branch not closed yet: the ones whose findings hold a turn's end (`work`: steps/closing branchWork's). */
+const unclosedHere = ({ branch, web }) => web.views.filter((v) => v.branch === branch && !isDone(v)).map((v) => v.id);
 
 // an agent's start: its own transcript's first row with a time; none read: the person's last prompt (an agent starts after it)
 function agentSince(io, event) {
@@ -40,9 +35,9 @@ function agentSince(io, event) {
 /** What holds the end of a turn or an agent (`subagent`), first gate first: [code, [words], [the ids its ask names]]; nothing: null.
  * The plans' records are read once: G2 and G3 judge the findings of this branch's open plans, G4 looks each opened issue's finding up
  * among every plan this checkout holds (its plan may be closed, or of another branch). `only`: the findings an agent that works on one
- * finding is held to prove (the capture runner's answer names them); none named: every one. */
-async function endHeldBy(io, event, subagent, only) {
-  const here = await openPlansHere(io);
+ * finding is held to prove (the capture runner's answer names them); none named: every one. `work`: the plans of HEAD's branch. */
+async function endHeldBy(io, event, { subagent, only, work }) {
+  const here = unclosedHere(work);
   const { found: every, plans } = findingsOf(io);
   const refused = (await store.unreadHere(io, plans)).filter((one) => one.ours); // it may hold a finding of this work
   const found = every.filter(({ plan }) => here.includes(plan));
@@ -58,8 +53,8 @@ async function endHeldBy(io, event, subagent, only) {
 
 /** The end of a turn (Stop) or an agent (SubagentStop) held by a finding gate; none holds: null. A refusal stands at every end; the
  * same refusal a fourth time asks the person, and their question in the message lets it go on. */
-async function findingsHeld(event, io, { subagent = false, only = [] } = {}) {
-  const held = await endHeldBy(io, event, subagent, only);
+async function findingsHeld(event, io, { subagent = false, only = [], work }) {
+  const held = await endHeldBy(io, event, { subagent, only, work });
   return held ? refusedAgain(io, event, held, { subagent }) : null;
 }
 
@@ -92,4 +87,4 @@ async function closeFindings(io, view) {
   if (held) throw fail(held[0], `${view.id}: ${held[1].join('; ')}`);
 }
 
-module.exports = { findingsHeld, refusedAgain, closeFindings, openPlansHere };
+module.exports = { findingsHeld, refusedAgain, closeFindings, unclosedHere };

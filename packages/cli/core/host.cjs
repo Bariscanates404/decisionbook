@@ -18,9 +18,9 @@ function textLike(text, value) {
   return (text.startsWith('\u{feff}') ? '\u{feff}' : '') + (text.includes('\r\n') ? made.replaceAll('\n', '\r\n') : made);
 }
 
-/** Every server a package declares: its name, the arguments of this bin that start it, its tools that only read. */
-const serversOf = (manifests) => manifests.filter((m) => m.mcp).flatMap(({ mcp: { servers, free = [] } }) => servers
-  .map(({ name, args, tools }) => ({ name, args, free: tools.filter((tool) => free.includes(tool)) })));
+/** Every server a package (`pkg`) declares: its name, the arguments of this bin that start it, its tools that only read. */
+const serversOf = (manifests) => manifests.filter((m) => m.mcp).flatMap(({ name: pkg, mcp: { servers, free = [] } }) => servers
+  .map(({ name, args, tools }) => ({ pkg, name, args, free: tools.filter((tool) => free.includes(tool)) })));
 /** The command files a wired set places, each with its package: a row naming `with` only beside that package, one naming `without` only
  * while that package is not wired. */
 function placedCommands(manifests) {
@@ -29,6 +29,8 @@ function placedCommands(manifests) {
     .map((c) => ({ ...c, pkg: m.name })));
 }
 
+/** Whether `path` is `folder` or lies under it. */
+const liesIn = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 /** The paths in the product's store a team commits, as these manifests declare them (`teamFiles`). */
 const teamFilesOf = (manifests) => [...new Set(manifests.flatMap((m) => m.teamFiles ?? []))];
 
@@ -42,7 +44,8 @@ function desiredOf({ host, bin, node, manifests }) {
   const rows = portRows(manifests).map(({ event, matcher, timeout }) => {
     const exec = `${runs(node, bin)} hook ${event}`;
     const moved = `elif [ -f "${bin}" ] && ${pathNode(host.projectEnv)}; then exec "$d/\${n##*/}" "${bin}" hook ${event}`;
-    return { event, matcher, timeout, runs: exec,
+    const pkgs = manifests.filter((m) => m.hooks?.some((hook) => hook.event === event)).map((m) => m.name);
+    return { event, matcher, timeout, runs: exec, pkgs,
       command: `if [ -x "${node}" ] && [ -f "${bin}" ]; then exec ${exec}; ${moved}; else echo '${host.rowGone}'; fi` };
   });
   const servers = Object.fromEntries(serversOf(manifests).map((server) => [server.name, { command: node, args: [bin, ...server.args] }]));
@@ -51,7 +54,8 @@ function desiredOf({ host, bin, node, manifests }) {
   const team = teamFilesOf(manifests).map((key) => `!${key}`);
   // the committed block holds what every machine of the team ignores; this machine's own files (its commands, a server entry naming its
   // paths) go to its clone's own ignore file, so a teammate with other packages leaves the committed one as git brought it
-  return { rows, servers, files, ignore: [...host.ignoreEntries, ...team], exclude: [...served, ...files.map((c) => c.key)] };
+  const serverPkgs = Object.fromEntries(serversOf(manifests).map((server) => [server.name, server.pkg]));
+  return { rows, servers, serverPkgs, files, ignore: [...host.ignoreEntries, ...team], exclude: [...served, ...files.map((c) => c.key)] };
 }
 
 /** `/private` is macOS's real spelling of `/tmp` and `/var`, so both spellings are one directory. */
@@ -134,19 +138,22 @@ function swapBlock(text, marks, entries) {
   return open ? next.slice(0, -eol.length) : next;
 }
 
+/** What of `desired` does not stand in `actual` -> [{ what, name, pkgs: the packages that declared it, none for the host's own lines }]. */
 function driftOf(desired, actual) {
   const present = Object.entries(actual.settings.hooks || {}).flatMap(([event, rows]) => [].concat(rows)
     .flatMap((row) => [].concat(row?.hooks ?? []).map((h) => `${event} ${row.matcher || ''} ${h?.command}`)));
-  const rows = desired.rows.filter((r) => !present.includes(`${r.event} ${r.matcher || ''} ${r.command}`)).map((r) => ({ what: 'hook', name: `${r.event} ${r.runs}` }));
+  const rows = desired.rows.filter((r) => !present.includes(`${r.event} ${r.matcher || ''} ${r.command}`)).map((r) => ({ what: 'hook', name: `${r.event} ${r.runs}`, pkgs: r.pkgs }));
   const wiredAs = (name) => JSON.stringify((actual.mcp.mcpServers || {})[name]);
-  const servers = Object.keys(desired.servers).filter((s) => wiredAs(s) !== JSON.stringify(desired.servers[s])).map((name) => ({ what: 'mcp', name }));
-  const files = desired.files.filter((f) => actual.bodies[f.key] !== actual.wanted[f.key]).map((f) => ({ what: 'file', name: f.key }));
+  const servers = Object.keys(desired.servers).filter((s) => wiredAs(s) !== JSON.stringify(desired.servers[s]))
+    .map((name) => ({ what: 'mcp', name, pkgs: [desired.serverPkgs[name]] }));
+  const files = desired.files.filter((f) => actual.bodies[f.key] !== actual.wanted[f.key]).map((f) => ({ what: 'file', name: f.key, pkgs: [f.pkg] }));
   const ignored = linesOf(actual.ignore.replaceAll('\r\n', '\n')); // a CRLF checkout's lines are the same lines
-  const ignore = desired.ignore.filter((e) => !ignored.includes(e)).map((name) => ({ what: 'ignore', name }));
-  const rules = ['allow', 'deny'].flatMap((list) => (desired[list] || [])
-    .filter((rule) => ![].concat((actual.settings.permissions || {})[list] || []).includes(rule)).map((name) => ({ what: list, name })));
+  const ignore = desired.ignore.filter((e) => !ignored.includes(e)).map((name) => ({ what: 'ignore', name, pkgs: [] }));
+  const ruled = (list) => [].concat((actual.settings.permissions || {})[list] || []);
+  const rules = ['allow', 'deny'].flatMap((list) => (desired[list] || []).filter((rule) => !ruled(list).includes(rule))
+    .map((name) => ({ what: list, name, pkgs: [] })));
   return [...rows, ...servers, ...files, ...ignore, ...rules];
 }
 
-module.exports = { textOf, textLike, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf,
+module.exports = { textOf, textLike, grantsOf, serversOf, placedCommands, desiredOf, isUnsafeRoot, teamFilesOf, liesIn,
   hookLines, portCommands, ownPort, withRows, withoutRows, withServers, withoutServers, ignoreParts, swapBlock, driftOf };

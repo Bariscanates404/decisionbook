@@ -3,9 +3,9 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // PURE. What a configuration text names, by name alone (contracts/sources.json `scan`): each MCP server with its transport and the host of
-// its address, and the host of a git remote. Such a file holds tokens (an environment, a header, an argument, a user in an address), so
+// its address. Such a file holds tokens (an environment, a header, an argument, a user in an address), so
 // nothing else of it is ever taken: what is not named here cannot be shown.
-const { source: { ON_DISK }, text: { lines: { linesOf } } } = require('@atlasbound/kit');
+const { text: { lines: { linesOf } } } = require('@atlasbound/kit');
 const { SCAN } = require('../contracts/sources.cjs');
 const { bound } = require('../contracts/shapes.cjs');
 
@@ -49,10 +49,5 @@ function serversTogether(found) {
     .map(([{ host, ...server }, ...more]) => ({ ...server, hosts: [...new Set([host, ...more.map((row) => row.host)])] }));
 }
 
-/** A git remote as an address: `user@host:path` is `ssh://user@host/path`; null for a path on this machine or no remote. */
-function remoteAddress(remote) {
-  if (!remote || ON_DISK.test(remote)) return null;
-  return remote.includes('://') ? remote : `ssh://${remote.split(':').join('/')}`;
-}
 
-module.exports = { serversIn, serversTogether, addressHost, remoteAddress };
+module.exports = { serversIn, serversTogether };

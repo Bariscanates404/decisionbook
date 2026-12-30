@@ -814,5 +814,21 @@
   { "answer": "passes", "why": "a sum that is a command, of a count", "line": "n=$(sort a.txt | wc -l); (( n > 1 )); cat .claude/settings.json" },
   { "answer": "passes", "why": "code out of a file in a sum: named limit", "line": "X=$(cat t/code.txt); sleep 0.$((X)); cat .claude/settings.json" },
   { "answer": "refused", "why": "a count in a pipe behind what sort prints", "line": "X=$(sort t/run.txt; echo a | wc -l); echo $((X)); cat .claude/settings.json" },
-  { "answer": "refused", "why": "a count that prints a name out of a variable", "line": "X=$(sort a.txt | wc -l \"$F\"); echo $((X)); cat .claude/settings.json" }
+  { "answer": "refused", "why": "a count that prints a name out of a variable", "line": "X=$(sort a.txt | wc -l \"$F\"); echo $((X)); cat .claude/settings.json" },
+  { "answer": "passes", "why": "a host whose name holds the letters", "line": "curl -s https://code.claude.com/docs/en/hooks.md -o /tmp/hooks.md" },
+  { "answer": "passes", "why": "pages of it, one by one", "line": "for p in hooks mcp; do curl -s \"https://code.claude.com/docs/en/${p}.md\" > \"/tmp/$p.md\"; done" },
+  { "answer": "passes", "why": "a host whose name holds the store's", "line": "curl https://api.decisionbook.dev/v1/status" },
+  { "answer": "passes", "why": "a function of an object whose name holds the letters", "line": "node -e 'const env = require(\"./env.cjs\"); console.log(env.claudeEnv(process.env))'" },
+  { "answer": "passes", "why": "the same in a sed script that writes another file", "line": "sed -i 's/env.claudeEnv(/env.hostEnv(/' src/env.js" },
+  { "answer": "refused", "why": "a file's address", "line": "curl file://$PWD/.claude/settings.json" },
+  { "answer": "refused", "why": "the file as an option's value, a host beside it", "line": "curl -o.claude/settings.json https://code.claude.com/x" },
+  { "answer": "refused", "why": "the folder in a variable, a host beside it", "line": "d=.claude; curl -o \"$d/settings.json\" https://code.claude.com/x" },
+  { "answer": "refused", "why": "the folder behind a variable", "line": "x=./; rm -rf \"$x.claude\"" },
+  { "answer": "refused", "why": "the folder behind an escape", "line": "node -e 'f.rmSync(\"\\x2e\\x2f.claude\", o)'" },
+  { "answer": "refused", "why": "the folder before an escape", "line": "node -e 'f.rmSync(\".claude\\u002fsettings.json\")'" },
+  { "answer": "refused", "why": "a longer name a variable is cut to", "line": "x=.claudeEnv; rm -rf \"${x%Env}/settings.json\"" },
+  { "answer": "refused", "why": "the same of a host", "line": "x=code.claude.com; x=${x#code}; rm -rf \"${x%.com}\"" },
+  { "answer": "refused", "why": "the same as zsh cuts it", "line": "x=.claudeEnv; rm -rf $x[1,7]" },
+  { "answer": "refused", "why": "as designed: the host's own file beside its folder", "line": "rm ~/.claude.json" },
+  { "answer": "refused", "why": "as designed: a folder that begins as the host's", "line": "rm -rf .claude-plugin" }
 ]

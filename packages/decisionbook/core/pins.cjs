@@ -8,8 +8,10 @@
 const treaty = require('@atlasbound/treaty');
 const { anyOverlap } = require('../base/glob.cjs');
 const { mentions } = require('../base/words.cjs');
+const { isAfter } = require('../base/time.cjs');
 const { pinReading, UNREAD } = require('../contracts/reading.cjs');
-const { termRef, refOfPin, keysBesides, sharedTerms, recordTexts, isReceipt } = require('./pins.helpers.cjs');
+const { isDraft } = require('../contracts/planstate.cjs');
+const { termRef, refOfPin, keysBesides, sharedTerms, recordTexts, isReceipt } = require('./pinterms.cjs');
 
 /** The pins a planned path overlaps by consumer path; one that is no pin applies where it cannot be shown not to (paths null). */
 const pinsFor = (pins, planned) => pins.filter((one) => {
@@ -52,14 +54,20 @@ function pinsMoved(v) {
   const relied = v.ready?.relied ?? [];
   return [...new Set([...keysBesides(applying, relied), ...keysBesides(relied, applying)].map((row) => row.pin))];
 }
+/** The terms a READY plan rests on, each as <pin>#<term>: those its applying pins rely on (a draft rests on none yet); of a pin its READY
+ * read that none here tells of (a plan closed for good is read with none), the pin's own name. */
+function termsRestedOn(v) {
+  const here = v.ready ? v.receipts.pins : [];
+  const untold = (v.ready?.relied ?? []).map((one) => one.pin).filter((pin) => !here.some((one) => one.reading.pin === pin));
+  return [...here.flatMap((one) => one.terms.map((id) => termRef(one.reading.pin, id))), ...new Set(untold)];
+}
 
 /** A record counts for a term read here (`seen`: its revisions as now, first read verified here when) after that reading, or before a
  * READY on one of those revisions. */
 function termCounts(seen, record, ready) {
   if (!seen) return false;
-  const readyOnIt = Date.parse(ready?.at) > Date.parse(record.at)
-    && (ready.relied ?? []).some((one) => seen.revisions.includes(one.revision));
-  return Date.parse(record.at) > Date.parse(seen.since) || readyOnIt;
+  const readyOnIt = isAfter(ready?.at, record.at) && (ready.relied ?? []).some((one) => seen.revisions.includes(one.revision));
+  return isAfter(record.at, seen.since) || readyOnIt;
 }
 
 /** The terms the applying pins rely on, of the pins read here (`verified`) or of the others, each with whether `records` name it
@@ -76,12 +84,18 @@ function termsNamed(v, records, verified) {
   const texts = (term) => recordTexts(records.filter((record) => !verified || termCounts(term.seen, record, v.ready)));
   return terms.map((term) => ({ ref: term.ref, named: texts(term).some((text) => says(term, text)) }));
 }
+/** Whether `record` counts for a term of a contract the plan stands on, read here or not. */
+const isTermCounted = (v, record) => [true, false].some((verified) => termsNamed(v, [record], verified).some((term) => term.named));
+/** Whether `record` says a term of such a contract, by its <pin>#<term> or its bare id, also where it counts for none now (moved since, an
+ * id two pins share): the contracts row asks it anew, and it is no choice of the AI's. */
+const isTermNamed = (v, record) => recordTexts([record]).some((text) => v.receipts.pins.some((one) => one.terms
+  .some((id) => mentions(text, termRef(one.reading.pin, id).toLowerCase()) || mentions(text, id.toLowerCase()))));
 /** The terms of the pins read here that no record of the plan names yet, as <pin>#<term>: READY waits for each. */
 const termsUnnamed = (v) => termsNamed(v, [...v.assumptions, ...v.items, ...v.steps, ...v.gaps, ...v.decisions], true)
   .filter((term) => !term.named).map((term) => term.ref);
 
 /** The pins a draft newly stands on: applying, never read here for it. */
-const pinsNew = (v) => (v.state === 'draft'
+const pinsNew = (v) => (isDraft(v)
   ? v.receipts.pins.filter((one) => one.reading.code === UNREAD).map((one) => one.reading.pin) : []);
 /** The readings (`relied`) whose data frames an answer shows: a pin the draft newly stands on (`fresh`), or one with a term no record of
  * the plan names yet. */
@@ -94,5 +108,5 @@ function pinsFramed(v, relied, fresh) {
 const relayOwed = (failed, said) => failed.filter((one) => ![one.contract, `${one.source.owner}/${one.source.repo}`]
   .every((name) => mentions(said, name)));
 
-module.exports = { pinsFor, pinStanding, steadyRevisions, receiptsAfter, pinsUnread, pinsMoved, termsNamed, termsUnnamed, pinsNew,
-  pinsFramed, relayOwed };
+module.exports = { pinsFor, pinStanding, steadyRevisions, receiptsAfter, pinsUnread, pinsMoved, termsRestedOn, termsNamed, isTermCounted,
+  isTermNamed, termsUnnamed, pinsNew, pinsFramed, relayOwed };

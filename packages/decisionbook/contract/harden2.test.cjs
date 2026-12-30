@@ -88,7 +88,7 @@ test('a protect policy that cannot be read makes every write the person\'s, and 
       assert.deepEqual(ruling(said), [verdict, 'policy-unreadable'], `${file} in ${mode}`);
       assert.match(said.reason, new RegExp(`^DecisionBook gate: policy-unreadable: ${file.replace(/\./g,
         '\\.')}: the protect policy in \\.decisionbook/config\\.json cannot be read, so every write asks the person until it is repaired \\(policy-unreadable: \\.decisionbook/config\\.json line 1: not valid JSON; repair it\\)`));
-      if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person what you want and why/);
+      if (verdict === 'deny') assert.ok(said.reason.includes('What works in this mode: tell the person that .decisionbook/config.json does not read, and where; they repair it in an editor'), said.reason);
     }
   }
   const started = await handlers.session({ hook_event_name: 'SessionStart', session_id: 's1' }, io);

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
-const { keptFinding, bookWorld, readyOne, writeConfig, refusedWith, planRecords, closeAnswer, stepRows, starting, added, committedAs } = require('./world.cjs');
+const { keptFinding, bookWorld, readyOne, writeConfig, refusedWith, planRecords, closeAnswer, stepRows, starting, added, committedAs, logFile } = require('./world.cjs');
 const { SPEC, e2eWorld, e2ePlan, READY_E2E, thrice, ASSERT, KEPT, e2eAnswer } = require('./e2e-world.cjs');
 
 const FILE = 'src/report/export.js';
@@ -40,6 +40,23 @@ test('[I-42] the review agent gets the plan at its start; its answer is the prod
   assert.equal(await closeAnswer(io, id), null);
   assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'review').map((r) => [r.verdict, r.important, r.family]),
     [['fix', 1, 'unread'], ['pass', 0, 'unread'], ['pass', 0, 'unread']]);
+  io.state.changed = [logFile(id)]; // no commit holds the close yet: more work under it is reviewed as before it
+  committedAs(io, 'c3', 'd\n');
+  assert.ok((await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...agent }, io)).context?.includes('decision report.export.rule1 = v1'), 'the agent gets that plan at its start');
+  assert.ok((await verbs.review(io, { rest: [id] })).text.includes('decisions-diff'), 'and `review` lists its step');
+  assert.deepEqual([(await closeAnswer(io, id))?.[0], (await ends(io, 'VERDICT: PASS')).code, await closeAnswer(io, id)],
+    ['close-unreviewed', 'review-pass', null]);
+});
+
+test('[I-42] where git holds no more the commit the plan began at, the pack says that the committed work cannot be named', async () => {
+  const io = bookWorld({ files: { [FILE]: 'a\n', '.decisionbook/methods/reviewed.json': REVIEWED } });
+  writeConfig(io, { protect: ['src/**'], method: { default: 'reviewed' } });
+  await readyOne(io, { plans: ['src/report/**'] });
+  Object.assign(io.git, { commits: async () => null, changedSince: async () => null }); // the port's answer for a base this clone lacks
+  io.state.changed = [FILE];
+  const pack = (await handlers.reviewStart({ hook_event_name: 'SubagentStart', ...agent }, io)).context.split('\n');
+  assert.equal(pack.find((line) => line.startsWith('the files the work changed')), `the files the work changed since the plan began: ${FILE}, what `
+    + 'its commits changed, which git cannot name: the commit it began at is not in this clone (read its commits in the branch\'s git log)');
 });
 
 // a review agent's own transcript as the host writes it: every row a side chain of the agent (`calls`: the tools its first answer called)

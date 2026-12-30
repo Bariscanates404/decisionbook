@@ -21,7 +21,7 @@ function twoVersions() {
   const second = pricing.revise([{ ...TERMS.minor, says: { ...TERMS.minor.says, scale: 0 } }, TERMS.retry]);
   return { pricing, first, second };
 }
-const QUOTE = JSON.stringify({ title: 'Quote once', why: 'totals are off', success: 'one rounding', kind: 'feature', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the quote' }] });
+const QUOTE = JSON.stringify({ title: 'Quote once', why: 'totals are off', success: 'one rounding', kind: 'refactor', level: 'micro', records: [READING, { t: 'link', rel: 'plans', to: 'file:apps/booking/quote.js', why: 'the quote' }] });
 const stoppedWith = (run) => run.then(() => null, (err) => ({ code: err.code, message: err.message, next: err.routes ?? [] }));
 
 test('contract lists each pin by a name accept writes, a file of any other name as no pin and never raw, from the files alone', async () => {

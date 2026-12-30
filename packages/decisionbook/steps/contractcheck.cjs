@@ -6,10 +6,10 @@
 // (core/contracttests), judged on the contract's own files by the runs kept here, with --plan on that plan's tree as its close judges it
 // (steps/check proofOwed), with --run on runs made now (steps/contractrun). It says what only the person clears (a row whose term is
 // gone, a term bound twice or not confirmed, a line that is no row); it writes nothing, and runs nothing without --run.
-const { boundCardName, boundOwnerKey, boundTestsOf, boundOrphans, boundTermsJudged, boundTermsFail,
+const { boundTestsOf, boundOrphans, boundTermsJudged, boundTermsFail,
   boundTermsCounted } = require('../core/contracttests.cjs');
 const { scopeOf } = require('../core/fold.cjs');
-const { TESTS } = require('../contracts/contracttests.cjs');
+const { TESTS, cardName, boundOwnerKey } = require('../contracts/contracttests.cjs');
 const { proofOwed } = require('./check.cjs');
 const { contractCheck } = require('./contract.cjs');
 const { cardsHere, schemasRead, schemaUnmet } = require('./contractcards.cjs');
@@ -19,8 +19,8 @@ const { boundConfirmed } = require('./contractconfirm.cjs');
 const { boundRunsNow } = require('./contractrun.cjs');
 const { trustSince } = require('./contracttrust.cjs');
 const { sinceHead } = require('../core/close.cjs');
-const { ownerWordOf } = require('./contracttests.helpers.cjs');
-const { fileFor } = require('./here.helpers.cjs');
+const { ownerWordOf } = require('./contracttyped.cjs');
+const { fileFor } = require('./homerows.cjs');
 const { hereRows } = require('./here.cjs');
 const { pinsHere } = require('./relied.cjs');
 const store = require('./store.cjs');
@@ -46,7 +46,7 @@ async function judgedBy(io, { plan: id = null, view }, rows) {
 function cardJudged(io, { file, card, text, refusal }, judged) {
   if (!card) return { file, refusal, terms: [] };
   const moved = schemasRead(io, text).filter(schemaUnmet).map((one) => ({ term: one.term, path: one.path }));
-  const tests = judged.tests.filter((row) => row.card === boundCardName(card));
+  const tests = judged.tests.filter((row) => row.card === cardName(card));
   const terms = boundTermsJudged(card.terms, { ...judged, tests, moved });
   return { file, module: card.module, contract: card.contract, level: card.level, terms };
 }
@@ -60,12 +60,12 @@ async function contractChecked(args, io) {
   const asked = (key) => !judged.keys || judged.keys.includes(key);
   const read = pinned.out.readings.map((reading) => reading.pin);
   const held = { cards: args.rest.length ? [] : cardsHere(io), pins: pinsHere(io).filter((one) => one.pin) };
-  const cards = held.cards.filter((one) => !one.card || asked(boundOwnerKey({ card: boundCardName(one.card) })))
+  const cards = held.cards.filter((one) => !one.card || asked(boundOwnerKey({ card: cardName(one.card) })))
     .map((one) => cardJudged(io, one, judged));
   const pins = held.pins.filter((one) => read.includes(one.name) || (judged.keys && asked(boundOwnerKey({ pin: one.name }))))
     .map(({ name, pin }) => ({ pin: name, terms: boundTermsJudged(pin.terms.map((id) => ({ id, kind: null })),
       { ...judged, tests: judged.tests.filter((row) => row.pin === name), revision: pin.revision }) }));
-  const termsOf = new Map([...held.cards.filter((one) => one.card).map((one) => [boundOwnerKey({ card: boundCardName(one.card) }),
+  const termsOf = new Map([...held.cards.filter((one) => one.card).map((one) => [boundOwnerKey({ card: cardName(one.card) }),
     one.card.terms.map((term) => term.id)]), ...held.pins.map((one) => [boundOwnerKey({ pin: one.name }), one.pin.terms])]);
   const orphans = args.rest.length ? [] : boundOrphans(rows, termsOf).map((row) => ({ ...row, whose: ownerWordOf(row) }));
   const counted = boundTermsCounted([...cards, ...pins]);

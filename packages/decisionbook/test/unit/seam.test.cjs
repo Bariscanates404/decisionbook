@@ -35,6 +35,7 @@ test('a test file is one by a folder of its path or by its own name, and a file 
   const seen = (file) => (personSees(file) ? 'seen' : '');
   assert.deepEqual(unlike([['web/index.html', 'seen'], ['a.htm', 'seen'], ['x.scss', 'seen'], ['src/App.vue', 'seen'], ['src/Cart.tsx', 'seen'],
     ['app/views/cart.rb', 'seen'], ['public/robots.txt', 'seen'], ['templates/a.txt', 'seen'], ['src/components/a.ts', 'seen'], ['a.razor', 'seen'],
+    ['src/ui/cart.ts', 'seen'], ['src/screens/Home.kt', 'seen'], ['src/app/core.cljs', 'seen'], ['apps/web/api.js', ''], ['frontend/lib/db.ts', ''],
     ['src/static.js', ''], ['docs/pages.md', ''], ['src/a.htmlx', ''], ['src/cart/total.js', ''], [null, '']], seen), []);
   assert.deepEqual(seamsOf({ names: ['src/App.vue', 'src/a.js', 'test/b.html'], rows: [] }).ui, ['src/App.vue', 'test/b.html']);
 });

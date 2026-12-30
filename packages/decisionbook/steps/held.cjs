@@ -12,12 +12,14 @@ const { foldPlan, foldMore } = require('../core/fold.cjs');
 const { webWith } = require('./held.helpers.cjs');
 const store = require('./store.cjs');
 
-/** A write that makes plan `id` (a `new`): its plan record is held first, and nothing is read until a reader asks. */
-const writeNew = (id) => ({ id, fresh: true, lines: [], plan: null, filed: null, around: null, web: null, webFiled: null });
+/** A write that makes plan `id` (a `new`): its plan record is held first, and nothing is read until a reader asks. `branches`: the branch
+ * each open plan here is the work of now, where it left the one it was opened on (steps/branchof placesNow). */
+const writeNew = (id, branches) => ({ id, branches, fresh: true, lines: [], plan: null, filed: null, around: null, web: null,
+  webFiled: null });
 /** A write to the plan `id` here: its file is read now, once (one that does not read is refused before any record is). `filed`: the
  * plan as the file holds it, kept beside the standing that the held records move on. */
-function writeTo(io, id) {
-  const write = { ...writeNew(id), fresh: false };
+function writeTo(io, id, branches) {
+  const write = { ...writeNew(id, branches), fresh: false };
   const { rows, view } = heldPlan(io, write);
   return Object.assign(write, { filed: { rows: [...rows], view: structuredClone(view) } });
 }
@@ -58,9 +60,18 @@ function heldWeb(io, write) {
   write.web ??= write.lines.length ? webWith(io, write, () => heldPlan(io, write).view) : filedWeb(io, write);
   return write.web;
 }
+/** The plan as the records held so far leave it, with what was read here for it (its files, its contracts). */
+const heldAsRead = (io, write) => ({ ...heldPlan(io, write).view,
+  receipts: heldWeb(io, write).views.find((view) => view.id === write.id).receipts });
+/** The web as it would be with `record` held too, on a trial copy of the write: nothing of it is kept or written. */
+function heldTrial(io, write, record) {
+  const trial = { ...write, lines: [...write.lines], plan: write.plan && structuredClone(write.plan), web: null };
+  hold(io, trial, record);
+  return heldWeb(io, trial);
+}
 /** What the rubric reads of the plan a write left, once it is committed (steps/ready planRubric): the plan, and the web with the
  * standards `asked` of it. */
-const writtenReading = (io, write) => ({ plan: () => heldPlan(io, write).view,
+const writtenReading = (io, write) => ({ branches: write.branches, plan: () => heldPlan(io, write).view,
   web: (asked) => webWith(io, write, () => heldPlan(io, write).view, asked) });
 
-module.exports = { writeNew, writeTo, hold, heldPlan, heldWeb, filedWeb, writtenReading };
+module.exports = { writeNew, writeTo, hold, heldPlan, heldAsRead, heldWeb, filedWeb, heldTrial, writtenReading };

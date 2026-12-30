@@ -5,6 +5,7 @@
 // PURE. One plan's records, in file order -> its view; nothing generated is stored, every reader folds the log again, so a view is never
 // stale. A write folds each record it holds onto the view it stands on (foldMore), one record at a time.
 const { shapeOf, isPlanLink, plannedPath, refIs, refValue } = require('../contracts/shapes.cjs');
+const { PLAN } = require('../contracts/planstate.cjs');
 const { isDangerPath } = require('../contracts/rubric.cjs');
 const { isTheirs } = require('../contracts/line.cjs');
 const { sameWords } = require('../base/words.cjs');
@@ -51,7 +52,11 @@ const APPLY = {
     { plan: v.id, key: r.key, value: r.value, why: r.why, by: r.by, source: r.source ?? null, answers: r.answers ?? null, at: r.at
     ?? null, said: r.said ?? null, ...relayed(r), scope: r.scope ?? null, ...decisionLists(r), proposed: r.proposed === true,
     head: r.head ?? null, revises: r.revises ?? null, ...(r.stated && { stated: true }), line }),
-  assumption: (v, r) => v.assumptions.push({ text: r.text, why: r.why, q: r.q ?? null, at: r.at ?? null }),
+  // one that names no question, sent again in the same words, takes its place: with the line that shows it, or the question that asks it
+  assumption: (v, r) => {
+    v.assumptions = [...v.assumptions.filter((a) => a.text !== r.text || a.q),
+      { text: r.text, why: r.why, q: r.q ?? null, at: r.at ?? null }];
+  },
   // a yes holds for the plan it saw: `after` counts the planned paths there were then (core/ready); `amended`: what changed the plan after
   // the person saw it
   confirm: (v, r) => { // the person's yes: a line stated before it is theirs from now on (contracts/line locksKey)
@@ -82,7 +87,7 @@ const APPLY = {
   // the person set it aside for other work: kept as history, it is no one's open plan (a later READY of it brings it back)
   aside: (v, r) => {
     v.aside = { by: r.by, said: r.said, at: r.at ?? null };
-    v.stage = 'aside';
+    v.stage = PLAN.aside;
   },
   // the person put a question off: it stays open as it was, and readers say so until a person's answer ends it
   later: (v, r) => v.later.push({ q: r.answers, by: r.by, said: r.said, start: r.start ?? null, at: r.at ?? null }),
@@ -92,28 +97,32 @@ const APPLY = {
   }, // never written again
   ready: (v, r) => {
     v.ready = r;
+    v.closed = null; // READY after a close (set aside, then taken up again): the work is open, that close is history
+    v.branch = v.openedOn;
     v.builtAt ??= r.at; // when it was first built: a READY stored again later never moves it (core/lost)
-    v.stage = 'ready';
+    v.stage = PLAN.ready;
   },
   closed: (v, r, line) => {
     v.closed = { ...r, line }; // its line: git blame of it names the commit that carries the record (steps/close)
     v.closedAt ??= r.at; // when it was first closed: a close stored again later never moves it (core/measure)
-    v.stage = 'closed';
+    v.branch = r.branch ?? v.openedOn; // the one its work was on, said by its close (one an earlier version wrote says none)
+    v.stage = PLAN.closed;
   },
 };
 
 // `lines`: each record's line in its file (steps/store), where a reader names one
 function foldPlan(records, refused = [], lines = records.map((r, i) => i + 1)) {
   const [head] = records;
-  const view = { id: head.id, branch: head.branch ?? null, head: head.head ?? null, by: head.by ?? null, at: head.at ?? null, title: null,
-    why: null, success: null, goal: null, kind: null,
+  const openedOn = head.branch ?? null; // as its record says; `branch`: where it is worked on now (steps/branchof)
+  const view = { id: head.id, branch: openedOn, openedOn, head: head.head ?? null,
+    by: head.by ?? null, at: head.at ?? null, title: null, why: null, success: null, goal: null, kind: null,
     level: null, tags: [], research: [], pointers: [], looks: [], skips: [], questions: [], decisions: [], assumptions: [], confirm: null,
     confirms: [], amended: [],
     checks: [], items: [],
     // what was read here, and the sources to look in: a plan read alone has none (steps/store)
     receipts: { read: [], there: [], pins: [], asked: [], sources: { cards: [] } },
       steps: [], gaps: [], links: [], unlinked: [], notes: [], later: [],
-    resumes: [], shapes: [], reviews: [], waiver: null, ready: null, closed: null, aside: null, stage: 'draft', refused };
+    resumes: [], shapes: [], reviews: [], waiver: null, ready: null, closed: null, aside: null, stage: PLAN.draft, refused };
   APPLY.amend(view, head); // the plan record sets the fields an amend may change later
   records.slice(1).forEach((rec, i) => foldMore(view, rec, lines[i + 1]));
   return view;
@@ -148,4 +157,4 @@ const withProposed = (view, decisions) => decisions.map((d) => {
   return q && q.proposal && !sameWords(q.proposal, d.value) ? { ...d, proposedThen: q.proposal } : d;
 });
 
-module.exports = { foldPlan, foldMore, decisionPlace, scopeOf, seenLinks, seenView, dangerSince, planChange, withProposed };
+module.exports = { foldPlan, foldMore, decisionPlace, scopeOf, seenView, dangerSince, planChange, withProposed };

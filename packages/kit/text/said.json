@@ -122,14 +122,16 @@
           "opens": [],
           "holds": [],
           "closes": ["olsun", "versin", "dönsün", "yapılsın", "ekle", "eklensin", "değiştir", "değişsin", "düzelt", "düzeltilsin", "yuvarla",
-            "yuvarlansın", "sil", "silinsin", "döndür", "döndürsün", "güncelle", "güncellensin", "kaldır", "kaldırılsın", "kullansın", "atsın", "fırlatsın"]
+            "yuvarlansın", "sil", "silinsin", "döndür", "döndürsün", "güncelle", "güncellensin", "kaldır", "kaldırılsın", "kullansın", "atsın", "fırlatsın",
+            "yap", "adlandır", "adlandırılsın", "çevir", "çevrilsin", "taşı", "taşınsın", "ayarla", "ayarlansın", "yaz", "yazılsın"]
         },
         "waits": {
           "words": ["yarın", "liste", "rapor", "fikir", "notu", "haftaya", "akşam", "aynen", "aynı", "yerine", "kalsın", "kal", "iyi", "güzel",
             "doğru", "harika", "teşekkürler", "bak", "oku", "sor", "dur", "bana", "mail", "maili"],
           "parts": ["göster", "göreyim", "görme", "görün", "görelim", "bakay", "bakal", "plan", "açıkla", "anlat", "özetle", "araştır", "incele",
             "kontrol", "bekle", "önce", "kadar", "onay", "başla", "öner", "taslak", "sormadan", "haber ver", "diyor", "dedi", "yazıyor", "yazmış",
-            "bilet", "bırak", "varsay", "hayal", "ertele", "sonraki"]
+            "bilet", "bırak", "varsay", "hayal", "ertele", "sonraki", "yorum yap", "analiz yap", "test yap", "deneme yap", "commit yap", "özet yap",
+            "özet yaz", "not yaz", "mesaj yaz"]
         },
         "limits": {
           "words": ["ama", "fakat", "ancak", "eğer", "ne", "niye", "neden", "nasıl", "sonra", "gibi", "ardından", "ileride", "takdirde"],

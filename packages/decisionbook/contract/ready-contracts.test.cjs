@@ -11,7 +11,7 @@ const { verbs, handlers, doctor } = require('@atlasbound/decisionbook');
 const kit = require('@atlasbound/kit');
 const treaty = require('@atlasbound/treaty');
 const { TERMS, commitOf, providerOf, pinnedAt, pinnedWorld } = require('./pinned.cjs');
-const { ROOT, begin, added, readFor, refusedWith, logFile, planRecords, writeConfig, editEvent, starting, textOf, ruling, stepRows } = require('./world.cjs');
+const { ROOT, begin, added, committedAs, readFor, refusedWith, logFile, planRecords, writeConfig, editEvent, starting, textOf, ruling, stepRows } = require('./world.cjs');
 
 const FILE = 'apps/booking/price.js';
 const PIN = 'booking.ct-price';
@@ -41,7 +41,7 @@ async function draftOn(io, plans = [FILE]) {
   const id = await begin(io, { title: 'Round the price in one place', kind: 'refactor', level: 'micro' });
   await readFor(io, id, [plans[0]], 's0');
   const res = await added(io, id, [{ t: 'research', tool: 'read', asked: 'where the price is rounded', answer: 'in one place', source: `${plans[0]}:1` }, ...plans.map((to) => ({ t: 'link', rel: 'plans', to: `file:${to}`, why: 'the price code' }))]);
-  await added(io, id, NAMED).catch(() => null); // the term the pin relies on, named once the pin is read here (refused while it is not)
+  if (plans[0].startsWith('apps/')) await added(io, id, NAMED).catch(() => null); // the term the pin relies on, named once the pin is read here (refused while it is not)
   return { id, res };
 }
 const yesTo = (io, id) => added(io, id, { t: 'confirm', by: 'Amy', said: 'yes, go ahead' });
@@ -193,6 +193,16 @@ test('[I-36] a READY plan whose pin moved (even to one a draft\'s write read) or
     'read, its term named by no record holds the plan, and the denial names the other cause too; the write that names it makes it READY on both pins');
   io.fs.writeAtomic(pinFile('admin.ct-price'), JSON.stringify({ ...pin, consumer: { module: 'admin', paths: ['apps/admin/**'] } }));
   assert.deepEqual(await gateOn(io), ['allow', 'gate-in-scope'], 'a pin of another module holds nothing');
+});
+
+test('[I-36] a close no commit holds leaves the plan on the pins its READY read: an edit inside it goes on, no pin is unread', async () => {
+  const { io } = bookingClone();
+  const { id } = await draftOn(io);
+  await yesTo(io, id);
+  committedAs(io, 'c1', '// price in one place\n', FILE);
+  assert.equal((await verbs.close(io, { rest: [id] })).out.code, 'plan-closed');
+  io.state.changed = [logFile(id)];
+  assert.deepEqual(await gateOn(io), ['allow', 'gate-in-scope']);
 });
 
 test('[I-36] a plan READY in one clone is held in another that never read its contract, whatever the person says yes to there', async () => {

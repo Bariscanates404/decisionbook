@@ -34,7 +34,8 @@ environment switch. A module registers by its own `contracts/telemetry.json`; te
   reports go, what waits here; with `--json --catalogue` every count a module may send as well.
 - The data home: a clone connected to a Team server hands its reports and deletion requests to that server (the Team module's answers
   `dataHome`, `dataHomePost`); a repository's committed `.team/home.json` or a machine's `ATLASBOUND_DATA_HOME` (kit `home`) holds them
-  here while the clone is not connected (`telemetry-held`), and so does a connection while it or the Team module is off, in a linked
+  here while the clone is not connected (`telemetry-held`), and so does a connection file that a commit or a copy brought (it connects
+  nobody: nothing goes to the server it names), a connection while it or the Team module is off or its file does not read, in a linked
   worktree of a connected clone (it has no connection of its own) and where the connection's file is gone (kit `connectedAs`), which status
   and doctor say with the command that turns it on; only a clone with none of these dials the address below.
 - `atlasbound telemetry on [module]` (a person, with the phrase) / `off [module]` (anyone): the choice; off deletes what waits.

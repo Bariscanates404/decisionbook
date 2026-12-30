@@ -239,16 +239,18 @@ test('proc.alive: an unreadable /proc status leaves the id alive', (t) => {
 });
 
 test('ancestry: this process\'s ancestors up to the root and who leads its session; null with no listing or a parent not listed', () => {
-  const rows = (self, shell) => [`  ${process.pid} ${process.ppid} ${self} node x`, `  ${process.ppid}   500 ${shell} -zsh`,
-    '  500    77 Ss  login -pfl dev /bin/bash -c exec', '   77     1 S   /Applications/Terminal.app/Contents/MacOS/Terminal', '    1     0 Ss  /sbin/launchd',
-    ' 4242   500 Ss+ node another-child', ''].join('\n');
-  const chain = [['-zsh'], ['login', '-pfl', 'dev', '/bin/bash', '-c', 'exec'], ['/Applications/Terminal.app/Contents/MacOS/Terminal']];
-  assert.deepEqual(proc.ancestry(12, rows('S+', 'S')), { chain, leader: 1 }, 'the nearest ancestor whose state says it leads the session');
+  const rows = (self, shell, root = '    1     0 Ss ??       1 /sbin/launchd') => [`  ${process.pid} ${process.ppid} ${self} ttys001 ${process.pid} node x`,
+    `  ${process.ppid}   500 ${shell} ttys001 ${process.ppid} -zsh`, '  500    77 Ss  ttys001  500 login -pfl dev /bin/bash -c exec',
+    '   77     1 S   ??       77 /Applications/Terminal.app/Contents/MacOS/Terminal', root, ' 4242   500 Ss+ ttys001  4242 node another-child', ''].join('\n');
+  const chain = [['-zsh'], ['login', '-pfl', 'dev', '/bin/bash', '-c', 'exec'], ['/Applications/Terminal.app/Contents/MacOS/Terminal'], ['/sbin/launchd']];
+  assert.deepEqual(proc.ancestry(12, rows('S+', 'S')), { chain, leader: 1, adopted: false }, 'the nearest ancestor whose state says it leads the session');
   assert.equal(proc.ancestry(12, rows('S+', 'Ss')).leader, 0);
   assert.equal(proc.ancestry(12, rows('Ss+', 'S')).leader, -1, 'this process leads its own: a terminal opened for it alone');
-  assert.equal(proc.ancestry(12, `${process.ppid} 1 S -zsh\n`).leader, null, 'no leader seen (S alone is a sleeping process)');
+  assert.equal(proc.ancestry(12, `${process.ppid} 0 S ttys001 9 -zsh\n`).leader, null, 'no leader seen (S alone is a sleeping process)');
+  assert.equal(proc.ancestry(12, rows('S+', 'S', '')), null, 'a root hidden from this user may be an AI host');
+  assert.deepEqual(proc.ancestry(3, rows('S+', 'S')).chain, chain, 'the bound counts what stands under the root');
   assert.equal(proc.ancestry(2, rows('S+', 'S')), null, 'deeper than the bound: not walked whole');
-  assert.equal(proc.ancestry(12, `${process.ppid} 500 S -zsh\n`), null, 'a parent the listing does not hold');
+  assert.equal(proc.ancestry(12, `${process.ppid} 500 S ttys001 9 -zsh\n`), null, 'a parent the listing does not hold');
   assert.equal(proc.ancestry(12, null), null, 'no listing could be had');
   if (process.platform === 'win32') return;
   const own = proc.ancestry(64); // the system's own ps: this test's real ancestors
@@ -256,8 +258,8 @@ test('ancestry: this process\'s ancestors up to the root and who leads its sessi
 });
 
 test('running: every process of the machine with its whole command line as ps gives it; null where ps does not answer', () => {
-  const listing = ['  501     1 Ss   /sbin/launchd', ' 4148   900 S    node /usr/local/lib/node_modules/atlasbound/engine/mcp/server.cjs',
-    ' 4150   900 S+   /Applications/My App.app/Contents/MacOS/app --flag  two ', ' 4160     1 Z', 'not a row', ''].join('\n');
+  const listing = ['  501     1 Ss   ??       501 /sbin/launchd', ' 4148   900 S    ??       900 node /usr/local/lib/node_modules/atlasbound/engine/mcp/server.cjs',
+    ' 4150   900 S+   ttys001  900 /Applications/My App.app/Contents/MacOS/app --flag  two ', ' 4160     1 Z    ??  4160', 'not a row', ''].join('\n');
   assert.deepEqual(proc.running(listing, 'darwin'), [{ pid: 501, line: '/sbin/launchd' },
     { pid: 4148, line: 'node /usr/local/lib/node_modules/atlasbound/engine/mcp/server.cjs' },
     { pid: 4150, line: '/Applications/My App.app/Contents/MacOS/app --flag  two' }, { pid: 4160, line: '' }]);
@@ -271,6 +273,24 @@ test('running: every process of the machine with its whole command line as ps gi
   } finally {
     childProcess.spawnSync = real;
   }
+});
+
+test('on macOS and Linux the ancestors\' command words are the kernel\'s own, so a path with a space in it is one word', (t) => {
+  const line = '/Applications/Visual Studio Code.app/x.sh';
+  const table = [`${process.pid} ${process.ppid} S+ ttys001 ${process.pid} node x`, `${process.ppid} 0 Ss ttys001 ${process.ppid} bash --init-file ${line}`].join('\n');
+  const kernel = { status: 0, stdout: `${process.ppid}\tbash\t--init-file\t${line}\n` };
+  t.mock.method(childProcess, 'spawnSync', (cmd) => (cmd === 'ps' ? { status: 0, stdout: table } : kernel));
+  assert.deepEqual(proc.ancestry(12, undefined, 'darwin').chain, [['bash', '--init-file', line]]);
+  kernel.status = 1;
+  const cut = proc.ancestry(12, undefined, 'darwin');
+  assert.deepEqual([cut.chain, cut.listed], [[['bash', '--init-file', ...line.split(' ')]], 1], 'not read: the listing\'s own, and it is said');
+});
+
+test('on macOS a process whose first word is empty keeps each word in its place, and its environment is no word', { skip: process.platform !== 'darwin' }, () => {
+  const walk = `process.stdout.write(JSON.stringify(require(${JSON.stringify(require.resolve('@atlasbound/kit'))}).io.proc.ancestry(64).chain[0]))`;
+  // a shell with no name that waits for the walk it starts: the walk's parent
+  const words = childProcess.execFileSync('/bin/sh', ['-c', '"$NODE" -e "$WALK"; true', 'zero'], { argv0: '', encoding: 'utf8', env: { ...process.env, NODE: process.execPath, WALK: walk } });
+  assert.deepEqual(JSON.parse(words), ['', '-c', '"$NODE" -e "$WALK"; true', 'zero']);
 });
 
 test('with no ps that answers, Linux walks the ancestors from /proc as ps would; elsewhere the walk is null, never a person', () => {

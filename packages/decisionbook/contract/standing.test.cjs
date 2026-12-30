@@ -7,11 +7,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
-const { READING, bookWorld, writeConfig, wire, starting, stateOf, editEvent, ruling, readOf, saysYes, readyOnceRead } = require('./world.cjs');
+const { AFFECTS, READING, bookWorld, writeConfig, wire, starting, stateOf, editEvent, ruling, readOf, saysYes, readyOnceRead } = require('./world.cjs');
 
 const LESSON = 'dersler/16-hohmann-transfer.html';
 const INPUTS = 'Jüpiter (5,203 AU) ön ayarı eklenir; kaydırıcı aralığı 0,4–6 AU.';
-const head = (title) => ({ title, why: 'the lesson', success: 'it shows', kind: 'chore', level: 'micro' });
+const head = (title) => ({ title, why: 'the lesson', success: 'it shows', kind: 'refactor', level: 'micro' });
 const HERE = { ...READING, source: `${LESSON}:1` };
 const plansLink = (file = LESSON) => ({ t: 'link', rel: 'plans', to: `file:${file}`, why: 'the buttons are built there' });
 
@@ -20,7 +20,7 @@ const plansLink = (file = LESSON) => ({ t: 'link', rel: 'plans', to: `file:${fil
 async function editorWorld(task) {
   const io = bookWorld({ files: { [LESSON]: 'a\nb\n', 'dersler/15.html': 'c\n' }, branch: 'team-zey' });
   writeConfig(io, { protect: ['dersler/**'] });
-  const abe = (await verbs.create(io, { rest: [wire({ ...head('Jupiter preset and hours'), records: [HERE, plansLink(),
+  const abe = (await verbs.create(io, { rest: [wire({ ...head('Jupiter preset and hours'), records: [HERE, AFFECTS, plansLink(),
     { t: 'decision', key: 'inputs', value: INPUTS, why: 'Jupiter too', whose: 'person', said: 'Evet, Jüpiter de olsun.' },
     { t: 'decision', key: 'hours', value: 'hours beside days', why: 'hours', whose: 'person', said: 'saat de gösterilsin' },
     { t: 'decision', key: 'done.browser', value: 'none', why: 'no browser tool in this world', whose: 'assumed' }, // a lesson page
@@ -35,7 +35,7 @@ async function editorWorld(task) {
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
   await say(task);
   const plan = async (title, records) => { // its id, and what `new` answered
-    const made = await verbs.create(io, { rest: [wire({ ...head(title), records: [HERE, ...records] })] });
+    const made = await verbs.create(io, { rest: [wire({ ...head(title), records: [HERE, AFFECTS, ...records] })] });
     return { id: made.out.id, text: made.text };
   };
   const add = (id, records) => verbs.add(io, { rest: [id, wire(records)] });
@@ -46,7 +46,7 @@ async function editorWorld(task) {
 test('a plan reversing a standing decision on its file is not READY on a yes alone; the person\'s answer replaces it', async () => {
   const w = await editorWorld('Ders 16 hesaplayıcısındaki Jüpiter ön ayar düğmesini kaldır.');
   const { id, text } = await w.plan('Remove the Jupiter button', [plansLink(), { t: 'check', id: 'AC-1', text: 'no Jupiter', command: 'node --check x' }]);
-  assert.ok(text.includes(`${w.refs[0]} = "${INPUTS}" holds on ${LESSON}, which this plan edits`), text);
+  assert.ok(text.includes(`${w.refs[0]} = "Evet, Jüpiter de olsun." (the AI read it as: ${INPUTS}) holds on ${LESSON}, which this plan edits`), text);
   assert.match(text, /ask the person the replace question/u);
   const said = 'Evet, eski kararı değiştiriyorum: Jüpiter düğmesi olmasın.';
   await w.say(`1. ${said} 2. Önerdiğin gibi.`);
@@ -65,7 +65,7 @@ test('a plan reversing a standing decision on its file is not READY on a yes alo
 test('a change that leaves a standing decision says why in a non-goal; a plan that only reads the file places nothing', async () => {
   const w = await editorWorld('Jüpiter düğmesinin rengini turuncu yap');
   const { id: orange, text } = await w.plan('Orange Jupiter button', [plansLink()]);
-  assert.ok(text.includes(`${w.refs[1]} = "hours beside days" holds on ${LESSON}`), text);
+  assert.ok(text.includes(`${w.refs[1]} = "saat de gösterilsin" (the AI read it as: hours beside days) holds on ${LESSON}`), text);
   await w.say('Önerilerini kabul ediyorum.');
   assert.equal(stateOf(await w.add(orange, [{ t: 'confirm', by: '', said: 'Önerilerini kabul ediyorum.' }])), 'ready-replace-unasked');
   const left = await w.add(orange, [{ t: 'item', kind: 'non-goal', text: 'the colour leaves which presets exist and the hours line', covers: w.refs }]);

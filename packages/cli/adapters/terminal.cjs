@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // See LICENSE and NOTICE in the package root.
 'use strict';
-// THE terminal port: one question to a person, one line back. Nothing asks unless kit's one answer to "who is acting" names a person at
-// this terminal (`on`); a verb's own question is its grave act's typed phrase, or a secret (a passphrase), which the cli asks through it
-// (steps/person). A secret is typed with no echo where the input is a terminal, and goes nowhere but the verb that asked it.
+// THE terminal port: one question to a person, one line back, and what stands between two (`say`). Nothing asks unless kit's one answer to
+// "who is acting" names a person at this terminal (`on`); a verb's own question is its grave act's typed phrase, or a secret (a
+// passphrase), which the cli asks through it (steps/person). A secret is typed with no echo where the input is a terminal, and goes nowhere
+// but the verb that asked it.
 const readline = require('node:readline');
 const { hiddenAsk } = require('./hidden.cjs');
 
-/** Questions go to stderr (--json stays one document); `person()`: whether a person is at this terminal (the root's actor), asked once. */
+/** Questions, and what is said with them, go to stderr (--json stays one document); `person()`: whether a person is at this terminal (the
+ * root's actor), asked once. */
 function createTerminal({ in: input, err, person }) {
   let lines = null;
   let seated = null;
@@ -19,6 +21,7 @@ function createTerminal({ in: input, err, person }) {
     const { value, done } = await open().next();
     return done ? null : value;
   }
+  const say = (text) => err.write(text);
   const ask = async (question) => (await line(question))?.trim() ?? null;
   /** The answer a person picks by its number (`answers`: { number: answer }): a word that is no number of theirs is asked again, three
    * times at most; an empty one, and an input that ended, is no answer: null. */
@@ -33,7 +36,7 @@ function createTerminal({ in: input, err, person }) {
   const isPerson = () => (seated ??= person());
   return { get on() {
     return isPerson();
-  }, ask, choose, secret: hiddenAsk({ input, err, line }), close };
+  }, say, ask, choose, secret: hiddenAsk({ input, err, line }), close };
 }
 
 module.exports = { createTerminal };

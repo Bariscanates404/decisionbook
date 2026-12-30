@@ -5,7 +5,7 @@
 // part of text/shell, PURE: the values a line itself gives its variables (an assignment, a loop's list, `${x=…}`), and what a word that
 // expands becomes by them. A value the text shows is put in its place, so a reader's row judges the very word the program gets; one it does
 // not show (`$_`, what a command prints that may do more than read) makes a word no one can tell. A variable the line never sets is taken
-// as a plain value, and so, outside a loop, is what a command prints that 0.33.1 let stand in any word (`isKnown`): named limit. What
+// as a plain value, and so, outside a loop, is what a command prints whose row lets it stand in any word (`isKnown`): named limit. What
 // another reader prints (`sort f`) may be an option, or a sum that runs, and is judged as one. A word is read as its characters, one that
 // a quote or a backslash keeps from expanding with a `\` before it.
 const { lexIn, commandTokens, assigned, spelled } = require('./shell-words.cjs');

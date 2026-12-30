@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { handlers, verbs } = require('@atlasbound/decisionbook');
 const { bookWorld, readyOne, writeConfig, closeAnswer, committedAs, added, stepRows, begin, SCREEN_RUNNER, screenAnswer, runnerStops,
-  runnerRan, screenRun, turnStops } = require('./world.cjs');
+  runnerRan, screenRun, turnStops, logFile } = require('./world.cjs');
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(3000, 7)]);
 const AT_PATH = String.raw`\.atlasbound\/shots\/[0-9a-f]{12}\.(jpg|png)`;
@@ -66,6 +66,9 @@ test('[I-41] a required browser proof: the session\'s own screenshot keeps none,
   assert.deepEqual(reviewCodes(io), ['browser-shot']);
   assert.equal(await closeAnswer(io, id), null);
   assert.ok(stepRows(io, 'plan.flow').at(-1).codes['browser-proven']);
+  io.state.changed = [logFile(id)]; // no commit holds the close yet: more work under it is proven as before it
+  committedAs(io, 'c2', 'c\n');
+  assert.deepEqual([(await closeAnswer(io, id))?.[0], await proved(io), await closeAnswer(io, id)], ['close-unproven', { code: 'browser-shot', plan: id }, null]);
 });
 
 test('[I-41] the runner\'s proof is refused where no sound image is at its own path: none, a stub, no image, two, no path', async () => {

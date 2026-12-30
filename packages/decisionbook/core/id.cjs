@@ -8,8 +8,9 @@
 const { hash: { sha256 } } = require('@atlasbound/kit');
 const { dayHere } = require('../base/time.cjs');
 const { asciiFolded } = require('../base/words.cjs');
+const { planId: TITLE_MAX } = require('../contracts/bounds.json');
 function planIdOf(title, now, taken, branch) {
-  const words = [title, branch ?? ''].map((text) => asciiFolded(text).replace(/[^a-z0-9]+/g, '-').slice(0, 48).replace(/^-+|-+$/g, ''));
+  const words = [title, branch ?? ''].map((text) => asciiFolded(text).replace(/[^a-z0-9]+/g, '-').slice(0, TITLE_MAX).replace(/^-+|-+$/g, ''));
   return freeId(`${dayHere(now)}-${words.find(Boolean) || 'plan'}-${sha256(now).slice(0, 4)}`, taken);
 }
 /** `base`, or with `-2`, `-3` and on where it is `taken`. */

@@ -25,7 +25,10 @@ and their name (`decisionbook-hunt`, `decisionbook-browser-proof`, `decisionbook
 settings. It adds a block to `.gitignore` and the team notice row to `.claude/settings.json` ([teams and git](#teams-and-git)). A file of
 your own at one of those command paths (your own `.claude/commands/decisionbook.md`, say) stops setup before it writes anything:
 it names the file, and you move or rename yours and run setup again. Run by your AI session or a script, setup asks nothing: it takes
-git's name, prints the choices of what to protect and the command of each, and leaves them to you.
+git's name, prints the choices of what to protect and the command of each, and leaves them to you. It then says which questions it did not
+ask, and why. If you see that line in a terminal of yours, setup did not take it for one: a shell you type into is needed, not a terminal
+opened for one command (`docker run -it <image> atlasbound setup`), and no AI tool above it. `atlasbound debug who` says who a terminal is
+taken for, and why.
 
 **What to protect.** A protected file needs a READY plan before an AI session edits it; every other file is edited as before.
 
@@ -46,11 +49,18 @@ The agent researches the code, sends its plan, and shows you its open questions 
 proposes. Answer them in any words you like; it then shows you the plan with your answers in it, and your yes to that
 plan is a message of its own (an answer, or a rule you state, is not one). Once it is READY, the edits it names go through.
 You are not asked twice for a small fix you approve as you ask for it, in the first message of a session: one line, one
-sentence that says what to change, then your approval ("I approve it"). It opens one plan, of the source files you name
-and their own tests (where you name none: one source file and its test), with no question open, and the plan keeps your
+sentence that says what to change, then your approval ("I approve it"). A small fix changes nothing anyone sees, pays or loses, as a
+rename does; any other change is researched, asked and shown to you first. It opens one plan, of the source files you name
+with their own tests and docs (where you name none: one source file with these), with no question open, and the plan keeps your
 whole message as the yes. Always asked as before: a second sentence, a question, a quoted or struck-out text, "if",
-"when", "before", "only" or "show me" in the request, a second plan, a file you did not name, and, unless the plan is a
-refactor, a file or folder named for what someone pays (`cart`, `price`, `tax`, `fee`, `discount` and the like).
+"when", "before", "only" or "show me" in the request, a second plan, a source file you did not name, and a doc that steers an AI
+or binds your company (`AGENTS.md`, terms, a licence).
+Where your approval does not count, your AI is told the reason, to pass on to you with the plan it asks your yes for.
+
+The product reads the request by its verb, from a short list in each language, so a plain request can be missed. An English
+one counts only where it opens with the verb ("Rename lineFor to lineOf in src/catalog.js", not "In src/catalog.js rename
+...") or states the rule with "must", "should", "gives" or "returns"; a Turkish one where it ends in the verb. A doc that
+only names what is renamed, such as a README, is not covered either: a plan that holds one is shown to you first.
 
 Which files it covers the product judges by the file's name and place, never by what is in it. It always asks for anything
 but code in a source folder (`src`, `lib`, `app` and their like) and the code's own test: a doc, a config or workflow
@@ -254,12 +264,11 @@ they are recorded as theirs, relayed by you ("said in session"), with the whole 
 line `Emma: …`, the first line under a chat header with a name and a time (`Emma  [2:07 PM]`, `[11/23 2:07 PM] Emma (BA)`),
 a bare `Emma:` line with the line or list under it, and the `>` lines under `Emma wrote:` or `On …, Emma wrote:`. A line
 you type right under a paste is yours. A relay in your own words ("I asked our designer: keep 100", "Emma says …") is
-put to you once when your AI records it: Claude Code's own permission prompt lists every such sentence of the batch,
-"Record as Emma's words: 1) "…" 2) "…"  Allow = yes, Deny = no". Allow credits them to her, and each record keeps that list
-and its time (`show` says it). Deny, or a mode where no one can be asked (`bypassPermissions`, `dontAsk`, `-p` without a
-prompt tool), records them as your own words and the plan goes on; the same list is asked again only once you have written to
-your AI since. No reply of yours is read for it. Your AI keeps the whole sentence your words stand in, never a part of it: a teammate's sentence is put to you only when
-your AI quotes all of it, and a quote of part of a sentence is recorded as your own words. When a teammate's words are mixed into your own sentence, or you choose Deny, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. *They wrote it down*: point at it ("Olivia answered on the issue, see her comment") or let your
+asked about once, in the chat, before it is recorded: your AI asks "are these Emma's words: …?". Your yes credits them to her, and each
+record keeps what was asked and when you said so (`show` says it). Any other answer records them as your own words and the plan goes on;
+the same words are asked about again only once you have written to your AI since. Your AI keeps the whole sentence your words stand in,
+never a part of it: a teammate's sentence is asked about only when your AI quotes all of it, and a quote of part of a sentence is
+recorded as your own words. When a teammate's words are mixed into your own sentence, or you say no, they are recorded as your words. Separate them on an `Emma:` line to credit Emma. *They wrote it down*: point at it ("Olivia answered on the issue, see her comment") or let your
 session find it in the issue. It is recorded as theirs, in your session, with the comment's address; the product
 reads that address itself (through your own `gh`) and refuses the record when the quoted words are not there. It asks
 `gh` only about the host your clone's `origin` names: an address on any other host is not read, whatever `GH_HOST` says, and
@@ -274,9 +283,12 @@ sentence you said for yourself ("the rest is fine as you suggested") is yours, n
 open questions only: a decision a colleague made is replaced by words of yours that name it, or by your answer when your
 AI asks you about that decision by name (`replace-blanket` otherwise). The same holds wherever you pass their words on:
 in the task message, before any question, or later. A question you put off ("as a todo", "not sure yet")
-is recorded as put off, in your words: it decides nothing and stays open until you answer it; "not now" or a question of yours is no answer. Where the same message
-says to start ("we talk about it later, you start"), the work goes on with an assumption the plan names as your AI's, and
-the plan cannot be closed before you answered.
+is recorded as put off, in your words: it decides nothing and stays open until you answer it; "not now" or a question of yours is no answer.
+A small fix and normal work go on without the answer: the plan holds what stands in for it for now, in your words where you said it ("we
+talk about that later, for now start with half up"), else as your AI's assumption. Your AI tells you both before it asks for your yes
+to the plan, and that yes starts the work; where the message that puts the question off also says to start ("we talk about it later,
+you start"), it may be the yes itself. The plan cannot be closed before you answered. Critical work waits for your answer: a critical plan that an earlier version made READY
+beside such a question covers no edit until you answer it, and then goes on with no new yes.
 
 When the plan is READY the reply lists who decided what in plain words ("Emma (BA) said: … · you decided: … · assumed:
 …"), and your session shows it to you: correct a wrong name there, before anything is built.
@@ -568,8 +580,10 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
   every byte before it leaves and `history` what left; `atlasbound telemetry off`, typed in any folder, stops it for every
   repository;
   `atlasbound telemetry reset --forget` has the server's copy deleted. In a clone connected to your company's DecisionBook Team,
-  the reports go to that Team server instead, never to AtlasBound; a committed `.team/home.json` or `ATLASBOUND_DATA_HOME` holds
-  them on the machine until the clone is connected. Every field: PRIVACY.md.
+  the reports go to that Team server and no other place; a committed `.team/home.json` or `ATLASBOUND_DATA_HOME` holds
+  them on the machine until the clone is connected. A report goes only to the place that held when it was made: one made while a
+  data home held it never goes to AtlasBound, whatever is set later. A notice, or your yes or no, holds for the one place it names:
+  where a repository's reports go elsewhere, you are told first, and nothing leaves before. Every field: PRIVACY.md.
 - **Analytics:** off until you turn it on in a repository. On, `atlasbound analytics` shows what DecisionBook measured from
   the plans opened since then, read from their own records; only the switch is stored, and nothing of it is sent.
 - **Team analytics:** in a clone connected to your company's DecisionBook Team with its module on, `team-client sync` sends that
@@ -586,33 +600,39 @@ PRIVACY.md is the full statement; this is its outline, and where the two differ,
 |---|---|---|
 | `.decisionbook/config.json` `protect` | the paths and globs an AI edit needs a READY plan for | `atlasbound protect`; `--none` is yours only |
 | `.decisionbook/config.json` `danger` | paths that make any plan naming them critical work | you, by hand; an AI edit there asks you first |
-| `.decisionbook/config.json` `risk` | this repository's own risk areas: the folder or file names that make work critical unless you waive it, in place of the built-in list (`[]`: none) | you, by hand; an AI edit that takes an area out asks you first |
+| `.decisionbook/config.json` `risk` | this repository's own risk areas: the folder or file names that make work critical unless you waive it, in place of the built-in ones, or beside them where the list holds the word `built-in` (`[]`: none) | you, by hand, or by your answer that an area is risky from now on; an AI edit that takes an area out asks you first |
 | `.decisionbook/config.json` `answer` | your answer to setup's protect question, with how it was given; under `sources`, that this repository has no outside source, with who said it and how | `atlasbound protect` and `atlasbound sources none` write it |
 | `.atlasbound/cli/config.json` `hookTraceDays` | how many days of hook trace files are kept (default 14, at least 1) | you, by hand |
 | `atlasbound modules`, `modules on` / `off <module>` | which modules are wired in this repository; turning one off keeps its data | `on` and `off` are yours only |
 | `atlasbound analytics on` / `off` | local analytics in this clone: on, each plan opened from then on is measured from its own records (time to first READY, grounding gaps, time to close) and `atlasbound analytics` shows it; the switch is `analytics` in `.atlasbound/cli/config.json`; nothing is sent | `on` is yours only, at your own terminal; `off` anyone's, your AI session too |
 | `atlasbound pin <x.y.z>` / `pin off` | the one AtlasBound release this repository stays on, in `.atlasbound-version` at its top, which you commit; the update notice then names that release instead of the latest (and asks no registry), and `doctor` says when this machine has another; it warns, never blocks; where an add-on holds the version for the repository, its setting stands and `pin` says so; `atlasbound pin` says what holds it | yours only, at your own terminal; an AI edit of the file asks you first |
-| `atlasbound telemetry on` / `off` | telemetry for your user on this machine, in every repository, typed in any folder; a report already waiting in a repository never leaves while it is off, and `atlasbound telemetry off` typed in that repository deletes it | `on` is yours only, at a plain terminal |
+| `atlasbound telemetry on` / `off` | telemetry for your user on this machine, typed in any folder: `on` in the repositories whose reports go to the place it names above the phrase (another place is told to you first), `off` in every repository; a report already waiting in a repository never leaves while it is off, and `atlasbound telemetry off` typed in that repository deletes it | `on` is yours only, at a plain terminal |
 
 **Levels.** A plan runs at one of three levels: `micro` (a small fix), `normal` or `critical`. The agent proposes the level
 and code only raises it, from what the plan touches: its planned paths and the shared consumers it names, never the words of
 its title or reason. One rule, by what the plan touches and never by
 its size: a path under `danger` or a database schema or migration path makes the work critical and is never waived; a risk
-area or 3 shared consumers make it critical unless you waive it; a small fix that plans more than 2 files, a glob or a
-shared or entry path runs as normal work (unless it writes only tests, fixtures or docs), and so does one on a price path,
-one named for what someone pays (a folder or file named `cart`, `price`, `tax`, `fee`, `discount` and the like, whole: `PAID_NAMES` in
-`contracts/rubric.cjs`), unless its kind is `refactor`: a rename there stays a small fix, a rounding rule does not; anything
-else runs as proposed, so a one-file fix outside those paths stays a small fix. No level proposed is critical; a proposal is never lowered
+area or 3 shared consumers make it critical unless you waive it. A small fix is work that changes nothing anyone sees, pays
+or loses: its kind is `refactor` (a rename), or it writes only tests, fixtures or docs. Any other change runs as normal work,
+one line in one file too, whatever the file is named, so its open rules are asked. So does a refactor of more than 2 source
+files (their tests and docs do not count), of a glob or of a shared or entry path. Nothing checks the word `refactor`: the level
+line says it, and the diff shows it. No level proposed is critical; a proposal is never lowered
 (`core/level.cjs`).
 
 A risk area is where a mistake costs money or lets the wrong person in. A planned path is in one when a folder of it, or
 its file before the first `.`, is named so, whole: `src/auth/token.ts`, `lib/billing.py` and `app/payments/**` are;
 `src/orders/authToken.ts`, `src/ui/SessionList.tsx` and `src/orders/price-label.ts` are not, and a test, fixture or doc
 path never is. The built-in names are `auth`, `login`, `password`, `permissions`, `billing`, `payment`, `payout`,
-`refund`, `invoice`, `subscription`, `checkout`, `kyc` and their close forms (`RISK_AREAS` in `contracts/rubric.cjs`).
+`refund`, `invoice`, `subscription`, `checkout`, `kyc`, their close forms and a few more (`RISK_AREAS` in
+`contracts/rubric.cjs`). Those for payments, payouts, refunds, invoices, settlements and authorisation count inside a name
+too, as a word of it: `src/orders/payment-handlers.ts` is in a risk area.
+
 Your repository can name its own: `"risk": ["auth", "pricing"]` in `.decisionbook/config.json` stands in place of the
-built-in list, and `"risk": []` switches risk areas off; you edit it by hand, and an AI edit that takes an area out asks
-you first.
+built-in list, each name read whole, and `"risk": []` switches risk areas off. With the word `built-in` in the list, the
+built-in areas stay in force beside your own. You can edit the list by hand. When you say a piece of work is risky and
+answer that its area is risky from now on, that area is written into the list for you, to go with your next commit; where
+the built-in areas are in force, their names are written out beside the word `built-in`, because release 0.33.3 reads the
+names alone. An AI edit that takes an area out asks you first.
 
 The level line always says why: the signal and the path that holds it, or what keeps the level as proposed; an area your
 repository names is said as "named in this repository's `risk` list", and a built-in area your list leaves out is named
@@ -733,6 +753,7 @@ What was run on Windows is in the README's Windows section. On macOS:
 - 0.33.1: a company's server and its connected clones, updated from 0.30.2.
 - 0.33.2: a clean install, setup with each of its answers, `doctor`, a plan to READY through the hooks, a teammate's clone, uninstall, an update from 0.33.1, and a company's server with a connected clone, a question and its answer.
 - 0.33.3, on macOS with real Claude Code sessions (one model, one effort level): requests that leave a rule open, with the file protected, not protected and with nothing protected; a plan to READY over three messages; a knowledge base behind an MCP server that answers, and one that refuses the login; and an update from 0.33.2. Not run on Linux or Windows.
+- 0.33.4, on macOS with real Claude Code sessions: the same requests again, a rule put off with "later, start with …", a small fix approved in the request in Turkish, and an update from 0.33.3; Team's pages in a browser at desktop and phone width, with two seats. Not run on Linux or Windows.
 
 ## Record format
 
@@ -768,7 +789,7 @@ The same contract ships as data any language can read: `contracts/record.json` o
 | `waiver` | `reason`, `by`, `said?` | a lower level than a soft signal asks for, and who approved it |
 | `note` | `text`, `by?` | a free note |
 | `aside` | `by`, `said` | the person set this open plan aside, in their own words |
-| `later` | `answers`, `by`, `said`, `start?` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words (`start`: the time of the message, where it also said to begin): it decides nothing, the question stays open, and every reader says who put it off |
+| `later` | `answers`, `by`, `said`, `start?` | the person put a question of the plan off ("as a todo", "not sure yet"), in their own typed words (`start`: the time of the message, where it also said to begin): it decides nothing, the question stays open, and every reader says who put it off; with an `assumption` for its `q`, a small fix or normal work waits for your yes alone, critical work for your answer |
 | `skip` | `source`, `by`, `said` | the person said that this work goes on without a source that could not be used, in their own typed words |
 | `unlink` | `rel`, `to`, `why`, `by` | the person removed a link the product wrote: `built-on`, or the issue link (`for`) |
 | `ready` | `scope[]`, `level?`, `head?` | the plan became READY and froze: its planned paths |

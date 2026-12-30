@@ -9,7 +9,8 @@ const { isCode, WORDS, STEP } = require('../contracts/codes.cjs');
 const { create, addRecords } = require('../steps/write.cjs');
 const { ready } = require('../steps/ready.cjs');
 const { close } = require('../steps/close.cjs');
-const read = require('../steps/read.cjs');
+const { showNode, findWords } = require('../steps/show.cjs');
+const { resume, session } = require('../steps/start.cjs');
 const gate = require('../steps/gate.cjs');
 const recall = require('../steps/recall.cjs');
 const { shellJudged } = require('../steps/shell.cjs');
@@ -23,7 +24,8 @@ const { protect } = require('../steps/protect.cjs');
 const { listSources, addSources, removeSource, bindSource, noSources } = require('../steps/sources.cjs');
 const { scanSources } = require('../steps/sourcescan.cjs');
 const { CONTRACT_VERBS } = require('./contractverbs.cjs');
-const { bookConfig, readWeb } = require('../steps/store.cjs');
+const { bookConfig } = require('../steps/store.cjs');
+const { placedWork } = require('../steps/closing.cjs');
 const { openItems } = require('../steps/touch.cjs');
 const { openLines } = require('../core/text/open.cjs');
 const { CONFIG, planFile } = require('../contracts/shapes.cjs');
@@ -40,7 +42,7 @@ const { modelSwitched } = require('../steps/model.cjs');
 const { commandEnded, browserUsed } = require('../steps/check.cjs');
 const { toolCalled } = require('../steps/receipts.cjs');
 const { reviewShow } = require('../steps/review.cjs');
-const { agentStarts, agentEnds } = require('../steps/hunt.cjs');
+const { agentStarts, agentEnds } = require('../steps/agents.cjs');
 const { reviewShowText } = require('../core/text/review.cjs');
 const { skillUsed } = require('../steps/skill.cjs');
 const { methodText, methodCheckText } = require('../core/text/method.cjs');
@@ -54,7 +56,7 @@ const { hudSwitch } = require('../steps/hud.cjs');
 const { bugShot } = require('../steps/capture.cjs');
 const bugSaid = require('../core/text/bug.cjs');
 
-const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, readWeb(io)), []) },
+const planHelp = async (_args, io) => ({ out: { says: WORDS.plan, open: openLines(await openItems(io, (await placedWork(io)).web), []) },
   code: 'plan-shown' });
 const notice = async (_args, io) => ({ out: { line: protectLine(bookConfig(io)) }, code: 'protect-shown' });
 const shownText = (o) => (o.node ? nodeText(o.node, o.links, o.decisions, o.open) : showText(o));
@@ -69,11 +71,11 @@ const VERBS = {
   add: ['decisionbook.add', addRecords, writtenText],
   ready: ['decisionbook.ready', ready, writtenText],
   close: ['decisionbook.close', close, closedText],
-  show: ['decisionbook.show', read.showNode, shownText],
-  find: ['decisionbook.find', read.findWords, foundText],
+  show: ['decisionbook.show', showNode, shownText],
+  find: ['decisionbook.find', findWords, foundText],
   related: ['decisionbook.related', recall.related, relatedText],
   pack: ['decisionbook.pack', planPack, (o) => o.text], // `decisionbook plan <path|words>`
-  resume: ['decisionbook.resume', read.resume, (o) => o.text],
+  resume: ['decisionbook.resume', resume, (o) => o.text],
   inbox: ['decisionbook.inbox', inbox, inboxText],
   why: ['decisionbook.why', why, whyText],
   pr: ['decisionbook.pr', pr, prText],
@@ -106,7 +108,7 @@ const VERBS = {
 const HANDLERS = {
   preEdit: ['decisionbook.gate', gate.preEdit],
   postEdit: ['decisionbook.trust', gate.postEdit],
-  session: ['decisionbook.session', read.session],
+  session: ['decisionbook.session', session],
   prompt: ['decisionbook.prompt', recall.recallPrompt],
   recall: ['decisionbook.recall', recall.recallFile],
   preShell: ['decisionbook.shell', (event, io) => shellJudged(event, io, SHELL_CALL)],

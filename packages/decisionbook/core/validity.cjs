@@ -7,6 +7,7 @@
 // every plan's lines: the line that stands for each key of a plan; what was replaced and what is kept; each line's state; the conflicts.
 const { headsOf, replacedOf, isKeep, isTheirs, personsOwn, decisionRef, lineKey, slotOf, planSlot, sameSlot, STATE, isLive, isKeeping,
    } = require('../contracts/line.cjs');
+const { isDraftFiled, isAsideFiled } = require('../contracts/planstate.cjs');
 const { keyMeets } = require('../base/glob.cjs');
 const { scopeOf } = require('./fold.cjs');
 
@@ -85,17 +86,17 @@ function stand(views, settled) {
   const all = views.flatMap((v) => v.decisions);
   // a draft binds nothing yet; one set aside before it was ever READY never did, and its lines are history (`dropped`). A plan that
   // was built and then set aside decided what the code holds: its lines stand as they did (core/lost reads them)
-  const stage = new Map(views.map((v) => [v.id, v.stage === 'aside' && !v.builtAt ? 'dropped' : v.stage]));
-  const unbound = (d) => ['draft', 'dropped'].includes(stage.get(d.plan));
+  const [drafts, gone] = [isDraftFiled, (v) => isAsideFiled(v) && !v.builtAt].map((is) => new Set(views.filter(is).map((v) => v.id)));
+  const unbound = (d) => drafts.has(d.plan) || gone.has(d.plan);
   const ends = (d, ref) => Boolean(settled.get(lineKey(d))?.has(ref));
   const binds = (d) => (d.proposed ? [] : replacedOf(d).filter((ref) => !unbound(d) || ends(d, ref)));
-  const waits = (d) => (d.proposed || stage.get(d.plan) !== 'draft' ? [] : replacedOf(d).filter((ref) => !ends(d, ref)));
+  const waits = (d) => (d.proposed || !drafts.has(d.plan) ? [] : replacedOf(d).filter((ref) => !ends(d, ref)));
   const keeps = (d) => !d.proposed && (!unbound(d) || settled.has(lineKey(d)));
   const scope = new Map(views.map((v) => [v.id, scopeOf(v)]));
   const reach = (d) => [...scope.get(d.plan), ...d.files]; // what a line is about: its plan's files and its own
   const stands = standsOf(all);
   const oneOf = (d) => stands.get(planSlot(d)).one;
-  const dropped = (d) => stage.get(d.plan) === 'dropped';
+  const dropped = (d) => gone.has(d.plan);
   const placed = { oneOf, binds, waits, dropped, ...replacedAndKept(all, oneOf, { binds, keeps }) };
   const lines = all.map((d) => stated(d, placed));
   const lineOf = new Map(all.map((d, i) => [d, lines[i]]));

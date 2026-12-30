@@ -7,7 +7,7 @@
 // transcript does not read here where it would keep something: the product cannot tell which model ran, so it keeps no proof and no
 // mark, and the person decides ('runner-unread'). So is a run on a model that is neither the runner's own nor the one its plan's
 // method names for it (done.screenModel: a run on that one is traced). Each is said once: the same again ends the run with nothing
-// kept. A finding's capture is steps/capture's, after the finding gates held it (steps/hunt agentEnds). A plan's browser proof: THE
+// kept. A finding's capture is steps/capture's, after the finding gates held it (steps/agents). A plan's browser proof: THE
 // one keeper of the proof row a close reads (no browser call of a session keeps one): kept green for the branch's READY plan on the
 // tree as it is now only where a sound image is at the one path this run was handed at its start, and its answer names that file; a
 // proof that did not pass is kept red. A run that ended blocked or uncertain keeps no proof, and its end is kept as a row of the
@@ -17,14 +17,16 @@ const { text: { lines: { filled } }, transcript: { agentTurns }, person: { typed
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { WORDS } = require('../contracts/codes.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
-const { runnerRead, runRead, MODEL } = require('../core/screen.cjs');
+const { runnerRead, runRead, runRefused, MODEL } = require('../core/screen.cjs');
 const { BROWSER } = require('../core/check.cjs');
 const { findingsOf } = require('./bug.cjs');
 const { captureEnds, runShot, unreadKept, shotLacks } = require('./capture.cjs');
-const { openPlansHere } = require('./finding.cjs');
+const { unclosedHere } = require('./finding.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
+const { planBuilt, branchWork } = require('./closing.cjs');
 const { transcriptPart } = require('./model.cjs');
 const { proofTree, keepRun } = require('./tree.cjs');
+const { hudOn } = require('./hud.cjs');
 const store = require('./store.cjs');
 
 const RUNNER = 'decisionbook-screen-runner';
@@ -34,19 +36,10 @@ const W = WORDS.bug.gate;
 const runnerRun = (io, event) => runRead(['head', 'tail'].flatMap((end) => agentTurns(transcriptPart(io, event.agent_transcript_path, end))));
 // the plan a capture is of, as its view: a proof's is the branch's READY one, a finding's its own
 function capturedPlan(io, read, found) {
-  if (read.proof) return store.branchReady(io);
+  if (read.proof) return planBuilt(io);
   const plan = found.find(({ bug }) => bug.id === read.capture)?.plan;
   return store.readWeb(io).views.find((v) => v.id === plan);
 }
-// why a run on `run`'s family counts for no capture of plan `view` (a run that would keep something: `keeps`), as a refusal [code,
-// [words]]; null where it counts: its transcript does not read here, or its model is neither the runner's own nor the method's
-function runRefused(run, view, { read, keeps }) {
-  if (!run.judged) return keeps ? ['runner-unread', [filled(read.proof ? W.unreadProof : W.unreadFinding, { bug: read.capture })]] : null;
-  const named = view?.method?.method?.done.screenModel; // the family the plan's own method names for the runner
-  if ([MODEL, named].includes(run.family)) return null;
-  return ['runner-model', [filled(W.runnerModel, { family: run.family, models: named ? filled(W.runnerOnNamed, { model: MODEL, named }) : MODEL })]];
-}
-
 // why a proof has no screenshot of its run, in words; null where a sound image is at the one path the run was handed and its answer
 // names that file alone
 function proofUnsound(io, event, { shots }) {
@@ -68,9 +61,9 @@ async function proofEnds(event, io, { view, read, traced }) {
 
 // the runner's answer and its own run judged: what its stop answers, or `refused`: [code, [words]] of its own answer or run
 async function runJudged(event, io) {
-  const { found } = findingsOf(io, await openPlansHere(io));
+  const { found } = findingsOf(io, unclosedHere(await branchWork(io)));
   const tried = Object.fromEntries(found.map(({ bug }) => [bug.id, bug.verified?.result]));
-  const read = runnerRead(event.last_assistant_message, tried, (store.bookConfig(io).hud ?? 'on') === 'on', typedFor(io));
+  const read = runnerRead(event.last_assistant_message, tried, hudOn(store.bookConfig(io)), typedFor(io));
   const n = { shots: read.shots.length };
   if (read.form.length) return { refused: ['runner-answer', read.form], n };
   const run = runnerRun(io, event);

@@ -18,6 +18,10 @@
       "nobody chose"
     ],
     [
+      "telemetry-home-untold",
+      "you turned it on where the reports go to another place; for this repository setup or the next session start says first where they go: atlasbound setup"
+    ],
+    [
       "telemetry-killed",
       "an environment switch is set in this process (DO_NOT_TRACK, ATLASBOUND_TELEMETRY=0 or CI)"
     ],
@@ -143,28 +147,35 @@
     ]
   ],
   "texts": {
-    "question": "Send a daily usage report during the beta? It goes to {host}, run by AtlasBound, to find the product's faults and slow steps.",
-    "notice": "AtlasBound telemetry is on during the beta (until {until}): a daily usage report goes to {host}, run by AtlasBound, to find the product's faults and slow steps.",
-    "noticed": "AtlasBound telemetry is on here: its notice was shown on {day}, once for your user on this machine, and is not shown again. What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off",
+    "question": "Send a daily usage report during the beta, to find the product's faults and slow steps?",
+    "notice": "AtlasBound telemetry is on during the beta (until {until}): a daily usage report, to find the product's faults and slow steps.",
+    "noticed": "AtlasBound telemetry is on here: its notice for the place this repository's reports go to was shown on {day}, once for your user on this machine, and is not shown again. What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off",
     "sent": [
       "  Sent: which AtlasBound steps ran, how often, how long (in ranges) and their outcome codes; sizes in ranges (decisions and open points per plan, a plan's time, turns, questions, answers and research until it is READY and its time until it is closed, open plans older than 7 days, lines and messages of a handoff note, answers not recorded at stop);",
       "        the version, Node major and OS family; a random id that changes every 30 days.",
       "  Never sent: your code, prompts, answers, file or repository names, paths, error texts."
     ],
-    "kept": "  Kept 30 days per id, then only monthly totals for 13 months. See it: atlasbound telemetry next · Stop: atlasbound telemetry off · Delete: atlasbound telemetry reset --forget",
+    "perHome": "  It holds for the repositories whose reports go there. Where they go to another place, you are told first, and nothing leaves before.",
+    "keeps": {
+      "vendor": "Kept 30 days per id, then only monthly totals for 13 months. ",
+      "team": "Your Team server deletes each report after {days} days, unless its administrator set another number. "
+    },
+    "kept": "  {keeps}See it: atlasbound telemetry next · Stop: atlasbound telemetry off · Delete: atlasbound telemetry reset --forget",
     "yes": "[Y/n] (Enter = yes) ",
     "yesAgain": "Please answer y or n [Y/n] (Enter = yes) ",
     "unchosen": "Telemetry: no choice was recorded (the answer was neither y nor n). A person chooses later: {typed}",
     "hint": "Telemetry is not on. A person can turn it on: {typed} · what it is: atlasbound telemetry status",
     "relay": "Telemetry, for the person (say this to them as it is): AtlasBound's daily usage report turns on during the beta once its notice is shown to them at the next session start. It holds step counts, time ranges and outcome codes, the version, Node major and OS family; never code, prompts, names or paths. Every byte: atlasbound telemetry next · Stop: atlasbound telemetry off",
-    "goes": "goes to: {url}, at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook",
-    "goesTeam": "goes to: your Team server {server}, this repository's data home (never to AtlasBound), at most once per UTC day, from a command you or your AI session runs; never from a hook",
-    "held": "held here: a data home ({server}) is set for this repository or machine; {why}. Nothing goes to AtlasBound, and the reports wait here (14 days)",
+    "goes": "goes to: AtlasBound ({url}), at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook",
+    "goesTeam": "goes to: your Team server {server}, this repository's data home and no other place, at most once per UTC day, from a command you or your AI session runs; never from a hook",
+    "held": "held here: a data home ({server}) is set for this repository or machine; {why}. Nothing of this repository leaves this machine; its reports wait here (14 days) and go to that data home alone, once this clone is connected to it",
+    "heldGoes": "AtlasBound telemetry: this clone is connected now, so the usage reports of {days} that were held here go to its data home, {server}, and to no other place. What leaves: atlasbound telemetry next \u00b7 Stop: atlasbound telemetry off",
     "conflict": "data home: conflict: ATLASBOUND_DATA_HOME on this machine names {machine}, this repository {here}; nothing goes anywhere until they agree. If {machine} is the right one: team-client connect . --setup <the code Team shows there under Settings, Machines>. If {here} is: set ATLASBOUND_DATA_HOME to it, or unset it",
     "heldWhy": {
       "unconnected": "this clone is not connected to it (Team shows the connect line under Settings, Machines)",
       "module": "this clone is connected, but the Team module is off or not installed here; a person turns it on: {typed}",
-      "connection": "this clone is connected, but its connection is switched off; to turn it on: team-client on .",
+      "connection": "this clone is connected, but its connection is switched off (team-client on . turns it on)",
+      "unsaid": "this clone is connected, but its Team module does not say how long that server keeps a report: update DecisionBook Team",
       "unread": "this clone's own connection file, .team/connection.json, does not read; to connect it again: team-client connect . --setup <the code Team shows under Settings, Machines>"
     },
     "noAddress": "this build has no address: nothing is sent, whatever is chosen. Reports you turn on are made and kept here only (atlasbound telemetry next | history); a release that can send tells you at setup before anything leaves.",

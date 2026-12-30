@@ -82,7 +82,7 @@ test('[I-57] the words a command hands the programs it runs are read in its lang
   assert.deepEqual(reads('Get-Content src\\a.js; Set-Location -Path app; gc b.rb, c.rb', 'powershell'), ['src/a.js', 'app > b.rb', 'app > c.rb']);
   assert.deepEqual(reads('type src\\a.js & cd app & type b.rb', 'cmd'), ['src/a.js', 'app > b.rb']);
   assert.deepEqual(reads('cd -P app; cat a.rb; cd "$DIR"; cat b.rb'), ['app > a.rb'], 'after a cd no one can follow, no word is placed');
-  assert.deepEqual(reads('if true; then cd app; fi; cat a.rb'), ['app > a.rb'], 'the command is found past a shell word, as for a write');
+  assert.deepEqual(reads('if true; then cd app; cat a.rb; fi; cat b.rb'), ['app > a.rb'], 'the command is found past a shell word; behind a cd that may not have run no word is placed');
 });
 
 test('[I-57] in PowerShell a read, a device, -WhatIf and a here-string write nothing; an unknown target is unplaced', () => {

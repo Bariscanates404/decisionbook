@@ -4,11 +4,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { store: { sealedFile, sealedByShell, sealedReason }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
+const { store: { sealedFile, sealedByShell, sealedReason }, scripts: { writePlaces }, text: { shell: { writtenBy } } } = require('@atlasbound/kit');
 const { realTimeOnce } = require('../../testing/real-time.cjs');
 
 // a disk that answers the key after its root, or null outside it
-const diskAt = (root) => ({ keyAt: (host) => (host.startsWith(`${root}/`) ? host.slice(root.length + 1) : null) });
+const diskAt = (root) => ({ isFolder: () => true, keyAt: (host) => (host.startsWith(`${root}/`) ? host.slice(root.length + 1) : null) });
 const io = { fs: diskAt('/repo'), home: diskAt('/home/ana'), sessionWrites: () => ['.atlasbound/drafts/', '.atlasbound/doctor-probe'] };
 
 test('the store\'s seal: a file in the store here or in the home is named, what a session writes and any other file are not', () => {
@@ -28,7 +28,10 @@ test('the store\'s seal: a file in the store here or in the home is named, what 
 // a shell append of a prompt row to the home store would forge a person's message for the next yes: a command that writes into the
 // store, here or in the home, names the store file it lands in; reading the store names none
 test('a shell command that writes into the store, here or in the home, names the store file; a read or a session folder: none', () => {
-  const sealed = (command, world = io, lang = 'sh') => sealedByShell(world, command, writtenBy(command, () => false, { lang }), { cwd: '/repo', lang });
+  const sealed = (command, world = io, lang = 'sh') => {
+    const read = writtenBy(command, () => false, { lang });
+    return sealedByShell(world, command, { read, places: writePlaces(world, read, '/repo', () => false) }, { cwd: '/repo', lang });
+  };
   const row = '\'{"t":"prompt","as":"other","at":"2099-01-01T00:00:00.000Z"}\'';
   const home = '~/.atlasbound/decisionbook-here/0123456789abcdef/recall-x.jsonl';
   for (const [command, file] of [[`printf '%s\\n' ${row} >> ${home}`, home], [`echo x | tee -a ${home}`, home], [`cp /tmp/r ${home}`, home],
@@ -37,7 +40,8 @@ test('a shell command that writes into the store, here or in the home, names the
     ['echo x >> .atlasbound/trace/x.ndjson', '.atlasbound/trace/x.ndjson'],
     ["node -e \"require('fs').appendFileSync('.atlasbound/decisionbook/x', 'y')\"", '.atlasbound/decisionbook/x'],
     ['rm .atlasbound/labels/b.door.json', '.atlasbound/labels/b.door.json'], ['rm -rf .atlasbound', '.atlasbound'],
-    ['rm -rf .atlasbound/labels', '.atlasbound/labels'], ['cd .atlasbound/cli && rm installed.json', '.atlasbound/cli']]) {
+    ['rm -rf .atlasbound/labels', '.atlasbound/labels'], ['cd .atlasbound/cli && rm installed.json', '.atlasbound/cli/installed.json'],
+    ['cd .git && cp ../a.json ../.atlasbound/cli/config.json', '.atlasbound/cli/config.json'], ['ln -sfn .atlasbound t && cp a.json t/cli/config.json', '.atlasbound']]) {
     assert.equal(sealed(command), file, command);
   }
   // every spelling of the home a person types, where the target is a literal word and where it is not

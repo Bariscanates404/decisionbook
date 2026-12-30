@@ -64,7 +64,8 @@ test('[I-57] generated commands against the real shells: every file a shell crea
     const named = new Set(read.writes.map((w) => w.path));
     const missed = [...new Set(made[k] || [])].filter((file) => !named.has(file));
     assert.ok(read.unplaced || !missed.length, `${command}: the shells create ${missed} that kit does not name`);
-    if (made[k]) assert.deepEqual([...named].filter((file) => !made[k].includes(file)), [], `${command}: kit names a file no shell creates`);
+    const isOneText = !(command.includes('${') && command.includes("'")); // else a later bash may end it elsewhere, and what it would run is named too
+    if (made[k] && isOneText) assert.deepEqual([...named].filter((file) => !made[k].includes(file)), [], `${command}: kit names a file no shell creates`);
   }
 });
 
@@ -76,5 +77,21 @@ test('against the real shells an unquoted heredoc body\'s substitutions are read
     assert.deepEqual([...new Set(await madeBy(command))].sort(), files, `${command}: the oracle`);
     const read = kit.text.shell.writtenBy(command);
     assert.deepEqual([read.writes.map((w) => w.path), read.unplaced], [files, false], `${command}: the heredoc writes its file and $(( 2 > 3 )) writes none`);
+  }
+});
+
+// a text inside a text: a quote, a comment, a heredoc or a case's pattern in it ends nothing outside it, or not in every shell
+const NESTED = [`echo $(echo "$(echo '")')"; touch @) #'`, `echo $(echo 1 # )'\n) ; touch @ ; #'`, `echo $(echo 1 # )'\n); touch @ #'`, 'echo "$(echo "$(echo ")")"; touch @)"', `echo "\${X:-"$(echo ')')"}"; touch @; echo '"'`,
+  `echo "$(cat <<'E'\nit's\nE\n)"; touch @`, `echo "$(cat <<'E'\n)"; touch @; echo "\nE\n)"`, `echo "$(cat <<'E'\nit's\nE\n)"; echo '; touch @; '`, `echo "$(cat <<-E\n\t(\n\tE\n)"; touch @`,
+  'echo "$(case x in x) touch @;; esac)"', 'echo $(case x in (x) touch @;; esac); touch @', 'echo $(echo case) ; touch @ ; echo esac', `echo "\${X:-'}"; echo '}"; touch @; #'`,
+  'echo $((1 << 2)); touch @', 'echo $(echo `echo ")"`; touch @)', "echo $(echo $'\\')'; touch @)"];
+test('[I-57] what a shell runs in or behind a text inside a text is read, by whichever shell runs it', { skip: SHELLS.length ? false : 'no bash, zsh or dash here' }, async () => {
+  let n = 0;
+  for (const shape of NESTED) {
+    const command = shape.split('@').reduce((text, part) => `${text}n${(n += 1)}${part}`);
+    const made = (await Promise.all(SHELLS.map((sh) => created(sh, command)))).flat();
+    const read = kit.text.shell.writtenBy(command);
+    const named = read.writes.map((w) => w.path);
+    assert.deepEqual([...new Set(made)].filter((file) => !named.includes(file)), [], `${command}: read ${named}`);
   }
 });

@@ -6,8 +6,8 @@
 // written yet in the session, hears "the failing test first"; each covered write is traced in its order, tests-first or tests-after.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { handlers } = require('@atlasbound/decisionbook');
-const { ROOT, bookWorld, readyOne, editEvent, writeConfig, stepRows } = require('./world.cjs');
+const { handlers, verbs } = require('@atlasbound/decisionbook');
+const { ROOT, bookWorld, readyOne, editEvent, writeConfig, stepRows, committedAs, logFile } = require('./world.cjs');
 
 const TDD = `${JSON.stringify({ schema: 'decisionbook-method/1', id: 'tdd', title: 'TDD', extends: 'standard',
   tests: { mode: 'written', scope: { paths: ['src/report/**'] } } })}\n`;
@@ -18,7 +18,7 @@ const orderCodes = (io) => stepRows(io, 'decisionbook.trust').flatMap((row) => O
 test('[I-44] tests first: READY says it, the first covered edit hears it, and each covered write is traced in its order', async () => {
   const io = bookWorld({ files: { 'src/report/export.js': 'a\n', 'src/report/export.test.js': 't\n', '.decisionbook/methods/tdd.json': TDD } });
   writeConfig(io, { protect: ['src/**'], method: { default: 'tdd' } });
-  const { res } = await readyOne(io, { plans: ['src/report/**'] });
+  const { id, res } = await readyOne(io, { plans: ['src/report/**'] });
   assert.match(res.text, /tests first, where the method asks it \(\{"paths":\["src\/report\/\*\*"\]\}\)/u);
   const told = await handlers.preEdit(editEvent('src/report/export.js'), io);
   assert.deepEqual([told.verdict, told.code], ['allow', 'gate-in-scope'], 'never a refusal');
@@ -28,4 +28,9 @@ test('[I-44] tests first: READY says it, the first covered edit hears it, and ea
   assert.equal((await handlers.preEdit(editEvent('src/report/export.js'), io)).context, undefined, 'a test written: nothing more');
   await wrote(io, 'src/report/export.js');
   assert.deepEqual(orderCodes(io), ['tests-after', 'tests-first']);
+  committedAs(io, 'c1', 'b\n');
+  await verbs.close(io, { rest: [id] });
+  io.state.changed = [logFile(id)];
+  await wrote(io, 'src/report/export.js');
+  assert.equal(orderCodes(io).length, 3, 'a close no commit holds: a write under it is traced in its order still');
 });

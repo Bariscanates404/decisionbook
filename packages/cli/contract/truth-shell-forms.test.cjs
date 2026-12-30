@@ -75,7 +75,7 @@ test('no command makes the gate silent by being slow or by running out of memory
   // 2000 operands: a machine that reads them all in time names the protected file, a slower one asks as too long; both ask
   const [many] = await runAll(shellWorld().bin, [{ args: ['hook', 'PreToolUse'], cwd: repo, env,
     input: JSON.stringify(shellEvent(repo, { cwd: '', command: `rm -f ${files} app/models/user.rb` })) }]);
-  const either = [{ verdict: 'ask', file: 'app/models/user.rb' }, { verdict: 'ask', unplaced: true, unread: true }];
+  const either = [{ verdict: 'ask', file: 'app/models/user.rb' }, { verdict: 'ask', unplaced: true, unread: true }, { verdict: 'ask', unplaced: true, unread: true, sealInTime: true }];
   assert.ok(either.some((human) => JSON.stringify(expectedReply({ human })) === many.out.trim()), `2000 files: ${many.out}`);
   assert.ok(Date.now() - started < 9000, `all four answered inside the hook's deadline: ${Date.now() - started} ms`);
 });

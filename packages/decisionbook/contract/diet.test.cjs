@@ -9,14 +9,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const decisionbook = require('@atlasbound/decisionbook');
-const { PERSON, ROOT, bookWorld, writeConfig, wire, planRecords, writtenDecisions, recordsFor, editEvent, starting, ruling, lastN, textOf, planTextOf, readOf, stepRows, saysYes } = require('./world.cjs');
+const { AFFECTS, PERSON, ROOT, bookWorld, writeConfig, wire, planRecords, writtenDecisions, recordsFor, editEvent, starting, ruling, lastN, textOf, planTextOf, readOf, stepRows, saysYes } = require('./world.cjs');
 
 const { verbs, handlers } = decisionbook;
 const [EXPORT, CSV, MIGRATION] = ['src/report/export.js', 'src/report/csv.js', 'db/migrate/001_add_rows.rb'];
 const HEAD = { title: 'Stream the export', why: 'large exports time out', success: 'a 10,000 row export finishes in 5 s', kind: 'feature', level: 'normal' };
 const findings = (n) => Array.from({ length: n }, (_, i) => ({ t: 'research', tool: 'read', asked: `how rows are read ${i}`,
   answer: `the export reads every row into memory at once (${i})`, source: `${EXPORT}:${i + 1}` }));
-const planned = (...files) => recordsFor('micro', files).filter((r) => r.t === 'link'); // the plans links of these files
+const planned = (...files) => [...recordsFor('micro', files).filter((r) => r.t === 'link'), AFFECTS]; // the plans links of these files, and who else it affects
 const CHECK = { t: 'check', id: 'AC-1', text: 'the export finishes in 5 s', how: 'e2e', command: 'npm test -- export' };
 const QUESTIONS = [
   ['Q1', 'When a client cancels an export half way, should the partial file be kept or deleted?', 'report.cancel', 'Delete the partial file.'],
@@ -139,25 +139,25 @@ test('the start of a READY plan is the intake: frozen, the files, the findings, 
   assert.ok(lines.includes(`files: ${EXPORT}`), 'the files the work touches');
   assert.ok(lines.includes('found by the research:') && lines.includes(`- the export reads every row into memory at once (0) (${EXPORT}:1)`),
     'what the research found is carried, with where');
-  assert.ok(lines.includes('- report.cancel = Delete it at once, and say so in the log.; Amy, 2026-11-02: "Answers from me (the developer): About "should the partial file be kept or deleted?": Delete it at once, and say so in the log."'), 'a decision is the person\'s own sentence');
+  assert.ok(lines.includes('- report.cancel = "Answers from me (the developer): About "should the partial file be kept or deleted?": Delete it at once, and say so in the log." (the AI read it as: Delete it at once, and say so in the log.); Amy, 2026-11-02'), 'a decision is the person\'s own sentence');
   assert.doesNotMatch(text, /earlier session|resume|atlasbound decisionbook add/, 'no call to send before the work goes on');
   assert.ok(Buffer.byteLength(text) <= 4096, `inside its byte budget: ${Buffer.byteLength(text)}`);
-  assert.equal(textOf(await w.say('Continue the work on the export.', 's2')), '', 'a task prompt adds nothing: the start gave the intake');
+  assert.equal(textOf(await w.say('devam', 's2')), '', 'a word to go on adds nothing: the start gave the intake');
 });
 
-test('the form is light: a small fix needs one reading, its file and the yes; normal work no gap, step, actor, edge or impact', async () => {
+test('the form is light: a rename needs one reading, its file, who else it affects and the yes; normal work no step or edge', async () => {
   const w = await dietWorld();
-  await w.say('Fix the typo in the export header.');
-  const small = await w.create([...findings(1), ...planned(EXPORT)], { title: 'Fix the header typo', why: 'a typo', level: 'micro' });
+  await w.say('Rename the export helper.');
+  const small = await w.create([...findings(1), ...planned(EXPORT)], { title: 'Rename the export helper', why: 'its name misleads', kind: 'refactor', level: 'micro' });
   assert.deepEqual(small.out.state.unmet.map((row) => row.code), ['ready-no-confirm'], 'only the yes is missing');
-  assert.equal(small.out.state.rows.asked, 8);
+  assert.equal(small.out.state.rows.asked, 10);
   await w.say('yes, go ahead');
   assert.equal((await verbs.add(w.io, { rest: [small.out.id, wire({ t: 'confirm', by: 'the developer', said: 'yes, go ahead' })] })).out.state.ready, true);
   const n = await dietWorld();
   await n.say('Make the report export stream its rows so a large report finishes.');
   const normal = await n.create(findings(1));
-  assert.deepEqual(normal.out.state.unmet.map((row) => row.id), ['research', 'plan', 'checks', 'command', 'answers', 'confirm'], 'what normal work asks of a blank plan');
-  assert.doesNotMatch(normal.text, /ready-gaps|ready-steps|ready-no-actor|ready-edges|ready-impact|"kind":"gap"|"kind":"step"/);
+  assert.deepEqual(normal.out.state.unmet.map((row) => row.id), ['research', 'plan', 'checks', 'command', 'impact', 'answers', 'confirm'], 'what normal work asks of a blank plan');
+  assert.doesNotMatch(normal.text, /ready-gaps|ready-steps|ready-no-actor|ready-edges|"kind":"gap"|"kind":"step"/);
   assert.match(normal.text, /\n {2}what to research, and to ask only where a human must decide \(a guide, never records to fill\): data that already exists/, 'the gap list guides the asking');
 });
 
@@ -165,22 +165,23 @@ test('a reply says its progress and only what changed: no row said twice, no fil
   const w = await dietWorld();
   await w.say('Make the report export stream its rows so a large report finishes.');
   const made = await w.create(findings(3));
-  assert.match(made.text, /not READY as normal work: 10 of 15 rows met\n {2}ready-no-plan: plan the files/, 'a new says every missing row');
+  assert.match(made.text, /not READY as normal work: 11 of 17 rows met\n {2}ready-no-plan: plan the files/, 'a new says every missing row');
   assert.match(made.text, /\nthen run: atlasbound decisionbook add (\S+) --file \.atlasbound\/drafts\/[0-9a-f]{12}\/\1\.json\n/, 'and the one add that fills them');
   const id = made.out.id;
   const next = await verbs.add(w.io, { rest: [id, wire([...findings(1), ...planned(EXPORT)])] });
   const [recorded, state, ...rest] = next.text.trim().split('\n');
-  assert.equal(recorded, `${id}: 2 records recorded (research, link)`);
-  assert.equal(state, `${id} not READY as normal work: 11 of 15 rows met`);
-  assert.deepEqual(rest, ['  still missing, as said before: ready-checks, ready-no-command, ready-answers, ready-no-confirm'],
+  assert.equal(recorded, `${id}: 3 records recorded (research, link, item)`);
+  assert.equal(state, `${id} not READY as normal work: 13 of 17 rows met`);
+  assert.deepEqual(rest, ['  ready-no-confirm:', `  show the person this line with the plan, before you ask for their yes: who else it affects: ${AFFECTS.text}`,
+    '  still missing, as said before: ready-checks, ready-no-command, ready-answers'],
     'rows that did not move are named by their code, their sentences are not said again; no fill-in');
   assert.deepEqual([next.out.state.rows, Object.keys(next.out.state.before), 'next' in next.out.state],
-    [{ met: 11, asked: 15 }, ['plan', 'checks', 'command', 'answers', 'confirm'], false], 'the state holds what was unmet before, and no next call');
+    [{ met: 13, asked: 17 }, ['plan', 'checks', 'command', 'impact', 'answers', 'confirm'], false], 'the state holds what was unmet before, and no next call');
   const asked = await verbs.add(w.io, { rest: [id, wire([CHECK, QUESTIONS[0]])] });
-  assert.match(asked.text, /12 of 15 rows met\n {2}ready-open-question: a blocking question has no answer from a person yet: [^\n]+\n {2}still missing, as said before: ready-answers, ready-no-confirm\n$/,
+  assert.match(asked.text, /14 of 17 rows met\n {2}ready-open-question: a blocking question has no answer from a person yet: [^\n]+\n {2}still missing, as said before: ready-answers, ready-no-confirm\n$/,
     'a row the write brought is said in full, once');
   const settled = await verbs.add(w.io, { rest: [id, wire({ ...findings(2)[1], settles: 'report.memory' })] });
-  assert.match(settled.text, /12 of 15 rows met\n {2}ready-answers:\n {2}forks counted: report\.memory \(normal work needs at least 3[^\n]+\n {2}still missing, as said before: ready-open-question, ready-no-confirm\n$/,
+  assert.match(settled.text, /14 of 17 rows met\n {2}ready-answers:\n {2}forks counted: report\.memory \(normal work needs at least 3[^\n]+\n {2}still missing, as said before: ready-open-question, ready-no-confirm\n$/,
     'a row that moved says what it counts now, under its code');
   assert.doesNotMatch(settled.text, /a fork counts when research settles it|--file /, 'never its sentence or the fill-in again');
   const full = await verbs.ready(w.io, { rest: [id] });

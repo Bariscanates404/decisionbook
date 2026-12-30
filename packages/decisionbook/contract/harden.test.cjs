@@ -30,12 +30,14 @@ test('a write of the protect policy that takes a glob out is asked every time, i
       const said = await handlers.preEdit(asMode(event, mode), io);
       assert.deepEqual([said.verdict, said.code], [verdict, 'policy-narrowed'],
         `${event.tool_name} ${event.tool_input.content || event.tool_input.new_string || ''} in ${mode}`);
-      if (verdict === 'deny') assert.match(said.reason, /the gate cannot ask: tell the person[^]*in their own terminal: atlasbound protect/);
+      if (verdict === 'deny') assert.ok(said.reason.includes('What works in this mode: tell the person what you would take out and why; they do it themselves, in an editor or in their own terminal: atlasbound protect'), said.reason);
     }
     assert.equal((await handlers.preEdit(event, io)).code, 'policy-narrowed', 'asked again: nothing is remembered');
   }
   assert.match((await handlers.preEdit(writeOf(wire({ protect: ['src/**'] })), io)).reason, /it takes out lib\/\*\*/);
-  for (const event of [writeOf(wire({ protect: ['src/**', 'lib/**', 'docs/**'] })), policyEdit('"lib/**"', '"lib/**", "app/**"')]) {
+  const stray = await handlers.preEdit(writeOf(wire({ protect: ['src/**', 'lib/**'], protects: ['docs/**'] })), io);
+  assert.deepEqual([stray.verdict, stray.code], ['ask', 'policy-narrowed'], 'a word no reader takes leaves a policy that does not read: the gate would guard nothing');
+  for (const event of [writeOf(wire({ protect: ['src/**', 'lib/**', 'docs/**'] })), policyEdit('"lib/**"', '"lib/**", "app/**"'), policyEdit('"lib/**"', '"./lib/**"')]) {
     assert.equal((await handlers.preEdit(asMode(event, 'bypassPermissions'), io)).verdict, 'allow', 'adding protection is free');
   }
 });
@@ -105,20 +107,21 @@ test('a READY plan that came with a commit is asked once, naming who it came fro
     bookWorld({ files: { [`.decisionbook/${id}.jsonl`]: io.fs.readText(`.decisionbook/${id}.jsonl`) } }))).verdict, 'allow', 'no config there: nothing guarded');
 });
 
-test('where the host asks no one, a committed READY is denied with what to do and nothing is kept', async () => {
+test('where the host asks no one, a committed READY is denied with what they type to use it, and their typed yes opens it', async () => {
   const { io, id } = await arrived();
   const edit = asMode({ ...editEvent('src/report/a.js'), tool_use_id: 'tu1' }, 'bypassPermissions');
   const said = await handlers.preEdit(edit, io);
   assert.deepEqual([said.verdict, said.code], ['deny', 'plan-not-here']);
-  assert.match(said.reason, /plan it again here with one `atlasbound decisionbook new`/);
+  assert.ok(said.reason.includes('they type their yes in this chat, you record it, {"t":"confirm","by":"","said":"<their yes, copied from their message>"}'), said.reason);
   assert.equal((await handlers.postEdit({ ...edit, hook_event_name: 'PostToolUse' }, io)).code, 'trust-none', 'a deny asks no one, so nothing is kept');
   const again = await verbs.ready(io, { rest: [id] });
   assert.deepEqual([again.out.ready, again.out.here], [true, false], 'its confirm came with the commit');
   assert.match(again.text, /not confirmed on this machine/);
   assert.equal((await handlers.preEdit(editEvent('src/report/a.js'), io)).code, 'plan-not-here');
-  await added(io, id, { t: 'confirm', by: 'Ana', said: 'yes, use it' });
-  await verbs.ready(io, { rest: [id] });
-  assert.equal((await handlers.preEdit(editEvent('src/report/a.js'), io)).code, 'gate-in-scope', 'a yes recorded here, then READY here: this machine\'s plan');
+  io.session = 's1';
+  await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'Yes, go on with this plan.' }, io);
+  assert.equal((await added(io, said.plan, { t: 'confirm', by: '', said: 'Yes, go on with this plan.' })).out.state.ready, true);
+  for (const mode of ['dontAsk', 'bypassPermissions', 'auto']) assert.equal((await handlers.preEdit({ ...edit, permission_mode: mode }, io)).code, 'gate-in-scope', mode);
 });
 
 test('a plan made READY here passes at once; a commit that readies it again with a wider plan is asked again', async () => {

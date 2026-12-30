@@ -5,36 +5,14 @@
 // kit's shell tokenizer, PURE: split as a shell splits, enough to name what it writes. Not a shell: aliases and functions are not read,
 // arithmetic only for its $(…).
 
+const { DIALECTS, until, commandEnds, braceEnds } = require('./shell-ends.cjs');
+
 const OPS = ['&&', '||', '|&', ';;', '&>>', '&>', '>>', '>|', '>&', '<<<', '<<-', '<<', '<>', '<&', '>', '<', ';', '|', '&', '(', ')', '\n'];
 const BLANK = /[ \t\r\v\f]/;
 const OF_A_WORD = ['\r', '\v', '\f']; // a shell reads these as a word's own characters, so a `#` behind one opens no comment
 const BREAK = /[ \t\r\n\v\f;&|()<>]/;
 const ESCAPED = /^[$`"\\\n]$/; // what a backslash keeps literal inside double quotes
 const HEREDOC = ['<<', '<<-'];
-
-// Where `char` closes what began before `from`: inside "…" and `…` a backslash escapes the next character; in '…', a comment, a line it is
-// plain.
-function until(text, char, from) {
-  let i = from;
-  while (i < text.length && text[i] !== char) i += '"`'.includes(char) && text[i] === '\\' ? 2 : 1;
-  return Math.min(i, text.length);
-}
-
-// `quotes`: the characters that open a string here; a double-quoted ${…} body takes only `"` (its `'` is plain). A backslash escapes what
-// follows it.
-function balanced(s, open, close, quotes = '\'"') {
-  const start = s.i + 1;
-  let depth = 0;
-  for (; s.i < s.text.length; s.i += 1) {
-    const c = s.text[s.i];
-    if (c === '\\') s.i += 1;
-    else if (quotes.includes(c)) s.i = until(s.text, c, s.i + 1);
-    else if (c === open) depth += 1;
-    else if (c === close && (depth -= 1) === 0) break;
-  }
-  s.i += 1;
-  return s.text.slice(start, s.i - 1);
-}
 
 // Outside double quotes $'…' and $"…" are strings; inside them, or before what starts no expansion, `$` is itself.
 function dollar(s, w) {
@@ -47,13 +25,23 @@ function dollar(s, w) {
 }
 
 // $((…)) only when its inner ( closes at the very end: $((a) && (b)) is a command substitution of two subshells, as bash runs it
-const arithmetic = (body) => body[0] === '(' && balanced({ text: body, i: 0 }, '(', ')').length === body.length - 2;
+const arithmetic = (body) => body[0] === '(' && commandEnds(body, 1)[0] === body.length - 1;
+
+/** The text a `(` or a `{` at s.i opens, by where it ends in each dialect (text/shell-ends); s.i moves past its end in this reading's
+ * (`root.dialect`). Where two of them differ the whole text has more than one reading (`root.isSplit`). */
+function textInside(s, endsOf) {
+  const from = s.i + 1;
+  const ends = endsOf(s.text, from, s.double);
+  s.root.isSplit = s.root.isSplit || ends.some((end) => end !== ends[0]);
+  s.i = ends[s.root.dialect] + 1;
+  return s.text.slice(from, ends[s.root.dialect]);
+}
 
 function expansion(s, w, next) {
-  const body = next === '(' ? balanced(s, '(', ')') : '';
-  if (arithmetic(body)) bodyParts(body, w.subs, true); // $((…)) runs nothing, a $(…) inside it still does
+  const body = next === '(' ? textInside(s, commandEnds) : '';
+  if (arithmetic(body)) bodyParts(s, body, w.subs, true); // $((…)) runs nothing, a $(…) inside it still does
   else if (next === '(') w.subs.push(body);
-  else if (next === '{') bodyParts(balanced(s, '{', '}', s.double ? '"' : undefined), w.subs, s.double);
+  else if (next === '{') bodyParts(s, textInside(s, braceEnds), w.subs, s.double && !DIALECTS[s.root.dialect].isQuoting);
   else s.i += 1;
   while (/[A-Za-z_]/.test(next) && /\w/.test(s.text[s.i] ?? '')) s.i += 1; // the rest of a name
   w.word += '$';
@@ -62,8 +50,8 @@ function expansion(s, w, next) {
 
 // A body read part by part like a word, so a command it holds reaches subs as a $(…) one does: ${X:-$(cmd)}, $(( $(cmd) )), an unquoted
 // heredoc.
-function bodyParts(text, subs, double) {
-  const body = { text, i: 0, double };
+function bodyParts({ root }, text, subs, double) {
+  const body = { text, i: 0, double, root };
   const inner = { word: '', literal: false, subs };
   while (body.i < body.text.length) part(body, inner);
 }
@@ -126,7 +114,7 @@ function bodies(s) {
       lines.push(line);
     }
     doc.at.body = lines.join('\n');
-    if (doc.subs) bodyParts(doc.at.body, doc.subs, true); // an unquoted delimiter: the body expands as in double quotes
+    if (doc.subs) bodyParts(s, doc.at.body, doc.subs, true); // an unquoted delimiter: the body expands as in double quotes
   }
 }
 
@@ -160,15 +148,22 @@ function next(s) {
 function processWord(s) {
   const at = s.i;
   s.i += 1;
-  s.tokens.push({ word: '$', literal: false, subs: [balanced(s, '(', ')')], at });
+  s.tokens.push({ word: '$', literal: false, subs: [textInside(s, commandEnds)], at });
 }
 
 /** -> tokens, each `at` where it begins: { word, literal: nothing expands, subs: commands it runs, raw? } | { op, body?: a heredoc's } */
-function lex(text) {
-  const s = { text, i: 0, tokens: [], pending: [] };
+function readAs(text, dialect) {
+  const root = { dialect, isSplit: false };
+  const s = { text, i: 0, tokens: [], pending: [], root };
   while (s.i < text.length) next(s);
   bodies(s);
-  return s.tokens;
+  return { tokens: s.tokens, isSplit: root.isSplit };
+}
+const lex = (text) => readAs(text, 0).tokens;
+/** Each reading of a text a shell may take: the first dialect's, and, where a text inside it ends elsewhere in another, every one's. */
+function lexAll(text) {
+  const { tokens, isSplit } = readAs(text, 0);
+  return isSplit ? [tokens, ...DIALECTS.slice(1).map((_, i) => readAs(text, i + 1).tokens)] : [tokens];
 }
 
-module.exports = { lex };
+module.exports = { lex, lexAll };

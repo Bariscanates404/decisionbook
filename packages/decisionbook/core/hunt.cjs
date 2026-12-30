@@ -14,11 +14,12 @@
 
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { AT, AT_SOURCE, MUTANTS, tallyOf, needsUnmet, fieldsNeed, findingFields, productRow, unreached } = require('./hunt.helpers.cjs');
+const { says: { hunt: { problems: LIMIT } } } = require('../contracts/bounds.json');
+const { citedPlace, placesCited } = require('../base/words.cjs');
 const { BUG: { enums: { BugClass: CLASSES } }, saysWhy } = require('../contracts/bug.cjs');
 const { e2eRow, e2eWhole } = require('./e2e.cjs');
-const { answerRows } = require('./answer.cjs');
-const { bugNamed } = require('./unrecorded.cjs');
+const { answerRows, MUTANTS, tallyOf, needsUnmet, fieldsNeed, findingFields, productRow, unreached } = require('./answer.cjs');
+const { bugNamed } = require('./findinggates.cjs');
 const { bugHunt: { foundBy: FOUND_BY }, e2e: { foundBy: E2E_FOUND_BY } } = require('../contracts/method.json');
 
 const KINDS = ['wrong-result', 'crash', 'security', 'data-loss', 'decision-contradicted', 'test-gap', 'flake'];
@@ -29,12 +30,13 @@ const WHY = ['not-reproduced', 'refuted', 'duplicate'];
 const DROPPERS = ['control', 'self', 'refuter', 'final-pass'];
 const RUN = /\S.*=>\s*\S/u;
 const BLOCKED = 'blocked:'; // a finding not run: this word, then why (contracts/bug saysWhy)
-const REACH = new RegExp(`^(from:${AT_SOURCE}|cli:\\S.*|http:[A-Z]+\\s+/\\S*|none)$`, 'u');
+// what reaches a finding's input: the code that passes it (`from:` its place), the entry that takes it, or none
+const ENTRY = /^(cli:\S.*|http:[A-Z]+\s+\/\S*|none)$/u;
+const isReach = (text) => (text.startsWith('from:') ? citedPlace(text.slice('from:'.length)) : ENTRY.test(text));
 const SHOT = /\bshot:\S+/u;
 const NO_BROWSER = /\bbrowser-none\b/u;
 const TAGS = ['LENS', 'MUTANT', 'FINDING', 'DROPPED', 'TREE', 'VERDICT', 'ASSERT', 'ORACLE', 'HOUSE'];
 const ONCE = ['TREE', 'VERDICT']; // said once; said again is a problem, and the first counts
-const LIMIT = 12;
 const UNREACHED = 'a product finding needs a reachable input: "from:<file:line>" of the code that passes such a value, or "cli:<command>" or '
   + '"http:<method> <path>" of the entry that takes it; a claim on data the code never writes is test-note or code-hygiene, never a product '
   + 'bug (left so, it is kept as a MINOR test-note)';
@@ -44,14 +46,14 @@ const UNKEPT_FIX = 'write each finding as a FINDING row that holds, or say VERDI
 
 const blockedWhy = (verified) => String(verified ?? '').startsWith(BLOCKED) && saysWhy(String(verified).slice(BLOCKED.length));
 const proven = (verified, proof) => (verified === 'reproduced' ? RUN.test(proof ?? '') : blockedWhy(verified));
-const ended = (why, proof) => (why === 'duplicate' ? /[^\s|:]+:\d+/u.test(proof ?? '') : RUN.test(proof ?? ''));
+const ended = (why, proof) => (why === 'duplicate' ? placesCited(proof ?? '').length > 0 : RUN.test(proof ?? ''));
 // a product finding is proven live, wherever it is: it names its screenshot or browser-none (`f`: the row's fields)
 const shown = (f) => !productRow(f) || SHOT.test(f[6]) || NO_BROWSER.test(f[6]);
 
 // what a FINDING row's form lacks, before any proof is judged: its 9 fields, each closed word, its file:line, its reach, its input
 const formUnmet = (c, f = findingFields(c)) => needsUnmet([fieldsNeed(9, c), [['IMPORTANT', 'MINOR'].includes(f[0]), 'IMPORTANT|MINOR'],
   [CLASSES.includes(f[1]), `a class of: ${CLASSES.join(', ')}`], [KINDS.includes(f[2]), `a kind of: ${KINDS.join(', ')}`],
-  [AT.test(f[3]), 'a file:line'], [REACH.test(f[4]), '"from:<file:line>", "cli:<command>", "http:<method> <path>" or "none"'],
+  [citedPlace(f[3]), 'a file:line'], [isReach(f[4]), '"from:<file:line>", "cli:<command>", "http:<method> <path>" or "none"'],
   [/->/u.test(f[5]), '"<input> -> <wrong output or crash>"'], [FOUND.includes(f[7]), `a found-by of: ${FOUND.join(', ')}`]]);
 
 // what is wrong with one row, by its tag: [why, ...]; none: []
@@ -63,7 +65,7 @@ const CHECK = {
     [proven(f[8], f[6]), 'reproduced with "<command> => <what it printed>", or "blocked: <what is missing, 20 characters or more>"'],
     [shown(f), 'a product finding of end-to-end tests names its browser screenshot "shot:<path>" in its proof, or "browser-none" where '
       + 'this session has no browser tool']])),
-  DROPPED: (c) => needsUnmet([fieldsNeed(7, c), [KINDS.includes(c[0]) && AT.test(c[1] ?? '') && FOUND.includes(c[3]),
+  DROPPED: (c) => needsUnmet([fieldsNeed(7, c), [KINDS.includes(c[0]) && citedPlace(c[1]) && FOUND.includes(c[3]),
     'a kind, a file:line and a found-by'], [WHY.includes(c[4]) && DROPPERS.includes(c[5]), `why one of ${WHY.join(', ')}, by one of ${DROPPERS.join(', ')}`],
   [ended(c[4], c[6]), '"<command> => <what it printed>", or the file:line of the finding it duplicates']]),
 };

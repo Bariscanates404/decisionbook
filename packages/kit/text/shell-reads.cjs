@@ -25,6 +25,11 @@ function spelledOf(text, home, lang = 'sh') {
   return plain;
 }
 
+/** THE two readings of a text that may name a path, case folded: `typed`, as written with a Windows `\\` as a folder's, and `opened`, as
+ * its shell `lang` opens it (spelledOf). */
+const readingsOf = (text, { home = null, lang = 'sh' } = {}) => ({ typed: slashed(String(text)).toLowerCase(),
+  opened: spelledOf(text, home, lang).toLowerCase() });
+
 const opensAt = (text) => Math.min(...EXPANDS.map((char) => text.indexOf(char)).filter((index) => index !== -1), text.length);
 const slashed = (dir) => dir.split('\\').join('/');
 /** How many folders of `way` the names so far may be (`met`: each count), once `name` is read too: one that expands may be the next folder
@@ -111,4 +116,4 @@ const leadsIn = (line, at, dots = dotsIn(line, at.lang)) => pathsIn(line, at.lan
 const expandsTo = (line, path, at) => leadsIn(line, at).some((starts) => starts.filter(Boolean).map((start) => start.toLowerCase())
   .some((from) => slashed(path).startsWith(from) || from.startsWith(`${slashed(path)}/`)));
 
-module.exports = { EXPANDS, slashed, opensAt, expandsFrom, spelledOf, expandsTo, leadsIn, backIn };
+module.exports = { EXPANDS, slashed, opensAt, expandsFrom, spelledOf, readingsOf, expandsTo, leadsIn, backIn };

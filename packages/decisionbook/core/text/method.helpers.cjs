@@ -6,10 +6,11 @@
 // READY and the method verbs both say.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../../contracts/codes.cjs');
+const { phaseSaid } = require('../method.cjs');
 
 /** The skills a method names (as the reader found them), each at its phase, where it was found, and whether a gate waits for it. */
-const skillLines = (method) => (method.skills ?? []).map((one) => filled(WORDS.skillLine, { phase: one.phase, name: one.name,
-  found: WORDS.skillFound[one.found], required: one.required ? WORDS.skillRequired[one.phase.split(' ')[0]] : '' }));
+const skillLines = (method) => (method.skills ?? []).map((one) => filled(WORDS.skillLine, { phase: phaseSaid(one), name: one.name,
+  found: WORDS.skillFound[one.found], required: one.required ? WORDS.skillRequired[one.phase] : '' }));
 
 /** Who picked a method, in words: the person, a path rule (its glob), the policy's levels or its default, the ladder (the plan's level). */
 const byWords = (by, { glob = '', level = '' } = {}) => filled(WORDS.methodBy[by], { glob, level: WORDS.levels[level] ?? '' });

@@ -49,7 +49,18 @@ test('a message that decides is no yes: an answer or a rule stated unasked, only
     'one word typed twice is two messages, once the answer is on record before the second');
   assert.deepEqual([yes(answer('Half up.', 6, { by: 'ai', said: undefined }), 'Go ahead with the plan', 2),
     yes(answer('Lee said half up.', 6, { saidBy: 'Lee', source: 'https://example.com/issues/1' }), 'Go ahead with the plan', 2)],
-  [['Go ahead with the plan.', []], 'confirm-with-decision'], 'the AI\'s own answer is no decision of theirs; one read elsewhere is');
+  ['confirm-not-asked', 'confirm-with-decision'], 'the AI\'s own answer is a choice they never saw; one read elsewhere decides');
+});
+
+test('a yes that names an answer on record covers it; one that gives the answer itself is refused, in English and Turkish', () => {
+  const ask = { t: 'question', q: 'Q1', text: 'What does an unknown coupon give?', decides: 'coupon.unknown', to: 'Bora', at: minuteAt(2) };
+  const took = (said, minute) => ({ t: 'decision', key: 'coupon.unknown', value: '0, as Bora answered', why: 'his answer', by: 'Amy', said, answers: 'Q1', at: minuteAt(minute) });
+  for (const [take, yes] of [['Did Bora answer? Take it and fix it.', 'No commit, I approve, fix it as Bora said.'],
+    ['Bora cevapladı mı? Cevabı al, düzeltmeyi yap.', 'Commit yok, onaylıyorum, Bora\'nın dediği gibi düzelt.']]) {
+    const heard = heardIn([typed(take, 3), typed(yes, 5)]);
+    assert.deepEqual(yesSaid(yesOn([PLAN, ask, took(take, 4)], heard, yes)), [yes, []]);
+    assert.equal(yesSaid(yesOn([PLAN, ask, took(yes, 6)], heard, yes)), 'confirm-with-decision', 'the answer is on record only by the words of the yes');
+  }
 });
 
 test('words of theirs that say no yes are none, whatever the AI took them for: a rule, a question, a wait', () => {

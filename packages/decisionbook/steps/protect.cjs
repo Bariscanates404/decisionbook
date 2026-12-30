@@ -49,7 +49,8 @@ async function personSays(gone, { ask, door }) {
   return 'protect-terminal';
 }
 
-async function protect({ rest, flags, door = 'protect-command', ask = null }, io) {
+// `asksSources`: the caller puts the question of the sources next itself, so this answer does not say it waits
+async function protect({ rest, flags, door = 'protect-command', ask = null, asksSources = false }, io) {
   const config = store.bookConfig(io);
   const tracked = await trackedNow(io);
   const offered = candidatesOf(tracked, config.protect);
@@ -66,7 +67,7 @@ async function protect({ rest, flags, door = 'protect-command', ask = null }, io
   // no time: two teammates write the same bytes; what they answered of the sources beside it stays
   store.writeConfig(io, { ...config, protect: guarded, answer: { ...config.answer, answer, door: by } });
   const said = { held, quote: answer === 'chosen' && shellExpanded(words, tracked) };
-  const unanswered = door !== 'setup-terminal' && store.sourcesKnown(io, store.bookConfig(io)).unanswered; // setup asks it next, itself
+  const unanswered = !asksSources && store.sourcesKnown(io, store.bookConfig(io)).unanswered;
   const out = { code: 'protect-answered', answer, current: guarded, candidates, ...said, unanswered };
   return { out, code: out.code, n: { protect: guarded.length } };
 }

@@ -230,7 +230,7 @@ test('beside an earlier plan\'s conflict, an answer typed before its question is
   io.session = 's1';
   const say = (prompt) => handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }, io);
   await say('Add a last-checked line under the note. Earlier decisions stay.');
-  const made = await verbs.create(io, { rest: [wire({ title: 'Last checked line', why: 'they asked', success: 'the line shows', kind: 'feature',
+  const made = await verbs.create(io, { rest: [wire({ title: 'Last checked line', why: 'they asked', success: 'the line shows', kind: 'refactor',
     level: 'micro', records: DRAFT.slice(0, 3) })] });
   assert.ok(made.text.includes(`${ref}: CONFLICT (2 person decisions in this plan`) && made.text.includes(`record the replace question first ({"t":"question","supersedes":["${ref}"]})`), made.text);
   const id = made.out.id;

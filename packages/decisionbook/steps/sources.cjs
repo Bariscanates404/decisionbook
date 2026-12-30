@@ -9,8 +9,7 @@ const { errors: { fail }, host: { draftsOf }, person: { typedFor }, text: { line
 const { CONFIG, argOf, refuseSecrets } = require('../contracts/shapes.cjs');
 const { FILE } = require('../contracts/sources.cjs');
 const { WORDS, shortOf } = require('../contracts/codes.cjs');
-const { cardsTaken, sourceNamed, withVia, wordsKept, viaTaken, viaRefused } = require('../core/sources.cjs');
-const { unsaid } = require('../core/typed.cjs');
+const { cardsTaken, sourceNamed, withVia, wordsKept, notSaidHere, viaTaken, viaRefused } = require('../core/sources.cjs');
 const { recordPlace, batchRefusal } = require('../core/text/refused.cjs');
 const { trackedNow } = require('./changed.cjs');
 const { boundHere, keepBound } = require('./bindings.cjs');
@@ -53,7 +52,7 @@ async function removeSource({ rest: [id], flags }, io) {
   const cards = store.teamSources(io);
   const card = sourceNamed(cards, id);
   const evidence = actedBy(await sessionEvidence(io));
-  if (wordsKept(String(flags.said ?? ''), evidence) === null) throw fail(...unsaid('source-not-said', evidence.heard));
+  if (wordsKept(String(flags.said ?? ''), evidence) === null) throw fail(...notSaidHere(evidence));
   store.writeSources(io, cards.filter((one) => one !== card));
   keepBound(io, { [id]: null });
   return { out: { id, file: FILE }, code: 'sources-removed' };
@@ -67,7 +66,7 @@ async function noSources({ flags, door = 'sources-command' }, io) {
   if (cards.length) throw fail('sources-named', filled(WORDS.sources.namedHere, { ids: cards.map((card) => card.id).join(', '), why: shortOf('sources-named') }));
   const evidence = actedBy(await sessionEvidence(io));
   const said = wordsKept(String(flags.said ?? ''), evidence);
-  if (said === null) throw fail(...unsaid('source-not-said', evidence.heard));
+  if (said === null) throw fail(...notSaidHere(evidence));
   refuseSecrets([{ said }], () => 'sources none');
   if (!evidence.person) throw fail('person-unnamed', shortOf('person-unnamed', typedFor(io)));
   const none = { answer: 'none', by: evidence.person, door, ...(said && { said }) }; // no time: two teammates write the same bytes

@@ -8,12 +8,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const nodeFs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const kit = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { PERSON, BOUND, bookWorld: anyWorld, begin, added, recordsFor, editEvent, writeConfig, planRecords, onDay, readyOne, logFile, textOf, ruling, turnStops, readOf } = require('./world.cjs');
+const { realRepo, writePlan } = require('./repo.cjs');
 // the close's own truth: every world here names standard for every level, the method whose close asks no proof and no review (contract/proof, review)
 const econWorld = (over = {}) => anyWorld({ method: 'standard', ...over });
 
@@ -62,7 +61,7 @@ test('[I-2] a plan one record short is not READY: the missing row is named and t
     for (const record of nearMiss(miss)) await added(io, id, record);
     const res = await verbs.ready(io, { rest: [id] });
     assert.deepEqual(res.out.unmet.map(({ code }) => code), [miss.row], miss.row);
-    assert.match(res.text, new RegExp(`not READY as normal work: 14 of 15 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
+    assert.match(res.text, new RegExp(`not READY as normal work: 16 of 17 rows met\\n {2}${miss.row}: `), `${miss.row}: the text names the row`);
     assert.deepEqual(planRecords(io, id).filter((r) => r.t === 'ready'), [], `${miss.row}: nothing READY on disk`);
     assert.deepEqual(await gateSays(io, 'src/report/export.ts'), ['deny', 'plan-draft-here', id], `${miss.row}: the gate stays shut, naming this session's draft (the world's session began first)`);
     for (const record of miss.fix) await added(io, id, record);
@@ -170,7 +169,7 @@ test('[I-7] close records exactly the commits of the work, their files and their
   await added(io, id, { t: 'link', rel: 'for', to: 'issue:42', why: 'the ticket' });
   await assert.rejects(verbs.close(io, { rest: [id] }), { code: 'plan-not-ready' }, 'a plan never READY shipped nothing: close refuses it');
   const res = await closeReady(io, { rest: [id] });
-  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', own: [{ sha: 'c1', subject: COMMITS[0].subject }, { sha: 'c2', subject: COMMITS[1].subject }, { sha: 'c3', subject: 'teammate tweak' }], files: ['lib/csv.rb', 'spec/report/export_spec.rb', 'src/report/export.ts', 'src/report/format.ts', 'test/report/export.test.ts'], tests: ['spec/report/export_spec.rb', 'test/report/export.test.ts'], other: 2, by: 'Amy' });
+  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', branch: 'feat/export', own: [{ sha: 'c1', subject: COMMITS[0].subject }, { sha: 'c2', subject: COMMITS[1].subject }, { sha: 'c3', subject: 'teammate tweak' }], files: ['lib/csv.rb', 'spec/report/export_spec.rb', 'src/report/export.ts', 'src/report/format.ts', 'test/report/export.test.ts'], tests: ['spec/report/export_spec.rb', 'test/report/export.test.ts'], other: 2, by: 'Amy' });
   assert.equal(res.text, `${id} closed: 3 own commits, 5 files, 2 tests; 2 other commits not attributed; ` + `the work is committed; the plan record is one more commit: git add .decisionbook/${id}.jsonl, then git commit -m "DecisionBook: close ${id}" .decisionbook/${id}.jsonl\n`);
 });
 
@@ -197,7 +196,7 @@ test('a plan\'s own record file is never a file outside the plan, in a commit or
     { sha: 'c2', subject: `DecisionBook: close ${id}`, body: '', files: [record], after: 'h0' }]; // c2 names the plan: its own, with no file of the work
   await added(io, id, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   const res = await closeReady(io, { rest: [id] });
-  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', own: [{ sha: 'c1', subject: 'stream the rows' },
+  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'h0', branch: 'feat/export', own: [{ sha: 'c1', subject: 'stream the rows' },
     { sha: 'c2', subject: `DecisionBook: close ${id}` }], files: ['src/report/export.ts'], tests: [], other: 0, by: 'Amy' });
   assert.doesNotMatch(res.text, /outside the plan/);
 });
@@ -247,7 +246,7 @@ test('close before the commit writes nothing and prints the work\'s commit', asy
   io.state.commits = [{ sha: 'c1', subject: 'Report export is slow (#42)', body: '', files: ['src/report/export.ts', 'test/report/export.test.ts'], after: 'h0' }];
   [io.state.head, io.state.changed] = ['c1', ['notes/it\'s a draft.txt', `.decisionbook/${id}.jsonl`]];
   await verbs.close(io, { rest: [id] });
-  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'c1', own: [{ sha: 'c1', subject: 'Report export is slow (#42)' }],
+  assert.deepEqual(timeless(planRecords(io, id).at(-1)), { t: 'closed', head: 'c1', branch: 'feat/export', own: [{ sha: 'c1', subject: 'Report export is slow (#42)' }],
     files: ['src/report/export.ts', 'test/report/export.test.ts'], tests: ['test/report/export.test.ts'], other: 0, by: 'Amy' });
   // near miss: with no changed file of the plan there is nothing to record, whatever else the tree holds
   const other = econWorld({ changed: ['notes/todo.txt'] });
@@ -255,36 +254,6 @@ test('close before the commit writes nothing and prints the work\'s commit', asy
   await added(other, idle, { t: 'link', rel: 'plans', to: 'file:src/report/**', why: 'the export' });
   assert.equal((await closeReady(other, { rest: [idle] })).out.code, 'plan-close-empty');
 });
-
-/** A real repository, main its first branch (the fake git has no branches): { root, git(...args), commit(file, text, subject) -> its sha, that file only, io:
- * the package's io on it }. */
-function realRepo() {
-  const root = nodeFs.mkdtempSync(path.join(os.tmpdir(), 'fxplan-close-'));
-  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T',
-    GIT_COMMITTER_EMAIL: 't@x' };
-  // a route's git step as written, its chatter kept out
-  const git = (...args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const commit = (file, text, subject) => {
-    nodeFs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    nodeFs.writeFileSync(path.join(root, file), text);
-    git('add', '--', file); // never a plan's file written before it
-    git('commit', '-q', '-m', subject);
-    return git('rev-parse', 'HEAD');
-  };
-  git('init', '-q', '-b', 'main');
-  nodeFs.mkdirSync(path.join(root, '.decisionbook'));
-  nodeFs.writeFileSync(path.join(root, '.decisionbook', 'config.json'), JSON.stringify({ method: { default: 'standard' } }));
-  nodeFs.appendFileSync(path.join(root, '.git', 'info', 'exclude'), '.decisionbook/config.json\n'); // the policy is no work of a plan
-  return { root, git, commit, io: { ...econWorld(), fs: kit.io.createFs(root), root,
-    git: kit.io.createGit({ proc: kit.io.proc, root, env: { PATH: process.env.PATH } }) } };
-}
-/** A plan of `branch` made READY at `head`, planning `plan`, as its file holds it; written after the last commit, so no commit carries it. */
-function writePlan(root, { id, title, head, plan, day, branch = 'feat/export' }) {
-  const rows = [{ schema: 'decisionbook-record/1', t: 'plan', id, title, branch, head }, { t: 'link', rel: 'plans', to: `file:${plan}`, why: 'code' },
-    { t: 'ready', head, scope: [plan], level: 'normal', ...BOUND }];
-  nodeFs.mkdirSync(path.join(root, '.decisionbook'), { recursive: true });
-  nodeFs.writeFileSync(path.join(root, `.decisionbook/${id}.jsonl`), rows.map((r) => `${JSON.stringify({ ...r, at: onDay(day) })}\n`).join(''));
-}
 
 test('a torn plan file git does not track holds the edit, an issue and the turn\'s end, ignored or not; a committed one nothing', async () => {
   const exclude = (root) => nodeFs.appendFileSync(path.join(root, '.git/info/exclude'), '.decisionbook/\n');
@@ -353,7 +322,9 @@ function ownRepo(branch) {
 function forkedRepo() {
   const repo = ownRepo('feat/export');
   repo.git('checkout', '-q', 'main');
-  return { ...repo, teammate: repo.commit('src/report/format.ts', 'export const f = 1;\n', 'teammate: format the dates') };
+  repo.commit('src/report/format.ts', 'export const f = 1;\n', 'teammate: format the dates');
+  repo.git('commit', '-q', '--amend', '--no-edit', '--author', 'Mate <mate@x>');
+  return { ...repo, teammate: repo.git('rev-parse', 'HEAD') };
 }
 /** The work of feat/export merged into main by a merge commit (`merge`): HEAD on main, where the merge brought the work in by its second parent. */
 function mergedOutRepo() {
@@ -492,10 +463,10 @@ test('a session is brought to close: its turn is held once per tree, each messag
   assert.deepEqual([await stop(), await told('ok')], [['allow', 'stop-clean'], ''], 'no work in the tree yet: nothing is owed, nothing is said');
   io.state.changed = ['src/report/export.js'];
   const held = await handlers.stop({ hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false }, io);
-  assert.deepEqual([held.verdict, held.plan, held.reason], ['deny', id, `DecisionBook: stop-unclosed: ${id}: this session's work under this READY plan is in the `
-    + 'work tree and no close records it as it is now. Is the work finished? Tell the person to commit it; when they say it is committed, run atlasbound '
-    + 'decisionbook close with this plan\'s id (where less or other than its title shipped, add --subject "<what shipped, in one line>") and give them the one '
-    + 'commit it prints for the plan record. Is it not finished? Tell the person what is left. This is said once for the work tree as it is']);
+  assert.deepEqual([held.verdict, held.plan], ['deny', id]);
+  for (const part of [`DecisionBook: stop-unclosed: ${id}: this session's work under this READY plan is in the work tree and no close records it`, 'it is your report first, whole',
+    'ask them to commit it (on a branch made for it, if they like: the plan goes along', `add --subject "<what shipped, in one line>") and give them the one commit it prints for the plan record`,
+    'This is said once for the work tree as it is']) assert.ok(held.reason.includes(part), `${part}\n${held.reason}`);
   assert.deepEqual(await stop(), ['allow', 'stop-clean'], 'the same tree again: not held twice');
   const due = `DecisionBook: plan ${id} has work no close records as it is now. When the person says the work is done, or asks what to commit: tell them `
     + `to commit their work first; when they say it is committed, run atlasbound decisionbook close ${id} (where less or other than its title shipped, with `
@@ -509,8 +480,8 @@ test('a session is brought to close: its turn is held once per tree, each messag
   io.state.changed = [logFile(id)];
   assert.equal(closedRows()[0].by, PERSON, 'closed in the session the person prompted since the plan began: theirs, by name');
   const commit = `git add ${logFile(id)}, then git commit -m "DecisionBook: close ${id}" ${logFile(id)}`;
-  assert.equal(await told('what do I commit?'), `DecisionBook: plan ${id} is closed and no commit holds its record yet. When the person asks what to commit, give `
-    + `them this, as printed: the work is committed; the plan record is one more commit: ${commit}`);
+  assert.equal(await told('what do I commit?'), `DecisionBook: plan ${id} is closed and no commit holds its record yet: the next step is that one commit. Give `
+    + `the person this, as printed: the work is committed; the plan record is one more commit: ${commit}`);
   assert.deepEqual(await stop(), ['allow', 'stop-clean'], 'closed on this tree: nothing owed');
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), ['allow', 'gate-in-scope'], 'no commit holds the close: the work goes on under it');
   io.fs.writeAtomic('src/report/export.js', 'b\n'); // the person asked for one more change
@@ -533,19 +504,18 @@ test('a session is brought to close: its turn is held once per tree, each messag
   assert.equal(planRecords(alone, lone).at(-1).by, 'ai');
 });
 
-// what every close refusal tells the person to do, written by hand (the route back holds: a branch made at the merge's second parent closes)
-const BACK = 'close it on its branch feat/export as it was when the work was done (if it is gone: git branch feat/export <its merge>^2)';
+// where a close on another branch than the plan's sends the person, written by hand
+const sentTo = (b, revive, here) => `close it on ${b}, the branch that carries its work (gone, and merged nowhere yet? ${revive} <its last commit, in git reflog>); HEAD: ${here}. `
+  + 'Where that branch is gone and its work was merged, rebased or squashed into another, it closes there';
 
-test('close runs on its plan\'s branch as it was when the work was done; elsewhere it is refused naming that branch',
+test('close runs on its plan\'s branch; where that branch still stands it is refused elsewhere, naming it',
   async () => {
   const { io, root, git, named, planned, teammate } = mergedOutRepo();
   const file = path.join(root, '.decisionbook/a-export.jsonl');
   const before = nodeFs.readFileSync(file, 'utf8');
-  const [reads, commitsOf] = [[], io.git.commits];
-  io.git.commits = (...args) => reads.push(args[0]) && commitsOf(...args);
   const [card] = (await verbs.related(io, { rest: ['src/report/format.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built, reads], ['a-export', undefined, []], 'on main: what feat/export built is not on main\'s line, so no built line and no git read for it');
-  const refused = { code: 'plan-close-off-branch', message: `plan-close-off-branch: a-export: ${BACK}; HEAD: main` };
+  assert.deepEqual([card.id, card.built], ['a-export', undefined], 'on main: what feat/export built is not on main\'s line, so no built line');
+  const refused = { code: 'plan-close-off-branch', message: `plan-close-off-branch: a-export: ${sentTo('feat/export', 'git branch feat/export', 'main')}` };
   await assert.rejects(verbs.close(io, { rest: ['a-export'] }), refused);
   git('checkout', '-q', '--detach', 'feat/export');
   await assert.rejects(verbs.close(io, { rest: ['a-export'] }), { ...refused, message: refused.message.replace('HEAD: main', 'HEAD: detached') });
@@ -558,229 +528,66 @@ test('close runs on its plan\'s branch as it was when the work was done; elsewhe
     ['lib/export.rb', 'src/report/stream.ts'], 0], `newest first, by the planned file and by the id; never the teammate's ${teammate.slice(0, 7)}`);
 });
 
-/** close as the person runs it: [its code, the own commits it credited or the refusal's message and the routes the cli prints under it, whether the plan's
- * file is byte-identical after]. */
-async function closeOf({ io, file, id = 'a-export' }) {
-  const before = nodeFs.readFileSync(file, 'utf8');
-  const said = await verbs.close(io, { rest: [id] }).then((res) => [res.out.code, res.out.own.map((c) => c.sha)],
-    (err) => [err.code, [err.message, ...(err.routes || [])]]);
-  return [...said, nodeFs.readFileSync(file, 'utf8') === before];
-}
-/** git cannot tell whose a commit another branch's line holds is (a sync after a merge, a copy, a branch cut from it and a fast-forward merge of
- * it leave the
- * same lines), so the person is told what they can do only as conditions they can check, each with its route, written by hand; the reader is a
- * coding AI that
- * follows the words: a route that moves the branch brings it back to the tip it left, and a shape nothing can close gets a lesson for next time, never an
- * action. */
-const routesOf = (ref, b = 'feat/export', to = `git checkout -B ${b}`) => [
-  `rebased, or synced onto ${ref} after ${ref} merged ${b}, no commit since? ${to} <its tip before that, in git reflog ${b}>, then close, then ${to} <the tip you left>`,
-  `its name reused after ${ref} merged ${b}? ${to} <that merge: on ${ref}'s line, merging ${b}>^2, then close, then ${to} <the tip you left>`,
-    `a copy of ${b}? delete it, then close`,
-  `cut from ${b}, or merged into ${ref}? nothing can be closed (next time: close before you cut or merge it)`,
-  'synced before the work, or committed after a sync? nothing can be closed (next time: close before you sync; sync, then make it READY)'];
-/** The refusal when `ref`'s line holds HEAD itself (of a plan on `b`, moved back by `to`). */
-const holdsHead = (ref, b, to) => ['plan-close-merged', [`plan-close-merged: a-export: ${ref} holds HEAD too: own commits unknown, nothing recorded`,
-  ...routesOf(ref, b, to)], true];
-/** The refusal when `ref`'s line holds `sha`, a commit under HEAD (of the plan `id`). */
-const holdsUnder = (sha, ref, id = 'a-export') => ['plan-close-merged', [`plan-close-merged: ${id}: HEAD's line holds ${sha.slice(0,
-  8)}, which ${ref}'s line holds too: own commits unknown, nothing recorded`, ...routesOf(ref)], true];
-/** close as the person runs it, then (refused) its route `n` (1: the reflog, 2: a reused name) followed word for word as a coding AI reads it, whether its
- * condition holds or
- * not (the caller's hand answer): the steps after `? `, split at `, then `; `close` is the verb, a git step runs as written with its <place> filled by hand
- * from `places`
- * (the tip you left: b's tip before the route) -> [the refusal, what close said on the route, the sha b ends on] */
-async function follow(repo, n, places, b = 'feat/export') {
-  const [refusal, fill] = [await closeOf(repo), { '<the tip you left>': repo.git('rev-parse', b), ...places }];
-  let said = null;
-  for (const step of refusal[1][n].slice(refusal[1][n].indexOf('? ') + 2).split(', then ')) {
-    if (step === 'close') said = await closeOf(repo);
-    else repo.git(...step.replace(/<[^>]+>/, (place) => fill[place]).split(' ').slice(1));
-  }
-  return [refusal, said, repo.git('rev-parse', b)];
-}
-/** The reflog route, `tip` the hand answer for b's tip before its last move, which git reflog really holds there. */
-function viaReflog(repo, tip, b = 'feat/export') {
-  assert.equal(repo.git('rev-parse', `${b}@{1}`), tip, `git reflog ${b}: the tip before the last move`);
-  return follow(repo, 1, { [`<its tip before that, in git reflog ${b}>`]: tip }, b);
+/** close as the person runs it: the subjects of the commits its record names as the plan's own, and of those it says it could not tell. */
+async function closedWith({ io, file, id = 'a-export' }) {
+  const { text } = await verbs.close(io, { rest: [id] });
+  const { own, unsure } = JSON.parse(nodeFs.readFileSync(file, 'utf8').trim().split('\n').at(-1));
+  assert.equal(text.includes('not told whose, so listed apart and not credited'), Boolean(unsure), text);
+  return [own, unsure ?? []].map((list) => list.map((c) => c.subject));
 }
 
-test('close credits no line another branch holds: a branch synced to main after the merge is refused',
-  async () => {
-  const synced = mergedOutRepo();
-  synced.git('checkout', '-q', 'feat/export');
-  synced.git('merge', '-q', '--ff-only', 'main');
-  // the branch's next READY: a-export is parked, a card
-  writePlan(synced.root, { id: 'b-stream', title: 'Stream rows', head: synced.merge, plan: 'src/stream/**', day: 2 });
-  const [card] = (await verbs.related(synced.io, { rest: ['src/report/format.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built], ['a-export', undefined], `HEAD's line is main's merge and the teammate's ${synced.teammate.slice(0,
-    7)}, not what a-export built`);
-  assert.deepEqual(await closeOf(synced), holdsHead('main'), 'synced to main: main\'s merge is HEAD itself');
-});
-
-test('a plan made on a detached HEAD closes on a detached HEAD only; on a branch it is refused with the detached route',
+test('a plan made on a detached HEAD closes there or on a branch made from it; on another line it is refused with that route',
   async () => {
   const io = econWorld({ branch: null });
   const id = await begin(io);
   io.state.commits = commitsOf(id);
   io.state.branch = 'main';
-  const message = `plan-close-off-branch: ${id}: close it on its branch detached as it was when the work was done (if it is gone: git checkout --detach <its merge>^2); HEAD: main`;
+  const { under, commits } = io.git;
+  io.git.under = async () => false; // main holds nothing of where it began
+  io.git.commits = async () => []; // nor any work of it
+  const message = `plan-close-off-branch: ${id}: ${sentTo('detached', 'git checkout --detach', 'main')}`;
   await assert.rejects(closeReady(io, { rest: [id] }), { code: 'plan-close-off-branch', message });
-  assert.deepEqual(planRecords(io, id).map((r) => r.t), ['plan', 'research', 'ready'], 'nothing appended');
-  io.state.branch = null;
-  assert.equal((await closeReady(io, { rest: [id] })).out.code, 'plan-closed', 'back on a detached HEAD it closes');
+  assert.deepEqual(planRecords(io, id).map((r) => r.t), ['plan', 'research', 'item', 'ready'], 'nothing appended');
+  [io.git.under, io.git.commits, io.state.branch] = [under, commits, 'feat/late'];
+  assert.equal((await closeReady(io, { rest: [id] })).out.code, 'plan-closed', 'a branch made where it began carries it');
 });
 
-test('the refusal\'s route closes with both own commits, the branch put back where its work ended',
-  async () => {
-  const gone = mergedOutRepo();
-  gone.git('branch', '-q', '-D', 'feat/export');
-  assert.deepEqual(await closeOf(gone), ['plan-close-off-branch', [`plan-close-off-branch: a-export: ${BACK}; HEAD: main`], true],
-    'on main, the branch gone: the route is named');
-  gone.git('branch', 'feat/export', `${gone.merge}^2`);
-  gone.git('checkout', '-q', 'feat/export');
-  assert.deepEqual(await closeOf(gone), ['plan-closed', [gone.planned, gone.named], false], 'the route taken: both own commits, newest first');
-  const remote = mergedOutRepo();
-  remote.git('update-ref', 'refs/remotes/origin/main', remote.merge);
-  remote.git('update-ref', 'refs/remotes/origin/feat/export', remote.planned);
-  remote.git('checkout', '-q', 'feat/export');
-  remote.git('branch', '-f', 'main', remote.fork);
-  remote.git('merge', '-q', '--ff-only', 'origin/main');
-  assert.deepEqual(await closeOf(remote), holdsHead('origin/main'), 'local main is stale at the fork; the fetched origin/main holds the merge, HEAD itself');
-  remote.git('reset', '-q', '--hard', remote.planned);
-  assert.deepEqual(await closeOf(remote), ['plan-closed', [remote.planned, remote.named], false], 'its own tip again: origin/feat/export, its pushed copy, is its own line, never another branch');
-});
-
-/** What a push and `git clone` leave: origin/<b> at each branch b's tip, and the symbolic ref origin/HEAD pointing at origin/<head> (the remote's default
- * branch). */
-function pushed({ git }, branches, head) {
-  for (const b of branches) git('update-ref', `refs/remotes/origin/${b}`, b);
-  git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${head}`);
+const [NAMED, PLANNED] = ['export rows (a-export)', 'stream the rows']; // ownRepo's two: one names the plan, one touches a planned file
+const onExport = (repo, ...then) => { [['checkout', '-q', 'feat/export'], ...then].forEach((words) => repo.git(...words)); return repo; };
+/** What a push and `git clone` leave: origin/<b> at each branch b's tip, and the pointer origin/HEAD at origin/main. */
+function pushed(repo, ...branches) {
+  for (const b of branches) repo.git('update-ref', `refs/remotes/origin/${b}`, b);
+  repo.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  return repo;
+}
+const mergeOf = (repo, b) => ['merge', '-q', '--no-ff', '--no-edit', b];
+// each shape of the branches at the close, and what its record then holds: the commits it names, the ones it could not tell. A teammate's is in neither.
+const SHAPES = {
+  'its branch, its own copy pushed': [() => pushed(ownRepo('feat/export'), 'main', 'feat/export'), [PLANNED, NAMED], []],
+  'main, the remote\'s default pointer there': [() => pushed(ownRepo('main'), 'main'), [PLANNED, NAMED], []],
+  'main merged in before the pull request': [() => { const repo = forkedRepo(); return onExport(repo, mergeOf(repo, 'main')); }, [PLANNED, NAMED], []],
+  'rebased onto main': [() => pushed(onExport(forkedRepo(), ['rebase', '-q', 'main']), 'main'), [PLANNED, NAMED], []],
+  'merged into main, its branch deleted, on main': [() => { const repo = mergedOutRepo(); repo.git('branch', '-q', '-D', 'feat/export'); return repo; }, [NAMED], [PLANNED]],
+  'the same with its pushed copy still there': [() => { const repo = pushed(mergedOutRepo(), 'main', 'feat/export'); repo.git('branch', '-q', '-D', 'feat/export'); return repo; }, [NAMED], [PLANNED]],
+  'brought forward to main after main merged it': [() => onExport(mergedOutRepo(), ['merge', '-q', '--ff-only', 'main']), [NAMED], [PLANNED]],
+  'main brought forward to it': [() => { const repo = ownRepo('feat/export'); repo.git('checkout', '-q', 'main'); repo.git('merge', '-q', '--ff-only', 'feat/export'); return onExport(repo); }, [NAMED], [PLANNED]],
+  'a copy at the same tip': [() => { const repo = ownRepo('feat/export'); repo.git('branch', 'backup'); return repo; }, [NAMED], [PLANNED]],
+  'on main, a branch cut from it since': [() => { const repo = ownRepo('main'); repo.git('branch', 'mate/topic'); return repo; }, [NAMED], [PLANNED]],
+  'one commit pushed to a copy, one after it': [() => { const repo = ownRepo('feat/export'); repo.git('branch', 'backup'); repo.commit('src/report/more.ts', 'export const m = 1;\n', 'more rows'); return repo; }, ['more rows', NAMED], [PLANNED]],
+  'its name used again for new work after the merge': [() => { const repo = mergedOutRepo(); repo.git('branch', '-q', '-D', 'feat/export'); repo.git('checkout', '-q', '-b', 'feat/export'); repo.commit('docs/next.md', 'next\n', 'next work'); return repo; }, [NAMED], [PLANNED]],
+};
+for (const [shape, [made, own, unsure]] of Object.entries(SHAPES)) {
+  test(`a close credits what it can name and lists apart what git cannot tell: ${shape}`, async () => assert.deepEqual(await closedWith(made()), [own, unsure]));
 }
 
-test('the remote\'s default pointer is no branch of its own: a plan on the default branch closes with its commits',
-  async () => {
-  const trunk = ownRepo('main');
-  pushed(trunk, ['main'], 'main');
-  // main's next READY: a-export is parked, a card
+test('a card credits a plan with what its close would: none of a line another branch holds too', async () => {
+  const cardOf = async (repo, file) => (await verbs.related(repo.io, { rest: [file] })).out.cards[0];
+  const synced = onExport(mergedOutRepo(), ['merge', '-q', '--ff-only', 'main']);
+  writePlan(synced.root, { id: 'b-stream', title: 'Stream rows', head: synced.merge, plan: 'src/stream/**', day: 2 }); // the branch's next READY: a-export is parked
+  assert.deepEqual([(await cardOf(synced, 'src/report/format.ts')).id, (await cardOf(synced, 'src/report/format.ts')).built.own], ['a-export', []]);
+  const trunk = pushed(ownRepo('main'), 'main');
   writePlan(trunk.root, { id: 'b-stream', title: 'Stream rows', head: trunk.planned, plan: 'src/stream/**', day: 2, branch: 'main' });
-  const [card] = (await verbs.related(trunk.io, { rest: ['src/report/stream.ts'] })).out.cards;
-  assert.deepEqual([card.id, card.built?.own.map((c) => c.sha)], ['a-export', [trunk.planned, trunk.named]], 'the parked plan\'s card on a cloned main: what it built');
-  assert.deepEqual(await closeOf(trunk), ['plan-closed', [trunk.planned, trunk.named], false],
-    'origin/main is main\'s own remote copy and origin/HEAD only points at it');
-  const feature = ownRepo('feat/export');
-  pushed(feature, ['main', 'feat/export'], 'feat/export');
-  assert.deepEqual(await closeOf(feature), ['plan-closed', [feature.planned, feature.named], false],
-    'origin/HEAD -> origin/feat/export, its own copy; origin/main is at the fork');
-  const synced = mergedOutRepo();
-  synced.git('checkout', '-q', 'feat/export');
-  synced.git('merge', '-q', '--ff-only', 'main');
-  pushed(synced, ['main', 'feat/export'], 'main');
-  assert.deepEqual(await closeOf(synced), holdsHead('main'), 'near miss: synced to main with origin/HEAD there is still refused, by main');
-  const rebased = forkedRepo();
-  rebased.git('checkout', '-q', 'feat/export');
-  rebased.git('rebase', '-q', 'main');
-  pushed(rebased, ['main'], 'main');
-  assert.deepEqual(await closeOf(rebased), holdsUnder(rebased.teammate, 'main'), 'near miss: rebased with origin/HEAD there is still refused, by main');
-  const ff = ownRepo('feat/export');
-  ff.git('checkout', '-q', 'main');
-  ff.git('merge', '-q', '--ff-only', 'feat/export');
-  ff.git('checkout', '-q', 'feat/export');
-  pushed(ff, ['main'], 'main');
-  assert.deepEqual(await closeOf(ff), holdsHead('main'), 'near miss: main fast-forwarded to it, pushed, is still refused, by main');
-});
-
-/** feat/export's work, then main's newer commit merged in by a merge commit (`mergeIn`), the common sync before a PR; HEAD on feat/export, nothing else holds
- * it yet. */
-function mergedInRepo() {
-  const repo = forkedRepo();
-  repo.git('checkout', '-q', 'feat/export');
-  repo.git('merge', '-q', '--no-ff', '--no-edit', 'main');
-  return { ...repo, mergeIn: repo.git('rev-parse', 'HEAD') };
-}
-test('another branch\'s line holding HEAD is one shape to git: refused, and only the route of the condition that holds closes',
-  async () => {
-  const copy = mergedInRepo();
-  copy.git('branch', 'feat/export-2');
-  assert.deepEqual(await viaReflog(copy, copy.planned), [holdsHead('feat/export-2'), holdsHead('feat/export-2'), copy.mergeIn],
-    'main merged in, then a backup at the same tip; the reflog route, not synced: before the merge-in the copy still holds that tip, refused again, back '
-      + 'on the merge-in');
-  copy.git('branch', '-D', 'feat/export-2');
-  assert.deepEqual(await closeOf(copy), ['plan-closed', [copy.planned, copy.named], false],
-    'a copy of it: deleted, both own commits; the merge-in and main\'s commit are not its own');
-  const cut = mergedInRepo();
-  cut.git('checkout', '-q', '-b', 'feat/export-2');
-  cut.commit('src/report/next.ts', 'export const n = 1;\n', 'next on top');
-  cut.git('checkout', '-q', 'feat/export');
-  assert.deepEqual(await viaReflog(cut, cut.planned), [holdsHead('feat/export-2'), holdsHead('feat/export-2'), cut.mergeIn],
-    'main merged in, then a branch cut from it with its own commit; the reflog route, not synced: refused again, nothing recorded');
-  const ff = mergedInRepo();
-  ff.git('checkout', '-q', 'main');
-  ff.git('merge', '-q', 'feat/export'); // git fast-forwards main: its old tip is an ancestor
-  ff.git('checkout', '-q', 'feat/export');
-  assert.deepEqual(await viaReflog(ff, ff.planned), [holdsHead('main'), holdsHead('main'), ff.mergeIn],
-    'main merged in, then a plain git merge of it on main; the reflog route, not synced: refused again, never a closed record of nothing');
-  const trunk = ownRepo('main');
-  trunk.git('checkout', '-q', '-b', 'pr');
-  trunk.commit('src/pr/fix.go', 'package pr\n', 'a merged PR');
-  trunk.git('checkout', '-q', 'main');
-  trunk.git('merge', '-q', '--no-ff', '--no-edit', 'pr');
-  trunk.git('branch', '-q', '-D', 'pr');
-  trunk.git('branch', 'mate/topic');
-  assert.deepEqual(await viaReflog(trunk, trunk.planned, 'main'), [holdsHead('mate/topic', 'main'), holdsHead('mate/topic', 'main'),
-    trunk.git('rev-parse', 'mate/topic')],
-    'a plan on main, a PR merged since, a teammate\'s branch cut from main; the reflog route, not synced: refused again, main back on the PR\'s merge');
-  const detached = ownRepo('feat/export');
-  detached.git('checkout', '-q', '--detach');
-  writePlan(detached.root, { id: 'a-export', title: 'Report export', head: detached.fork, plan: 'src/report/**', day: 1, branch: null });
-  assert.deepEqual(await closeOf(detached), holdsHead('feat/export', 'HEAD', 'git checkout --detach'),
-    'a plan of a detached HEAD: no branch to put back, HEAD\'s own reflog');
-  const synced = mergedOutRepo();
-  const after = synced.commit('docs/notes.md', 'notes\n', 'teammate: notes after the merge');
-  synced.git('checkout', '-q', 'feat/export');
-  synced.git('merge', '-q', '--ff-only', 'main');
-  assert.deepEqual(await viaReflog(synced, synced.planned), [holdsHead('main'), ['plan-closed', [synced.planned, synced.named], false], after],
-    `case 6: synced onto main after its merge, past it to ${after.slice(0,
-      7)}, no commit since: the same refusal; its route: back at its tip before the sync, both own commits, then on the synced tip again`);
-});
-
-test('a branch that moved with a tip no other line holds is refused, and the reflog route closes it',
-  async () => {
-  const rebased = forkedRepo();
-  rebased.git('checkout', '-q', 'feat/export');
-  rebased.git('rebase', '-q', 'main');
-  const rebasedTip = rebased.git('rev-parse', 'HEAD');
-  assert.deepEqual(await viaReflog(rebased, rebased.planned), [holdsUnder(rebased.teammate, 'main'),
-    ['plan-closed', [rebased.planned, rebased.named], false], rebasedTip],
-    'rebased onto main, no merge anywhere, no commit since: back at its tip before the rebase, both own commits, then on the rebased tip again');
-  const merged = forkedRepo();
-  merged.git('checkout', '-q', 'feat/export');
-  merged.git('rebase', '-q', 'main');
-  merged.git('checkout', '-q', 'main');
-  merged.git('merge', '-q', '--no-ff', '--no-edit', 'feat/export');
-  merged.git('checkout', '-q', 'feat/export');
-  const onMain = merged.git('rev-parse', 'HEAD');
-  assert.deepEqual(await viaReflog(merged, merged.planned), [holdsUnder(merged.teammate, 'main'), ['plan-closed', [merged.planned, merged.named], false],
-    onMain],
-    'rebased, then merged --no-ff (the merge\'s ^2 is HEAD itself): the reflog still holds its tip before the rebase; back on the rebased tip after');
-  const reused = mergedOutRepo();
-  reused.git('branch', '-q', '-D', 'feat/export');
-  reused.git('checkout', '-q', '-b', 'feat/export');
-  const next = reused.commit('docs/next.md', 'next\n', 'next work');
-  assert.deepEqual(await viaReflog(reused, reused.merge), [holdsUnder(reused.merge, 'main'), holdsHead('main'), next],
-    'its name reused from main for new work: its reflog holds only the new branch, refused again, nothing recorded');
-  const reusedRoute = { '<that merge: on main\'s line, merging feat/export>': reused.merge };
-  assert.deepEqual(await follow(reused, 2, reusedRoute), [holdsUnder(reused.merge, 'main'), ['plan-closed', [reused.planned, reused.named], false], next],
-    'its name reused: that merge\'s ^2, both own commits; then back on the new work, which no route leaves only in the reflog');
-  const first = ownRepo('feat/export');
-  first.git('checkout', '-q', 'main');
-  const mate = first.commit('src/report/format.ts', 'export const f = 1;\n', 'teammate: format the dates');
-  first.git('checkout', '-q', '-b', 'feat/late', first.fork);
-  first.git('merge', '-q', '--ff-only', 'main');
-  first.commit('src/report/late.ts', 'export const l = 1;\n', 'late work');
-  writePlan(first.root, { id: 'a-export', title: 'Report export', head: first.fork, plan: 'src/report/**', day: 1, branch: 'feat/late' });
-  assert.deepEqual(await closeOf(first), ['plan-close-merged', [`plan-close-merged: a-export: HEAD's line holds ${mate.slice(0,
-    8)}, which main's line holds too: own commits unknown, nothing recorded`, ...routesOf('main', 'feat/late')], true],
-      'synced before the work: main\'s commit under it');
+  assert.deepEqual((await cardOf(trunk, 'src/report/stream.ts')).built?.own.map((c) => c.sha), [trunk.planned, trunk.named], 'origin/main is main\'s own remote copy');
 });
 
 /** feat/export forked from main, its plan (ID) begun there and made READY the way a person makes it, through the rubric's records (world.cjs recordsFor),
@@ -803,45 +610,21 @@ async function readyRepo(early = () => null) {
     repo.commit('src/report/stream.ts', 'export const s = 1;\n', 'stream the rows')];
   return { ...repo, start: repo.git('rev-parse', 'HEAD'), own, id, file: path.join(repo.root, `.decisionbook/${id}.jsonl`) };
 }
-/** "make it READY" taken as an action after a refusal: ready, then close -> [READY?, what close said, every ready record's head, a closed record written?,
- * feat/export's tip] */
-async function readyThenClose(repo) {
-  const ready = (await verbs.ready(repo.io, { rest: [repo.id] })).out.ready;
-  const said = await closeOf(repo);
-  const rows = nodeFs.readFileSync(repo.file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-  return [ready, said, rows.filter((r) => r.t === 'ready').map((r) => r.head), rows.some((r) => r.t === 'closed'), repo.git('rev-parse', 'feat/export')];
-}
-
-// READY is the freeze, so `ready` on a READY plan that holds stores nothing again (before: a second ready record that kept the
-// first one's head). Where the work began is the one ready record's head, and close still credits from there
-test('ready on a READY plan stores nothing again: ready then close credits the work since its READY',
-  async () => {
+test('ready on a READY plan stores nothing again: the close credits the work since its first READY, synced with main or not', async () => {
+  const readyHeads = (repo) => nodeFs.readFileSync(repo.file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)).filter((r) => r.t === 'ready').map((r) => r.head);
   const plain = await readyRepo((repo) => repo.commit('src/report/draft.ts', 'export const d = 1;\n', 'a draft')); // near miss: a planned file, before READY
-  const [named, planned] = plain.own();
-  const notes = plain.commit('docs/notes.md', 'notes\n', 'notes'); // near miss: names no plan, touches no planned file
-  assert.deepEqual(await readyThenClose(plain), [true, ['plan-closed', [planned, named], false], [plain.start], true, notes],
-    'ready again after the work: both own commits, never the draft before READY nor the notes');
-  const early = await readyRepo();
-  early.git('checkout', '-q', 'main');
-  const mate = early.commit('lib/mate.rb', 'MATE = 1\n', 'teammate work');
-  early.git('checkout', '-q', 'feat/export');
-  early.git('merge', '-q', '--ff-only', 'main'); // synced before the work
-  const [, earlyTip] = early.own();
-  assert.deepEqual(await closeOf(early), holdsUnder(mate, 'main', early.id), 'synced before the work: main\'s commit under HEAD, the fifth route\'s shape');
-  assert.deepEqual(await readyThenClose(early), [true, holdsUnder(mate, 'main', early.id), [early.start], false, earlyTip],
-    'ready then close: refused again, never a closed record of nothing');
+  plain.own();
+  plain.commit('docs/notes.md', 'notes\n', 'notes'); // near miss: names no plan, touches no planned file
+  assert.equal((await verbs.ready(plain.io, { rest: [plain.id] })).out.ready, true);
+  assert.deepEqual([await closedWith(plain), readyHeads(plain)], [[['stream the rows', `export rows (${plain.id})`], []], [plain.start]]);
   const late = await readyRepo();
   late.own();
   late.git('checkout', '-q', 'main');
   late.git('merge', '-q', '--no-ff', '--no-edit', 'feat/export');
-  const merge = late.git('rev-parse', 'HEAD');
   late.git('checkout', '-q', 'feat/export');
-  late.git('merge', '-q', '--ff-only', 'main'); // synced after main merged it
-  // then committed: the reflog route's "no commit since" does not hold
-  const more = late.commit('src/report/more.ts', 'export const m = 1;\n', `more rows (${late.id})`);
-  assert.deepEqual(await closeOf(late), holdsUnder(merge, 'main', late.id), 'committed after a sync: main\'s merge under HEAD');
-  assert.deepEqual(await readyThenClose(late), [true, holdsUnder(merge, 'main', late.id), [late.start], false, more],
-    'ready then close: refused again; the later commit stays on the branch');
+  late.git('merge', '-q', '--ff-only', 'main'); // brought forward after main merged it, then committed
+  late.commit('src/report/more.ts', 'export const m = 1;\n', 'more rows');
+  assert.deepEqual(await closedWith(late), [['more rows', `export rows (${late.id})`], []], 'what a merge brought beside work of its own line is what it synced with');
 });
 
 // READY is the freeze. A plain protected file outside the plan joins it (the product writes the one line and says so) and a path

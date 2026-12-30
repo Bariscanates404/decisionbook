@@ -16,20 +16,22 @@ const ENUMS = { step: Object.keys(require('./telemetry.json').steps), report: [.
 const STORE = `${OWN_STORE}telemetry`;
 // The queue and the local copy of what was made and sent are per repository (the trace is); the choice and the period are the user's.
 const PATHS = { store: STORE, reports: `${STORE}/reports`, closed: `${STORE}/closed.json`, attempt: `${STORE}/attempt.json`,
-  health: `${STORE}/health.json`, home: `${STORE}/home.json`, lock: `${STORE}/send.lock`, hinted: `${STORE}/hinted`,
+  health: `${STORE}/health.json`, home: `${STORE}/home.json`, place: `${STORE}/place.json`, lock: `${STORE}/send.lock`, hinted: `${STORE}/hinted`,
   consent: `${STORE}-consent.json`, period: `${STORE}-period.json` };
 
 const SHAPES = {
   TraceRow: { pkg: 'str', run: 'id', step: 'str', at: 'str', ok: 'bool', ms: 'num?', n: 'counts', codes: 'counts?', err: 'RowError?',
     ref: 'obj?' },
   RowError: { code: 'str' },
-  Consent: { schema: 'str', at: 'str', all: 'str?', modules: 'Choice{}', noticed: 'Noticed?' },
+  Consent: { schema: 'str', at: 'str', all: 'str?', modules: 'Choice{}', noticed: 'Noticed?', told: 'Told{}?', refused: 'Refused{}?' },
+  Told: { at: 'str' },
+  Refused: { at: 'str', modules: 'str[]' },
   Choice: { on: 'bool', core: 'int', policy: 'int', at: 'str' },
   Noticed: { core: 'int', at: 'str', policies: 'counts?' },
   Period: { schema: 'str', id: 'msg', token: 'msg', at: 'msg', sent: 'bool', homes: 'msg[]?', past: 'PastPeriod[]', forget: 'Forget[]', expired: 'int' },
   PastPeriod: { id: 'str', token: 'str', until: 'str', sent: 'bool', homes: 'msg[]?' },
   Forget: { id: 'str', token: 'str', tries: 'int', home: 'msg?' },
-  ReportState: { state: 'report', attempts: 'int', at: 'str' },
+  ReportState: { state: 'report', attempts: 'int', at: 'str', home: 'msg?' },
   Attempt: { at: 'str', nextAt: 'int', fails: 'int', code: 'str' },
 };
 

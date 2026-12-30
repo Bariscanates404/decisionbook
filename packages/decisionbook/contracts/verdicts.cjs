@@ -34,16 +34,16 @@ function verdictBy(on, code, named = {}, mode = undefined) {
 /** Of several verdicts the first of the gravest verb, or none. */
 const gravestOf = (verdicts) => TABLE.rank.map((verb) => verdicts.find((one) => one.verdict === verb)).find(Boolean) ?? null;
 
-/** A ladder: its rungs in order, each { code, holds(at), plan?(at), why?(at) }. Every code of it has a verb for `on`, checked here. */
+/** A ladder: its rungs in order, each { code, holds(at), plan?(at), why?(at), byReady? }, every code with a verb for `on`, checked here. */
 function ladder(on, rungs) {
   rungs.forEach((rung) => verbFor(on, rung.code));
   return rungs;
 }
 
-/** The first rung of a ladder that holds for `at` -> the cause { code, plan, why } it answers with. */
+/** The first rung of a ladder that holds for `at` -> the cause { code, plan, why, byReady? } it answers with. */
 function firstHeld(rungs, at) {
   const rung = rungs.find((one) => one.holds(at));
-  return rung ? { code: rung.code, plan: rung.plan?.(at) ?? null, why: rung.why?.(at) } : null;
+  return rung ? { code: rung.code, plan: rung.plan?.(at) ?? null, why: rung.why?.(at), ...(rung.byReady && { byReady: true }) } : null;
 }
 
 module.exports = { verdictBy, personsOnly, gravestOf, ladder, firstHeld };

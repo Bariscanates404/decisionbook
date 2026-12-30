@@ -11,9 +11,10 @@
 const { transcript: { mainTurns } } = require('@atlasbound/kit');
 const { isAfter } = require('../base/time.cjs');
 const { NO_SPEND, withTurn, spendNumbers } = require('../core/price.cjs');
-const { fileFor } = require('./here.helpers.cjs');
+const { fileFor } = require('./homerows.cjs');
 const { hereAdd, hereRows } = require('./here.cjs');
 const { transcriptPart } = require('./model.cjs');
+const { isBuilding } = require('../contracts/planstate.cjs');
 
 const PHASES = ['plan', 'build', 'review'];
 
@@ -29,7 +30,7 @@ function countTurns(io, id, { source, turns, phase }) {
 function keepUsage(io, event, view) {
   if (!view || !event.session_id) return;
   countTurns(io, view.id, { source: event.session_id, turns: mainTurns(transcriptPart(io, event.transcript_path, 'tail')),
-    phase: view.state === 'ready' ? 'build' : 'plan' });
+    phase: isBuilding(view) ? 'build' : 'plan' });
 }
 
 /** What plan `id` spent in `phases`, as a flow row's numbers with `prefix`: its counts and, where every row had a price, its cost in

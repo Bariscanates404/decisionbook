@@ -13,7 +13,7 @@ const { orRefused, awaitedOrRefused } = require('../base/refusal.cjs');
 const { readingOf, pinReading, termsSaid, SAID: shown } = require('../contracts/reading.cjs');
 const { STEP } = require('../contracts/codes.cjs');
 const { pinsFor, steadyRevisions, receiptsAfter } = require('../core/pins.cjs');
-const { isReceipt } = require('../core/pins.helpers.cjs');
+const { isReceipt } = require('../core/pinterms.cjs');
 const { hereValue, hereKeep, hereRows, hereRewrite } = require('./here.cjs');
 const { relayedAt } = require('./relayed.cjs');
 

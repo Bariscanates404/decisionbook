@@ -123,7 +123,7 @@ test('a READY plan whose key two branches changed covers no edit until the perso
   assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, false, 'ready: held by the conflict');
   assert.match((await verbs.inbox(io, { rest: [] })).text, /READY, held by a conflict, not closed: Undo history limit/u);
   const [plan] = await answers.plans(io); // debug decisionbook and the handoff note read this
-  assert.deepEqual([plan.state, plan.unmet, plan.decided.some((d) => d.key === KEY)], ['ready', ['ready-replace-unasked'], false]);
+  assert.deepEqual([plan.state, plan.unmet, plan.decided.some((d) => d.key === KEY)], ['ready', ['plan-conflict'], false]);
   const start = (await verbs.resume(io, { rest: [] })).text;
   assert.ok(start.includes('held by a conflict') && !start.includes('pass in silence'), start);
   io.state.commits = [{ sha: 'c1', subject: 'keep 200 states', body: '', files: [FILE], after: 'h0' }]; // it edited under one of the two

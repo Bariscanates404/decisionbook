@@ -3,7 +3,7 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 // THE one reading of a record's time (`at`, an ISO time): whether one is before or after another, their order, how far apart, and its day
-// where the reader is, for every line a person reads (a report's day is UTC's: kit dayOf)
+// (and time) where the reader is, for every line a person reads (a report's day is UTC's: kit dayOf)
 const { time: { localAt } } = require('@atlasbound/kit');
 const isBefore = (a, b) => Date.parse(a) < Date.parse(b);
 const isAfter = (a, b) => Date.parse(a) > Date.parse(b);
@@ -13,6 +13,7 @@ const secondsSince = (from, now) => Math.max(0, secondsBetween(from, now)); // n
 const minutesBetween = (a, b) => (isTime(a) && isTime(b) ? Math.max(0, Math.round(secondsBetween(a, b) / 60)) : null); // never < 0
 const daysBetween = (from, to) => secondsBetween(from, to) / 86400;
 const dayHere = (at) => localAt(Date.parse(at)).day;
+const momentHere = (at, { day, time } = localAt(Date.parse(at))) => `${day} ${time}`;
 const byTime = (a, b) => Date.parse(a.at) - Date.parse(b.at);
 
-module.exports = { isBefore, isAfter, isTime, secondsBetween, secondsSince, minutesBetween, daysBetween, dayHere, byTime };
+module.exports = { isBefore, isAfter, isTime, secondsBetween, secondsSince, minutesBetween, daysBetween, dayHere, momentHere, byTime };

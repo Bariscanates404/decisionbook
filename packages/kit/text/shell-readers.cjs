@@ -107,9 +107,10 @@ function readsByRow(row, args, values) {
   if (row.first) return row.first.includes(args[0]?.word);
   return row.check === 'test' ? testReads(args, values) : readsByList(row, args);
 }
-const takesGlob = (w) => wordShows(w) || !wordBraced(w); // as 0.33.1 did: any word but one a brace makes more of
-/** Whether a reader of 0.33.1's own list reads whatever the variables among its words `args` become by the line (`values`,
- * text/shell-given): each reading of a word is judged with the first of every other, for no word it is given is ever passed over. */
+const takesGlob = (w) => wordShows(w) || !wordBraced(w); // any word but one a brace makes more of
+/** Whether a reader that takes an expanding word (its row `expands`) reads whatever the variables among its words `args`
+ * become by the line (`values`, text/shell-given): each reading of a word is judged with the first of every other, for no word it is given
+ * is ever passed over. */
 function readsAsGiven(row, args, values) {
   const isWritten = (w) => w.literal && !spelled(w).includes('$'); // `$=x` is a variable in zsh, and none to the tokenizer
   const readings = args.map((w) => (isWritten(w) ? [[w]] : values.becomes(w)));
@@ -123,27 +124,27 @@ function readsAsGiven(row, args, values) {
 // named bare or in a system folder: a program of another folder is another program of that name
 const trusted = (name) => !name.word.includes('/') || TABLE.apart.readersIn.includes(dirOf(name.word));
 // a move of the folder, a loop's head or a block's end: what stands inside is a command of its own
-const headsOnly = (name) => movesFolder(programOf(name.word), 'sh') || name.raw === 'for' || BLOCK_ENDS.includes(name.raw);
+const headsOnly = (name) => (movesFolder(programOf(name.word), 'sh') && !TABLE.apart.shell.includes(programOf(name.word))) || name.raw === 'for' || BLOCK_ENDS.includes(name.raw);
 
 /** Whether a command (its tokens `words`, text/shell-words) is, by its name and no variable set before it, one `accepts(called)` knows:
  * only assignments, a cd, a loop's head and a block's end are too. */
 function commandIs(words, accepts) {
   const [name, ...rest] = namedWords(words, 'sh');
-  if (name === undefined) return true;
+  if (name === undefined) return !words.some(({ isArray }) => isArray); // an array may be zsh's `path`
   return trusted(name) && (headsOnly(name) || (!assigned(words, 'sh').length && accepts(calledAs(name, rest))));
 }
-/** Whether a command is, by its name alone, one that changes nothing beside it: 0.33.1's own list (shell.json `readsOnly`). */
-const commandLooks = (words) => commandIs(words, ({ program }) => TABLE.readsOnly.includes(program));
+const takesExpanding = (program) => ROWS.get(program)?.expands === true;
+/** Whether a command is, by its name alone, one that changes nothing beside it: one whose row takes a word that expands. */
+const commandLooks = (words) => commandIs(words, ({ program }) => takesExpanding(program));
 const printsPlain = ({ options, marks }) => ({ word, literal }) => literal && (word.startsWith('-') ? options.includes(word)
   : [...word].every((char) => inName(char) || marks.includes(char)));
-/** Whether what a command prints is taken as a plain value: of a program of 0.33.1's own list, as it took it, or by its words (shell.json
- * `prints`). */
+/** Whether what a command prints is taken as a plain value: of such a program, or by its words (shell.json `prints`). */
 const commandPrints = ({ words }) => commandLooks(words) || commandIs(words, ({ program, args }) => Object.hasOwn(TABLE.prints, program)
   && args.every(printsPlain(TABLE.prints[program])));
 const NO_VALUES = valuesOf([], { isRead: () => false, isKnown: commandPrints })([]);
 
 const BRACES = ['{', '}']; // zsh ends or opens a block at one, wherever it stands: `{ cat x } always { rm x }`
-/** Whether a command ({ words, redirs }, text/shell-words) provably only reads, as its row accepts it: a reader of 0.33.1's own list takes
+/** Whether a command ({ words, redirs }, text/shell-words) provably only reads, as its row accepts it: one whose row `expands` takes
  * a word that expands (readsAsGiven), any other only one whose text shows. `values`: what the variables of its line show
  * (text/shell-values). What its redirections write is the line reader's to say. */
 function commandReads(command, values = NO_VALUES) {
@@ -151,10 +152,10 @@ function commandReads(command, values = NO_VALUES) {
   return commandIs(command.words, ({ program, args, before }) => {
     if (!ROWS.has(program)) return false;
     const row = ROWS.get(program);
-    const old = TABLE.readsOnly.includes(program) && row.only.length > 0;
+    const isGiven = takesExpanding(program) && row.only.length > 0;
     const isOne = (w) => !wordBraced(w) && Boolean(values.becomes(w)?.every((words) => words.length === 1));
-    if (!before.every((w) => wordShows(w) || quotedOne(spelled(w)) || (old && isOne(w)))) return false;
-    return old ? readsAsGiven({ ...row, accepts: takesGlob }, args, values) : readsByRow({ ...row, accepts: wordShows }, args, values);
+    if (!before.every((w) => wordShows(w) || quotedOne(spelled(w)) || (isGiven && isOne(w)))) return false;
+    return isGiven ? readsAsGiven({ ...row, accepts: takesGlob }, args, values) : readsByRow({ ...row, accepts: wordShows }, args, values);
   });
 }
 

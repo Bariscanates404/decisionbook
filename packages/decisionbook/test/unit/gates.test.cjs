@@ -10,18 +10,16 @@ const path = require('node:path');
 const test = require('node:test');
 const { text: { shell: { writtenBy } } } = require('@atlasbound/kit');
 const assert = require('node:assert/strict');
-const { bugNamed, findingsUnkept, unrecordedAtClose } = require('../../core/unrecorded.cjs');
+const { bugNamed, findingsUnkept, unrecordedAtClose, untried, untriedSaid, heldAgain, ASKS, unevidenced, unsettled
+} = require('../../core/findinggates.cjs');
 const { isBugId, bugIdsIn, saysWhy } = require('../../contracts/bug.cjs');
-const { AT } = require('../../core/hunt.helpers.cjs');
+const { citedPlace } = require('../../base/words.cjs');
 const { bugHunt, e2e: e2eRows } = require('../../contracts/method.json');
 const { planIdOf } = require('../../core/id.cjs');
 const { foldPlan } = require('../../core/fold.cjs');
 const { webOf, openPlan } = require('../../core/web.cjs');
 const { bugIdOf } = require('../../core/bug.cjs');
-const { untried, untriedSaid, heldAgain, ASKS } = require('../../core/unproven.cjs');
-const { unevidenced } = require('../../core/unevidenced.cjs');
 const { rawIssue, issueOpenedBy, unchecked } = require('../../core/issuegate.cjs');
-const { unsettled } = require('../../core/unsettled.cjs');
 const { knownUnsettled } = require('../../core/knownred.cjs');
 const { huntRead } = require('../../core/hunt.cjs');
 const { shotSteps } = require('../../core/capture.cjs');
@@ -174,6 +172,8 @@ test('a close leaves no finding open: issued, dropped, blocked, a duplicate or d
   assert.equal(unsettled([proven()], { decisions: [] }).length, 1, 'reproduced and not issued is still open');
   assert.equal(unsettled([bugOf()], { decisions: [ai] }).length, 1, 'an AI\'s proposal decides nothing');
   assert.deepEqual(unsettled([bugOf()], { decisions: [person] }), []);
+  assert.equal(unsettled([bugOf()], { decisions: [{ ...person, state: 'superseded' }] }).length, 1, 'one another decision replaced since settles nothing');
+  assert.deepEqual(unsettled([bugOf()], { decisions: [{ ...person, state: 'superseded' }, { ...person, state: 'active' }] }), [], 'the one that stands does');
   assert.deepEqual(unsettled(['dropped', 'blocked', 'duplicate', 'issued'].map((state) => bugOf({ outcome: { state } })), { decisions: [] }), []);
 });
 
@@ -320,8 +320,8 @@ test('a finding\'s id, the length of a why and a file:line each have one owner t
   assert.equal(bugNamed('curl /cart => 10 bug:bug-1a2b3, kept'), 'bug-1a2b3', 'a sign after the id ends it');
   assert.deepEqual([saysWhy('x'.repeat(20)), saysWhy(`  ${'x'.repeat(19)}  `), saysWhy(`the price list\n${'x'.repeat(10)}`), saysWhy(null)],
     [true, false, true, false], 'twenty characters, the blanks at its ends aside; a line break inside is no end');
-  assert.deepEqual(['e2e/cart.spec.ts:12', 'C:/work/e2e/cart.spec.ts:12-14', 'e2e/my cart.spec.ts:3', 'e2e/cart.spec.ts', 'e2e/cart.spec.ts:', 'a|b.ts:1']
-    .map((at) => AT.test(at)), [true, true, true, false, false, false]);
+  assert.deepEqual(['e2e/cart.spec.ts:12', 'C:/work/e2e/cart.spec.ts:12-14', 'e2e/my cart.spec.ts:3', 'e2e/cart.spec.ts', 'e2e/cart.spec.ts:', 'ab:b.ts:1', 'a.ts:x']
+    .map((at) => citedPlace(at)?.line ?? null), [12, 12, 3, null, null, null, null]);
 });
 
 test('an id already taken is numbered from two on, a plan\'s and a finding\'s alike', () => {

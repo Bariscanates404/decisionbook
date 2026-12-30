@@ -4,10 +4,13 @@
 'use strict';
 // PURE. What the sources verbs answer: each card whole, a line per field it holds, and what was recorded or taken out. A card's words are a
 // teammate's text, so each goes through kit's safe.line: no line end or control character of it reaches a line.
-const { text: { lines: { filled }, safe } } = require('@atlasbound/kit');
+const { text: { lines: { filled }, safe }, person: { OWN_TERMINAL } } = require('@atlasbound/kit');
 const { WORDS: { sources: W } } = require('../../contracts/codes.cjs');
 const { viaRead } = require('../../contracts/sources.cjs');
 const { dayHere } = require('../../base/time.cjs');
+
+// how a person says that there is no source, where the word counts: the one sentence of it, in the list and in doctor's line
+const SAY_NONE = filled(W.sayNone, { ownTerminal: OWN_TERMINAL });
 
 /** When a card is a duty, in words; the catalogue's words where it never is. */
 function dutySaid({ when, always }) {
@@ -35,12 +38,12 @@ function cardLines(card) {
 /** The cards whole; with none, the person's word that there is none, or that nobody answered. */
 function sourcesListText({ cards, none }) {
   if (cards.length) return cards.flatMap(cardLines).join('\n');
-  return none ? filled(W.noneSaid, { by: safe.line(none.by), said: none.said ? ` ("${safe.line(none.said)}")` : '' }) : W.none;
+  return none ? filled(W.noneSaid, { by: safe.line(none.by), said: none.said ? ` ("${safe.line(none.said)}")` : '' }) : filled(W.none, { sayNone: SAY_NONE });
 }
 /** What is known of the sources in one line, as doctor, setup and the protect verb say it: each source with how this machine reaches it,
  * whose word it is that there is none, or that nobody answered yet. */
 const stateLine = ({ cards, none }) => filled(W.stateIs, { state: cards.map((card) => filled(W.stateCard, { id: card.id, here: reachSaid(card) })).join(', ')
-  || (none ? filled(W.state.none, { by: safe.line(none.by) }) : W.state.unanswered) });
+  || (none ? filled(W.state.none, { by: safe.line(none.by) }) : filled(W.state.unanswered, { sayNone: SAY_NONE })) });
 const sourcesNoneText = ({ none, file }) => filled(W.noneKept, { by: safe.line(none.by), file });
 const sourcesAddedText = ({ cards, file }) => [filled(W.added, { ids: cards.map((card) => card.id).join(', '), file }),
   sourcesListText({ cards })].join('\n');

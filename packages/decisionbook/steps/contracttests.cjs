@@ -8,15 +8,15 @@
 const treaty = require('@atlasbound/treaty');
 const { errors: { fail }, person: { typedFor } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
-const { TESTS, isPlainWord, testsRead } = require('../contracts/contracttests.cjs');
+const { TESTS, cardName, isPlainWord, testsRead } = require('../contracts/contracttests.cjs');
 const { SAID: shown } = require('../contracts/reading.cjs');
-const { commandSpelled } = require('../core/check.cjs');
-const { boundCardName, bindingAsked, commandNamesTest, testsUnbound } = require('../core/contracttests.cjs');
-const { unbindCall } = require('../core/text/contractconfirm.cjs');
+const { bindingAsked, commandNamesTest, testsUnbound } = require('../core/contracttests.cjs');
+const { unbindCall } = require('../core/text/contracttests.cjs');
 const { cardTyped } = require('./contractcards.cjs');
-const { typedFile, cardNameAt, ownerKeyTyped, ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttests.helpers.cjs');
+const { typedFile } = require('./cardfile.cjs');
+const { cardNameAt, ownerKeyTyped, ownerWordOf, orTaught, testFileRead, testsKept } = require('./contracttyped.cjs');
 const { pinsHere } = require('./relied.cjs');
-const { namesId } = require('../base/words.cjs');
+const { namesId, oneSpaced } = require('../base/words.cjs');
 const store = require('./store.cjs');
 
 const SAYS = WORDS.contractTests;
@@ -31,7 +31,7 @@ const testsHere = (io) => testsRead(store.textAt(io, TESTS));
 function boundOwnerAsked(io, word) {
   if (cardNameAt(typedFile(io, word))) {
     const { card } = cardTyped(io, word);
-    return { of: { card: boundCardName(card) }, terms: card.terms.map((term) => term.id) };
+    return { of: { card: cardName(card) }, terms: card.terms.map((term) => term.id) };
   }
   const one = pinsHere(io).find((pin) => pin.name === word);
   if (!one) throw fail('contract-none-here');
@@ -41,7 +41,7 @@ function boundOwnerAsked(io, word) {
 /** The command typed as one spelling: one plain line that names its test file as one of its words, else refused (`true` and `echo
  * <term id>` exit 0 on every tree); what it runs is the person's to confirm. */
 function boundCommandAsked(typed, test) {
-  const command = commandSpelled(typed);
+  const command = oneSpaced(typed);
   const oneLine = ![...typed.trim()].some((char) => char < ' ') && isPlainWord(command);
   if (!oneLine || !commandNamesTest(command, test)) throw fail('contract-test-command', SAYS.commandWhy[oneLine ? 'unnamed' : 'line']);
   return command;

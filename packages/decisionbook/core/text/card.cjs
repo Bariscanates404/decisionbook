@@ -5,7 +5,7 @@
 // PURE. One earlier plan as a card: which plan, why it is relevant to the work, what it decided and built, its links, what goes deeper.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { showCall } = require('./calls.cjs');
-const { whoseOf, agedOf, replacedBy, lineAs } = require('./records.cjs');
+const { whoseOf, decidedAs, agedOf, replacedBy, lineAs } = require('./records.cjs');
 const { WORDS, SHOWN: { card: shown }, shortCommit } = require('../../contracts/codes.cjs');
 const { refOf } = require('../../contracts/shapes.cjs');
 const { says: { card: { builtFiles: BUILT_FILES } } } = require('../../contracts/bounds.json');
@@ -23,7 +23,7 @@ function builtLine({ files, own }) {
 /** A decision on a card (records lineAs; `day`: the card's own, not said again). */
 const CARD_DECISION = {
   head: (d) => shown.key(d.key),
-  line: (d, day) => filled(WORDS.cardDecision, { key: shown.key(d.key), value: shown.value(d.value), who: whoseOf(d), aged: agedOf(d, day),
+  line: (d, day) => filled(WORDS.cardDecision, { key: shown.key(d.key), value: decidedAs(d, shown), who: whoseOf(d), aged: agedOf(d, day),
     replaced: d.supersededBy ? filled(WORDS.cardReplaced, { by: replacedBy(d) }) : '' }),
 };
 

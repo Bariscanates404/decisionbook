@@ -22,7 +22,8 @@ function candidateLine({ glob, files, testFiles, total }) {
   return `  ${safe.line(glob)}   ${size}${tests}`;
 }
 
-const OPENED = ['"', '`', '$', '\\', '!']; // what a double-quoted shell word does not hold as itself
+// what a double-quoted shell word does not hold as itself; the double ones come first, for cmd.exe knows no single ones
+const OPENED = ['"', '`', '$', '\\', '!'];
 /** What matters and is in no offer, by name, with the one command that adds it (read from the folder it is typed in, so the line names the
  * root where it was asked elsewhere: `atRoot`). A name the command's words cannot hand back as it is (a comma parts two paths, a first
  * dash is a flag, a hidden character is not shown) stands beside it. null where nothing is left out. */

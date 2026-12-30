@@ -1,6 +1,6 @@
 {
   "name": "@atlasbound/telemetry",
-  "version": "0.33.3",
+  "version": "0.33.4",
   "private": true,
   "description": "A daily usage report per module a person chooses: counts, ranges and closed words, every byte shown first. The only package that may use the network.",
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
     ".": "./index.cjs"
   },
   "dependencies": {
-    "@atlasbound/kit": "0.33.3"
+    "@atlasbound/kit": "0.33.4"
   },
   "atlasbound": {
     "verbs": [
@@ -34,7 +34,7 @@
         "help": {"line": "make one attempt now; the product attempts on its own, at most once per UTC day for each repository", "when": "seldom", "example": "atlasbound telemetry send", "changes": "the reports here leave this machine only when telemetry is on and this build has an address"} }
     ],
     "free": ["telemetry status"],
-    "provides": { "hint": "hint", "due": "due", "startLine": "notice",
+    "provides": { "hint": "hint", "due": "due", "startLine": "notice", "placed": "placed", "choiceWaits": "choiceWaits",
       "latestRelease": "latestRelease" },
     "needs": { "dataHome": null, "dataHomePost": null }
   }

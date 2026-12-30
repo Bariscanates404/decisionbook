@@ -20,7 +20,7 @@ test('why says a file git does not hold, a line not committed, and a commit no c
   assert.equal(whyText({ file: 'lib/a.js', line: 3, held: false, commits: [] }), 'lib/a.js:3: git holds no such file here, so no commit and no plan says why');
   assert.equal(whyText({ file: 'lib/a.js', line: null, held: true, commits: [{ sha: null, plans: [] }] }), 'lib/a.js: not committed yet, so no plan shipped it');
   const said = whyText({ file: 'lib/a.js', line: null, held: true, commits: [{ sha: SHA, subject: 'round it', plans: [] }, { sha: null, plans: [] }] });
-  assert.deepEqual(said.split('\n'), ['lib/a.js: commit 01234567 "round it"', WORDS.whyNone, WORDS.whyOpenLines]);
+  assert.deepEqual(said.split('\n'), ['lib/a.js: commit 0123456789ab "round it"', WORDS.whyNone, WORDS.whyOpenLines]);
 });
 
 test('inbox: a line that none waits, or the counts and a line per row as the step orders them; pulled ones by branch, author', () => {

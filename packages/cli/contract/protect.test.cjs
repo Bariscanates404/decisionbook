@@ -19,7 +19,7 @@ const setupIn = (world, repo, input, env = TTY) => run(world.bin, ['setup', '--t
 
 test('an answer that is none of the three is asked again; the answer then given holds', () => {
   const repo = makeRepo({ 'src/a.js': 'x\n' }); const res = setupIn(makeWorld(), repo, 'yes\n3\n');
-  assert.deepEqual([res.code, res.err.split('answer 1, 2 or 3').length - 1, configOf(repo).answer.answer], [0, 2, 'none'], res.err);
+  assert.deepEqual([res.code, res.err.split('what to protect (type 1, 2 or 3): ').length - 1, configOf(repo).answer.answer], [0, 2, 'none'], res.err);
 });
 
 test('a person in a terminal answers automatic: the tracked source folders are protected and an Edit with no plan is denied', () => {
@@ -48,13 +48,12 @@ test('a person in a terminal answers automatic: the tracked source folders are p
   assert.equal(configOf(repo).answer.answer, 'source', 'the stray input changed nothing');
 });
 
-test('choose: the person picks from the numbered candidates; not now protects nothing and is recorded', () => {
+test('choose: the person types the paths, and no list is shown twice; not now protects nothing and is recorded', () => {
   const world = makeWorld();
   const chosen = makeRepo({ 'src/a.js': 'x\n', 'test/a.test.js': 'y\n' });
   const picked = setupIn(world, chosen, '2\nsrc/**\n');
   assert.equal(picked.code, 0, picked.err);
-  assert.match(picked.err, /^ {2}src\/\*\* +1 file$/m, 'choose lists the candidates with their counts');
-  assert.match(picked.err, /^ {2}test\/\*\* +1 file, 1 test file$/m);
+  assert.equal(picked.err.split('test/**').length - 1, 1, 'the folders stand on the line of the automatic list alone');
   assert.deepEqual([configOf(chosen).protect, configOf(chosen).answer.answer], [['src/**'], 'chosen']);
   const later = makeRepo();
   const no = setupIn(world, later, '3\n');

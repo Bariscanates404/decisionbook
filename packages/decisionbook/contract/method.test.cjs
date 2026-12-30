@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { errors } = require('@atlasbound/kit');
 const { verbs, handlers } = require('@atlasbound/decisionbook');
 const { READING, BOUND, ROOT, bookWorld, readyOne, begin, added, readFor, recordsFor, editEvent, planRecords, writeConfig, ruling, MODES, committedAs,
   closeAnswer, handed } = require('./world.cjs');
@@ -96,7 +97,8 @@ test('[I-38] what picks before the ladder, in one order: the person\'s own pick,
   assert.deepEqual([...runs(pay.res), planRecords(io, pay.id).at(-1).method], ['house', 'path', 'house'], 'a path rule comes before the levels');
   // the person's pick, in their own words, binds; the AI's own pick counts nothing
   await added(io, pay.id, { t: 'decision', key: 'plan.method', value: 'critical', why: 'the AI thinks so', whose: 'assumed' });
-  assert.deepEqual(runs(await verbs.ready(io, { rest: [pay.id] })), ['house', 'path']);
+  const own = await verbs.ready(io, { rest: [pay.id] });
+  assert.deepEqual([own.out.planOn.id, own.out.planOn.by, own.out.unmet.map((u) => u.code)], ['house', 'path', ['ready-no-confirm']]);
   await handlers.start({ hook_event_name: 'SessionStart', session_id: 's1', source: 'startup' }, io);
   io.session = 's1';
   await handlers.prompt({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: PICKED }, io);
@@ -129,9 +131,10 @@ test('[I-46] a level that rises after READY moves the method the ladder picks: t
   assert.deepEqual(ruling(held), ['deny', 'plan-method-moved']);
   assert.match(held.reason, /made READY on the method standard; it now runs critical \(its level: critical work\)/u);
   committedAs(io, 'c1', 'b\n');
-  assert.equal((await closeAnswer(io, id))?.[0], 'close-unproven', 'its close already waits for what critical asks');
+  assert.equal((await closeAnswer(io, id))?.[0], 'plan-method-moved', 'what holds its edits holds its close');
   const again = await verbs.ready(io, { rest: [id] });
   assert.deepEqual([again.out.ready, ...runs(again), planRecords(io, id).at(-1).method], [true, 'critical', 'ladder', 'critical']);
+  assert.equal((await closeAnswer(io, id))?.[0], 'close-unproven', 'bound again, its close waits for what critical asks');
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/export.js'), io)), ['allow', 'gate-in-scope']);
 });
 
@@ -146,6 +149,8 @@ test('[I-38] a READY plan whose method moved is held until ready binds it again;
   assert.deepEqual(ruling(held), ['deny', 'plan-method-moved']);
   assert.match(held.reason, /made READY on the method standard; it now runs house \(the policy's default\)/u);
   assert.match((await verbs.inbox(io, {})).text, /held: its development method moved/u, 'the inbox names it too');
+  const { text } = await verbs.review(io, { rest: [id] });
+  assert.ok(['the plan is held, and its close with it: ', 'it now runs house'].every((words) => text.includes(words)), 'and its review, as its close would refuse it');
   assert.equal((await verbs.ready(io, { rest: [id] })).out.ready, true);
   assert.deepEqual(ruling(await handlers.preEdit(editEvent('src/report/a.js'), io)), ['allow', 'gate-in-scope']);
   io.fs.writeAtomic('.decisionbook/methods/house.json', HOUSE.replace('"by":"person"', '"by":"agent","model":"opus"'));
@@ -207,7 +212,7 @@ test('[I-46] the built-ins run on sonnet; the policy\'s method.model lays opus o
   assert.deepEqual(ruling(held), ['deny', 'plan-method-moved'], 'what its method does moved: held until ready binds it');
   const opus = await verbs.ready(io, { rest: [high.id] });
   assert.match(opus.text, /\nmodels: plan opus, build opus, review 1 opus \(the policy's method\.model\)\n/u);
-  assert.match(opus.text, /\nnext: \/clear, then \/model opus and \/effort high, and say build: .*; an edit needs sonnet or above\n/u, 'the floor stays');
+  assert.match(opus.text, /\nnext: build from this plan now\. .*: \/clear, then \/model opus and \/effort high, and say build: .*\. An edit needs sonnet or above\n/u, 'the floor stays');
   const shown = (await verbs.method(io, { rest: ['show', 'critical'] }));
   assert.deepEqual([shown.out.method.method.plan.model, shown.out.method.method.build, shown.out.method.method.review[0].model],
     ['opus', { model: 'opus', effort: 'high', floor: 'sonnet' }, 'opus']);
@@ -314,7 +319,7 @@ test('[I-38] a plan\'s first answer says the model and effort its method plans o
   const io = bookWorld({ files: { 'src/report/a.js': 'a\n' } });
   const made = await verbs.create(io, { rest: [JSON.stringify({ title: 'Report export is slow', why: 'large exports time out', level: 'normal', records: [READING] })] });
   assert.match(made.text, /method standard: plan on sonnet \(\/model sonnet, \/effort high\); READY says what builds it/u);
-  const small = await verbs.create(io, { rest: [JSON.stringify({ title: 'Typo in the report', why: 'a wrong word', level: 'micro', records: [READING] })] });
+  const small = await verbs.create(io, { rest: [JSON.stringify({ title: 'Typo in the report', why: 'a wrong word', kind: 'refactor', level: 'micro', records: [READING] })] });
   assert.doesNotMatch(small.text, /method \S+: plan on/u, 'a small fix runs no method: no model is named for it');
 });
 
@@ -323,4 +328,17 @@ test('a method file with no schema line is refused with the line it must hold', 
   const { out } = await verbs.methodCheck(io, { rest: ['house.json'] });
   assert.deepEqual(out.refused.map((one) => [one.code, one.what]),
     [['method-invalid', 'no schema line: the file must hold "schema": "decisionbook-method/1"']]);
+});
+
+test('a methods folder the disk refuses to list is said as one refused entry, never as one that holds none', async () => {
+  const io = bookWorld({ files: { 'src/report/export.js': 'a\n' } });
+  const { list } = io.fs;
+  io.fs.list = (folder) => {
+    if (folder.endsWith('/methods')) throw errors.fail('io-read-not-utf8', folder);
+    return list(folder);
+  };
+  const { out, text } = await verbs.method(io, { rest: [] });
+  assert.deepEqual([out.refused.map((one) => [one.file.endsWith('/methods'), one.code]), text.includes('the disk refuses to list this folder (io-read-not-utf8)')],
+    [[[true, 'method-invalid']], true], text);
+  assert.deepEqual(out.methods.map((one) => one.id), ['standard', 'critical', 'e2e'], 'the built-in methods stand');
 });

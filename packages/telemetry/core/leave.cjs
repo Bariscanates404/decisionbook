@@ -25,6 +25,15 @@ const leavesStill = (states, period) => (item) => {
     && report.module_policy === state.space.policy && item.day >= dayOf(state.since));
 };
 
+/** What of the queue is `place`'s now (steps/place): `keeps`, which waiting reports stay in it (another place's wait for their own),
+ * `goes`, which may be posted: its own that leave still, but no held day before it was said. */
+function leavingNow(states, period, place) {
+  const leaves = leavesStill(states, period);
+  const isOwn = (item) => item.home === place.name;
+  const isSaid = (item) => place.untold === null || item.day > place.untold;
+  return { keeps: (item) => !isOwn(item) || leaves(item), goes: (item) => isOwn(item) && isSaid(item) && leaves(item) };
+}
+
 /** The oldest unsent reports that fit one request (requestReports, requestBytes), and the request's exact body: their stored bytes. */
 function requestFrom(items) {
   const batch = [];
@@ -37,4 +46,4 @@ function requestFrom(items) {
   return { batch, body: batch.length ? `{"protocol":"${WIRE.protocol}","reports":[${batch.map((item) => item.line).join(',')}]}` : null };
 }
 
-module.exports = { handedTo, periodEnded, leavesStill, requestFrom };
+module.exports = { handedTo, periodEnded, leavingNow, requestFrom };

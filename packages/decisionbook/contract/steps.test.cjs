@@ -33,7 +33,7 @@ test('[I-22] add takes a JSON array: its records in one append and one traced st
   const res = await batch(io, id, five);
   assert.deepEqual([res.out.records, appends], [5, [5]], 'five records, one append');
   assert.match(res.text, new RegExp(`^${id}: 5 records recorded \\(research, question, link, item, note\\)`));
-  assert.deepEqual(io.fs.readText(logFile(id)).trim().split('\n').slice(2).map((line) => JSON.parse(line).t), ['research', 'question', 'link', 'item', 'note'],
+  assert.deepEqual(io.fs.readText(logFile(id)).trim().split('\n').slice(3).map((line) => JSON.parse(line).t), ['research', 'question', 'link', 'item', 'note'],
     'in order');
   const before = io.fs.readText(logFile(id));
   await assert.rejects(batch(io, id, [{ t: 'note', text: 'kept?' }, { t: 'link', rel: 'plans', to: 'file:src/report/csv.js', why: 'w' },
@@ -64,6 +64,9 @@ test('[I-23] steps are optional at any level: READY asks none; a step on a file 
   const plan = (await verbs.show(io, { rest: [id, 'plan'] })).out;
   assert.deepEqual([plan.steps.map((s) => s.file), plan.plan], [['src/billing/invoice.js:4', 'src/report/export.js:42', 'src/report/csv/writer.js:writeRow'],
     ['src/report/export.js', 'src/report/csv/**', 'test/report/export.test.js', 'docs/export.md']], 'the steps are shown in order; a step plans no file');
+  const { steps, plan: files } = (await verbs.show(io, { rest: [id, 'steps'] })).out;
+  assert.deepEqual([steps, files], [plan.steps, undefined], 'steps is a field of its own too');
+  await assert.rejects(verbs.show(io, { rest: [id, 'stepz'] }), ({ message }) => message.includes('plan, steps, promise'), 'and named among the fields');
   const again = await verbs.ready(io, { rest: [id] });
   assert.deepEqual([again.out.ready, again.out.code, io.fs.readText(logFile(id)).split('\n').filter((line) => line.includes('"t":"ready"')).length],
     [true, 'plan-ready', 1], 'ready on a READY plan that holds says so and stores nothing again');

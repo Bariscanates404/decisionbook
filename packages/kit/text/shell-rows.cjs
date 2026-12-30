@@ -11,7 +11,6 @@ const { programOf } = require('../base/paths.cjs');
 
 const TAKES = ['takes', 'out', 'chdir', 'into']; // a row's fields whose option takes an argument
 const NAMES = [...TAKES, 'glued', 'script', 'when', 'unless', 'whole', 'only', 'valued']; // every option a row names
-const ASSIGNS = /^[A-Za-z_]\w*=/;
 
 /** THE reader of a row's option field: whether `word` is one of the options (or words) the row lists under `field`. */
 const optionIs = (row, field, word) => Array.isArray(row[field]) && row[field].includes(word);
@@ -75,10 +74,18 @@ function runEnd(row, args, start) {
   while (end < args.length && !optionIs(row, 'until', args[end].word)) end += 1;
   return end;
 }
+// env's own reading of the words before the command it runs (a row that `assigns`): each that holds a `=` sets a variable, of any name
+const holdsEquals = ({ word }) => word.includes('=');
+function assignedBy(row, words) {
+  const end = row.assigns ? words.findIndex((w) => !holdsEquals(w)) : 0;
+  return words.slice(0, end === -1 ? words.length : end);
+}
+
 // the commands a row runs, each [start, end) of its words: from its operand n on (a number), or after each word that is one of `runs`,
 // the next looked for after this one ends (find's -exec runs up to its `;` or `+`; an -exec inside that command is that command's own)
 function commandsRun(row, args, at) {
-  if (typeof row.runs === 'number') return at[row.runs] === undefined ? [] : [[at[row.runs], runEnd(row, args, at[row.runs])]];
+  const start = at[row.runs] === undefined ? undefined : at[row.runs] + assignedBy(row, args.slice(at[row.runs])).length;
+  if (typeof row.runs === 'number') return start === undefined || start === args.length ? [] : [[start, runEnd(row, args, start)]];
   const spans = [];
   for (let word = 0; word < args.length; word += 1) {
     if (optionIs(row, 'runs', args[word].word)) {
@@ -97,7 +104,7 @@ function interpreterOf(text) {
   if (programOf(interpreter) !== 'env') return programOf(interpreter) || null;
   const { opts, files } = rowWordsOf(words.map((word) => ({ word, literal: true })), ENV);
   const said = [...opts.filter(({ name, arg }) => arg && optionIs(ENV, 'text', name)).map(({ arg }) => arg), ...files];
-  return programOf(said.map(({ word }) => word).find((word) => !ASSIGNS.test(word)));
+  return programOf(said.find((w) => !holdsEquals(w))?.word);
 }
 
-module.exports = { unitsOf, commandsRun, optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };
+module.exports = { unitsOf, commandsRun, assignedBy, optionIs, rowWordsOf, outsOf, rowFiles, oldStyle, interpreterOf };

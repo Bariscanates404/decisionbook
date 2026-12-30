@@ -19,7 +19,7 @@ test('one new call holds the whole plan; the text names what it recorded and the
   const { id } = res.out;
   assert.deepEqual([res.out.state.unmet.map((u) => u.code), res.out.records, planRecords(io, id).map((r) => r.t).at(-1)], [['ready-research'], recordsFor('normal', ['src/report/**']).length, 'confirm'],
     'a person\'s own call: no session read what its research cites');
-  assert.match(res.text, new RegExp(`^${id} started: \\.decisionbook/${id}\\.jsonl\\n${id}: \\d+ records recorded \\([^)]+\\)\\n${id} not READY as normal work: 14 of 15 rows met\\n`));
+  assert.match(res.text, new RegExp(`^${id} started: \\.decisionbook/${id}\\.jsonl\\n${id}: \\d+ records recorded \\([^)]+\\)\\n${id} not READY as normal work: 16 of 17 rows met\\n`));
   const row = io.fs.readText('.atlasbound/trace/r1.ndjson').trim().split('\n').map((line) => JSON.parse(line)).find((r) => r.step === 'decisionbook.create');
   assert.deepEqual([row.ref, row.n.records, row.n.unmet], [{ file: `.decisionbook/${id}.jsonl`, plan: id }, res.out.records, 1],
     'debug trace answers which plan a write made and what it left, never its text');
@@ -33,8 +33,8 @@ test('without the person yes the same call leaves a draft and names the missing 
   const res = await econStart(io, { records: records.slice(0, -1) });
   const { id } = res.out;
   assert.deepEqual([res.out.state.ready, res.out.state.unmet.map((u) => u.code)], [false, ['ready-research', 'ready-no-confirm']]);
-  assert.deepEqual(res.out.state.rows, { met: 13, asked: 15 }, 'its progress: the rows met of the rows its level asks');
-  assert.match(res.text, /not READY as normal work: 13 of 15 rows met\n {2}ready-research: /);
+  assert.deepEqual(res.out.state.rows, { met: 15, asked: 17 }, 'its progress: the rows met of the rows its level asks');
+  assert.match(res.text, /not READY as normal work: 15 of 17 rows met\n {2}ready-research: /);
   await readFor(io, id, ['src/report/export.js']);
   const yes = await added(io, id, records.at(-1));
   assert.deepEqual([yes.out.state.ready, planRecords(io, id).at(-1).t], [true, 'ready'], 'the second and last call: the yes makes it READY');
@@ -44,7 +44,7 @@ test('without the person yes the same call leaves a draft and names the missing 
   methodModels.replace('{phases}', 'plan sonnet, build sonnet').replace('{from}', methodModelsFrom.default)].join('\n');
   const decided = [1, 2, 3].map((n) => `  you (${PERSON}) decided: report.export.rule${n} = v${n}`).join('\n');
   assert.equal(yes.text, `${id}: confirm recorded\n${id} READY as normal work. ${frozen}\n${method}\n${readyNext['after-ready'].replace('{model}', 'sonnet')
-    .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\n${whoDecided}\n${decided}\n`,
+    .replace('{effort}', 'high').replace('{carry}', readyCarries).replace('{floor}', 'sonnet')}\nwho else it affects: the scheduler reads the same rows: unchanged\n${whoDecided}\n${decided}\n`,
     'READY says the freeze, and who decided what for the person to see');
   const again = await added(io, id, { t: 'note', text: 'more' });
   assert.deepEqual([again.out.state.ready, planRecords(io, id).filter((r) => r.t === 'ready').length], [true, 1], 'a later write tells READY, stores no second one');

@@ -1,20 +1,45 @@
 {
   "$comment": [
-    "What tells a person from an AI, as data, read only by run/person.cjs. JSON because no AI host's name may be a literal in code.",
-    "`aiSessionEnv`: the variables an AI host sets in every process of its session. `aiHosts`: the AI hosts, as a path part of the first two words of a process's command line; `levels`: how deep a person's terminal may sit under the root.",
+    "What tells a person from an AI, as data, read only by run/person.cjs and run/started.cjs. JSON because no AI host's name may be a literal in code.",
+    "`aiSessionEnv`: the variables an AI host sets in every process of its session. `aiHosts`: the AI hosts, by the `names` of a process's program or of the script it was handed, any case, its ending aside, or by the `folders` their installs put it in, never by any other part of a path (a person's own folder may bear the name); `runners`: the programs that run a script, each with its options that take the next word (the script is the first word past them; a word behind an option no row holds may be its value or the script), `subcommands` the words of theirs that stand before a script; `levels`: how deep a person's terminal may sit under the root.",
+    "`noPerson`: why an answer names no person, in words for a person to read, by its code; `ownTerminal`: where a person's bare command counts as their word. Every text that turns a command down for want of a person says both from here.",
     "`askingModes`: the host's permission modes in which a hook's ask is put to a person. Whether an ask is shown under bypassPermissions is not certain (it may pass unasked), so the safe reading holds: only these.",
     "`wrappers`: programs that can type for a person when they stand above a terminal: terminal multiplexers, tools that open a pseudo-terminal, a script runner. Lower case, by the program's name with a trailing version left off. A grave act is refused under one. A program that opens a pseudo-terminal for one command needs no name here: such a terminal holds no shell a person types into, which the walk sees by itself, and it is no person's for any verb.",
-    "`commandOption`: the option by which a shell is handed a command string instead of a person's typing.",
-    "`windows.shells`: Windows keeps no terminal sessions, so there a terminal's side ends at the farthest of these above this process (above it stand the terminal's own program and the desktop). Which words hand a Windows shell a command instead of a person's typing is the shell owner's (text/shell.json `windows`).",
+    "`shells`: the programs a person types commands into, by name, each with its options that take the next word (an init file, a mode, a first command that leaves the shell open), so that word is no script; `manyInOne`: programs that hold many, the shell their first word (`busybox sh`); any other program that holds a terminal (a container's first program, say) is no shell. Windows keeps no terminal sessions, so there a terminal's side ends at the farthest of these above this process (above it stand the terminal's own program and the desktop).",
+    "`commandOptions`: the options by which a shell is handed a command string instead of a person's typing, written out or shortened. Which words hand a Windows shell one, and which leave it open, is the shell owner's (text/shell.json `windows`).",
     "`aiNames`: the names the AI's own records are signed with, in lower case: no person is recorded under one.",
-    "`hostCall.judged`: the platforms on which a hook call is told from a forged one by who holds the other end of its standard output (measured there: the host keeps it, its shell tool hands a file); on any other the call is heard as before, which is said in the trace."
+    "`hostCall.judged`: how a hook call is told from a forged one, by platform: `peer`, by who holds the other end of its standard output (measured there: the host keeps it, its shell tool hands a file); `parent`, by its parent alone, the host itself (the row a setup writes replaces its shell), and an output that is no file. On any other the call is heard as before, which is said in the trace."
   ],
-  "hostCall": { "judged": ["darwin"] },
+  "hostCall": { "judged": { "darwin": "peer", "linux": "parent" } },
   "aiNames": ["ai", "the ai", "assistant"],
   "aiSessionEnv": ["CLAUDECODE", "AI_AGENT"],
-  "aiHosts": { "names": ["claude", "claude-code"], "levels": 12 },
+  "aiHosts": { "names": ["claude", "claude-code"], "folders": ["@anthropic-ai/claude-code", "@anthropic-ai/claude-agent-sdk", "share/claude/versions"], "levels": 12 },
   "wrappers": ["tmux", "screen", "zellij", "dtach", "abduco", "script", "expect", "unbuffer", "socat", "osascript"],
-  "commandOption": "-c",
-  "windows": { "shells": ["cmd", "powershell", "pwsh", "bash", "sh", "zsh", "fish", "nu"] },
+  "runners": {
+    "node": ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file", "--title", "--icu-data-dir", "--openssl-config",
+      "--inspect-port", "--stack-size", "--input-type", "--dns-result-order", "--max-http-header-size", "--unhandled-rejections"],
+    "bun": ["-r", "--preload", "--cwd", "-c", "--config", "--env-file"], "deno": ["-c", "--config", "--import-map", "--env-file"]
+  },
+  "sameRunners": { "nodejs": "node" },
+  "subcommands": ["run", "x"],
+  "shells": {
+    "cmd": [], "powershell": [], "pwsh": [],
+    "bash": ["-o", "-O", "--init-file", "--rcfile"], "rbash": ["-o", "-O", "--init-file", "--rcfile"],
+    "osh": ["-o", "-O", "--init-file", "--rcfile"], "ysh": ["-o", "-O", "--init-file", "--rcfile"],
+    "sh": ["-o"], "dash": ["-o"], "ash": ["-o"], "hush": ["-o"], "yash": ["-o"], "zsh": ["-o"],
+    "ksh": ["-o"], "mksh": ["-o"], "oksh": ["-o"], "loksh": ["-o"], "csh": [], "tcsh": [],
+    "fish": ["-C", "--init-command", "-d", "--debug", "-o", "--debug-output", "-f", "--features", "--profile", "--profile-startup"],
+    "nu": ["-e", "--execute", "--config", "--env-config", "--plugin-config"], "elvish": ["-rc"], "xonsh": ["--rc"], "murex": []
+  },
+  "manyInOne": ["busybox", "toybox"],
+  "commandOptions": ["-c", "--command", "--commands"],
+  "noPerson": {
+    "ai-session-mark": "it runs inside an AI session",
+    "ai-host-above": "an AI tool runs above this terminal",
+    "no-terminal": "its input is no terminal (a script, a pipe or an AI session's shell)",
+    "ancestry-unknown": "the programs above this terminal could not be read",
+    "no-typing-shell": "no shell that a person types into was found on this terminal (it was opened for one command or a script, or its shell is one the product does not know)"
+  },
+  "ownTerminal": "a terminal of your own (a shell you type into, that no AI tool started)",
   "askingModes": ["default", "acceptEdits", "plan"]
 }

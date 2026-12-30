@@ -14,7 +14,7 @@ const { spawnSync } = require('node:child_process');
 const { makeWorld, tmp, setupRepo, fire, portRow, run, knownIn, cleanEnv, traceRows, hookDecisionOf } = require('./support.cjs');
 const { personSeat } = require('./seat.cjs');
 
-const judged = process.platform === 'darwin'; // where the caller of a hook can be told (kit contracts/person.json hostCall)
+const judged = ['darwin', 'linux'].includes(process.platform); // where the caller of a hook can be told (kit contracts/person.json hostCall)
 const CARD = 'contracts/payments/payment-completed.card.json';
 const SPEC = 'test/payments.test.js';
 const EVENT = 'event.payment-completed';

@@ -8,11 +8,12 @@ const { fail } = require('../base/errors.cjs');
 
 const ROOT = '/fake';
 
-function memoryFs(files = {}) {
+/** `outside`: the text of files beside this root, by host path, which `openAt` reads as io/fs opens another folder of the disk. */
+function memoryFs(files = {}, { root = ROOT, outside = {} } = {}) {
   const store = new Map(Object.entries(files));
   const emptied = new Set();
   const at = (key) => {
-    under(ROOT, key);
+    under(root, key);
     return key;
   };
   const changed = new Map(); // a counter stands for the disk's clock: only the order means anything, and the seed files are the oldest
@@ -34,16 +35,32 @@ function memoryFs(files = {}) {
     if (Buffer.byteLength(store.get(key)) > maxBytes) throw fail('io-read-too-large', key);
     return store.get(key);
   }
+  function openAt(hostPath) {
+    const folder = resolveFrom(root, hostPath);
+    const disk = { ...outside, ...Object.fromEntries([...store].map(([key, text]) => [`${root}/${key}`, text])) };
+    const held = Object.entries(disk).map(([file, text]) => [repoRel(folder, resolveFrom(root, file)), text])
+      .filter(([key]) => key !== null);
+    return memoryFs(Object.fromEntries(held), { root: folder, outside: disk });
+  }
   return {
+    root,
+    openAt,
     store,
     readText,
     readBytes: (key, opts) => (readText(key, opts) === null ? null : Buffer.from(store.get(key))), // a seed or a write may be bytes
     real:(key) => (store.has(at(key)) || isDir(key) ? key : null),
     // no links, no case folding: the spelling
-    keyAt: (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(ROOT, resolveFrom(ROOT, hostPath)) : null),
+    keyAt: (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(root, resolveFrom(root, hostPath)) : null),
     // one name each, so a file's place is its spelling
-    placeAt: async (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(ROOT, resolveFrom(ROOT, hostPath)) : null),
+    placeAt: async (hostPath) => (typeof hostPath === 'string' && hostPath !== '' ? repoRel(root, resolveFrom(root, hostPath)) : null),
     exists: (key) => store.has(at(key)) || isDir(key),
+    // this root, a folder in it or over it, or one that holds a file beside it; a step back out of a folder that is not there is none
+    isFolder: (hostPath) => hostPath.split('/').every((_, i, names) => {
+      const folder = resolveFrom(root, names.slice(0, i + 1).join('/') || '/');
+      const key = repoRel(root, folder);
+      const beside = [root, ...Object.keys(outside)].some((file) => `${file}/`.startsWith(folder === '/' ? '/' : `${folder}/`));
+      return key === null ? beside : isDir(key);
+    }),
     mtimeMs: (key) => (store.has(at(key)) ? changed.get(key) ?? 0 : null),
     list: (dir) => { // '' is the root, as io/fs lists it: every key is inside it
       const names = (dir === '' ? [...store.keys(), ...emptied] : inside(at(dir)).map((k) => k.slice(dir.length + 1))).map((k) => k.split('/')[0]);

@@ -9,24 +9,25 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { isUtf8 } = require('node:buffer');
 const { under, dirOf, repoRel, join, parentDir, hostChain, nameOf, resolveFrom, inStore } = require('../base/paths.cjs');
-const { fail, isFail } = require('../base/errors.cjs');
+const { fail, isFail, thrownCode } = require('../base/errors.cjs');
+const { isDigits } = require('../base/text.cjs');
+const { now } = require('./clock.cjs');
+const { temporary: TEMP, leftAfterMs: LEFT_MS } = require('../contracts/files.json');
 
-const ABSENT = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG']); // the last: a name longer than a disk holds is on no disk
+const TOO_LONG = 'ENAMETOOLONG';
+const ABSENT = new Set(['ENOENT', 'ENOTDIR', TOO_LONG]); // the last: a name longer than a disk holds is on no disk
 const READ_REFUSALS = ['path-link', 'io-read-too-large', 'io-read-failed', 'io-read-not-utf8'];
-const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW, O_WRONLY, O_APPEND, O_CREAT } = fs.constants;
+const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW, O_WRONLY, O_APPEND, O_CREAT, X_OK } = fs.constants;
 const READ = O_RDONLY | O_NONBLOCK;
 const APPEND = O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW;
-// Half of V8's longest string, so a read never ends in ERR_STRING_TOO_LONG after paying for it.
-const READ_CAP = 256 * 1024 * 1024;
+const READ_CAP = 256 * 1024 * 1024; // half of V8's longest string, so a read never ends in ERR_STRING_TOO_LONG after paying for it
 const OPEN = { dir: 0o777, file: 0o666, tight: false }; // the umask decides
 const PRIVATE = { dir: 0o700, file: 0o600, tight: true };
-// the product's own store in a repository: as private, but a disk that refuses the change of mode (another user's folder shared by its
-// group, a container's, some mounted disks) keeps the write; doctor names a store left wide
+// the product's own store in a repository: as private, but a disk that refuses the mode keeps the write (doctor names a store left wide)
 const STORE = { ...PRIVATE, refusable: true };
 const NOWHERE = { ...Object.fromEntries(['readText', 'readBytes', 'real', 'keyAt', 'list', 'mtimeMs', 'modeOf'].map((name) => [name, () => null])),
-  exists: () => false, placeAt: async () => null }; // the disk under root null
+  exists: () => false, isFolder: () => false, placeAt: async () => null }; // the disk under root null
 let temps = 0;
-
 function unless(errno, op) {
   try {
     op();
@@ -37,18 +38,40 @@ function unless(errno, op) {
   }
 }
 
-/** The file holds `text` whole or as it was, and keeps the mode its owner gave it; a `tight` one is the user's from its first byte. */
-function replace(impl, file, text, modes) {
-  const tmp = `${file}.tmp.${process.pid}.${(temps += 1)}`;
-  const held = modes.tight ? undefined : impl.statSync(file, { throwIfNoEntry: false });
+/** The file a temporary name (`<file>.tmp.<pid>.<n>`, replace's) was made for, or null for any other name. */
+function tempOf(name) {
+  const at = name.lastIndexOf(TEMP);
+  const numbers = name.slice(at + TEMP.length).split('.');
+  return at > 0 && numbers.length === 2 && numbers.every(isDigits) ? name.slice(0, at) : null;
+}
+/** Takes away the temporary names that writers killed before their rename left in the folder of `file`: its own, and in the product's
+ * store (`stored`) those of every file. One younger than LEFT_MS may be a live writer's, and stays. The write this follows is done, so
+ * what cannot be listed or taken now is left to a later one. */
+function leftoversTaken(impl, file, stored) {
+  const dir = parentDir(file);
+  const last = Date.parse(now()) - LEFT_MS;
+  const isTemporary = (name) => (stored ? tempOf(name) !== null : tempOf(name) === nameOf(file));
+  const isLeft = (path) => impl.statSync(path, { throwIfNoEntry: false })?.mtimeMs < last;
+  thrownCode(() => impl.readdirSync(dir).filter(isTemporary).map((name) => resolveFrom(dir, name)).filter(isLeft)
+    .forEach((path) => impl.rmSync(path, { force: true })));
+}
+
+/** The file holds `text` whole or as it was, and keeps the mode its owner gave it; a `tight` one is the user's from its first byte. One
+ * that was not there and is not `stored` has nothing left, so its folder is not listed. */
+function replace(impl, file, text, { tight, file: mode, stored }) {
+  const before = impl.statSync(file, { throwIfNoEntry: false });
+  const held = tight ? undefined : before;
+  let tmp;
+  const isMade = () => unless('EEXIST', () => impl.writeFileSync(tmp, text, { flag: 'wx', mode: held ? 0o600 : mode }));
   try {
-    impl.writeFileSync(tmp, text, { flag: 'wx', mode: held ? 0o600 : modes.file });
+    do tmp = `${file}${TEMP}${process.pid}.${(temps += 1)}`; while (!isMade()); // a name in use is another writer's: never touched
     if (held) impl.chmodSync(tmp, held.mode & 0o777); // set on it: the umask would take bits of a mode given at the open
     impl.renameSync(tmp, file);
   } catch (err) {
-    impl.rmSync(tmp, { force: true });
+    thrownCode(() => impl.rmSync(tmp, { force: true })); // one that stays is a later write's to take
     throw err;
   }
+  if (before || stored) leftoversTaken(impl, file, stored);
 }
 
 // where the read of a file of `size` bytes, over maxBytes, begins: its last maxBytes with `tail`, its first with `head`; neither: refused
@@ -125,8 +148,11 @@ function holding(disk, dir) {
 function createFs(root, { impl = fs, hold = null, private: own = false } = {}) {
   if (root === null) return holding(NOWHERE, '');
   const text = diskFs(root, impl, (key) => ((own && PRIVATE) || (inStore(key) ? STORE : OPEN)));
-  // a file's bytes as the disk holds them (a screenshot's sha256 is of those), never through a link; over maxBytes: refused
-  const disk = { ...text, readBytes: (key, { maxBytes = READ_CAP } = {}) => text.readText(key, { noLink: true, maxBytes, raw: true }) };
+  // openAt: another folder of this disk, a relative path read from this root; readBytes: a file's bytes as the disk holds them (a
+  // screenshot's sha256 is of those), never through a link; over maxBytes: refused
+  const openAt = (hostPath) => createFs(resolveFrom(root, hostPath), { impl });
+  const disk = { ...text, root, openAt, isFolder: (hostPath) => canEnter(impl, hostPath),
+    readBytes: (key, { maxBytes = READ_CAP } = {}) => text.readText(key, { noLink: true, maxBytes, raw: true }) };
   return hold === null ? disk : holding(disk, hold);
 }
 
@@ -196,7 +222,8 @@ function diskFs(root, impl, modesOf) {
     exists: (key) => orNull((p) => Boolean(impl.statSync(p)), key) === true,
     mtimeMs: (key) => orNull((p) => impl.statSync(p).mtimeMs, key), // an order to look in, never a verdict on the bytes
     modeOf: (key) => orNull((p) => impl.statSync(p).mode & 0o777, key), // doctor names a store wider than PRIVATE
-    writeAtomic: (key, text) => changing(key, (file) => replace(impl, file, text, modesOf(key)), { mode: modesOf(key).file }),
+    writeAtomic: (key, text) => changing(key, (file) => replace(impl, file, text, { ...modesOf(key), stored: inStore(key) }),
+      { mode: modesOf(key).file }),
     append: (key, text) => changing(key, (file) => impl.appendFileSync(file, text, { flag: APPEND, mode: modesOf(key).file }),
       { mode: modesOf(key).file }),
     remove: (key) => changing(key, (file) => impl.rmSync(file, { force: true }), { make: false }),
@@ -216,7 +243,7 @@ function realOf(dir, impl = fs) {
   try {
     return impl.realpathSync.native(dir);
   } catch (err) {
-    if (['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes(err.code)) return null;
+    if (['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP'].includes(err.code)) return null; // a name too long is its caller's to say (keyAt does)
     throw err;
   }
 }
@@ -227,31 +254,35 @@ function realKey(impl, root, file) {
   return found.startsWith(base) ? found.slice(base.length) : null;
 }
 
+// whether a cd may enter what a HOST path names, as it is written: a folder, through its links, that this user may enter
+const canEnter = (impl, hostPath) => thrownCode(() => impl.accessSync(hostPath, X_OK)) === null && impl.statSync(hostPath).isDirectory();
+// the file a HOST path names, or null: it says none, or one no disk can hold
+const fileNamed = (impl, root, hostPath) => (typeof hostPath === 'string' && hostPath !== ''
+  && thrownCode(() => impl.lstatSync(resolveFrom(root, hostPath))) !== TOO_LONG ? resolveFrom(root, hostPath) : null);
 // The key a HOST path writes on this disk, so a gate judges the file and never a spelling; a link out of the root keeps its name.
 function keyAt(impl, root, hostPath) {
-  if (typeof hostPath !== 'string' || hostPath === '') return null;
   const base = realOf(root, impl) ?? root;
   const rest = [];
-  for (let at = resolveFrom(root, hostPath); ; at = parentDir(at)) {
+  for (let at = fileNamed(impl, root, hostPath); at !== null; at = parentDir(at) === at ? null : parentDir(at)) {
     const real = realOf(at, impl);
     const dir = real === base ? '' : real && repoRel(base, real);
     if (typeof dir === 'string') return join(dir, rest.join('/')) || null;
-    if (parentDir(at) === at) return null;
     rest.unshift(nameOf(at));
   }
+  return null;
 }
 
-/** how many names the file at a host path has, and which file of this disk it is -> { links, id }; null where no file is there or the
+/** how many names the file at a host path has, and which file of this disk it is -> { links, id }; null for no file or where the
  * disk answers no inode, so two names of one file cannot be told from two files. */
 function linkAt(impl, file) {
-  const st = impl.statSync(file, { bigint: true, throwIfNoEntry: false });
+  const st = file && impl.statSync(file, { bigint: true, throwIfNoEntry: false });
   return st && st.isFile() && st.ino ? { links: Number(st.nlink), id: `${st.dev}:${st.ino}` } : null;
 }
 
 /** THE place of a file a gate judges: where a HOST path is a second name of one of the keys `known()` answers (a hard link: the same
  * device and inode) it is that key, else the key the disk writes (keyAt). `known` is asked only where the file has a second name. */
 async function placeAt(impl, root, hostPath, known) {
-  const target = typeof hostPath === 'string' && hostPath !== '' ? linkAt(impl, resolveFrom(root, hostPath)) : null;
+  const target = linkAt(impl, fileNamed(impl, root, hostPath));
   const keys = target && target.links > 1 ? await known() : [];
   return keys.find((key) => linkAt(impl, resolveFrom(root, key))?.id === target.id) ?? keyAt(impl, root, hostPath);
 }

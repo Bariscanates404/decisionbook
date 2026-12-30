@@ -10,7 +10,8 @@ const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const ISSUE = require('../contracts/issue.json');
 const { BUG, bugIdsIn } = require('../contracts/bug.cjs');
 const { planFile } = require('../contracts/shapes.cjs');
-const { WORDS } = require('../contracts/codes.cjs');
+const { WORDS, issueCommit } = require('../contracts/codes.cjs');
+const { citedPlace } = require('../base/words.cjs');
 const { hostLink } = require('./link.cjs');
 
 const META = '<sub>'; // the last line of a body opens with it: its meta line in small print
@@ -26,13 +27,13 @@ const issueShots = (bug, n) => bug.evidence.filter((one) => one.kind === 'screen
 /** The body's environment and links lines: each field the record names, linked where it is a commit, a branch or a file line. */
 function issueFacts(bug, { origin, commit, plan }) {
   const env = bug.env ?? {};
-  const linked = { commit: (sha) => `[${sha.slice(0, 7)}](${hostLink(origin, 'commit', { at: sha })})`,
+  const linked = { commit: (sha) => `[${issueCommit(sha)}](${hostLink(origin, 'commit', { at: sha })})`,
     branch: (name) => `[${name}](${hostLink(origin, 'branch', { at: name })})` };
   const said = (label, field) => env[field] ?? (label === 'Browser' && bug.surface === 'none' ? W.noScreen : null);
   const environment = ISSUE.environment.map(([label, field]) => [label, said(label, field)])
     .filter(([label, value]) => value || ISSUE.needed.includes(label))
     .map(([label, value]) => `- ${label}: ${value ? (linked[ISSUE.environment.find(([l]) => l === label)[1]] ?? String)(value) : W.notGiven}`);
-  const lineOf = (ref) => ({ path: ref.slice(0, ref.lastIndexOf(':')), line: Number(ref.slice(ref.lastIndexOf(':') + 1)) });
+  const lineOf = (ref, { file: path, line } = citedPlace(ref) ?? { file: ref }) => ({ path, line });
   const links = {
     spec: (ref) => `[${ref}](${hostLink(origin, 'line', { at: commit, ...lineOf(ref) })})`,
     code: (ref) => `[${ref}](${hostLink(origin, 'line', { at: env.commit ?? commit, ...lineOf(ref) })})`, decision: String };

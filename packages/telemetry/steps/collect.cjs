@@ -18,10 +18,10 @@ const { limits } = WIRE;
 const BOUNDS = { unsent: { days: limits.queueDays, bytes: limits.queueBytes },
   kept: { days: limits.historyDays, bytes: limits.historyBytes } };
 
-/** Every report kept here, oldest first: `{ key, day, ns, line, state, attempts, bytes }`; a file that does not read is skipped. */
+/** Every report kept here, oldest first: `{ key, day, ns, line, state, attempts, bytes }`, and the keys of the files that do not read. */
 function queued(io) {
   const items = [];
-  let unreadable = 0;
+  const unreadable = [];
   for (const name of (io.fs.list(PATHS.reports) || []).filter((one) => REPORT.test(one)).sort()) {
     const key = `${PATHS.reports}/${name}`;
     const [line, state] = (io.fs.readText(key) || '').split('\n');
@@ -29,16 +29,16 @@ function queued(io) {
     const [, day, ns] = REPORT.exec(name);
     if (validate.jsonOrNull(line) && held && validate.refusal('ReportState', held) === null) {
       items.push({ key, day, ns, line, ...held, bytes: Buffer.byteLength(line, 'utf8') });
-    } else unreadable += 1;
+    } else unreadable.push(key);
   }
   return { items, unreadable };
 }
 /** A report's state line rewritten; its first line is copied as the string it is. */
 const restate = (io, item, state) => io.fs.writeAtomic(item.key,
-  reportText(item.line, { state, attempts: item.attempts, at: io.clock.now() }));
-/** The waiting reports of these namespaces (null: all) deleted here. -> how many. */
-function dropWaiting(io, namespaces) {
-  const gone = queued(io).items.filter((item) => UNSENT.includes(item.state) && (!namespaces || namespaces.includes(item.ns)));
+  reportText(item.line, { state, attempts: item.attempts, at: io.clock.now(), home: item.home }));
+/** The waiting reports `isGone` names deleted here. -> how many. */
+function dropWaiting(io, isGone) {
+  const gone = queued(io).items.filter((item) => UNSENT.includes(item.state) && isGone(item));
   gone.forEach((item) => io.fs.remove(item.key));
   return gone.length;
 }
@@ -52,7 +52,8 @@ function addHealth(io, counts) {
 
 const withinBound = (item, bound, used, today) => daysAgo(item.day, today) <= bound.days && used <= bound.bytes;
 /** Unsent reports: at most queueDays and queueBytes (oldest go; counted lost while an address is set); received or refused ones: at most
- * historyDays and historyBytes. `keep(item)`: false drops an unsent one now. -> the reports left. */
+ * historyDays and historyBytes; a file that does not read goes as it is counted. `keep(item)`: false drops an unsent one now. -> the
+ * reports left. */
 function boundQueue(io, keep = () => true) {
   const today = dayOf(io.clock.now());
   const { items, unreadable } = queued(io);
@@ -68,7 +69,8 @@ function boundQueue(io, keep = () => true) {
     else io.fs.remove(item.key);
     lost += Number(wanted && !fits && kind === 'unsent');
   }
-  addHealth(io, { lost: WIRE.url ? lost : 0, unreadable });
+  unreadable.forEach((key) => io.fs.remove(key));
+  addHealth(io, { lost: WIRE.url ? lost : 0, unreadable: unreadable.length });
   return kept;
 }
 
@@ -101,18 +103,18 @@ const envelopeOf = ({ period, state, day, version, machine, suspect }) => ({ id:
   module_policy: state.space.policy, release: releaseOf(version), node: machine.node, os: machine.os, day, consent: state.source,
   clock_suspect: suspect || undefined });
 
-/** One report, written only if absent (a close killed before closed.json finds it and keeps it); one that does not pass its own schema
- * is not made. -> the health it adds. */
-function reportOne(io, { key, raw, schema }) {
+/** One report, made for the place `home`, written only if absent (a close killed before closed.json finds it and keeps it); one that does
+ * not pass its own schema is not made. -> the health it adds. */
+function reportOne(io, { key, raw, schema, home }) {
   const { line, cut } = redact(raw, { schema, cap: limits.reportBytes });
-  if (line) io.fs.createExclusive(key, reportText(line, { state: 'prepared', attempts: 0, at: io.clock.now() }));
+  if (line) io.fs.createExclusive(key, reportText(line, { state: 'prepared', attempts: 0, at: io.clock.now(), home }));
   return { overflow: Number(raw.metrics.some((row) => row.o)), unsupported: Number(!line), cut };
 }
 
 // One namespace's report of one day: folded, given the health counts where this report carries them, written once.
 function reportDay(io, { day, state, closing }) {
   const handle = handleFor(state.space, { cap: limits.countCap });
-  const rows = closing.byDay.get(day).filter((row) => row.at >= state.since);
+  const rows = closing.byDay.get(day).filter((row) => row.at >= state.since && row.at >= closing.place.since);
   foldDay(handle, state.space, { rows, later: closing.every, closeMs: Date.parse(closing.now), pairMs: limits.pairMinutes * 60000 });
   const carries = day === closing.days.at(-1) && Object.values(state.space.metrics).some((spec) => spec.computed === 'health');
   if (carries) Object.entries(closing.pending).forEach(([kind, n]) => handle.increment('health', { kind }, n));
@@ -121,12 +123,12 @@ function reportDay(io, { day, state, closing }) {
   if (!counted.length || io.fs.exists(key)) return {};
   if (carries) closing.pending = {};
   const raw = { ...envelopeOf({ ...closing, state, day, suspect: closing.suspect.has(day) }), metrics: counted };
-  return { ...reportOne(io, { key, raw, schema: closing.schema }), dropped };
+  return { ...reportOne(io, { key, raw, schema: closing.schema, home: closing.place.name }), dropped };
 }
 
-/** Close every finished day (after closed.json, before today, at or after each namespace's `since`, at most queueDays back) into reports
- * for the namespaces that are on. The health counts ride the newest day's report of the namespace that carries them. */
-async function closeDays({ states, version }, io, { machine }) {
+/** Close every finished day (after closed.json, before today, at or after each namespace's `since` and the place's, at most queueDays back)
+ * into reports for the namespaces that are on. The health counts ride the newest day's report of the namespace that carries them. */
+async function closeDays({ states, version, place }, io, { machine }) {
   const now = io.clock.now();
   const today = dayOf(now);
   const on = states.filter((state) => state.on);
@@ -137,7 +139,7 @@ async function closeDays({ states, version }, io, { machine }) {
   const through = said < today ? said : dayOf(isoAt(Date.parse(today) - DAY_MS)); // names no day that ended: none is folded twice
   const { byDay, suspect, torn, over } = rowsByDay(io, { through, today, now });
   const days = [...byDay.keys()].filter((day) => day > through && day < today && daysAgo(day, today) <= limits.queueDays).sort();
-  const closing = { now, days, byDay, suspect, period, version, machine, every: [...byDay.values()].flat(),
+  const closing = { now, days, byDay, suspect, period, version, machine, place, every: [...byDay.values()].flat(),
     schema: schemaOf(on.map((state) => state.space), WIRE),
     pending: addTo(addTo(recordAt(io.fs, PATHS.health, {}), 'unreadable', torn + Number(through !== said)), 'cut', over) };
   const fresh = {};

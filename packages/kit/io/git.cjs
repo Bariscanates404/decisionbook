@@ -16,14 +16,18 @@ const CAP_BYTES = 256 * 1024 * 1024; // the listing's own limit: about 2.4 M fil
 const CLOSED_ENV = Object.freeze({ GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_OPTIONAL_LOCKS: '0' });
 const CLOSED_CONFIG = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'log.showSignature=false', 'core.quotePath=false'];
 const FILTER_KEY = /^filter\.(.*)\.[^.]+$/;
-const LIST_CONFIG = ['config', '--name-only', '-z', '--list']; // this verb fires nothing (measured verb by verb)
+const LIST_CONFIG = ['config', '-z', '--list']; // this verb fires nothing (measured verb by verb)
 const LOG = ['log', '--no-merges', '-z', '--numstat', `--format=${RS}%H${US}%aE${US}%s${US}%b${US}`];
 const MAPPED = /^(.*)<([^<>]*)>$/; // check-mailmap's answer: a name (none: the mail was asked alone and no entry names one), then the mail
 const fieldsOf = (text) => text.split(NUL).filter(Boolean);
 
+/** The config as `git config -z --list` prints it, a key (its first line) with its value; the last of a key named twice counts, as git's
+ * own reading of one key does. */
+const listedConfig = (listed) => new Map(fieldsOf(listed)
+  .map((entry) => [entry.split('\n', 1)[0], entry.slice(entry.indexOf('\n') + 1 || entry.length)]));
 // `required=false`: a required filter with no driver stops `status`; git splits `-c` at the first `=`, so a name holding one is refused.
-function closedArgs(listed) {
-  const names = [...new Set(fieldsOf(listed).map((key) => FILTER_KEY.exec(key)?.[1]).filter((name) => name !== undefined))];
+function closedArgs(config) {
+  const names = [...new Set([...config.keys()].map((key) => FILTER_KEY.exec(key)?.[1]).filter((name) => name !== undefined))];
   const open = names.find((name) => name.includes('='));
   if (open !== undefined) throw fail('git-failed', `a filter name holding "=" cannot be closed: ${open}`);
   const off = (name) => [`filter.${name}.clean=`, `filter.${name}.smudge=`, `filter.${name}.process=`, `filter.${name}.required=false`];
@@ -53,7 +57,9 @@ function porcelainOf(text) {
   return rows;
 }
 
-const rangeOf = (base, firstParent) => [...LOG, ...(firstParent ? ['--first-parent'] : []), base ? `${base}..HEAD` : 'HEAD'];
+// the commits after `base` on the lines of `tips`, less what `not` holds; `touching`: only those that change one of these keys, each whole
+const rangeOf = (base, { firstParent = false, tips = ['HEAD'], not = [], touching = [] }) => [...LOG,
+  ...(firstParent ? ['--first-parent'] : []), ...(touching.length ? ['--full-diff'] : []), ...tips, ...[base, ...not].filter(Boolean).map((rev) => `^${rev}`), '--', ...touching];
 // a commit's numstat fields (-z): `added<TAB>removed<TAB>path`, or for a rename `added<TAB>removed<TAB>`, then its old and new path as
 // fields of their own; a binary file counts `-` (no lines). -> { files (the new path of a rename), lines: file -> [added, removed], a
 // binary file none }: each file's own, so a reader counts the files it means
@@ -106,8 +112,10 @@ const looseOf = (text) => quads(text.split(NUL)).filter(([, , p]) => !p || p.sta
 
 const gitFailed = (verb, res) => fail('git-failed', [`${verb}:`, res.error || res.killedBy || res.code, res.signal].filter(Boolean).join(' '));
 
-// createGit ({ proc, root, env }) rows: lsFiles { key, refused?, disk, mode, link }; statusZ { xy, key, refused?, disk, from? }; commits {
-// sha, mail (its author's), subject, body, files, lines (added, removed; a binary file none) }; shared { sha, ref }; tracked git's paths;
+// createGit ({ proc, root, env, still: the port of one moment, each question asked once }) rows: lsFiles { key, refused?, disk, mode,
+// link }; statusZ { xy, key, refused?, disk, from? }; commits {
+// sha, mail (its author's), subject, body, files, lines (added, removed; a binary file none) }, of HEAD's line or the ones asked (rangeOf);
+// branches, each local and remote one { sha, ref }; holding, the local ones that hold a commit; shared { sha, ref }; tracked git's paths;
 // unignored { key, by }; head, branch, origin, author one line or null; blame { sha, subject, author, mail } per line of a tracked file as
 // the work tree holds it (`line`: that line only), none before a first commit; me, who this clone commits as, { name, mail } read as blame
 // names an author (`author.*` before `user.*`, through the mailmap), each null where git holds none; filesOf, the files one commit changed;
@@ -123,25 +131,51 @@ const historyOf = ({ git, line, head, resolves, since }) => ({
     : ['ls-tree', '-r', '-z', '--name-only', 'HEAD']))),
 });
 
-async function closedNow(proc, child) {
+async function configNow(proc, child) {
   const res = await proc.run({ cmd: 'git', args: LIST_CONFIG, ...child });
   if (res.code !== 0 || res.killedBy) throw gitFailed(LIST_CONFIG[0], res);
-  return closedArgs(res.stdout);
+  return listedConfig(res.stdout);
+}
+/** `ask` answering each question once: the same words again are the same answer, one still on its way too. */
+function keptAnswers(ask) {
+  const kept = new Map();
+  return (args, quiet = false) => {
+    const key = JSON.stringify([args, quiet]);
+    if (!kept.has(key)) kept.set(key, ask(args, quiet));
+    return kept.get(key);
+  };
 }
 
-function createGit({ proc, root, env = {} }) {
+/** Who this clone commits as (git's config, then its mailmap) -> { name, mail }, each null where git holds none. */
+async function whoCommits(config, line) {
+  const held = await config();
+  const said = (field) => held.get(`author.${field}`)?.trim() || held.get(`user.${field}`)?.trim() || null;
+  const name = said('name');
+  const mail = said('email');
+  // git's contact form is `Name <mail>`: a name that holds `<` or `>` cannot be asked in it, so the mail alone is
+  const asked = mail ? `${name && !/[<>]/.test(name) ? `${name} ` : ''}<${mail}>` : null;
+  const mapped = asked ? MAPPED.exec(await line(['check-mailmap', asked]) ?? '') : null;
+  return mapped ? { name: mapped[1].trim() || name, mail: mapped[2] } : { name, mail };
+}
+
+function createGit({ proc, root, env = {}, still = false }) {
   const child = { env: { ...env, ...CLOSED_ENV }, cwd: root, capBytes: CAP_BYTES };
-  const closing = answeredOnce(() => closedNow(proc, child)); // once per port: the config a run reads does not change under it
-  async function git(args, quiet = false) {
+  const config = still ? answeredOnce(() => configNow(proc, child)) : () => configNow(proc, child);
+  const closing = answeredOnce(async () => closedArgs(await config())); // once per port: the filters a run closes do not change under it
+  async function ask(args, quiet = false) {
     const res = await proc.run({ cmd: 'git', args: [...(await closing()), ...args], ...child });
     if (res.code === 0 && !res.killedBy) return res.stdout;
     if (quiet && res.code === 1) return null;
     throw gitFailed(args[0], res);
   }
+  const git = still ? keptAnswers(ask) : ask;
   const line = async (args) => (await git(args, true))?.trim() ?? null;
   const head = () => line(['rev-parse', '--verify', '-q', 'HEAD']);
   const resolves = async (rev) => !String(rev).startsWith('-') && (await line(['rev-parse', '--verify', '-q', `${rev}^{commit}`])) !== null;
-  const since = async (base, read) => ((await head()) === null ? [] : base && !(await resolves(base)) ? null : read());
+  async function since(base, read) {
+    const [now, isHere] = await Promise.all([head(), base ? resolves(base) : true]);
+    return now === null ? [] : isHere ? read() : null;
+  }
   return {
     lsFiles: async () => lsFilesOf(await git(['ls-files', '-z', '--stage'])),
     // --ignore-submodules=dirty: status would start a git inside each submodule, under a config `closing` never saw.
@@ -157,7 +191,8 @@ function createGit({ proc, root, env = {} }) {
       return looseOf(res.stdout);
     },
     head, resolves,
-    branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']), origin: () => line(['config', 'remote.origin.url']),
+    branch: () => line(['symbolic-ref', '-q', '--short', 'HEAD']),
+    origin: async () => (await config()).get('remote.origin.url')?.trim() ?? null,
     filesOf: async (sha) => fieldsOf(await git(['show', '--name-only', '--format=', '-z', sha])),
     fileAt: async (commit, path) => {
       if (!(await resolves(commit))) return { missing: 'commit' };
@@ -170,16 +205,11 @@ function createGit({ proc, root, env = {} }) {
     under: async (rev) => (await resolves(rev)) && (await line(['merge-base', '--is-ancestor', rev, 'HEAD'])) !== null,
     author: async (key) => ((await head()) && (await line(['log', '-1', '--format=%an', '--', key]))) || null,
     ...historyOf({ git, line, head, resolves, since }),
-    me: async () => {
-      const said = async (field) => (await line(['config', `author.${field}`])) || (await line(['config', `user.${field}`]));
-      const name = await said('name');
-      const mail = await said('email');
-      // git's contact form is `Name <mail>`: a name that holds `<` or `>` cannot be asked in it, so the mail alone is
-      const asked = mail ? `${name && !/[<>]/.test(name) ? `${name} ` : ''}<${mail}>` : null;
-      const mapped = asked ? MAPPED.exec(await line(['check-mailmap', asked]) ?? '') : null;
-      return mapped ? { name: mapped[1].trim() || name, mail: mapped[2] } : { name, mail };
-    },
-    commits: (base, { firstParent = false } = {}) => since(base, async () => commitsOf(await git(rangeOf(base, firstParent)))),
+    me: () => whoCommits(config, line),
+    commits: (base, how = {}) => since(base, async () => commitsOf(await git(rangeOf(base, how)))),
+    branches: async () => (await git(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads', 'refs/remotes'])).split('\n').filter(Boolean)
+      .map((row) => ({ sha: row.slice(0, row.indexOf(' ')), ref: row.slice(row.indexOf(' ') + 1) })),
+    holding: async (sha) => (await git(['for-each-ref', '--contains', sha, '--format=%(refname)', 'refs/heads'])).split('\n').filter(Boolean),
     shared: (base, branch) => since(base, () => sharedOf(git, base, branch)),
     blame: async (key, line = null) => ((await head()) === null ? []
       : blameOf(await git(['blame', '--porcelain', ...(line ? ['-L', `${line},${line}`] : []), '--', key]))),

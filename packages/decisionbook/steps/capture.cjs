@@ -14,12 +14,13 @@
 const { errors: { fail }, paths: { resolveFrom, OWN_STORE }, text: { lines: { filled } }, hash: { sha256 } } = require('@atlasbound/kit');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { BUG } = require('../contracts/bug.cjs');
-const { WORDS } = require('../contracts/codes.cjs');
+const { WORDS, shortDigest } = require('../contracts/codes.cjs');
 const { shotSteps } = require('../core/capture.cjs');
 const { evidenceUnsound } = require('../core/evidence.cjs');
 const { findingOf, findingPut } = require('./bug.cjs');
 const { refusedAgain } = require('./finding.cjs');
 const { sessionRows, sessionAdd } = require('./here.cjs');
+const { hudOn, HUD_SCRIPT } = require('./hud.cjs');
 const store = require('./store.cjs');
 
 const W = WORDS.bug.gate;
@@ -30,16 +31,15 @@ const ENDINGS = ['jpg', ...Object.keys(BUG.images)]; // the endings a screenshot
 async function bugShot({ rest: [id, ...more] }, io) {
   if (!id || more.length) throw fail('plan-args', WORDS.bug.usage.shot);
   const { plan, bug } = findingOf(io, id);
-  const hud = (store.bookConfig(io).hud ?? 'on') === 'on';
-  const script = resolveFrom(__dirname, '../hud/hud.js');
-  return { out: { bug: id, plan, hud, script, steps: shotSteps(bug, { hud, script }) }, code: 'bug-shot', n: { hud: Number(hud) } };
+  const hud = hudOn(store.bookConfig(io));
+  return { out: { bug: id, plan, hud, script: HUD_SCRIPT, steps: shotSteps(bug, { hud, script: HUD_SCRIPT }) }, code: 'bug-shot', n: { hud: Number(hud) } };
 }
 
 /** SubagentStart of the screen runner: the one path its run saves its screenshot to (a name no file holds yet, whatever its ending),
  * handed to it and kept as the run's row of the session. */
 function runnerStarts(event, io) {
   const seed = `${event.session_id}|${event.agent_id}|${io.clock.now()}`;
-  const shot = [0, 1, 2, 3].map((n) => `${SHOTS}${sha256(`${seed}|${n}`).slice(0, 12)}`)
+  const shot = [0, 1, 2, 3].map((n) => `${SHOTS}${shortDigest(sha256(`${seed}|${n}`))}`)
     .find((stem) => !ENDINGS.some((ending) => io.fs.exists(`${stem}.${ending}`)));
   sessionAdd(io, event.session_id, { t: ROW.screen, started: event.agent_id ?? null, shot });
   return { out: { code: 'runner-started', shot, context: filled(W.runnerPath, { shot, ending: ENDINGS[0] }) }, code: 'runner-started' };

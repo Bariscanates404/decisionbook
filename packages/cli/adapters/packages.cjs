@@ -130,7 +130,7 @@ function catalogOf(rows, modules, taken) {
 
 /** What is on disk and on here, no package code loaded: `has` (on disk), `wired` (on disk and its module on here: never set up, the
  * plain set), each wired manifest, and why an answer has no provider (`absent`: off | not-installed | null, by the answer's name). */
-function packagesOf({ rows, fsAt }, { provides, modules, conflicts }, { chosen, trace, run }) {
+function packagesOf({ rows, fsAt }, { provides, modules }, { chosen, trace, run }) {
   const rowOf = (name) => rows.find((r) => r.name === name);
   const has = (name) => Boolean(rowOf(name)?.dir);
   const wired = (name, on = onHere(modules.modules, chosen())) => has(name) && isOn(modules, name, on);
@@ -138,7 +138,7 @@ function packagesOf({ rows, fsAt }, { provides, modules, conflicts }, { chosen, 
     const listed = rows.filter((r) => wired(r.name, on));
     listed.filter((r) => r.problem).forEach((r) => trace.event(run, 'packages', { code: r.problem.code, msg: `${r.name}: ${r.problem.message}` }));
     return { manifests: listed.filter((r) => r.manifest).map((r) => ({ name: r.name, ...r.manifest })),
-      problems: [...listed.filter((r) => r.problem).map((r) => `${r.name} (${r.problem.code})`), ...conflicts] };
+      problems: listed.filter((r) => r.problem).map((r) => `${r.name} (${r.problem.code})`) };
   }
   // each installed package's manifest, its module on here or not: what stays whatever is switched off (a seal, a store)
   const installed = () => declared(modules.modules.map((m) => m.name));

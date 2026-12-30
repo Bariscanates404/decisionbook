@@ -6,11 +6,13 @@
 // places: a committed line of this repository (`<file>:<line>`, where a commit holds it as it is) and an issue or comment at its address
 // (the tracker port's text); any other source (a chat, a call, a document elsewhere) is read by no one here.
 const { bound } = require('../contracts/shapes.cjs');
+const { citedPlace } = require('../base/words.cjs');
 
 /** `<file>:<line>` -> { file, line, text: that line in the work tree, or undefined (no such file or line; a last newline starts none) } */
-function citedLine(io, source, at = source.lastIndexOf(':'), line = Number(source.slice(at + 1))) {
-  const file = source.slice(0, at);
-  return { file, line, text: io.fs.readText(file)?.replace(/\n$/, '').split('\n')[line - 1] };
+function citedLine(io, source) {
+  const { file, line } = citedPlace(source) ?? { file: source };
+  const lines = io.fs.readText(file)?.split('\n');
+  return { file, line, text: line === lines?.length && lines.at(-1) === '' ? undefined : lines?.[line - 1] };
 }
 /** A line `<file>:<line>` of this repository -> { text: that line, as a commit holds it } | { unread } */
 async function lineRead(io, source) {

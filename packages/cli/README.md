@@ -56,10 +56,12 @@ flowchart TD
 - A failure the verb goes on past is one line with its code once and one trace record (an uncoded error is recorded by its name only); a refused verb exits non-zero
   with its code, a package's code as that package wrote it, from a package verb or a cli step.
 - Uninstall asks each installed package for its spare stores (`spareStores`), its home stores (`homeStores`) and why its kept stores stay (`keptStores`, DecisionBook's
-  too); a spare store another package keeps stays; a folder of a product
+  too), and for this clone's connection elsewhere (`linkHere`: its files and its `lines` in git's own exclude file, which only a purge takes, and the words for them, which stand among what
+  stays before the phrase; after a purge its `gone` line says what is left elsewhere); a spare store another package keeps stays; a folder of a product
   package not installed here is called that package's, any other folder no installed package names is called not ours. `--purge` takes the kept stores too,
   only after it names them (a folder no installed package names as "other files under .atlasbound") and the person types the phrase
-  `uninstall purge`; any other answer is `phrase-not-typed`, and nothing is removed. The question names the one list the purge then removes:
+  `uninstall purge`; any other answer is `phrase-not-typed`, and nothing is removed. Our block in git's own exclude file, which every checkout of a clone
+  shares, stays while another one of them is set up, and that is said. The question names what a plain one takes and the one list the purge then removes:
   the team's files, a plan store git tracks and a home folder that is not there are not in it, and a store holding an empty folder
   goes whole. A plain one says before its phrase what goes and what stays in this very clone, from the plan the removal itself follows
   (`host.uninstallPlan`): what git holds of setup's files and the plans stay, and so are named under `keeps`; a folder of the
@@ -95,7 +97,7 @@ flowchart TD
   or means; the answer names the command it is held for. `npm test; ls .decisionbook` passes, `ls .decisionbook | xargs rm` does not. It is
   a check on text, not a sandbox: a command that passes typed alone (`ditto x .`, `xcrun git stash`, a script that holds the path) passes
   beside a read too, and a variable in a reader's words is taken as a value, though it could carry an option: one the line never sets (`git diff "$BASE" --
-  <file>`), and, outside a loop, what a program on kit's list `readsOnly` or a plain `git rev-parse` prints (`SHA=$(git log -1 --format=%h
+  <file>`), and, outside a loop, what a program whose row in kit's `reads` takes an expanding word, or a plain `git rev-parse` prints (`SHA=$(git log -1 --format=%h
   <file>); git show "$SHA":<file>`). What any other reader prints (`sort`, `printf`) is judged as an option it might be. A sum of what such
   a program reads out of a file runs what the file holds: `X=$(cat code.txt); sleep 0.$((X)); cat <file>` passes. A line of the person's own outside those entries of the local settings file passes. The rows are one list (`ownFiles`); kit's seal answers for the store.
   A hook input that names no tool, or a write or shell tool with no file or command, asks as an input that is no JSON does.

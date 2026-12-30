@@ -4,7 +4,7 @@
 'use strict';
 // PURE: the note. It is built from measured facts and carries what the last handoff wrote (now, next, the kept lines). Rendered, it is
 // one screen: the kept lines first, and when the screen is full the facts are cut from the end, never what a handoff wrote.
-const { text: { safe: { clip }, lines: { counted, filled, shortSha, shortId } } } = require('@atlasbound/kit');
+const { said: { sentencesOf }, text: { safe: { clip }, lines: { counted, filled, shortSha, shortId } } } = require('@atlasbound/kit');
 const { shortOf } = require('../contracts/codes.cjs');
 const { SCHEMA, BOUNDS } = require('../contracts/shapes.cjs');
 const { listedRows: listed } = require('../contracts/helpers.cjs');
@@ -63,8 +63,10 @@ const SAID_WORDS = 3; // a shorter sentence could stand anywhere in a message
 /** A message without what a plan already holds of it as the person's own sentence (a decision's `said`): the plan says those. An item's
  * quoted question goes with its answer, a line that only opens the list with the list. -> what is left, '' where the plan holds it all */
 function notInPlans(text, saids) {
-  const left = saids.reduce((rest, said) => rest.split(said).join(''), text.replace(/\s+/g, ' ')).replace(ANSWERED, '$1').trim();
-  return /[:：]$/u.test(left) ? '' : left;
+  const whole = text.replace(/\s+/g, ' ').trim();
+  const left = saids.reduce((rest, said) => rest.split(said).join(''), whole).replace(ANSWERED, '$1').trim();
+  const opensList = [':', '：'].includes(left.at(-1)) && left !== whole && sentencesOf(left).length === 1;
+  return opensList ? '' : left;
 }
 
 /** The person's last messages as the journal kept their heads, the reader's own first, then other sessions' (one sent after the reader

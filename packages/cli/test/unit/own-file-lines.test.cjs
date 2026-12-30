@@ -60,7 +60,9 @@ test('[I-73] every form that writes a protected source file is held where the fi
 test('the trust list is judged by the same rule: a program beside a read of it passes, a part that can reach it is refused', () => {
   const io = shopIo({ sealed: [], keys: [], trustFiles: ['.treaty/trust.json'] });
   const answers = (lines) => lines.map((line) => gateAnswer(line, io)?.key ?? 'passes');
-  assert.deepEqual(answers(['cat .treaty/trust.json; node -v', 'date -u; jq . .treaty/trust.json | sort']), ['passes', 'passes']);
+  assert.deepEqual(answers(['cat .treaty/trust.json; node -v', 'date -u; jq . .treaty/trust.json | sort', 'curl https://docs.treaty.dev/x', 'node -e "a.treatyOf(1)"']),
+    Array(4).fill('passes'));
   assert.deepEqual(answers(['cat .treaty/trust.json; ed "$_"', 'ls .treaty | xargs rm', 'cd .treaty; npm test', 'f=.treaty/trust.json; ed "$f"', 'git stash; ls .treaty',
-    'cd .[t]reaty; echo x > trust.json; ls ../.treaty', 'uniq .treaty/*', 'ln -s . l; cat .treaty/trust.json']), Array(8).fill('cli.trust-sealed'));
+    'cd .[t]reaty; echo x > trust.json; ls ../.treaty', 'uniq .treaty/*', 'ln -s . l; cat .treaty/trust.json',
+    'node -e \'f.rmSync(".treaty\\x2ftrust.json")\'', 'x=.treatyOf; rm -rf "${x%Of}"']), Array(10).fill('cli.trust-sealed'));
 });

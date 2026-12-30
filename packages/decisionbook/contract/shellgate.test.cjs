@@ -76,7 +76,7 @@ test('[I-8] shellGateRead says what the shell gate says and keeps nothing: no ca
   assert.equal((await readThenAsked(elsewhere, bash('echo x > app/x.rb')))[1], 'plan-not-here');
 });
 
-test('[I-5] a write, or the folder it lands in, that a glob leads back to this repository is judged as with its name typed', async () => {
+test('[I-5] a write a glob leads back to this repository is judged as with its name typed', async () => {
   const io = protectedWorld();
   const [above, name] = [ROOT.slice(0, ROOT.lastIndexOf('/')), ROOT.slice(ROOT.lastIndexOf('/') + 1)];
   const ruled = async (line, folder) => shellRuling(await handlers.preShell(bash(line.replaceAll('<at>', folder)), io));
@@ -120,7 +120,7 @@ test('[I-5] a danger path outside the READY plan is the person\'s in every gate:
     const shell = await handlers.preShell(asMode(bash('echo y > app/db/y.sql'), mode), io);
     const edit = await handlers.preEdit(asMode({ ...bash(''), tool_name: 'Write', tool_input: { file_path: `${ROOT}/app/db/z.sql`, content: '' } }, mode), io);
     assert.deepEqual([shellRuling(shell), [edit.verdict, edit.code]], [[verdict, 'plan-out-of-scope'], [verdict, 'plan-out-of-scope']], String(mode));
-    assert.equal(/\. this session runs in a permission mode where the host lets an ask through/.test(edit.reason), verdict === 'deny', String(mode));
+    for (const { reason } of [shell, edit]) assert.equal(reason.includes('What works in this mode: add the file to the plan, {"t":"link","rel":"plans","to":"file:app/db/'), verdict === 'deny', String(mode));
   }
 });
 
@@ -132,6 +132,7 @@ test('[I-5] a file another command only reads, lists or globs is never judged',
   const around = await handlers.preShell(bash(readsAround), io);
   assert.deepEqual([...shellRuling(around), around.context, joined(io, id)], ['allow', 'shell-allowed', undefined, []],
     'the one file written is in the plan; no file only read, listed or globbed joins it');
+  io.fs.makeDir('app/javascript');
   const called = (file) => `cd ${ROOT}/app/javascript; python3 - <<'EOF'\ndef edit(p):\n    open(p,'w').write('x')\nedit('${file}')\nEOF`;
   assert.match((await handlers.preShell(bash(called('db/x.sql')), io)).reason, /^DecisionBook gate: plan-out-of-scope: app\/javascript\/db\/x\.sql: /,
     'a function\'s parameter is placed from its call: the danger path it writes is named');
@@ -280,16 +281,28 @@ test('[I-5] an error thrown reading or judging is no verdict: the step rejects w
     'nothing written, nothing to place: nothing fails');
 });
 
-test('[I-5] a cd chain is followed only while its folder is a path a disk opens; one past 4096 characters asks instead',
+test('[I-5] a cd is followed only to a folder that is there, a chain only as far as a path a disk opens; else the gate asks',
   async () => {
-  const io = protectedWorld();
+  const world = protectedWorld();
+  const io = { ...world, fs: { ...world.fs, isFolder: () => true } }; // a disk that holds every folder
   const deep = (n) => `${`cd ${'a'.repeat(100)}; `.repeat(n)}${'cd ..; '.repeat(n)}rm app/x.rb`;
   const said = await handlers.preShell(bash(deep(50)), io);
   assert.deepEqual([...shellRuling(said), said.reason], ['ask', 'shell-unplaced',
-    'DecisionBook gate: shell-unplaced: too long to read: a write this build cannot place; use Edit for it']);
-  assert.deepEqual(lastN(io, 'decisionbook.shell'), { writes: 1, judged: 0, unplaced: 0, unread: 1, decision_ask: 1 });
+    'DecisionBook gate: shell-unplaced: after a cd to a folder that is not there, or that the text does not tell for sure: a write this build cannot place; use Edit for it']);
+  assert.deepEqual(lastN(io, 'decisionbook.shell'), { writes: 1, judged: 0, unplaced: 0, lost: 1, decision_ask: 1 });
   assert.deepEqual(shellRuling(await handlers.preShell(bash(deep(30)), io)), ['deny', 'plan-none'],
     'near miss: 3,000 characters deep is followed, and lands on app/x.rb');
+  // run for real, each removes app/x.rb: the cd fails, or leads where no text says, and the rm goes on
+  assert.deepEqual(shellRuling(await handlers.preShell(bash('cd +1; rm app/x.rb'), world)), ['deny', 'plan-none'], 'what a lost cd leaves is judged where the line was too');
+  const failing = ['cd nosuch; rm app/x.rb', 'cd nosuch || rm app/x.rb', 'cd ap*; rm x.rb', 'cd +1; rm x.rb', 'chdir app; rm x.rb', 'cd nosuch/../app; rm app/x.rb', `cd ${'\u65e5'.repeat(100)}; rm app/x.rb`,
+    'cd nosuch; sh x.sh', 'CDPATH=/; cd lib; rm z.rb'];
+  // a cd that may not have run, ran in another process, or runs where it is called
+  failing.push('false && cd /; rm z.rb', 'true || cd /; rm z.rb', 'if false; then cd /; fi; rm z.rb', 'f() { cd /; }; rm z.rb', 'function f { cd /; }; rm z.rb', 'cd / | rm z.rb', '{ cd /; } | cat; rm z.rb',
+    'for i in 1 2; do rm z.rb; cd app; done', 'f() { rm z.rb; }; cd app; f', 'case x in y) cd /;; esac; rm z.rb', "eval 'cd app'; rm z.rb", 'a && { cd /; }; rm z.rb', 'git -C / --work-tree=/fake checkout -- z.rb',
+    'GIT_WORK_TREE=/fake git checkout -- z.rb', 'git read-tree --reset -u HEAD');
+  for (const line of failing) assert.deepEqual(shellRuling(await handlers.preShell(bash(line), world)), ['ask', 'shell-unplaced'], line);
+  for (const line of ['cd app; rm x.rb', 'cd app/../app; rm x.rb', 'cd app && cd .. && rm app/x.rb', 'cd / & rm app/x.rb', '(cd /; true); rm app/x.rb', 'a && cd app && rm x.rb', 'if a; then cd app; rm x.rb; fi', 'cd app || exit 1; rm x.rb', 'function f { rm app/x.rb; }; f',
+    'if cd app; then true; else rm app/x.rb; fi']) assert.deepEqual(shellRuling(await handlers.preShell(bash(line), world)), ['deny', 'plan-none'], line);
 });
 
 test('[I-26] Stop blocks once on a protected file this session changed with no plan covering it',
@@ -325,6 +338,11 @@ test('[I-26] Stop with no start kept reads only uncommitted changes and says so;
   const io = protectedWorld({ changed: ['app/new.rb'], commits: [{ sha: 'c1', subject: 'x', body: '', files: ['app/x.rb'], after: 'h0' }] });
   assert.deepEqual((await handlers.stop(stopping({ session_id: 's2' }), io)).files, ['app/new.rb']);
   assert.equal(lastN(io, 'decisionbook.stop').kept, 0);
+  await handlers.stop(stopping(), io);
+  assert.equal(lastN(io, 'decisionbook.stop').kept, 1, 'near miss: the session whose start is kept, and git holds the commit');
+  io.git.commits = async () => null; // git holds that commit no more (pruned after its branch was rewritten): what was committed is not known
+  await handlers.stop(stopping(), io);
+  assert.equal(lastN(io, 'decisionbook.stop').kept, 0, 'said as a start that is not there, never as a session that committed nothing');
   const bare = bookWorld({ changed: ['app/x.rb'] });
   bare.git.statusZ = async () => assert.fail('no git read where nothing is protected');
   bare.git.head = bare.git.statusZ;
@@ -444,11 +462,10 @@ test('[I-5] git\'s output options write the file they name, judged as written; G
 test('[I-5] what the shell gate cannot place is the person\'s: asked where one is asked, refused where no one is, saying why',
   async () => {
   const io = protectedWorld({ files: { 'app/x.rb': 'class X\n', 'evil.patch': 'diff --git a/app/x.rb b/app/x.rb\n--- a/app/x.rb\n+++ b/app/x.rb\n' } });
-  const NO_ONE = /\. this session runs in a permission mode where the host lets an ask through with no one asked, so the gate cannot ask: /;
   for (const command of [`${Array(17).fill('nohup').join(' ')} rm app/x.rb`, 'ls | xargs rm', 'cp evil.patch x.patch && git apply x.patch', 'git stash pop']) {
     for (const [mode, verdict] of MODES) {
       const said = await handlers.preShell(asMode(bash(command), mode), io);
-      assert.deepEqual([...shellRuling(said), NO_ONE.test(said.reason)], [verdict, 'shell-unplaced', verdict === 'deny'], `${command} in ${mode}`);
+      assert.deepEqual([...shellRuling(said), said.reason.includes('What works in this mode: make the change with the Edit or Write tool, file by file')], [verdict, 'shell-unplaced', verdict === 'deny'], `${command} in ${mode}`);
     }
   }
   assert.match((await handlers.preShell(asMode(bash('git stash pop'), 'dontAsk'), io)).reason, /^DecisionBook gate: shell-unplaced: git: a git /);

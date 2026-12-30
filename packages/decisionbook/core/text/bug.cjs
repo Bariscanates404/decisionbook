@@ -5,7 +5,7 @@
 // PURE. What the finding verbs answer: a finding kept and the next step at once, one finding with what its evidence proves, the list,
 // a file kept, one try's result, the issue built with the commands that would open it, the issue checked, the page written, the HUD switch.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { WORDS } = require('../../contracts/codes.cjs');
+const { WORDS, shortDigest } = require('../../contracts/codes.cjs');
 const { evidenceCounted } = require('../evidence.cjs');
 
 const W = WORDS.bug;
@@ -28,7 +28,7 @@ const bugListText = ({ found, refused }) => [filled(W.listHead, { count: found.l
   ...refused.map((one) => one.why)].join('\n');
 
 const evidenceKeptText = ({ file, bug, row }) => filled(W.kept, { file, bug, kind: row.kind, bytes: row.bytes,
-  sha: row.sha256.slice(0, 12) });
+  sha: shortDigest(row.sha256) });
 
 const bugTriedText = (o) => filled(W.tried[o.result], o);
 

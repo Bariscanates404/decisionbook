@@ -5,6 +5,7 @@
 // A contract finding reads code and writes only cards, so nothing of the person's has to be put back. It runs from the session's load
 // of the contracts skill until the session opens a plan (the contract tests start with one); steps/gate and steps/shell ask here.
 const { host: { DRAFTS } } = require('@atlasbound/kit');
+const { isMade } = require('../core/prompts.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { CARDS } = require('../contracts/shapes.cjs');
 const { sessionRows } = require('./here.cjs');
@@ -27,7 +28,7 @@ function findingForbids(io, session, key) {
   if (WRITABLE.some((folder) => key.startsWith(folder))) return false;
   const rows = rowsRead(io, session);
   const loaded = rows.findLastIndex((row) => row.t === ROW.skill && row.name === SKILL);
-  return loaded >= 0 && !rows.slice(loaded).some((row) => row.t === ROW.phase && row.phase === 'created');
+  return loaded >= 0 && !rows.slice(loaded).some(isMade);
 }
 
 module.exports = { findingForbids };

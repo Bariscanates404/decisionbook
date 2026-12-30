@@ -8,10 +8,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { errors: { fail }, time: { localAt } } = require('@atlasbound/kit');
 const telemetry = require('@atlasbound/telemetry');
-const { internals, declaredDescriptors, telemetryWorld, addressFilled } = require('./world.cjs');
+const { internals, declaredDescriptors, telemetryWorld, turnedOnWorld, addressFilled } = require('./world.cjs');
 
 const { PATHS, WIRE, SCHEMA } = internals;
 const URL_SET = 'https://telemetry.example/v1/reports';
+const GOES = `goes to: AtlasBound (${URL_SET}), at most once per UTC day for each repository, from a command you or your AI session runs; never from a hook`;
+const NOTICE = `AtlasBound telemetry is on during the beta (until 2027-03-31): a daily usage report, to find the product's faults and slow steps.\n  ${GOES}\n  It holds for the repositories whose reports go there. Where they go to another place, you are told first, and nothing leaves before.\n  For: `;
 const typed = { ask: async () => true };
 const AT = '2026-11-18T10:00:00.000Z';
 // each open namespace's policy as its descriptor has it now
@@ -19,7 +21,7 @@ const PAIRS = Object.fromEntries(declaredDescriptors({ open: true }).map((row) =
   .map((one) => [one.namespace, one.policy]));
 const pair = (ns) => PAIRS[ns];
 const entry = (on, ns, core = WIRE.policy) => ({ on, core, policy: pair(ns) ?? 1, at: AT });
-const v2 = (over) => JSON.stringify({ schema: SCHEMA.consent, at: AT, all: null, modules: {}, noticed: null, ...over });
+const v2 = (over) => JSON.stringify({ schema: SCHEMA.consent, at: AT, all: null, modules: {}, noticed: null, told: { vendor: { at: AT } }, ...over }); // told of AtlasBound's own address
 const homeOf = (text) => ({ [PATHS.consent]: text });
 const codesByNs = async (io) => Object.fromEntries((await telemetry.status(io, {})).states.map((s) => [s.space.ns, s.code]));
 const storedChoice = (io) => JSON.parse(io.home.store.get(PATHS.consent));
@@ -133,7 +135,7 @@ test('[I-4] address set, a person at a plain terminal: Enter or y on; n off; ano
     assert.equal(asked.length, answers.length);
     if (answers.length > 1) assert.match(asked[1], /^Please answer y or n \[Y\/n\]/);
     assert.equal(said.line, answers.length > 1 && code === 'telemetry-not-chosen' ? UNCHOSEN : null);
-    assert.match(asked[0], /^Send a daily usage report during the beta\? It goes to telemetry\.example, run by AtlasBound/);
+    assert.ok(asked[0].startsWith(`Send a daily usage report during the beta, to find the product's faults and slow steps?\n  goes to: AtlasBound (${URL_SET}), `), asked[0]);
     assert.match(asked[0], /For: cli \(.*\), db \(.*\), handoff \(.*\)/);
     assert.match(asked[0], /\[Y\/n\] \(Enter = yes\) $/);
     assert.deepEqual(new Set(Object.values(await codesByNs(io))), new Set([code]), JSON.stringify(answers));
@@ -153,6 +155,20 @@ test('[I-4] a no is never asked again; an on under an older pair is; an answered
 
 test('telemetry on under a switch keeps the choice and says that the switch overrides it in this process', async () => assert.match(telemetry.debug.render(await telemetry.optIn(telemetryWorld({ env: { DO_NOT_TRACK: '1' } }), { rest: [], ask: async () => true })),
   /^telemetry: OFF for cli, db \(decisionbook\), handoff \(DO_NOT_TRACK is set in this process\)\nyour stored choice: ON for cli, db \(decisionbook\), handoff \(you chose, 2026-11-18\)$/m));
+
+test('a day a person reads is theirs: a choice made, or an attempt, at 20:00 UTC was on the next day in Tokyo', async () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Asia/Tokyo';
+  try {
+    const at = '2026-11-17T20:00:00.000Z';
+    const view = await telemetry.status(await turnedOnWorld({ at, then: at }), {});
+    const lines = telemetry.debug.render({ ...view, here: { waiting: 0, received: 0, last: { at, code: 'telemetry-away' } } }).split('\n');
+    assert.deepEqual([lines[0].endsWith('(you chose, 2026-11-18)'), lines.includes('here: 0 reports wait, 0 were received; last attempt 2026-11-18: telemetry-away')],
+      [true, true], lines.join('\n'));
+  } finally {
+    process.env.TZ = zone ?? 'UTC';
+  }
+});
 
 test('a change is confirmed in its first line, and status under a switch says the switch and the stored choice', async () => {
   const env = {};
@@ -200,7 +216,7 @@ test('[I-4] unchosen on: the notice once per core policy to a person, then the d
   await withWire({ unchosen: 'on', url: URL_SET }, async () => {
     const io = telemetryWorld();
     const first = await telemetry.hint(io, { ask: async () => assert.fail('the notice asks nothing') });
-    assert.match(first.line, /^AtlasBound telemetry is on during the beta \(until 2027-03-31\): a daily usage report goes to telemetry\.example, run by AtlasBound/);
+    assert.ok(first.line.startsWith(NOTICE) && first.line.includes('\n  Kept 30 days per id, then only monthly totals for 13 months. See it: '), first.line);
     assert.deepEqual(storedChoice(io).noticed.core, WIRE.policy);
     assert.equal((await codesByNs(io)).db, 'telemetry-default');
     assert.equal((await telemetry.hint(io, { ask: async () => assert.fail('asked') })).line, null, 'once');
@@ -214,7 +230,7 @@ test('[I-4] unchosen on, an AI session: setup\'s words to pass on turn nothing o
     assert.equal((await telemetry.hint(ai, {})).line, null, 'once a day here');
     assert.deepEqual([ai.home.store.get(PATHS.consent), (await codesByNs(ai)).db], [undefined, 'telemetry-not-chosen'], 'the words turn nothing on');
     const shown = await telemetry.notice(ai, {});
-    assert.match(shown.line, /^AtlasBound telemetry is on during the beta \(until 2027-03-31\): a daily usage report goes to telemetry\.example/);
+    assert.ok(shown.line.startsWith(NOTICE), shown.line);
     assert.match(shown.line, /Stop: atlasbound telemetry off/);
     assert.deepEqual([storedChoice(ai).noticed.core, (await codesByNs(ai)).db], [WIRE.policy, 'telemetry-default']);
     assert.deepEqual(await telemetry.notice(ai, {}), { line: null }, 'once');
@@ -229,8 +245,8 @@ test('[I-4] a setup while the default is on says when the notice was shown, to a
     await telemetry.notice(start, {}); // the session start of another repository of this user showed it
     const home = Object.fromEntries(start.home.store);
     const { day } = localAt(Date.parse(AT));
-    const said = `AtlasBound telemetry is on here: its notice was shown on ${day}, once for your user on this machine, and is not shown again. `
-      + 'What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off';
+    const said = `AtlasBound telemetry is on here: its notice for the place this repository's reports go to was shown on ${day}, once for your user on this machine, and is not shown again. `
+      + `What leaves: atlasbound telemetry next · Stop: atlasbound telemetry off\n  ${GOES}`;
     const ask = async () => assert.fail('asked');
     for (const [actor, args] of [[{ who: 'ai' }, {}], [{ who: 'terminal' }, { ask }]]) {
       const io = telemetryWorld({ actor, home });
@@ -300,4 +316,18 @@ test('[I-4] status under the beta default says until when, as the notice does', 
     await telemetry.hint(io, { ask: async () => assert.fail('asked') });
     assert.match(telemetry.debug.render(await telemetry.status(io, {})), /^telemetry: ON for cli, db \(decisionbook\), handoff \(the beta's default until 2027-03-31\)$/m);
   });
+});
+
+test('whether a question or a notice waits is answered without saying or writing anything', async () => {
+  for (const unchosen of ['ask', 'on']) {
+    await withWire({ unchosen, url: URL_SET }, async () => {
+      const io = telemetryWorld();
+      assert.equal(await telemetry.choiceWaits(io), true, unchosen);
+      assert.deepEqual([io.home.store.size, [...io.fs.store.keys()].filter((key) => !key.includes('/trace/'))], [0, []], 'nothing kept');
+      await telemetry.hint(io, { ask: async () => 'y' });
+      assert.equal(await telemetry.choiceWaits(io), false, 'answered');
+      assert.equal(await telemetry.choiceWaits(telemetryWorld({ env: { DO_NOT_TRACK: '1' } })), false, 'a switch holds');
+    });
+  }
+  assert.equal(await telemetry.choiceWaits(telemetryWorld()), false, 'no address: nothing is ever asked');
 });

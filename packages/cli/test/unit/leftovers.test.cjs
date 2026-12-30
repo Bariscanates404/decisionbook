@@ -16,10 +16,10 @@ const WINDOWS = [[14624, 18104, 1, 'cmd.exe', 'cmd /c atlasbound mcp serve'], [2
   [4148, 26816, 3, 'node.exe', `node ${NPM}\\engine\\mcp\\server.cjs`],
   [500, 4, 4, 'node.exe', `"C:\\Program Files\\nodejs\\node.exe" ${NPM}\\bin\\atlasbound.cjs hook PreToolUse`], [501, 4, 5, 'Code.exe', '']]
   .map((row) => row.join('\t')).join('\r\n');
-const POSIX = [' 4148   900 S    node /usr/local/lib/node_modules/atlasbound/engine/mcp/server.cjs', ' 4149   900 S    node /usr/local/bin/atlasbound mcp serve',
-  ' 6440  5470 S+   node /Users/ana/projects/atlasbound/engine/mcp/server.cjs', ' 6441  5470 S+   node engine/mcp/server.cjs',
-  ' 6442  5470 S+   node /Users/ana/projects/atlasbound/bin/atlasbound mcp serve',
-  '  700     1 S    node /usr/local/lib/node_modules/atlasbound/bin/atlasbound.cjs hook PreToolUse', '  701     1 S    grep engine/mcp/server.cjsx'].join('\n');
+const POSIX = [' 4148   900 S  ?? 4148 node /usr/local/lib/node_modules/atlasbound/engine/mcp/server.cjs', ' 4149   900 S  ?? 4149 node /usr/local/bin/atlasbound mcp serve',
+  ' 6440  5470 S+ ttys001 6440 node /Users/ana/projects/atlasbound/engine/mcp/server.cjs', ' 6441  5470 S+ ttys001 6441 node engine/mcp/server.cjs',
+  ' 6442  5470 S+ ttys001 6442 node /Users/ana/projects/atlasbound/bin/atlasbound mcp serve',
+  '  700     1 S  ?? 700 node /usr/local/lib/node_modules/atlasbound/bin/atlasbound.cjs hook PreToolUse', '  701     1 S  ?? 701 grep engine/mcp/server.cjsx'].join('\n');
 const COPIES = POSIX.split('\n').slice(2).join('\n'); // no installed earlier version: someone's own copies, and 0.25's own server
 const LEFT = { '.atlasbound/egress-log.jsonl': '{"kind":"cloud_call"}\n', '.atlasbound/identity.json': '{}\n', '.atlasbound/handoff-here/x': 'kept\n' };
 const STORE = { '.mcp-observatory/lab/sessions/nosession/events.jsonl': '{}\n', '.mcp-observatory/atlasbound/store-metrics.json': '{}\n' };

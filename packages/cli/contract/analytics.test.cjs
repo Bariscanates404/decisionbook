@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { testing: { countSpawn } } = require('@atlasbound/kit');
-const { readInSession, makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, standardPolicy } = require('./support.cjs');
+const { AFFECTS, readInSession, makeWorld, makeRepo, knownIn, git, run, typedYes, traceRows, tmp, writeFiles, cleanEnv, PASSWD, standardPolicy } = require('./support.cjs');
 
 const DAY_MS = 24 * 3600 * 1000;
 const PLANNED = 'src/report/export.rb';
@@ -39,12 +39,12 @@ const planVerbs = (world, repo) => (...args) => run(world.bin, ['decisionbook', 
 function planReady(world, repo) {
   const db = planVerbs(world, repo);
   const read = { t: 'research', tool: 'grep', asked: 'round(', answer: 'one call', source: `${PLANNED}:1` };
-  const made = db('new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'bug',
+  const made = db('new', JSON.stringify({ title: 'Export rounding', why: 'totals are off by a cent', success: 'totals match', kind: 'refactor',
     level: 'micro', records: [read] }));
   assert.equal(made.code, 0, made.err);
   const id = made.out.split(' ')[0];
   readInSession(world.bin, repo, id, [PLANNED]);
-  const records = [{ t: 'item', kind: 'feature', text: 'export' }, { t: 'link', rel: 'plans', to: `file:${PLANNED}`, why: 'the rounding' },
+  const records = [AFFECTS, { t: 'item', kind: 'feature', text: 'export' }, { t: 'link', rel: 'plans', to: `file:${PLANNED}`, why: 'the rounding' },
     { t: 'check', id: 'AC-1', text: 'totals match', command: 'rake test' }, { t: 'item', kind: 'task', text: 'round once', covers: ['AC-1'] },
     { t: 'decision', key: 'report.rounding', value: 'half-even', why: 'audit', whose: 'person' }, { t: 'confirm', by: 'developer', said: 'yes' }];
   const added = db('add', id, JSON.stringify(records));

@@ -308,7 +308,7 @@ const callerEnv = (bin, args, { env, ai, cwd }) => cleanEnv({ ...repoHome(args, 
 
 // A hook call of an event only the host may make (the person's words, a turn's end, a tool's end) is heard only from the AI host (the
 // port asks who holds its output's other end), so a test sends one through the stand-in host; `ai: true` sends it as an AI's shell would.
-const HOST = path.join(__dirname, 'claude', 'host.cjs');
+const HOST = path.join(__dirname, 'claude', 'claude.cjs');
 const PERSONS_HOOK = /hook (UserPromptSubmit|Stop|PostToolUse|PostToolUseFailure)\b/; // the events only the host is heard on (contracts/shapes EVENTS `host`)
 const viaHost = (program, args, forged) => !forged && PERSONS_HOOK.test([program, ...args].join(' '));
 const asHost = (program, args, forged) => (viaHost(program, args, forged) ? [process.execPath, [HOST, program, ...args]] : [program, args]);
@@ -462,12 +462,13 @@ const standardPolicy = (repo) => { const file = path.join(repo, '.decisionbook',
 const READY_METHOD = { method: 'critical', methodDigest: '472705bf85bbd4bf3811ed6db75c2aa7ece4ee156035f50041096d0e4597d21e' };
 /** The AI host's session `s-read` reads `files` of `repo` and shows plan `id`: the reading READY rests on, which a plan typed whole at a
  * terminal has of no session (`env`: the home that keeps it). */
+const AFFECTS = { t: 'item', kind: 'impact', text: 'none seen: grep names no other reader of it' }; // the line every plan holds
 function readInSession(bin, repo, id, files, env = {}) {
   const session = 's-read';
   files.forEach((file) => replyOk(run(bin, ['hook', 'PostToolUse'], { cwd: repo, env: { ...env, CLAUDE_PROJECT_DIR: repo }, input: JSON.stringify({ session_id: session, cwd: repo,
     hook_event_name: 'PostToolUse', tool_name: 'Read', tool_input: { file_path: path.join(repo, file) }, tool_response: { type: 'text' } }) })));
   return run(bin, ['decisionbook', 'show', id, '--target', repo], { env: { ...env, CLAUDE_CODE_SESSION_ID: session }, input: '' });
 }
-module.exports = { readInSession, PASSPHRASE, READY_METHOD, standardPolicy, fileJson, textOrNone, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
+module.exports = { AFFECTS, readInSession, PASSPHRASE, READY_METHOD, standardPolicy, fileJson, textOrNone, knownIn, REPO, QUIET, SETTINGS, PASSWD, realTable, typedYes, writeFiles, recordingClaude, tmp, cleanEnv, makeWorld, writeFake,
   makeRepo, protect, git, run, startedRun, exitSaid, runAll, snapshot, traceRows, traceRow, planted, readSettings, fires, commandsFor, portOf, portRow, replyJson, replyOk, lineOf, oncePerFile, hookContextOf, hookDecisionOf, setupRepo,
     fire, editOf };

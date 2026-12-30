@@ -4,41 +4,20 @@
 'use strict';
 // `debug decisionbook`: every plan on this branch, its state, the level code chose, what the rubric misses, the files refused. It only
 // looks.
-const { text: { lines: { filled } } } = require('@atlasbound/kit');
-const { STEP, WORDS } = require('../contracts/codes.cjs');
-const { readWeb, readPolicy, sourcesKnown } = require('../steps/store.cjs');
+const { STEP } = require('../contracts/codes.cjs');
+const { readPolicy, sourcesKnown } = require('../steps/store.cjs');
 const { openItems } = require('../steps/touch.cjs');
+const { branchWork, placedWork } = require('../steps/closing.cjs');
+const { plansSaid } = require('../steps/plans.cjs');
 const { openLines } = require('../core/text/open.cjs');
-const { isTrusted } = require('../steps/trust.cjs');
-const { isTheirs, isAnswered, isShown, conflictsIn, lineIn, isReplaced } = require('../contracts/line.cjs');
-const { sessionReads, keptRows, keptAt, begunOf, promptedSince, saidByPack, homeUnknown } = require('../steps/here.cjs');
+const { sessionReads, keptRows, keptAt, begunOf, saidByPack, homeUnknown } = require('../steps/here.cjs');
 const { debugText, doctorSaid } = require('../core/text/debug.cjs');
 const { tracedStep } = require('../run/verbs.cjs');
 const { promisesHere, journalHere } = require('../steps/surface.cjs');
 
-/** This branch's plans as the view counts them; also the answer Handoff's note asks at every message (no walk, no trace row). */
-async function plansHere(io, web = readWeb(io)) {
-  const branch = await io.git.branch();
-  return web.views.filter((v) => v.branch === branch).map((v) => ({
-    id: v.id,
-    state: v.state,
-    level: v.level,
-    unmet: v.unmet.filter((u) => v.state === 'draft' || u.id === 'replaces').map((u) => u.code), // a READY plan: a conflict holds it
-    here: v.ready ? isTrusted(io, v) : null, // no yes here: asked once at the gate
-    asked: io.session ? promptedSince(io, v.at) : null, // may a confirm be the person's yes in this session
-    amended: v.amended, // what changed the plan after that yes
-    // for Handoff's note: the person's decisions that stand (none replaced, none in a conflict), and the blocking questions asked of them
-    decided: v.decisions.filter((d) => isShown(d) && !isReplaced(d) && isTheirs(d) && !d.conflict)
-      .map((d) => ({ key: d.key, value: d.value, ...(d.said ? { said: d.said } : {}) })),
-    open: [...conflictsIn(v.decisions).map((conflict) => filled(WORDS.debugConflict, { key: lineIn(conflict, v.id).key })),
-      ...v.questions.filter((q) => q.blocking && !isAnswered(v, q)).map((q) => `${q.q}: ${q.text}`)],
-  }));
-}
-
 async function look(_args, io) {
-  const web = readWeb(io);
-  const branch = await io.git.branch();
-  const plans = await plansHere(io, web);
+  const { branch, web } = await branchWork(io);
+  const plans = plansSaid(io, { branch, web });
   // the promise a test is held to
   const promises = (await promisesHere(io)).map(({ file, names, text, from }) => ({ file, names, text, from }));
   // no journal handed is an empty source, said, never an error; why, as the root says it (off by choice or not installed)
@@ -60,8 +39,8 @@ async function decisionbook(io, args) {
 }
 
 async function bookDoctor(io) {
-  const web = readWeb(io);
+  const { web } = await placedWork(io);
   return doctorSaid(web, openLines({ ...await openItems(io, web), lost: [] }), sourcesKnown(io, readPolicy(io).config));
 }
 
-module.exports = { decisionbook, bookDoctor, plansHere };
+module.exports = { decisionbook, bookDoctor };

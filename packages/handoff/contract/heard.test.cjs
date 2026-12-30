@@ -54,6 +54,19 @@ test('the note shows this session\'s messages first, then an earlier session\'s,
   assert.match(await saidAtStart(w, 'later'), /of other sessions[^\n]*\n(?: {4}- [^\n]*\n)*? {4}- In this other task/, 'a session that begins after both is told both');
 });
 
+test('a message that ends in a colon reaches the next session; only a line that opens a list the plan holds goes with the list', async () => {
+  const [CASE, HELD] = ['Rename the export button, and the deadline is Friday. Then check this:', 'Keep the CSV column order as it is.'];
+  const plan = { id: 'csv', state: 'draft', decided: [{ key: 'csv.order', value: 'kept', said: HELD }] };
+  const shown = async (text, plans) => {
+    const w = world({ plans });
+    await say(w, 'early', [text]);
+    w.later(1);
+    return (await saidAtStart(w, 'next')).split('\n').filter((line) => line.startsWith('    - ')).map((line) => line.slice(6));
+  };
+  assert.deepEqual([await shown('Check this file first:'), await shown(CASE), await shown(CASE, [plan]), await shown(`${CASE}\n- ${HELD}`, [plan]), await shown(`My answers:\n${HELD}`, [plan])],
+    [['Check this file first:'], [CASE], [CASE], [`${CASE} -`], []], 'one sentence alone is a message, no list\'s opening');
+});
+
 test('a kept line of another session is called earlier only when that session kept it before this one began', async () => {
   const w = world();
   await saidAtStart(w, 'first');

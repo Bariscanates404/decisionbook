@@ -12,10 +12,10 @@
     "slack": 20,
     "why": 200,
     "title": 120,
-    "pipeline": 5957,
+    "pipeline": 7003,
     "debug": 47,
-    "dev": 2993,
-    "tests": 8828
+    "dev": 3010,
+    "tests": 9358
   },
   "slow": [
     "contract/hard.test.cjs",
@@ -29,6 +29,7 @@
     "run/store.cjs": "the seal's answer, inside the step of the gate that asks: that gate writes the coded row (STORE_SEALED)",
     "run/scripts.cjs": "the readers a gate hands the shell reader, inside the step of the gate that reads the command",
     "run/colour.cjs": "the colour of a line, a pure answer the writing edge asks: nothing happens that a record could say",
-    "run/update.cjs": "the update notice, after the verb: the caller writes its code in its own row (the cli under cli.verb)"
+    "run/update.cjs": "the update notice, after the verb: the caller writes its code in its own row (the cli under cli.verb)",
+    "run/started.cjs": "what a process was started as, a pure answer inside the answer to who acts (run/person), which the root records"
   }
 }

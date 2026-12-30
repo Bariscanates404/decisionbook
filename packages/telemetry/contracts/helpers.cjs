@@ -41,6 +41,18 @@ const onUnderPair = (entry, { wire, space }) => entry?.on === true && entry.core
 /** Whether the notice a person saw covers a namespace: said under the current core policy and this namespace's current policy. */
 const noticeCovers = (noticed, { wire, space }) => noticed?.core === wire.policy && noticed.policies?.[space.ns] === space.policy;
 
+/** When the person was told of the data home `home` (by the notice, the question or a typed on), or null. */
+const homeTold = ({ told }, home) => (Object.hasOwn(told, home) ? told[home].at : null);
+
+/** The modules a person said no to for the data home `home`: a no holds for the place it was said for, as a yes does. */
+const refusedAt = ({ refused }, home) => (Object.hasOwn(refused, home) ? refused[home].modules : []);
+/** A command as core/consent choiceAfter takes it: over the namespaces registered now, at the time `at`, for the place told as `home`. */
+const commandAt = ({ act, names, yes, spaces }, at, home) => ({ act, names, yes, at, home, core: WIRE.policy,
+  here: Object.fromEntries(spaces.map((space) => [space.ns, space.policy])) });
+
+/** Whether nothing is said of the choice: a build with no address, a switch, a record that does not read, your off. */
+const isSilent = (held) => !WIRE.url || Boolean(held.killed || held.refused) || held.choice.all === 'off';
+
 /** The namespaces one module word names (the namespace, or a package in it); no word: none named, so all. */
 function modulesNamed(spaces, rest = []) {
   const found = rest.slice(0, 1).map((word) => spaces.find((space) => space.ns === word || space.packages.includes(word)));
@@ -59,4 +71,5 @@ function codedAnswer(err) {
 const withSendLock = (io, fn) => withLock(io, PATHS.lock, fn, 0);
 
 module.exports = { DAY_MS, daysAgo, addTo, recordAt, attemptOf, writeRecord, writeAttempt, reportText, randomHex, untilDay, hostEvent,
-  closedState, choiceEntry, onUnderPair, noticeCovers, modulesNamed, tracedOut, codedAnswer, withSendLock };
+  closedState, choiceEntry, onUnderPair, noticeCovers, homeTold, refusedAt, commandAt,
+  isSilent, modulesNamed, tracedOut, codedAnswer, withSendLock };

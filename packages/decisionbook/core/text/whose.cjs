@@ -7,7 +7,7 @@
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { refused: shown } } = require('../../contracts/codes.cjs');
 
-/** `who`'s words the person did not type, which the product did not read at the record's source either (`why`: core/whose notRead). */
+/** `who`'s words the person did not type, which the product did not read at the record's source either (`why`: core/heard notRead). */
 const unproven = (why, { who, source, heard }) => [filled(WORDS.unproven[why], { who: shown.by(who), source: shown.source(source ?? ''),
   host: URL.canParse(source) ? new URL(source).host : '' }), (heard || []).length ? '' : WORDS.unseen].filter(Boolean).join('. ');
 

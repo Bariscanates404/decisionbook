@@ -10,12 +10,17 @@ const { BUG } = require('../contracts/bug.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const store = require('./store.cjs');
 
+/** Whether the marks are drawn before a screenshot: on, unless the policy's `hud` turned them off. */
+const hudOn = (config) => (config.hud ?? 'on') === 'on';
+/** Where the HUD script is. */
+const HUD_SCRIPT = resolveFrom(__dirname, '../hud/hud.js');
+
 async function hudSwitch({ rest: [word, ...more] }, io) {
   if (more.length || ![undefined, ...BUG.hud].includes(word)) throw fail('plan-args', WORDS.bug.usage.hud);
   const config = store.bookConfig(io);
   if (word !== undefined) store.writeConfig(io, { ...config, hud: word });
-  const on = (word ?? config.hud ?? 'on') === 'on';
-  return { out: { on, set: word !== undefined, script: resolveFrom(__dirname, '../hud/hud.js') }, code: word ? 'hud-set' : 'hud-shown' };
+  const on = hudOn({ hud: word ?? config.hud });
+  return { out: { on, set: word !== undefined, script: HUD_SCRIPT }, code: word ? 'hud-set' : 'hud-shown' };
 }
 
-module.exports = { hudSwitch };
+module.exports = { hudSwitch, hudOn, HUD_SCRIPT };

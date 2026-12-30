@@ -24,6 +24,7 @@ module.exports = {
   trace: require('./contracts/trace.cjs'),
   // the data home: a company's own Team server in place of AtlasBound's services, by its mark or by a clone's connection
   home: { ...require('./contracts/home.cjs'), ...require('./io/connected.cjs') },
+  receive: require('./contracts/receive.cjs'),
   host: require('./contracts/host.cjs'),
   transcript: require('./contracts/transcript.cjs'),
   traced,
@@ -46,7 +47,8 @@ module.exports = {
   // pure: a moment in ms written as an ISO time, and as this machine's local day and minute, for code that is handed no clock
   time: { isoAt: require('./io/clock.cjs').isoAt, localAt: require('./io/clock.cjs').localAt },
   io: { createFs, scratch, createGit, createTrace, createTracker, clock: require('./io/clock.cjs'), env: require('./io/env.cjs'),
-    proc: { ...require('./io/proc.cjs'), ...require('./io/ps.cjs') }, ghEnv: GH_ENV, ghEnvOn },
+    proc: { ...require('./io/proc.cjs'), ...require('./io/ps.cjs') }, ghEnv: GH_ENV, ghEnvOn,
+    checkoutsBeside: require('./io/checkouts.cjs').checkoutsBeside },
   get testing() {
     return { ...require('./testing/fake-io.cjs'), ...require('./testing/trash.cjs'), ...require('./testing/real-time.cjs'),
       ...require('./testing/world.cjs') };

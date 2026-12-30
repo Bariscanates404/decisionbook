@@ -12,7 +12,14 @@ const { paths: { childEnv }, person: { typedFor } } = require('@atlasbound/kit')
 const { run: { seconds: RUN_SECONDS, env: RUN_ENV } } = require('../contracts/bounds.json');
 const { shortOf } = require('../contracts/codes.cjs');
 const { unreadFail } = require('../contracts/signing.cjs');
-const { runTermsFail } = require('../core/contractrun.cjs');
+const treaty = require('@atlasbound/treaty');
+const { STATE } = require('../core/contracttests.cjs');
+
+/** Whether a term of `owners` (cards with their level and pins, terms judged on this check's runs) is one `--run` fails on: a bound one
+ * that is not verified, or a wire term (treaty's seven typed kinds) of a level-1 card with no test, a promise to the outside nobody
+ * tests; any other term with no test is said and fails nothing. */
+const runTermsFail = (owners) => owners.some((one) => one.terms.some((term) => term.state !== STATE.verified
+  && (term.state !== STATE.noTest || (one.level === 1 && treaty.ENUMS.wireKind.includes(term.kind)))));
 
 const IN_SESSION = ['ai-session-mark', 'ai-host-above']; // kit's words (run/person seatOf) for a process inside an AI session
 const RUN_TREE = 'run'; // the tree every run of this check is judged on: the work tree as it is while the check runs

@@ -46,10 +46,11 @@ function spelledFile(io, spelled, { cwd, lang }) {
   return inStore(key) ? `~/${key}` : null;
 }
 
-/** The first store file a shell `command` writes, run `at` { cwd, lang } and read by text/shell writtenBy (`read`), or null: its text is
- * searched as typed, then as its shell (`lang`) opens it for a word, or what follows its last `=`, that begins in the home. */
-function sealedByShell(io, command, read, at) {
-  const placed = read.writes.filter((write) => !write.cd.length).map((write) => write.path);
+/** The first store file a shell `command` writes, run `at` { cwd, lang } and read by text/shell writtenBy (`read`), each write placed
+ * behind its cds (`places`: run/scripts writePlaces), or null: where one has cds, or no place, the text is searched too, as typed, then
+ * as its shell (`lang`) opens it for a word, or what follows its last `=`, that begins in the home. */
+function sealedByShell(io, command, { read, places }, at) {
+  const placed = places.map(({ write, host }) => (write.cd.length ? host : write.path)).filter((spelled) => spelled !== null);
   const texts = read.unplaced || read.writes.some((write) => write.cd.length) ? [command, spelledOf(command, '~', at.lang)] : [];
   const named = texts.flatMap((text, opened) => namedIn(text).map((word) => (opened ? word.slice(word.lastIndexOf('=') + 1) : word))
     .filter((word) => !opened || word.startsWith('~/')));

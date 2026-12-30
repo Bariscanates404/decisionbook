@@ -6,9 +6,10 @@
 // file's imports.
 const { paths: { join, dirOf }, repo: { fileRole }, text: { lines: { filled } }, person: { asksPerson } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
+const { says: { promise: { broken: NAMED } } } = require('../contracts/bounds.json');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { importsOf, promptKept, brokenOf, concerns } = require('../core/promise.cjs');
-const { afterEdit } = require('../core/policy.cjs');
+const { afterEdit } = require('../core/personwrite.cjs');
 const { sessionRows, sessionAdd, keptRows, keepRows } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { resolved, promisesIn, promisesHere } = require('./surface.cjs');
@@ -58,7 +59,7 @@ async function promiseVerdict(event, io, file, ran = false) {
   [...new Set(kept ? fresh.map((b) => b.promise.file) : [])]
     .forEach((promise) => sessionAdd(io, event.session_id, { t: ROW.promise, promise }));
   if (!fresh.length || ran) return { n };
-  const reason = `${WORDS.gatePrefix} promise-unkept: ${fresh.slice(0, 2).map((b) => brokenLine(file, b)).join(' ; ')}`;
+  const reason = `${WORDS.gatePrefix} promise-unkept: ${fresh.slice(0, NAMED).map((b) => brokenLine(file, b)).join(' ; ')}`;
   return { ...verdictBy('write', 'promise-unkept', { reason }, event.permission_mode), n };
 }
 

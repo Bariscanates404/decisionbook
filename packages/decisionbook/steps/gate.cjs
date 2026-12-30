@@ -3,19 +3,18 @@
 // See LICENSE and NOTICE in the package root.
 'use strict';
 const { person: { typedFor } } = require('@atlasbound/kit');
-const { CONFIG, METHODS_DIR, refOf, planFile } = require('../contracts/shapes.cjs');
+const { refOf, planFile } = require('../contracts/shapes.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { verdictBy } = require('../contracts/verdicts.cjs');
 const { writeTarget, guardOf, guardWay } = require('./host.cjs');
-const { globCovers } = require('../base/glob.cjs');
-const { isWaiting } = require('../contracts/line.cjs');
+const { WAITED_FOR, questionsIn } = require('../contracts/line.cjs');
 const { gateVerdict, causeCounts, isGuarded, reasonOf } = require('../core/gate.cjs');
 const { everyReason, takesOutWhy, cameFromWhy } = require('../core/text/gate.cjs');
-const { GUARDS, protectPolicy, afterEdit, addsOnly, removed } = require('../core/policy.cjs');
+const { personOnly } = require('../core/personwrite.cjs');
 const { promiseVerdict } = require('./promise.cjs');
 const { phase } = require('./phase.cjs');
 const { worksOn, personOf } = require('./here.cjs');
-const { reopened } = require('./closing.cjs');
+const { branchWork } = require('./closing.cjs');
 const store = require('./store.cjs');
 const { openItems } = require('./touch.cjs');
 const trust = require('./trust.cjs');
@@ -29,16 +28,13 @@ const { testsFirstTold, writeOrder } = require('./tests.cjs');
 const modelCode = (out, asked, family = out.code === 'gate-in-scope' && asked.session().model.family) => (!family ? {}
   : { [family === 'unread' ? 'model-unread' : `model-build-${family}`]: 1 });
 
-// person-only: a policy write taking a glob, a risk area or the method section out, any write of an existing file of a declared guarded
-// folder, a new one not adds-only; a repository's development methods are written by the person's own verb alone, never a session's write
-function personOnly(event, io, file, text) {
-  if (file.startsWith(`${METHODS_DIR}/`)) return { code: 'method-sealed' };
-  const input = event.tool_input || {};
-  const { dir, lowering, why } = guardOf(io) || {};
-  const held = dir && globCovers(`${dir}/**`, file) && (io.fs.exists(file) || !addsOnly(afterEdit(null, event.tool_name, input), lowering));
-  if (file !== CONFIG) return held ? { code: 'guarded-person', why: [why, guardWay(io)].filter(Boolean).join('; ') } : null;
-  const gone = removed(protectPolicy(text), protectPolicy(afterEdit(text, event.tool_name, input)), GUARDS);
-  return gone.length ? { code: 'policy-narrowed', why: takesOutWhy(gone) } : null;
+/** A write only the person may make (core/personwrite), with why. */
+function personsWrite(event, io, file, text) {
+  const guard = guardOf(io);
+  const isThere = Boolean(guard) && io.fs.exists(file);
+  const only = personOnly({ file, tool: event.tool_name, input: event.tool_input || {}, text, guard, isThere });
+  if (only?.gone) return { code: only.code, why: takesOutWhy(only.gone) };
+  return only?.code === 'guarded-person' ? { ...only, why: [guard.why, guardWay(io)].filter(Boolean).join('; ') } : only;
 }
 
 // every write meets the promise: one the plan allows is asked once on a test file importing outside it; one the plan refuses names it in
@@ -57,14 +53,13 @@ async function untrusted(event, io, { out, web, dry }) {
   const view = web.views.find((v) => v.id === out.plan);
   if (out.verdict === 'ask' && event.session_id && !dry) trust.noteAsked(io, event, { view, file: out.file, code: out.code });
   const author = await io.git.author(planFile(view.id));
-  return { out: { ...out, reason: reasonOf(out, cameFromWhy(author), typedFor(io)) }, code: out.code };
+  return { out: { ...out, reason: reasonOf(out, { why: cameFromWhy(author) }, typedFor(io)) }, code: out.code };
 }
 
 /** The plans a guarded write is judged under: a plan closed with no commit holding the record yet is the work in progress still, so
  * an edit passes under it as under a READY one (steps/closing). */
-async function plansUnder(io, config) {
-  const branch = await io.git.branch();
-  const web = await reopened(io, store.readWeb(io, { config }), branch);
+async function plansUnder(io, config, keeps) {
+  const { branch, web } = await branchWork(io, { config, keeps });
   return { branch, web, items: await openItems(io, web) };
 }
 
@@ -74,8 +69,8 @@ async function preEdit(event, io, { dry = false } = {}) {
   const file = await writeTarget(event, io);
   if (!file) return { out: verdictBy('write', 'gate-not-write-tool', { file: null }), code: 'gate-not-write-tool' };
   const { config = { protect: [], danger: [] }, text, unreadable } = store.readPolicy(io);
-  const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personOnly(event, io, file, text);
-  const plans = isGuarded(config, file) ? await plansUnder(io, config) : {};
+  const person = unreadable ? { code: 'policy-unreadable', why: unreadable } : personsWrite(event, io, file, text);
+  const plans = isGuarded(config, file) ? await plansUnder(io, config, !dry) : {};
   const asked = { ...config, file, mode: event.permission_mode, person, types: typedFor(io), trusted: (view) => trust.isTrusted(io, view),
     ours: (view) => worksOn(io, event.session_id, view), forbidden: () => findingForbids(io, event.session_id, file),
     session: readOnce(() => ({ model: sessionModel(io, event.session_id, event), skills: skillsLoaded(io, event.session_id) })) };
@@ -100,7 +95,7 @@ const firstWrite = (io, event, said, plan) => said.out.verdict === 'allow' && pl
 
 /** A denial under the branch's draft names what to ask the person: counted, and coded where a blocking question waits for them. */
 function draftAsks(said, draft) {
-  const asks = draft.questions.filter((q) => q.blocking && isWaiting(draft, q)).length;
+  const asks = questionsIn(draft, WAITED_FOR).filter((q) => q.blocking).length;
   return asks ? { ...said, n: { ...said.n, asks }, codes: { ...said.codes, 'gate-question': 1 } } : said;
 }
 

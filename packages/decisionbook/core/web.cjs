@@ -6,9 +6,10 @@
 // core/validity reads it; the links between plans, files, commits and decisions; and what a search or a new record finds in it.
 const { text: { lines: { escapedRe } }, said: { SPACED } } = require('@atlasbound/kit');
 const { RELS, BUILT_ON, nodeOf, refOf, refValue, refIs } = require('../contracts/shapes.cjs');
+const { PLAN, isDraft, isReady, isUnsealed, isAtWork, isBuilt, isDraftFiled, isClosedFiled } = require('../contracts/planstate.cjs');
 const { WORDS, SHOWN: { web: shown } } = require('../contracts/codes.cjs');
 const { find: { stem: STEM } } = require('../contracts/bounds.json');
-const { isLive } = require('../contracts/line.cjs');
+const { isLive, decisionRef } = require('../contracts/line.cjs');
 const { mentions, asciiFolded } = require('../base/words.cjs');
 const { byTime } = require('../base/time.cjs');
 const { globCovers, keyMeets } = require('../base/glob.cjs');
@@ -23,26 +24,34 @@ const { methodOf } = require('./method.cjs');
 const wordStem = (word) => ([...word].length < STEM ? escapedRe(word) : `${escapedRe([...word].slice(0, STEM).join(''))}[\\p{L}\\p{N}]*`);
 const wordIn = (word, re = new RegExp(`(?<!${SPACED})${wordStem(word)}(?!${SPACED})`, 'u')) => (text) => re.test(text);
 
-// a draft's supersedes binds nothing; of the READY ones the newest of a branch is ready, the rest parked
+// a draft's supersedes binds nothing; of the READY ones the newest of a branch is ready, the rest parked; one closed that waits for the
+// commit of its record (`waits`: steps/closing) is unsealed where its branch holds no READY one
 function statesOf(views) {
-  const replaced = new Set(views.filter((v) => v.stage !== 'draft').flatMap((v) => v.links.filter((l) => l.rel === 'supersedes'))
+  const replaced = new Set(views.filter((v) => !isDraftFiled(v)).flatMap((v) => v.links.filter((l) => l.rel === 'supersedes'))
     .map((l) => refValue(l.to)));
-  const stageOf = (v) => (v.stage === 'closed' || !replaced.has(v.id) ? v.stage : 'superseded');
-  const active = new Map(views.filter((v) => stageOf(v) === 'ready').sort((a, b) => byTime(a.ready, b.ready)).map((v) => [v.branch, v.id]));
-  return (v) => (stageOf(v) === 'ready' && active.get(v.branch) !== v.id ? 'parked' : stageOf(v));
+  const stageOf = (v) => (isClosedFiled(v) || !replaced.has(v.id) ? v.stage : PLAN.superseded);
+  const isStanding = (v) => stageOf(v) === PLAN.ready;
+  const active = new Map(views.filter(isStanding).sort((a, b) => byTime(a.ready, b.ready)).map((v) => [v.branch, v.id]));
+  const isUnheld = (v) => v.waits && stageOf(v) === PLAN.closed && !active.has(v.branch);
+  return (v) => (isUnheld(v) && PLAN.unsealed) || (isStanding(v) && active.get(v.branch) !== v.id ? PLAN.parked : stageOf(v));
 }
 
-/** Whether a plan of this state is open: a draft, READY, or READY and parked behind a newer one of its branch. */
-const isOpenState = (state) => ['draft', 'ready', 'parked'].includes(state);
 /** The branch's newest draft among those `holds` keeps, by when it was opened, never by its id. -> the view | undefined */
 const newestDraft = ({ views }, branch, holds = () => true) => views
-  .filter((v) => v.state === 'draft' && v.branch === branch && holds(v)).sort(byTime).at(-1);
+  .filter((v) => isDraft(v) && v.branch === branch && holds(v)).sort(byTime).at(-1);
+/** THE plan the work of `branch` is built under: its READY plan, else the newest of its unsealed ones. -> the view | undefined */
+const buildingPlan = ({ views }, branch) => views.find((v) => isReady(v) && v.branch === branch)
+  ?? views.filter((v) => isUnsealed(v) && v.branch === branch).sort((a, b) => byTime(b.ready, a.ready))[0];
 /** The branch's open plan, the work under way whichever session began it: its READY plan (frozen: every later session builds from
- * it), else its newest draft. The gate's denial, the session's start and recall name the same one, so no session plans the same work
+ * it), else its newest draft, which goes before an unsealed one. The gate's denial, the
+ * session's start and recall name the same one, so no session plans the same work
  * twice. -> the view | undefined */
-const openPlan = (web, branch) => web.views.find((v) => v.state === 'ready' && v.branch === branch) || newestDraft(web, branch);
-/** The branch's plans a message of the person may still decide for: its drafts and its READY plan, in the store's order. */
-const openPlans = ({ views }, branch) => views.filter((v) => v.branch === branch && ['draft', 'ready'].includes(v.state));
+function openPlan(web, branch) {
+  const building = buildingPlan(web, branch);
+  return building && isReady(building) ? building : newestDraft(web, branch) || building;
+}
+/** The branch's plans a message of the person may still decide for: its drafts and what its work is built under, in the store's order. */
+const plansAtWork = ({ views }, branch) => views.filter((v) => v.branch === branch && isAtWork(v));
 
 // a built-on link a write stored for a reused key ("decision k ← decision k") stands where the two plans' decisions of k meet, as a
 // write links one now (builtOnOf): an earlier build stored such links between plans of other files
@@ -69,7 +78,8 @@ function webOf(views, { danger = [], risk = null, method = null } = {}, asked = 
   const mine = new Map(views.map((v) => [v.id, []]));
   decisions.forEach((d) => mine.get(d.plan).push(d));
   const stateOf = statesOf(views);
-  const built = new Set(views.filter((v) => ['ready', 'parked', 'closed'].includes(stateOf(v))).map((v) => v.id));
+  const placed = views.map((v) => ({ ...v, state: stateOf(v) }));
+  const built = new Set(placed.filter(isBuilt).map((v) => v.id));
   // the files a decision governs (its own, else its plan's) once its plan stands
   const holdsOn = (d) => (!built.has(d.plan) ? [] : (d.files.length ? d.files : scopeOf(views.find((v) => v.id === d.plan))));
   const levelOf = (v, judged = planLevel(v, danger, risk)) => ({ ...judged, level: levelAt(v, judged.level, danger, risk) });
@@ -78,7 +88,7 @@ function webOf(views, { danger = [], risk = null, method = null } = {}, asked = 
   const pickedAt = (v) => (v.ready && v.confirm ? levelOf({ ...seenView(v), level: v.level.proposed }) : v.level);
   const runs = (v) => (v.receipts.methods
     ? methodOf(v.receipts.methods, method, { ...v, level: pickedAt(v), decisions: mine.get(v.id) }) : null);
-  const marked = views.map((v) => ({ ...v, state: stateOf(v), level: levelOf(v), undecided: undecidedOf(asked[v.id], decisions),
+  const marked = placed.map((v) => ({ ...v, level: levelOf(v), undecided: undecidedOf(asked[v.id], decisions),
     receipts: receipts[v.id] || v.receipts, changed: changedOf(v, decisions, holdsOn) })).map((v) => ({ ...v, method: runs(v) }))
     .map((v) => ({ ...v, unmet: unmet(v, v.level.level, danger), decisions: mine.get(v.id) }));
   const edges = marked.flatMap((v) => [...v.links.filter((l) => linkStands(views, v, l)), ...derivedOf(v)]
@@ -112,7 +122,7 @@ function found(web, words) {
 }
 
 // what a record uses of an earlier plan: a named active decision or its id, or a reused active key; a paraphrase names nothing
-const decisionNamed = (text, id, keys) => keys.filter((k) => mentions(text, refOf('decision', k)) || mentions(text, `${id}/${k}`))
+const decisionNamed = (text, id, keys) => keys.filter((k) => mentions(text, refOf('decision', k)) || mentions(text, decisionRef({ plan: id, key: k })))
   .map((k) => `decision ${k}`)[0];
 const USES = {
   names: (r, text, id, { keys }) => decisionNamed(text, id, keys) || (mentions(text, id) ? WORDS.itsId : null),
@@ -140,4 +150,4 @@ function builtOnOf(web, view, records, read) {
   }));
 }
 
-module.exports = { webOf, isOpenState, newestDraft, openPlan, openPlans, linksOf, found, builtOnOf };
+module.exports = { webOf, newestDraft, buildingPlan, openPlan, plansAtWork, linksOf, found, builtOnOf };

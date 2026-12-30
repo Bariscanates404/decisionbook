@@ -18,6 +18,11 @@ const SHOWN = Object.fromEntries(Object.entries(BOUNDS.shown).map(([view, fields
 /** A commit as a text says it: its first characters (bounds.json `commit`), never marked as cut. */
 const shortCommit = (commit) => String(commit).slice(0, BOUNDS.commit);
 
+/** A commit as an issue on the code's host says it (bounds.json `issueCommit`). */
+const issueCommit = (commit) => String(commit).slice(0, BOUNDS.issueCommit);
+/** A digest as a text or a file name says it (bounds.json `digest`). */
+const shortDigest = (digest) => String(digest).slice(0, BOUNDS.digest);
+
 /** A plan's or HEAD's branch as a text says it: a detached HEAD (no branch) in words, never null. */
 const branchWord = (branch) => branch ?? words.detachedHead;
 
@@ -28,4 +33,4 @@ const handing = (textOf) => (code, types = shortCall) => (Object.hasOwn(words.th
   ? textOf(code) && filled(textOf(code), { typed: types(words.theirs[code]) }) : textOf(code));
 
 module.exports = { ...TABLE, shortOf: handing(TABLE.shortOf), ruleOf: handing(TABLE.ruleOf),
-  WORDS: Object.freeze({ ...words, bug: FINDINGS.words }), SHOWN, shortCommit, STEP, branchWord };
+  WORDS: Object.freeze({ ...words, bug: FINDINGS.words }), SHOWN, shortCommit, issueCommit, shortDigest, STEP, branchWord };

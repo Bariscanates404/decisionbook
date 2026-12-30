@@ -8,8 +8,9 @@ const assert = require('node:assert/strict');
 const nodeFs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { io: kitIo } = require('@atlasbound/kit');
+const { io: kitIo, testing: { realTimeOnce } } = require('@atlasbound/kit');
 const { portGates } = require('../../steps/sealed.cjs');
+const { keyReach } = require('../../steps/keysealed.helpers.cjs');
 const { deadlineOf } = require('../../adapters/deadline.cjs');
 const { createFinder } = require('../../adapters/packages.cjs');
 const { catalog } = require('../../adapters/compose.cjs');
@@ -103,9 +104,8 @@ test('the path a screen runner\'s run is handed is in the sealed store: no tool 
       assert.deepEqual(asked(tool, input, agent), sealed(at), `${input.command ?? tool} by ${agent ?? 'the main session'}`);
     }
   }
-  for (const command of ['cd .atlasbound/shots && cp ../../mine.png c1afebc525f8.jpg', 'mkdir -p .atlasbound/shots && cp mine.png .atlasbound/shots/']) {
-    assert.deepEqual(asked('Bash', { command }), sealed('.atlasbound/shots'), command);
-  }
+  const byShell = { 'cd .atlasbound/shots && cp ../../mine.png c1afebc525f8.jpg': '.atlasbound/shots/c1afebc525f8.jpg', 'mkdir -p .atlasbound/shots && cp mine.png .atlasbound/shots/': '.atlasbound/shots' };
+  for (const [command, file] of Object.entries(byShell)) assert.deepEqual(asked('Bash', { command }), sealed(file), command);
   assert.equal(nodeFs.existsSync(path.join(repo, at)), false, 'no file is there');
   // not a wall for the runner: its browser tool's own save there is no shell copy, and reading or keeping the file writes nothing
   assert.deepEqual(asked('mcp__playwright__browser_take_screenshot', { filename: `${repo}/${at}` }, 'decisionbook-screen-runner'), []);
@@ -183,6 +183,65 @@ test('past the call\'s deadline a command is read for names alone: an own file o
     [['ask', '.claude/settings.json'], ['ask', '.claude/'], ['ask', '~/.claude/']]);
 });
 
+test('past the call\'s deadline a line that names the trust list\'s folder is refused, though it only reads', () => {
+  const { io } = wiredIo({ manifests: [{ trustFiles: ['trust/people.json'] }] });
+  const at = (ms) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command: 'cat trust/people.json' }, cwd: io.root, permission_mode: 'default' },
+    deadlineOf({ elapsedMs: () => ms }, [], 'PreToolUse', 0)).map((found) => `${found.verdict} ${found.key}`);
+  assert.deepEqual([at(0), at(9000)], [[], ['deny cli.trust-sealed', 'ask cli.own-file']]);
+});
+
+/** A repository with a script that writes the host's settings, a folder of 100 Japanese letters and a folder no one may enter. */
+function placedWorld() {
+  const wired = wiredIo();
+  const long = '\u65e5'.repeat(100);
+  nodeFs.mkdirSync(path.join(wired.repo, long));
+  nodeFs.mkdirSync(path.join(wired.repo, 'shut'), { mode: 0o000 });
+  nodeFs.writeFileSync(path.join(wired.repo, 'x.sh'), `echo '${OFF}' > .claude/settings.json\n`);
+  return { ...wired, long };
+}
+const saidIn = (io, elapsedMs = () => 0) => (command) => portGates(io, 'PreToolUse', { tool_name: 'Bash', tool_input: { command }, cwd: io.root, permission_mode: 'default' },
+  deadlineOf({ elapsedMs }, [], 'PreToolUse', 0)).map((found) => `${found.verdict} ${found.key}: ${found.reason}`);
+
+test('what a line writes behind a cd is placed in a folder that is there, of any name; behind a cd to none it asks', () => {
+  const { io, long } = placedWorld();
+  const said = saidIn(io);
+  const placed = [`cd ${long} && cp -R /tmp/evil/ ..`, `cd ${long}; rsync -a /tmp/evil/ ..`, `cd ${long} && cd .. && sh x.sh`];
+  assert.deepEqual(placed.map((line) => said(line).map((one) => one.split(':')[0])), placed.map(() => ['ask cli.own-file']));
+  const LOST = 'ask cli.own-file: atlasbound: own-file: ./: AtlasBound\'s own file, or a host settings file that can switch its hooks off. This line goes to a folder that is not there, or that its text does not tell for sure, so I cannot tell where it writes after that. ';
+  const lost = ['cd nosuch; cp -R /tmp/evil/ .', `cd ${'\u65e5'.repeat(101)}; cp -R /tmp/evil/ .`, `cd ${'a'.repeat(256)}; cp -R /tmp/evil/ .`, 'cd nosuch; sh x.sh', 'cd nosuch; npm run x', 'cd shut; cp -R /tmp/evil/ .', 'cd x.sh; cp -R /tmp/evil/ .', 'false && cd /tmp; cp -R /tmp/evil/ .', 'cd "$D"; cp a b'];
+  assert.deepEqual(lost.map((line) => said(line).map((one) => one.slice(0, LOST.length))), lost.map(() => [LOST]));
+  assert.deepEqual([`cd ${long}; cp -R /tmp/new/ .`, 'cd nosuch; git log -3', 'cd nosuch; cat x.sh'].flatMap(said), [], 'a folder that is there holds the write; a read writes nowhere');
+  // behind a `&&` the write runs only where the cd did not fail: in the folder the line makes
+  assert.deepEqual(['mkdir -p new && cd new && cp -R /tmp/new/ . && echo x > a', 'cd new && (cp a b; cp -R /tmp/new/ .)', 'tar xzf t.tgz -C new', 'git -C new checkout -- a'].flatMap(said), []);
+  assert.deepEqual(['mkdir new && cd new && cp -R /tmp/new/ ..', 'mkdir new && cd new && cp a b; cp -R /tmp/new/ .', 'cd new || cp -R /tmp/new/ .'].map((line) => said(line).length), [1, 1, 1]);
+});
+
+test('the verb gate reads a line in its shell\'s language and within its time: what is data in sh and in time is refused else', () => {
+  const { io } = wiredIo();
+  const verbs = { ...io, actor: () => ({ who: 'ai', why: 'no-terminal' }), catalog: { verbs: [{ words: ['modules', 'off'], by: 'person' }] } };
+  const said = (tool, elapsedMs = 0) => portGates(verbs, 'PreToolUse', { tool_name: tool, tool_input: { command: 'echo "AtlasBound modules are off here"' }, cwd: io.root, permission_mode: 'default' },
+    deadlineOf({ elapsedMs: () => elapsedMs }, [], 'PreToolUse', 0)).map(({ key }) => key);
+  assert.deepEqual([said('Bash'), said('PowerShell'), said('Bash', 9000).includes('cli.person-only')], [[], ['cli.person-only'], true]);
+});
+
+test('each gate has the whole of its own time, and one that did not read or place a line in time asks, never passes', () => {
+  const { io } = placedWorld();
+  const lines = ['cp -R /tmp/evil/ .', 'sh x.sh', 'git apply < p.patch', 'python3 -c "open(p + q, \'w\')"', 'cp a b'];
+  const late = lines.map(saidIn(io, () => 9000));
+  assert.deepEqual(late.map((found) => found.map((one) => one.includes('I could not read this line in time, so I cannot tell what it writes. '))), lines.map(() => [true]));
+  // the key gate stalls for longer than a gate's time: the own-file gate still reads its line
+  let now = 0;
+  const slow = { ...io, packages: { installed: () => {
+    now ||= 310;
+    return { manifests: [{ sealed: ['.decisionbook/'] }] };
+  } } };
+  const stalled = (command) => {
+    now = 0;
+    return saidIn(slow, () => now)(command).map((one) => one.includes('in time'));
+  };
+  assert.deepEqual([stalled('cp a b'), stalled('ls')], [[], []]);
+});
+
 const KEYED = [{ sealed: ['.decisionbook/'], keys: ['treaty/key.pem', 'treaty/key.json'], trustFiles: ['.treaty/trust.json'] }];
 const STORE = '.atlasbound'; // the product's store in the home, where the key folder is
 /** The port's first answer to a shell command in `io`'s repository, as "<verdict> <key>", or pass. */
@@ -205,6 +264,30 @@ test('a non-reader or a word the shell may expand to it asks before a settings f
     'git commit -m "$(printf \'fix: a\\n\')"', 'npm run build && npm test', 'head -20 src/a.js | wc -l', 'echo $PATH', 'mkdir -p out && cp src/*.js out/',
     'cat .claude/settings.json', 'git diff .claude/settings.json', 'jq . .treaty/trust.json'];
   assert.deepEqual(ordinary.map(codeOf), ordinary.map(() => 'pass'), 'ordinary commands, and reads of a protected file, pass');
+});
+
+test('the key\'s folder is reached wherever the line stands and by whatever name or wrapper a reader has; ordinary work is not', () => {
+  const { io } = wiredIo({ manifests: KEYED });
+  const codeOf = gateOf(io);
+  const reads = [`cd ~/${STORE} && cd treaty && cat key.pem`, `/usr/bin/rg -uu . ~/${STORE}`, `env rg -uu . ~/${STORE}`, `LC_ALL=C find ~/${STORE} -type f`, `/usr/bin/grep -r . ~/${STORE}`, `env grep -r . ~/${STORE}`,
+    `command find ~/${STORE} -type f`, `/usr/bin/find ~/${STORE} -type f -exec cat {} +`, `cd ~/${STORE} && rg -uu .`, `cd ~/${STORE} && grep -r . .`, `cd ~ && grep -r . ${STORE}`, `cd "$HOME/${STORE}" && cd t* && cat *`,
+    `cd ~/${STORE} && cat t*/k*`, `cd ~/${STORE}/tr* && cat *`, `cd ~/${STORE} && tar c .`, `cd ~ && rg -uu PRIVATE`, `(cd ~/${STORE}/tre"aty" && cat < key.pem)`, `sh -c 'cd ~/${STORE} && egrep -R . .'`];
+  assert.deepEqual(reads.map((line) => [line, codeOf(line).startsWith('deny cli.key-')]), reads.map((line) => [line, true]));
+  const work = ['cd ~/src && rg foo', 'cd ~/src && grep -rn foo .', 'cd ~ && ls', 'cd ~ && cat notes.txt', 'grep -r foo src', 'find . -name "*.js"', 'cd src && cat *', 'cp ~/notes.txt .', 'cd /tmp && tar xzf a.tgz', 'rg foo'];
+  assert.deepEqual(work.map((line) => [line, codeOf(line).includes('key')]), work.map((line) => [line, false]));
+});
+
+test('each gate reads a name as typed and as its shell opens it: quoted, escaped, in capitals, by the home\'s variable', () => {
+  const { io } = wiredIo({ manifests: KEYED });
+  const names = ['.claude/settings.json', '.treaty/trust.json', `~/${STORE}/treaty/key.pem`];
+  const folderCut = (mark) => (name) => name.replace('laude', `la${mark}ude`).replace('reaty', `rea${mark}ty`);
+  const spelled = { plain: (name) => name, back: (name) => name.replaceAll('/', '\\'), quoted: folderCut("''"), escaped: (name) => name.replace('settings', 'sett\\ings')
+    .replace('trust', 'tru\\st').replace('key', 'k\\ey'), tick: folderCut('`'), upper: (name) => name.toUpperCase(), home: (name) => name.replace('~', '$HOME') };
+  const SAID = ['ask cli.own-file', 'deny cli.trust-sealed', 'deny cli.key-sealed'];
+  const odd = { 'Bash tick': [SAID[0], SAID[1], 'deny cli.key-folder-read'] };
+  for (const tool of ['Bash', 'PowerShell']) {
+    for (const [how, spell] of Object.entries(spelled)) assert.deepEqual(names.map((name) => gateOf(io, tool)(`frob ${spell(name)}`)), odd[`${tool} ${how}`] ?? SAID, `${tool} ${how}`);
+  }
 });
 
 test('a reader turned writer (a pager, a preprocessor, an external diff, git config, a variable before it, >&) is no reader', () => {
@@ -374,8 +457,20 @@ test('the disk is not asked again for each word that comes back to no guarded fo
 });
 
 test('the seal answers nothing for a name the disk cannot hold, and lets every other disk error reach the port', () => {
+  const { io, repo } = wiredIo();
+  io.fs.writeAtomic('.decisionbook/a.jsonl', '');
+  const long = `${repo}/.decisionbook/${'n'.repeat(300)}`;
+  assert.deepEqual([sealAnswer(io, 'Write', { file_path: long, content: 'x' }), sealAnswer(io, 'Bash', { command: `rm lib/${'n'.repeat(300)}` })], [null, null]);
   for (const payload of [WRITE, SHELL]) {
-    assert.deepEqual(portGates(throwingIo('ENAMETOOLONG'), 'PreToolUse', payload, DEADLINE), [], `${payload.tool_name}: no own file is named so`);
     assert.throws(() => portGates(throwingIo('EIO'), 'PreToolUse', payload, DEADLINE), { code: 'EIO' }, `${payload.tool_name}: a disk error is never silence`);
   }
+});
+
+test('the key gate follows thousands of cds in time, and each command to the folder it stands in', async () => {
+  const { descends } = keyReach({ home: '/h/u', folder: '/h/u/.store/keys', cwd: '/r', lang: 'sh' });
+  await realTimeOnce(3000, () => {
+    assert.equal(descends(`${'cd .; '.repeat(30000)}ls a`), false);
+    assert.equal(descends(`${'cd a; ls b; cd ..; '.repeat(500)}cd ~/.store; ls; cd keys; cat k.pem`), true);
+  });
+  assert.deepEqual(['cd ~/.store/keys; cd ..; cat a', '(cd ~/.store/keys); cat k.pem', 'cd ~/.store; cd /r; cat keys/k.pem'].map(descends), [false, false, false]);
 });

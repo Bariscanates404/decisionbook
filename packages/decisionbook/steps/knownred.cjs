@@ -8,7 +8,7 @@
 const { repo: { fileRole }, text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS } = require('../contracts/codes.cjs');
 const { TOPIC, knownUnsettled } = require('../core/knownred.cjs');
-const { isE2e, houseOf } = require('../core/e2e.helpers.cjs');
+const { isE2e, houseOf } = require('../core/e2eplan.cjs');
 const { readResearch } = require('../core/ready.cjs');
 const { changedRows, wholeRows } = require('../core/changedrows.cjs');
 const { sinceHead } = require('../core/close.cjs');

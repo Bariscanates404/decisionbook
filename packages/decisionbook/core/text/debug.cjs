@@ -5,7 +5,7 @@
 // PURE. `debug decisionbook` as a person reads it: every plan on the branch with why it is or is not READY and whether a yes may be
 // recorded, the plan files refused, what the session read and was told, the promises kept, and where the person's statements are.
 const { text: { lines: { filled, counted } } } = require('@atlasbound/kit');
-const { WORDS, shortOf } = require('../../contracts/codes.cjs');
+const { WORDS, shortOf, branchWord } = require('../../contracts/codes.cjs');
 const { amendedText, levelLine } = require('./records.cjs');
 const { stateLine } = require('./sources.cjs');
 
@@ -42,7 +42,7 @@ function debugText(out) {
   const kept = out.kept.at ? filled(WORDS.keptAt, out.kept) : WORDS.keptNoHome;
   const journal = out.journal === 'read' ? [] : [WORDS.journal[out.journal]];
   const unknown = out.home.unknown.map((one) => filled(WORDS.homeUnknown, one));
-  const branch = filled(WORDS.debugBranch, { branch: out.branch });
+  const branch = filled(WORDS.debugBranch, { branch: branchWord(out.branch) });
   return [branch, ...plans, ...refused, ...out.open, ...sessionLines(out), ...promises, kept, ...unknown, ...journal].join('\n');
 }
 

@@ -4,6 +4,7 @@
 'use strict';
 // The work's area (files a text names, files the branch changed, one import step of each) and core/recall's cards cut to the hook's bound.
 const { paths: { repoRel, join }, text: { lines: { filled } }, said: { SPACED } } = require('@atlasbound/kit');
+const { decisionRef } = require('../contracts/line.cjs');
 const { WORDS } = require('../contracts/codes.cjs');
 const { awaitedOrRefused } = require('../base/refusal.cjs');
 const { isBookFile } = require('../contracts/shapes.cjs');
@@ -15,6 +16,7 @@ const { recallSay } = require('../core/text/recall.cjs');
 const { sessionRead, sessionRows } = require('./here.cjs');
 const { rows: { session: ROW } } = require('../contracts/home.json');
 const { closeAsShipped } = require('./close.cjs');
+const { sharedLine } = require('./branchof.cjs');
 const { walk: WALK, says: { recall: { cards: RECALL_CARDS }, related: { cards: RELATED_CARDS } } } = require('../contracts/bounds.json');
 
 // words holding a `/` or `.`, unquoted; where a script without spaces goes on beside a path, the path is a word too (`とsrc/a.jsを直す`)
@@ -58,13 +60,12 @@ async function importStep(io, files) {
 // what each shown card built: a closeout as its readers take it; HEAD's branch's unclosed one as close reads it; another branch's: no read
 async function withBuilt(io, web, { cards, room, branch }) {
   const reads = new Map();
-  const own = async (head) => ((await io.git.shared(head, branch))?.length === 0 ? io.git.commits(head, { firstParent: true }) : null);
-  const after = (head) => reads.get(head) || reads.set(head, own(head)).get(head);
+  const heldOf = (view, key = `${view.openedOn} ${sinceHead(view)}`) => reads.get(key) || reads.set(key, sharedLine(io, view, branch)).get(key);
   const built = await Promise.all(cards.slice(0, room).map(async (card) => {
     const view = web.views.find((v) => v.id === card.id);
-    const commits = view.closed ? [] : view.branch === branch && sinceHead(view) && (await after(sinceHead(view)));
-    const shipped = view.closed ? { ...view, closed: await closeAsShipped(io, view) } : view;
-    return commits ? { ...card, built: builtOf(web, shipped, commits) } : card;
+    if (view.closed) return { ...card, built: builtOf(web, { ...view, closed: await closeAsShipped(io, view) }) };
+    const held = view.branch === branch && sinceHead(view) ? await heldOf(view) : null;
+    return held?.line ? { ...card, built: builtOf(web, view, held) } : card;
   }));
   return [...built, ...cards.slice(room)];
 }
@@ -81,7 +82,8 @@ async function areaOf(io, web, { files, text = '', branch, whole = false }, room
 // a pushed card does not say again a decision `said` names (the pack's, steps/here saidByPack); a verb passes none and answers whole
 async function cardsFor(io, web, { files, text, branch, session, said = new Set() }, max = null) {
   const { cards: walked, n } = await areaOf(io, web, { files, text, branch, whole: !max }, max ? RECALL_CARDS : RELATED_CARDS);
-  const cards = walked.map((card) => ({ ...card, decisions: card.decisions.filter((d) => !said.has(`${card.id}/${d.key}`)) }));
+  const isNew = (card) => (d) => !said.has(decisionRef({ plan: card.id, key: d.key }));
+  const cards = walked.map((card) => ({ ...card, decisions: card.decisions.filter(isNew(card)) }));
   const say = max && cards.length ? recallSay(cards, max) : [];
   const shown = cards.slice(0, max ? Math.max(say.length - 1, 0) : RELATED_CARDS);
   sessionRead(io, session, shown.map((card) => card.id), max ? 'card' : 'related');

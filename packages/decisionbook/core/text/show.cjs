@@ -6,12 +6,13 @@
 // found; each within its byte budget.
 const { text: { lines: { filled } } } = require('@atlasbound/kit');
 const { WORDS, SHOWN: { show: shown }, branchWord } = require('../../contracts/codes.cjs');
+const { isDraft } = require('../../contracts/planstate.cjs');
 const { refIs } = require('../../contracts/shapes.cjs');
 const { isShown } = require('../../contracts/line.cjs');
 const { boundedLines } = require('./budget.cjs');
 const { jsonCall } = require('./calls.cjs');
-const { lineAs, DECISION_SHOWN, stepLine, gapLine, linkLine, confirmLines, assumptionLine, shippedCounts, planPromiseLine,
-  levelLine, deciderOf, putOffSaid, unsentSaid, lookLine } = require('./records.cjs');
+const { lineAs, DECISION_SHOWN, stepLine, gapLine, linkLine, confirmLines, assumptionLine, shippedCounts, unsureCommits, planPromiseLine,
+  levelLine, deciderOf, putOffSaid, onTeamSaid, lookLine } = require('./records.cjs');
 const { says: { show: { bytes: SHOW_BYTES, found: FOUND_SHOWN } } } = require('../../contracts/bounds.json');
 
 /** The research and the pointers of a plan, a line each: the record's kind first, the tool, what was asked, the answer, its source. */
@@ -27,11 +28,11 @@ function planItemLine(i) {
   const covers = i.covers.length ? filled(WORDS.showCovers, { ids: shown.covers(i.covers.join(', ')) }) : '';
   return `${i.kind}: ${shown.text(i.text)}${covers}`;
 }
-const questionLine = (q) => `- ${shown.q(q.q)} ${q.answered ? WORDS.questionAnswered : WORDS.questionOpen}${unsentSaid(q.unsent)}: ${
+const questionLine = (q) => `- ${shown.q(q.q)} ${q.answered ? WORDS.questionAnswered : WORDS.questionOpen}${onTeamSaid(q)}: ${
   shown.text(q.text)}${putOffSaid(q.later, q.assumed)}`;
 // an older record names no one who closed it
 const closedLine = (closed) => `${filled(WORDS.closedCounts, { by: closed.by ? filled(WORDS.byWho, { who: deciderOf(closed.by) }) : '',
-  counts: shippedCounts(closed), other: closed.other })}${closed.waits ? WORDS.closedWaits : ''}`;
+  counts: shippedCounts(closed), other: closed.other, unsure: unsureCommits(closed) })}${closed.waits ? WORDS.closedWaits : ''}`;
 const plansFirst = (a, b) => refIs('plan', b.to) - refIs('plan', a.to);
 
 // the lines of each node `show` may hold, in the order they are said
@@ -60,7 +61,7 @@ const SECTIONS = {
 /** A plan: its head, the rubric rows a draft still misses, the nodes asked for, its node map. A bare show the session already had in full
  * answers the head and the node map only. */
 function showText(out) {
-  const missing = out.state === 'draft' && out.unmet ? out.unmet : [];
+  const missing = isDraft(out) && out.unmet ? out.unmet : [];
   const top = filled(WORDS.showHead, { id: out.id, state: out.state, branch: branchWord(out.branch), title: shown.title(out.title) });
   const head = [top, levelLine(out.level), ...out.open, ...missing.map((row) => filled(WORDS.showMissing, { id: row.id, text: row.text }))];
   const nodes = Object.entries(out.nodes || {}).map(([name, count]) => `${name} ${count}`).join(', ');

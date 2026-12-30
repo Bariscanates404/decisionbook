@@ -325,6 +325,8 @@ const ANSWERS = [
   ['createExclusive says who created it', (fs) => [fs.createExclusive('x', '1'), fs.createExclusive('x', '2'), fs.readText('x')], [true, false, '1']],
   ['rename says whether it moved', (fs) => { fs.writeAtomic('from', 'x'); return [fs.rename('from', 'to'), fs.rename('from', 'to'), fs.readText('to')]; }, [true, false, 'x']],
   ['the real spelling of a plain file is itself, of an absent one null', (fs) => { fs.writeAtomic('d/f', 'x'); return [fs.real('d/f'), fs.real('d/none')]; }, ['d/f', null]],
+  ['a folder opens as a reader of its own by a host path, from the root where it is relative, beside the root too', (fs) => { fs.writeAtomic('d/e/f', 'x');
+    const inner = fs.openAt('d'); return [inner.readText('e/f'), inner.openAt('../d/e').list(''), inner.root === fs.openAt('../'.concat(kit.paths.nameOf(fs.root), '/d')).root]; }, ['x', ['f'], true]],
   ['a file says when it last changed, an absent one null, and nothing of it is read', (fs) => { fs.writeAtomic('d/f', 'x'); return [typeof fs.mtimeMs('d/f'), fs.mtimeMs('d/none')]; }, ['number', null]],
 ];
 for (const [name, make] of [['fake', () => kit.testing.memoryFs()], ['real', (dir) => createFs(dir)]]) {
@@ -349,6 +351,7 @@ test('placeAt on the real disk: a second name of a known file is that file, of a
   for (const spelled of ['twin.js', path.join(dir, 'out.js'), 'src/a.js', 'b.js', 'new.js', '']) placed.push(await fs.placeAt(spelled, known(['src/a.js'])));
   assert.deepEqual(placed, ['src/a.js', 'src/a.js', 'src/a.js', 'b.js', 'new.js', null]);
   assert.equal(asked, 3, 'the known files are asked for only where the file has a second name');
+  assert.equal(await fs.placeAt('n'.repeat(300), known(['b.js'])), null, 'a name longer than a disk holds is no file\'s');
   assert.equal(await fs.placeAt('twin.js', known(['b.js'])), 'twin.js', 'two names of a file nobody knows: its own key');
   assert.equal(await fs.placeAt('twin.js', async () => ['src/a.js']), 'src/a.js', 'the known files may come later');
   assert.equal(await kit.testing.memoryFs({ 'd/f': 'x' }).placeAt('/fake/d/f', known([])), 'd/f', 'the memory disk has one name each');
@@ -409,6 +412,7 @@ test('[I-52] keyAt answers the key a host path writes: through a link, in the di
   const folds = nodeFs.existsSync(path.join(dir, 'SRC', 'A.JS'));
   const table = [[`${dir}/src/a.js`, 'src/a.js'], [`${dir}/link.js`, 'src/a.js'], [`${dir}/lib/../src/a.js`, 'src/a.js'], [`${root}/alias/src/a.js`, 'src/a.js'],
     [`${dir}/src/new/b.js`, 'src/new/b.js'], [`${dir}/away.js`, 'away.js'], [`${root}/outside.js`, null], [dir, null], ['src/a.js', 'src/a.js'], ['', null], [null, null],
+    [`${dir}/src/${'n'.repeat(300)}`, null], [`${dir}/${'n'.repeat(300)}/b.js`, null], // a name longer than a disk holds is no file's, now or later
     ...(folds ? [[`${dir}/SRC/A.JS`, 'src/a.js'], [`${dir}/Src/New.js`, 'src/New.js']] : [])];
   for (const [hostPath, key] of table) assert.equal(createFs(dir).keyAt(hostPath), key, String(hostPath));
 }));

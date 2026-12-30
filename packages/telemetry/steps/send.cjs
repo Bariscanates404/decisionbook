@@ -8,7 +8,7 @@
 const { errors: { isFail } } = require('@atlasbound/kit');
 const { WIRE, UNSENT, validate } = require('../contracts/shapes.cjs');
 const { DAY_MS, attemptOf, writeAttempt, untilDay } = require('../contracts/helpers.cjs');
-const { leavesStill, requestFrom } = require('../core/leave.cjs');
+const { leavingNow, requestFrom } = require('../core/leave.cjs');
 const { queued, restate, boundQueue, addHealth } = require('./collect.cjs');
 const { storedPeriod, markSent, forgetWaiting } = require('./period.cjs');
 const { senderOf, queueBound, homeName, forgetsOf } = require('./home.cjs');
@@ -23,9 +23,9 @@ function heldBack(io, daily) {
 }
 
 /** The request the next attempt would post, after the drop the sender makes (`drop`: a report that may no longer leave is deleted). */
-function nextRequest(io, states, drop) {
-  const leaves = leavesStill(states, storedPeriod(io));
-  return requestFrom((drop ? boundQueue(io, leaves) : queued(io).items).filter(leaves));
+function nextRequest(io, { states, place }, drop) {
+  const { keeps, goes } = leavingNow(states, storedPeriod(io), place);
+  return requestFrom((drop ? boundQueue(io, keeps) : queued(io).items).filter(goes));
 }
 
 /** What waits and was received here, the last attempt, and the forgets that wait; null outside a repository (none is kept there). */
@@ -56,25 +56,25 @@ function outcomeOfPost(io, batch, res, fails) {
 
 // Up to the post: the drop, the forgets, the batch, the choice read again -> { batch, body }, or { code } when nothing is posted: a home
 // marked and not connected holds them here (telemetry-held), a build with no address dials nothing (no-endpoint).
-async function readyBatch(io, { statesNow, period, home, send }) {
-  const kept = boundQueue(io, leavesStill(statesNow(), period));
+async function readyBatch(io, { statesNow, period, home, send, place }) {
+  const kept = boundQueue(io, leavingNow(statesNow(), period, place).keeps);
   if (!send) return { code: { held: 'telemetry-held', conflict: 'data-home-conflict' }[home.to] ?? 'no-endpoint' };
   await forgetWaiting(io, send, forgetsOf(io, home));
-  const still = leavesStill(statesNow(), period);
-  kept.filter((item) => UNSENT.includes(item.state) && !still(item)).forEach((item) => io.fs.remove(item.key)); // history stays
-  const { batch, body } = requestFrom(kept.filter(still));
+  const still = leavingNow(statesNow(), period, place);
+  kept.filter((item) => UNSENT.includes(item.state) && !still.keeps(item)).forEach((item) => io.fs.remove(item.key)); // history stays
+  const { batch, body } = requestFrom(kept.filter(still.goes));
   return batch.length ? { batch, body } : { code: 'telemetry-nothing' };
 }
 
-/** One attempt. `statesNow()` reads the choice (again right before the post); `ctx.home()` the data home, `ctx.net` the one port. */
-async function attempt({ statesNow }, io, ctx) {
+/** One attempt. `statesNow()` reads the choice (again right before the post) for the data home `home`, this repository's `place`; `ctx.net`
+ * the one port. */
+async function attempt({ statesNow, home, place }, io, ctx) {
   const period = storedPeriod(io);
   const fails = attemptOf(io)?.fails ?? 0;
   writeAttempt(io, { code: 'telemetry-failed', fails, wait: untilDay(io.clock.now(), 1) }); // so one killed in its request was made
-  const home = await ctx.home();
   if (home.to === 'team') queueBound(io, home);
   const send = senderOf(home, io, ctx.net);
-  const ready = await readyBatch(io, { statesNow, period, home, send });
+  const ready = await readyBatch(io, { statesNow, period, home, send, place });
   let next = { code: ready.code, fails, wait: untilDay(io.clock.now(), 1) };
   if (ready.batch) {
     const marked = ready.batch.map((item) => ({ ...item, attempts: item.attempts + 1 }));

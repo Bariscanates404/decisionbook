@@ -5,25 +5,33 @@
 // What one write (steps/batch) brings and answers beside the records it was sent: the links the product adds itself before the one
 // write (the earlier plans it builds on, the promises that ride in the plan, the issue its work starts from), and after it the state
 // the plan is left in, the trace's counts and the reply. All of it is told from the write's standing (steps/held).
-const { person: { isAiName } } = require('@atlasbound/kit');
 const { isPlanLink, isLook, refOf, refValue } = require('../contracts/shapes.cjs');
-const { builtOnOf, isOpenState } = require('../core/web.cjs');
+const { builtOnOf } = require('../core/web.cjs');
+const { isOpenState } = require('../contracts/planstate.cjs');
 const { scopeOf } = require('../core/fold.cjs');
-const { personSigned } = require('../contracts/line.cjs');
+const { personSigned, hasWords } = require('../contracts/line.cjs');
 const { FORKS } = require('../contracts/rubric.cjs');
 const { WORDS, STEP } = require('../contracts/codes.cjs');
-const { sessionReads, sessionRead, startedFrom } = require('./here.cjs');
+const { sessionReads, sessionRead, sessionAdd, sessionRows, startedFrom } = require('./here.cjs');
+const { rows: { session: ROW } } = require('../contracts/home.json');
 const { hold, heldPlan, heldWeb, filedWeb, writtenReading } = require('./held.cjs');
 const { goesOn } = require('./open.cjs');
 const { unusedSources } = require('./looks.cjs');
 const { planPromises } = require('./promise.cjs');
 const { planRubric, stateLadder } = require('./ready.cjs');
 const { phase } = require('./phase.cjs');
+const { parkedWaiting } = require('./teammate.cjs');
 const trust = require('./trust.cjs');
+const store = require('./store.cjs');
+const { areasAsked, areasNamed } = require('../core/riskarea.cjs');
+const { promptsIn } = require('../core/prompts.cjs');
+const { rowSaid } = require('../core/text/ready.cjs');
+const { foundIn } = require('../core/typed.cjs');
 
+const QUOTES = ['confirm', 'aside', 'later', 'decision']; // the records that hold words of the person
 /** The rows a plan missed before a write, as said (null: a new plan): the reply says only what the write changed. */
 const unmetBefore = (io, write) => (write.fresh ? null
-  : Object.fromEntries(filedWeb(io, write).views.find((view) => view.id === write.id).unmet.map((row) => [row.id, JSON.stringify(row)])));
+  : Object.fromEntries(filedWeb(io, write).views.find((view) => view.id === write.id).unmet.map((row) => [row.id, rowSaid(row)])));
 
 /** Links to the earlier plans this session read and these records use, as the files held them before the write; no session or home:
  * reads unknown (n), never a 0. */
@@ -63,12 +71,12 @@ async function toldBeside(io, write, begun) {
   const before = write.filed ? scopeOf(write.filed.view) : [];
   const files = scopeOf(heldPlan(io, write).view).filter((file) => !before.includes(file));
   if (!ask || !files.length) return [];
-  const ended = filedWeb(io, write).views.filter((view) => !isOpenState(view.state)).map((view) => view.id);
-  return ask({ plan: write.id, files, ended });
+  const idsOf = (isOpen) => filedWeb(io, write).views.filter((view) => isOpenState(view.state) === isOpen).map((view) => view.id);
+  return ask({ plan: write.id, files, open: idsOf(true), ended: idsOf(false) });
 }
 
 /** Step 4: the state the write left (steps/ready stateLadder). A complete draft becomes READY; a READY plan is frozen, and stored
- * again only on a yes given again (core/ready); a parked, closed or replaced plan is only told, never made READY again. */
+ * again only where core/rubric readyAgain says so; a parked, closed or replaced plan is only told, never made READY again. */
 async function stateAfter(io, write, before) {
   const left = await stateLadder(io, await planRubric(io, write.id, writtenReading(io, write)), { before, asked: false });
   sessionRead(io, io.session, [write.id], 'write'); // this session works on the plan now (steps/here worksOn)
@@ -78,26 +86,54 @@ async function stateAfter(io, write, before) {
 }
 
 /** A human's decision as the reply says it: whose, its words, where they are, what it replaces or keeps. -> [row] | [] */
-const isHumans = (r) => r.t === 'decision' && typeof r.said === 'string' && Boolean(r.saidBy || !isAiName(r.by));
-const theirsOf = ({ key, by, said, saidBy, source, supersedes: replaces, keeps, stated, ...r }) => (isHumans({ ...r, by, said, saidBy })
+const theirsOf = ({ t, key, by, said, saidBy, source, supersedes: replaces, keeps, stated }) => (t === 'decision' && hasWords({ by, said, saidBy })
   ? [{ key, by, said, ...(saidBy && { saidBy, source }), ...(replaces?.length && { replaces }), ...(keeps?.length && { keeps }),
     ...(stated && { stated }) }] : []);
 
+/** The questions this write parked that Team sends from here by itself, and those it cannot send, with why (steps/teammate parkedWaiting).
+ * -> { goes: [q], unsent: [{ q, why }] } */
+async function goingOf(io, write, held) {
+  const parked = held.filter(({ record }) => record.t === 'question' && record.to).map(({ record }) => record.q);
+  const rows = parked.length ? (await parkedWaiting(io, [heldPlan(io, write).view])).filter(({ q }) => parked.includes(q)) : [];
+  return { goes: rows.filter(({ goes }) => goes).map(({ q }) => q),
+    unsent: rows.filter(({ unsent }) => unsent).map(({ q, unsent }) => ({ q, why: unsent })) };
+}
+
+/** What the person's words in this write did to the repository's risk areas: those their answer added to its list, and those they are asked
+ * about once, where they raised this work. -> { added: [name], asked: [name] } */
+function areasTold(io, write, records) {
+  const added = store.writeRiskAreas(io, areasNamed(records));
+  const { decisions } = heldWeb(io, write);
+  return { added, asked: areasAsked(heldPlan(io, write).view, records, { risk: store.readPolicy(io).config?.risk ?? null, decisions }) };
+}
+/** The messages of the person whose words this write took, each kept by when it was typed: none of them is a task of the next plan
+ * (core/prompts promptsBehind). */
+function keepQuoted(io, write, held) {
+  const heard = io.session ? promptsIn(sessionRows(io, io.session)) : [];
+  const taken = held.filter(({ t, record }) => QUOTES.includes(t) && record.said)
+    .map(({ record }) => record.request ?? foundIn(heard, record.said)?.at);
+  [...new Set(taken.filter(Boolean))].forEach((of) => sessionAdd(io, io.session, { t: ROW.quoted, id: write.id, of }));
+}
 /** After the write: the pointers traced, a confirm kept, and step 4's answer. */
-async function writtenState(io, write, { before, beside: begun, held, linked, linkedN, promises, issues, wentOn }) {
+async function writtenState(io, write, { before, beside: begun, held, missed, linked, linkedN, promises, issues, wentOn }) {
   const pointers = held.filter(({ record }) => record.t === 'pointer').map(({ record }) => record.tool);
   pointers.forEach((tool) => io.trace.record({ run: io.run, step: STEP.pointer, ok: true, n: {}, codes: { 'research-pointer': 1 },
     ref: { plan: write.id, tool } }));
   if (held.some((record) => record.t === 'confirm')) trust.keepConfirm(io, heldPlan(io, write).view);
+  keepQuoted(io, write, held);
+  const risk = areasTold(io, write, held.map(({ record }) => record)); // the state below is judged with the areas that joined
   // the plan is stored, so the add-on is asked while the state is read, and not after it
   const [left, beside] = await Promise.all([stateAfter(io, write, before), toldBeside(io, write, begun)]);
-  const { out: state, n: stateN, codes: stateCodes = {} } = left; // READY's own codes too
+  const { n: stateN, codes: stateCodes = {} } = left; // READY's own codes too
+  // the row that asks for their yes says why the approval in their request is none (`missed`: steps/opening approvalLeft)
+  const asked = (row) => (missed && row.id === 'confirm' ? { ...row, missed } : row);
+  const state = { ...left.out, ...(left.out.unmet && { unmet: left.out.unmet.map(asked) }) };
   const existing = [...new Map(held.flatMap((record) => record.existing).map((d) => [d.ref, d])).values()];
   const types = [...new Set(held.map((record) => record.t))].join(', ');
   const theirs = held.flatMap(({ record }) => theirsOf(record));
   const recorded = { id: write.id, code: 'plan-recorded', t: types, records: held.length, theirs,
-    unused: unusedSources(io, held.map(({ record }) => record)) };
-  const out = { ...recorded, existing, linked, promises, issues, state, pointers, beside };
+    unused: unusedSources(io, held.map(({ record }) => record)), ...await goingOf(io, write, held) };
+  const out = { ...recorded, existing, linked, promises, issues, state, pointers, beside, risk };
   const bound = held.filter(({ record }) => record.t === 'decision' && record.answers && personSigned(record)).length;
   const n = { records: held.length, existing: existing.length, ...linkedN, ...stateN, ...(promises.length && { promises: promises.length }),
     ...(bound ? { bound } : {}), ...(issues.length ? { issues: issues.length } : {}), ...(beside.length ? { beside: beside.length } : {}) };

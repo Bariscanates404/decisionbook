@@ -1,0 +1,8 @@
+{
+  "$comment": [
+    "How a file is written, read only by io/fs.cjs. `temporary`: what stands between a file's name and `<pid>.<n>` in the name it has while it",
+    "is written; `leftAfterMs`: the age (an hour) at which such a name is one a killed writer left: no write takes so long."
+  ],
+  "temporary": ".tmp.",
+  "leftAfterMs": 3600000
+}
